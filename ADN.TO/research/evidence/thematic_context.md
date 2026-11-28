@@ -1,4 +1,4 @@
-# ADN.TO - Thematic context (2026-11-27)
+# ADN.TO - Thematic context (2026-11-28)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -7,14 +7,14 @@
 | High-yield OAS credit spread (%) | -1.2 | 2026-11-27 | -360.9% | down | no (context) |
 | US Treasury 10Y yield (%) | 4.935999870300293 | 2026-11-27 | +23.5% | up | no (context) |
 | US Treasury 2Y yield (%) | 4.745999813079834 | 2026-11-27 | +32.9% | up | no (context) |
-| Trade-weighted USD index (broad) | 104.01399993896484 | 2026-11-27 | +4.4% | up | no (context) |
+| Trade-weighted USD index (broad) | 104.01000213623047 | 2026-11-27 | +4.4% | up | no (context) |
 | VIX index level | 23.809999465942383 | 2026-11-27 | +38.5% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -1.61 | 2026-11-27 | -235.3% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 31.91 | 2026-11-27 | +112.5% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| US housing starts (thousands, SAAR) | 1275.0 (stale) | 2026-08-01 | -1.2% | down | no (context) |
-| US building permits (thousands, SAAR) | 1403.0 (stale) | 2026-08-01 | +4.2% | up | no (context) |
+| US housing starts (thousands, SAAR) | 1309.0 | 2026-10-01 | +2.8% | up | no (context) |
+| US building permits (thousands, SAAR) | 1297.0 | 2026-10-01 | -8.5% | down | no (context) |
 | US Treasury 10Y yield (%) | 4.935999870300293 | 2026-11-27 | +23.5% | up | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.

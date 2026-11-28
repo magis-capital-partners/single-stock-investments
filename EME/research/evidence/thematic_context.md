@@ -1,4 +1,4 @@
-# EME - Thematic context (2026-11-27)
+# EME - Thematic context (2026-11-28)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -7,35 +7,35 @@
 | High-yield OAS credit spread (%) | -1.2 | 2026-11-27 | -360.9% | down | no (context) |
 | US Treasury 10Y yield (%) | 4.935999870300293 | 2026-11-27 | +23.5% | up | no (context) |
 | US Treasury 2Y yield (%) | 4.745999813079834 | 2026-11-27 | +32.9% | up | no (context) |
-| Trade-weighted USD index (broad) | 104.01399993896484 | 2026-11-27 | +4.4% | up | no (context) |
+| Trade-weighted USD index (broad) | 104.01000213623047 | 2026-11-27 | +4.4% | up | no (context) |
 | VIX index level | 23.809999465942383 | 2026-11-27 | +38.5% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -1.61 | 2026-11-27 | -235.3% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 31.91 | 2026-11-27 | +112.5% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| PPI: crushed and broken limestone mining (index) | 528.827 (stale) | 2026-08-01 | +6.1% | up | no (context) |
-| PPI: construction sand and gravel mining (index) | 609.114 (stale) | 2026-08-01 | +6.8% | up | no (context) |
-| PPI: construction sand, gravel and crushed stone (index) | 562.184 (stale) | 2026-08-01 | +6.2% | up | no (context) |
-| PPI: hydraulic cement (index) | 355.665 (stale) | 2026-08-01 | -1.2% | down | no (context) |
-| PPI: ready-mix concrete manufacturing (index) | 402.65 (stale) | 2026-08-01 | +2.3% | up | no (context) |
-| PPI: asphalt paving mixture and block manufacturing (index) | 442.492 (stale) | 2026-08-01 | +7.5% | up | no (context) |
-| US housing starts (thousands, SAAR) | 1275.0 (stale) | 2026-08-01 | -1.2% | down | no (context) |
-| US single-family housing starts (thousands, SAAR) | 918.0 (stale) | 2026-08-01 | +5.2% | up | no (context) |
-| US building permits (thousands, SAAR) | 1403.0 (stale) | 2026-08-01 | +4.2% | up | no (context) |
-| US single-family building permits (thousands, SAAR) | 880.0 (stale) | 2026-08-01 | +1.5% | up | no (context) |
-| US total construction spending (USD m, SAAR) | 2203129.0 (stale) | 2026-08-01 | -1.7% | down | no (context) |
-| US private residential construction spending (USD m, SAAR) | 882270.0 (stale) | 2026-08-01 | -4.8% | down | no (context) |
-| US private nonresidential construction spending (USD m, SAAR) | 773010.0 (stale) | 2026-08-01 | -1.0% | flat | no (context) |
-| US total nonresidential construction spending (USD m, SAAR) | 1308532.0 (stale) | 2026-08-01 | +0.5% | flat | no (context) |
-| US total public construction spending (USD m, SAAR) | 547849.0 (stale) | 2026-08-01 | +2.5% | up | no (context) |
-| US highway and street construction spending (USD m, SAAR) | 152213.0 (stale) | 2026-08-01 | +4.6% | up | no (context) |
-| US manufacturing construction spending (USD m, SAAR) | 170701.0 (stale) | 2026-08-01 | -19.2% | down | no (context) |
-| US power construction spending (USD m, SAAR) | 185973.0 (stale) | 2026-08-01 | +8.5% | up | no (context) |
-| US 30-year fixed mortgage rate (%) | 7.4 (stale) | 2026-10-08 | +17.5% | up | no (context) |
+| PPI: crushed and broken limestone mining (index) | 527.386 | 2026-10-01 | +5.5% | up | no (context) |
+| PPI: construction sand and gravel mining (index) | 612.406 | 2026-10-01 | +7.5% | up | no (context) |
+| PPI: construction sand, gravel and crushed stone (index) | 562.372 | 2026-10-01 | +6.1% | up | no (context) |
+| PPI: hydraulic cement (index) | 356.434 | 2026-10-01 | -0.4% | flat | no (context) |
+| PPI: ready-mix concrete manufacturing (index) | 402.369 | 2026-10-01 | +2.4% | up | no (context) |
+| PPI: asphalt paving mixture and block manufacturing (index) | 448.167 | 2026-10-01 | +7.8% | up | no (context) |
+| US housing starts (thousands, SAAR) | 1309.0 | 2026-10-01 | +2.8% | up | no (context) |
+| US single-family housing starts (thousands, SAAR) | 864.0 | 2026-10-01 | -3.2% | down | no (context) |
+| US building permits (thousands, SAAR) | 1297.0 | 2026-10-01 | -8.5% | down | no (context) |
+| US single-family building permits (thousands, SAAR) | 777.0 | 2026-10-01 | -12.3% | down | no (context) |
+| US total construction spending (USD m, SAAR) | 2186145.0 | 2026-09-01 | -2.7% | down | no (context) |
+| US private residential construction spending (USD m, SAAR) | 848777.0 | 2026-09-01 | -8.9% | down | no (context) |
+| US private nonresidential construction spending (USD m, SAAR) | 790554.0 | 2026-09-01 | +2.3% | up | no (context) |
+| US total nonresidential construction spending (USD m, SAAR) | 1324954.0 | 2026-09-01 | +1.8% | up | no (context) |
+| US total public construction spending (USD m, SAAR) | 546815.0 | 2026-09-01 | +1.0% | flat | no (context) |
+| US highway and street construction spending (USD m, SAAR) | 150941.0 | 2026-09-01 | +3.9% | up | no (context) |
+| US manufacturing construction spending (USD m, SAAR) | 170217.0 | 2026-09-01 | -17.0% | down | no (context) |
+| US power construction spending (USD m, SAAR) | 191650.0 | 2026-09-01 | +11.1% | up | no (context) |
+| US 30-year fixed mortgage rate (%) | 7.21 | 2026-11-25 | +15.7% | up | no (context) |
 | US Treasury 10Y yield (%) | 4.935999870300293 | 2026-11-27 | +23.5% | up | no (context) |
-| US construction employment (thousands) | 8364.0 (stale) | 2026-09-01 | +1.3% | up | no (context) |
-| US heavy and civil engineering construction employment (thousands) | 1210.8 (stale) | 2026-09-01 | +2.2% | up | no (context) |
-| US retail diesel price (USD/gal) | 6.199 (stale) | 2026-10-05 | +67.0% | up | no (context) |
+| US construction employment (thousands) | 8367.0 | 2026-10-01 | +1.5% | up | no (context) |
+| US heavy and civil engineering construction employment (thousands) | 1212.7 | 2026-10-01 | +2.5% | up | no (context) |
+| US retail diesel price (USD/gal) | 5.695 | 2026-11-23 | +48.7% | up | no (context) |
 | VMC aggregates cash gross profit per ton (USD) | 11.33 | 2025-12-31 | +19.8% | up | no (context) |
 | VMC freight-adjusted aggregates price per ton (USD) | 21.98 | 2025-12-31 | n/a | flat | no (context) |
 | VMC aggregates shipments (million tons, FY) | 226.8 | 2025-12-31 | n/a | flat | no (context) |
