@@ -25,6 +25,8 @@ def test_private_sleeve_snapshots_are_never_deployed(tmp_path: Path, monkeypatch
     _write_json(source / "data" / "portfolio" / "latest.json", {"positions": [{"ticker": "SECRET"}]})
     (source / "original.pdf").write_bytes(b"private original")
     (source / "extract.txt").write_text("private extract", encoding="utf-8")
+    _write_json(source / "data" / "dashboard_data.json", {"tickers": ["TEST"]})
+    _write_json(source / "data" / "insights.json", {"events": []})
 
     monkeypatch.setattr(builder, "ROOT", tmp_path)
     monkeypatch.setattr(builder, "DEFAULT_SOURCE", source)
@@ -39,6 +41,9 @@ def test_private_sleeve_snapshots_are_never_deployed(tmp_path: Path, monkeypatch
     assert reasons["data/sleeves_michael.json"] == "private account artifact"
     assert not (output / "original.pdf").exists()
     assert not (output / "extract.txt").exists()
+    assert not (output / "data" / "dashboard_data.json").exists()
+    assert not (output / "data" / "insights.json").exists()
+    assert (output / "data" / "insights" / "manifest.json").is_file()
     assert json.loads((output / "_routes.json").read_text()) == {"version": 1, "include": ["/*"], "exclude": []}
     assert "public, max-age" not in (output / "_headers").read_text()
 

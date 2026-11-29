@@ -349,8 +349,8 @@ def expand_steps(steps: list[list[str]]) -> list[list[str]]:
             out.append(["_system/scripts/build_special_situations.py"])
             # Desk briefs arrive by PR; the nightly rebuild only re-validates and
             # re-joins them so the Inbox shows the latest file per desk.
-            out.append(["_system/scripts/check_desk_briefs.py", "--warn-only"])
             out.append(["_system/scripts/build_desk_briefs.py"])
+            out.append(["_system/scripts/check_desk_briefs.py", "--warn-only"])
             # Warn-only: a quiet discovery list or a catalog pointer with an old
             # stamp would otherwise fail intake-full. The strict command is what
             # a desk run uses. Activism calls the same script for activist_feed.

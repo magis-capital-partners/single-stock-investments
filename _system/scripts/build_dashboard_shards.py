@@ -35,6 +35,7 @@ DETAIL_ONLY_FIELDS = (
     "valuation_evidence",
     "shared_forecast",
     "download_script_path",
+    "download_script",
     "two_phase_watch",
     "insights",
     "insight_events",
@@ -326,6 +327,13 @@ def slim_ticker_row(row: dict) -> dict:
     if isinstance(readiness, dict):
         slim["irr_readiness"] = {
             k: readiness[k] for k in _IRR_READINESS_CORE_FIELDS if k in readiness
+        }
+    # The holdings table reads the Drive link; the storage metadata stays in
+    # the full ticker shard alongside its document and download information.
+    pdf_store = row.get("pdf_store")
+    if isinstance(pdf_store, dict):
+        slim["pdf_store"] = {
+            key: pdf_store[key] for key in ("drive_folder_url",) if key in pdf_store
         }
     slim.pop("return_claim_audit", None)
     essential = row.get("essential_insights")

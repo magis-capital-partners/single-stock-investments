@@ -22,6 +22,21 @@ def test_onboarding_detail_survives_full_ticker_shard_without_boot_duplication(t
     assert {**boot, **complete}["onboard"] == before["onboard"]
 
 
+def test_document_store_link_stays_in_boot_and_storage_details_remain_lazy(tmp_path):
+    full = {
+        "ticker": "TEST",
+        "pdf_store": {"drive_folder_url": "https://example.test/folder", "drive_folder_path": "company/archive",
+                      "drive_folder_id": "archive-id", "count": 24},
+        "download_script": "download_company.py",
+    }
+    boot = shards.slim_ticker_row(full)
+    assert boot["pdf_store"] == {"drive_folder_url": full["pdf_store"]["drive_folder_url"]}
+    assert "download_script" not in boot
+    shards.write_ticker_shards({"tickers": [full]}, tmp_path)
+    detail = json.loads((tmp_path / "tickers/TEST.json").read_text(encoding="utf-8"))
+    assert detail == full
+
+
 @pytest.mark.parametrize("phase", ["complete", "queued", "failed", "", None])
 def test_boot_preserves_the_exact_onboarding_badge_value(phase):
     row = {"ticker": "TEST", "onboard": {"phase": phase, "error": "detail only"}}
