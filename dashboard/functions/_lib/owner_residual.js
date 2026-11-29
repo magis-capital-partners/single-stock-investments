@@ -176,10 +176,16 @@ export function classifyPosition(pos, {
     }
   }
 
+  // Ref-less SPY / QQQ / TSLA / NVDA / AMZN shares are etf-0dte's deliveries unless
+  // another book is known to hold them, before the universe and owner rules.
+  if (etfRoot && sec === "STK" && !ref) {
+    const found = etf0dteShareClassification(pos, etfRoot, etf0dteDelivery, etf0dteKnownHoldings);
+    if (found) return found;
+  }
+
   const strategyName = option ? (under || ticker) : ticker;
-  const holds = new Set([...OPERATOR_HOLDS, ...drew]);
   const pinned = strategyName || ticker;
-  if (holds.has(pinned) || (!option && holds.has(ticker))) {
+  if (OPERATOR_HOLDS.has(pinned) && drew.has(pinned)) {
     return { ticker: pinned, bucket: "drew", reason: "operator_hold", owner: "drew" };
   }
   if ((ref.startsWith('ETF_LS|') || ref.startsWith('B5P|'))
@@ -191,12 +197,6 @@ export function classifyPosition(pos, {
   }
   if (ETF_LS_REFS.some((tag) => ref.includes(tag))) {
     return { ticker: under || ticker, bucket: "etf_ls", reason: "order_ref", owner: null };
-  }
-  // Ref-less SPY / QQQ / TSLA / NVDA / AMZN shares are etf-0dte's deliveries unless
-  // another book is known to hold them, before the universe and owner rules.
-  if (etfRoot && sec === "STK" && !ref) {
-    const found = etf0dteShareClassification(pos, etfRoot, etf0dteDelivery, etf0dteKnownHoldings);
-    if (found) return found;
   }
   if (letf.has(strategyName)) {
     return { ticker: strategyName, bucket: "etf_ls", reason: "etf_ls_universe", owner: null };

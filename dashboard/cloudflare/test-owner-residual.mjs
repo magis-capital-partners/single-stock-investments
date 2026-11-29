@@ -110,6 +110,18 @@ test("policy matches the owner-custody exclusions", () => {
   assert.equal(tagged.bucket, "drew");
 });
 
+test("only the configured Drew hold can override LS routing for TPL", () => {
+  const etfLsSymbols = ["TPL", "TPLX"];
+  const stock = { symbol: "TPL", secType: "STK", orderRef: "ETF_LS|MANUAL|BUY|TPL" };
+  const put = { symbol: "TPL", underlying: "TPL", secType: "OPT" };
+  const scoped = { etfLsSymbols, drewSymbols: ["TPL"] };
+
+  assert.equal(classifyPosition(stock, scoped).reason, "operator_hold");
+  assert.equal(classifyPosition(put, scoped).reason, "operator_hold");
+  assert.equal(classifyPosition(stock, { etfLsSymbols }).bucket, "etf_ls");
+  assert.equal(classifyPosition({ symbol: "TPLX", secType: "STK" }, scoped).bucket, "etf_ls");
+});
+
 test("drew symbols are sleeve stock holdings, and a shared name stays untagged", () => {
   const symbols = drewSymbolsFromSleeveRows([
     { owner: "drew", ticker: "IBKR", sec_type: "STK", classifier_reason: "drew_new" },
