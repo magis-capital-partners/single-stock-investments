@@ -16,8 +16,8 @@ handlers must not DELETE on the hot path.
 Retention runs ONCE per UTC day. It used to run on every deploy (up to 20 a
 day), which re-ran the portfolio ranking scans each time for a few dozen rows.
 The date of the last completed pass lives in ops_state (``prune:last_date``,
-migration 0019); a pass that fails or hits the daily quota does not record it,
-so the next deploy retries. Every statement's rows_read / rows_written come
+migration 0019). A failed pass leaves the date unchanged so scheduled
+maintenance or the next deploy can retry. Every statement's rows_read / rows_written come
 from D1's own result meta and are printed, with a machine-readable total on
 the last line (``D1_METRICS {...}``) for the deploy summary.
 """
@@ -324,15 +324,15 @@ class StatementMetrics:
 
 
 class WranglerD1:
-    def __init__(self, wrangler: Path, database: str, config: Path, metrics: StatementMetrics | None = None):
-        self.wrangler = str(wrangler)
+    def __init__(self, wrangler: Path, database: str, config: Path | None, metrics: StatementMetrics | None = None):
+        self.wrangler = ["node", str(wrangler)] if wrangler.suffix == ".js" else [str(wrangler)]
         self.database = database
-        self.config = str(config)
+        self.config = ["--config", str(config)] if config is not None else []
         self.metrics = metrics if metrics is not None else StatementMetrics()
 
     def query(self, sql: str) -> list[dict[str, Any]]:
         command = [
-            self.wrangler,
+            *self.wrangler,
             "d1",
             "execute",
             self.database,
@@ -340,11 +340,10 @@ class WranglerD1:
             "--yes",
             "--command",
             sql,
-            "--config",
-            self.config,
+            *self.config,
             "--json",
         ]
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)
         if result.returncode:
             # Both streams: --json errors (the quota among them) go to STDOUT,
             # and a wrangler update/deprecation notice on stderr must not

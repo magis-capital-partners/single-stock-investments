@@ -209,3 +209,22 @@ def test_d1_stage_runs_before_the_pages_deploy():
     assert names.index(
         "Apply D1 schema and synchronize current dashboard state"
     ) < names.index("Deploy Cloudflare Pages")
+
+def test_maintenance_targets_the_same_database_and_never_displaces_pages():
+    deploy = load(WORKFLOW)["jobs"]["build"]
+    workflow = load(WORKFLOW.with_name("dashboard-d1-maintenance.yml"))
+    events = workflow.get("on", workflow.get(True))
+    assert set(events) == {"schedule"}
+
+    maintenance = workflow["jobs"]["maintenance"]
+    assert maintenance["environment"] == deploy["environment"]["name"]
+    assert maintenance["concurrency"] == deploy["concurrency"]
+    assert maintenance["concurrency"]["queue"] == "max"
+    sync = next(step for step in maintenance["steps"] if step.get("id") == "d1")
+    pages = next(step for step in deploy["steps"] if step.get("id") == "cloudflare")
+    assert sync["env"]["DATABASE_NAME"] == pages["with"]["database-name"]
+    assert "d1_maintenance.py" in sync["run"]
+
+    all_steps = load(ACTION)["runs"]["steps"]
+    resources = next(step for step in all_steps if step.get("id") == "resources")
+    assert "d1 create" not in resources["run"]

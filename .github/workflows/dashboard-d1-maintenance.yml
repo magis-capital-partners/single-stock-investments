@@ -1,0 +1,59 @@
+name: Maintain Dashboard D1
+
+on:
+  schedule:
+    # Start after the UTC Free-tier quota resets, ahead of the Pages recovery run.
+    - cron: "17 0 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cloudflare-pages
+    # Deploys can also prune as a fallback. Serialize D1 maintenance with them
+    # without displacing an already queued deploy.
+    concurrency:
+      group: dashboard-deploy
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/deploy-cloudflare-dashboard/d1_budget.py
+            /.github/actions/deploy-cloudflare-dashboard/d1_maintenance.py
+            /_system/scripts/prune_cloudflare_d1.py
+            /dashboard/cloudflare/package.json
+            /dashboard/cloudflare/package-lock.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix dashboard/cloudflare
+      - name: Check capacity and retain dashboard history
+        id: d1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_NAME: ${{ vars.CLOUDFLARE_D1_DATABASE || 'single-stock-investments' }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          python .github/actions/deploy-cloudflare-dashboard/d1_maintenance.py \
+            --wrangler dashboard/cloudflare/node_modules/wrangler/bin/wrangler.js \
+            --database "$DATABASE_NAME"
+      - name: Write the daily retention marker
+        if: ${{ !cancelled() && steps.d1.outputs.pruned == 'true' }}
+        run: |
+          mkdir -p .deploy-gate-marker
+          printf 'D1 retention completed\n' > .deploy-gate-marker/retention
+      - name: Record D1 retention for the Pages recovery gate
+        if: ${{ !cancelled() && steps.d1.outputs.pruned == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .deploy-gate-marker
+          key: dashboard-d1-pruned-v1-${{ steps.d1.outputs.utc_date }}
