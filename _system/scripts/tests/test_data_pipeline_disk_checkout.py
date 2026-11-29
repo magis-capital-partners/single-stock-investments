@@ -485,6 +485,19 @@ def test_sparse_add_leaves_files_outside_the_checkout_in_the_index(tmp_path: Pat
     assert listed.startswith("S ")
 
 
+def test_activist_commits_leave_the_extraction_archive_to_its_own_lane():
+    commits = [s for s in _steps(_job("activist")) if s.get("uses") == "./.github/actions/commit-main"]
+    assert [s["name"] for s in commits] == [
+        "Commit SEC phase progress", "Commit fetch-phase progress", "Commit artifacts",
+    ]
+    assert all(s["with"]["preserve-company-cache"] == "false" for s in commits)
+    archive_steps = BACKFILL["jobs"]
+    assert any(
+        "company_source_cache.py pack" in str(step.get("run") or "")
+        for job in archive_steps.values() for step in job.get("steps", [])
+    )
+
+
 def test_activist_rebuild_keeps_the_document_registry_when_asked():
     registry = ["_system/scripts/build_document_registry.py"]
     assert registry in ci_rebuild_profile.PROFILES["activist"]

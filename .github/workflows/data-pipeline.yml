@@ -458,6 +458,9 @@ jobs:
         if: always() && steps.checkout_workspace.outcome == 'success'
         uses: ./.github/actions/commit-main
         with:
+          # Company-source-backfill owns the extraction archive. Keep the
+          # required private dashboard preservation without packing that archive here.
+          preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sec phase)"
       - id: phase_sites
         timeout-minutes: 17
@@ -480,6 +483,7 @@ jobs:
         if: always() && steps.checkout_workspace.outcome == 'success'
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sites, wires, discovery)"
       - id: phase_finalize
         timeout-minutes: 35
@@ -534,6 +538,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d)"
       # Runs after the commit and always, so it judges what actually shipped.
       # A job that is cancelled while pending never reaches this step -- which
