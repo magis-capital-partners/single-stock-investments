@@ -16,6 +16,7 @@ DEFAULT_SOURCE = ROOT / "dashboard"
 DEFAULT_OUTPUT = ROOT / "_cf_project" / "site"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 SKIP_DIRS = {"oauth-proxy", "functions", "cloudflare"}
+BUILD_INTERMEDIATES = {"data/dashboard_data.json", "data/insights.json"}
 SKIP_SUFFIXES = {".parquet", ".arrow"}
 ALLOWED_SUFFIXES = {".html", ".js", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".csv", ".xml"}
 PRIVATE_STATIC_PATHS = {
@@ -183,6 +184,9 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
             continue
         rel = path.relative_to(source)
         rel_posix = rel.as_posix()
+        if rel_posix in BUILD_INTERMEDIATES:
+            excluded.append({"path": rel_posix, "reason": "dashboard build intermediate"})
+            continue
         if any(part in SKIP_DIRS for part in rel.parts):
             excluded.append({"path": rel_posix, "reason": "deployment-control directory"})
             continue

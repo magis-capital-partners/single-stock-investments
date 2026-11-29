@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from _system.scripts.validate_dashboard_data import (
+    is_ignored_build_output,
     repository_file_exists,
     resolve_payload_path,
     retained_event_count_issue,
@@ -20,6 +21,21 @@ class RepositoryFileExistsTests(unittest.TestCase):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+
+    def test_git_size_scope_includes_unignored_and_force_staged_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.run_git(root, "init")
+            (root / ".gitignore").write_text("/dashboard_data.json\n/insights.json\n", encoding="utf-8")
+            for name in ("dashboard_data.json", "insights.json"):
+                path = root / name
+                path.write_text("{}", encoding="utf-8")
+                self.assertTrue(is_ignored_build_output(path, root))
+                self.run_git(root, "add", "-f", name)
+                self.assertFalse(is_ignored_build_output(path, root))
+            eligible = root / "ticker-shard.json"
+            eligible.write_text("{}", encoding="utf-8")
+            self.assertFalse(is_ignored_build_output(eligible, root))
 
     def test_tracked_sparse_file_counts_as_existing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

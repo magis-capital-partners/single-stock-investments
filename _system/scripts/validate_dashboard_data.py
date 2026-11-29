@@ -202,6 +202,20 @@ def sparse_checkout_enabled(root: Path = ROOT) -> bool:
     return result.returncode == 0 and result.stdout.strip().lower() == "true"
 
 
+def is_ignored_build_output(path: Path, root: Path = ROOT) -> bool:
+    """Git's normal ignore check excludes tracked files, even if a rule matches."""
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "--quiet", "--", path.relative_to(root).as_posix()],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode == 0
+    except (OSError, ValueError):
+        # Keep the size checks when Git cannot establish that the file is ignored.
+        return False
+
+
 def repository_file_exists(root: Path, relative_path: str) -> bool:
     """Accept a materialized file, or a tracked file omitted by sparse checkout."""
     normalized = str(relative_path).replace("\\", "/").lstrip("/")
@@ -339,7 +353,7 @@ def main() -> int:
             print(f"ERROR: {msg}", file=sys.stderr)
         return 1
 
-    if payload_path == DATA_PATH:
+    if payload_path == DATA_PATH and not is_ignored_build_output(payload_path):
         data_size = payload_path.stat().st_size
         if data_size > GITHUB_HARD_LIMIT_BYTES:
             errors.append(
@@ -382,15 +396,16 @@ def main() -> int:
 
     insights = {}
     if INSIGHTS_PATH.exists():
-        insights_size = INSIGHTS_PATH.stat().st_size
-        if insights_size >= GITHUB_HARD_LIMIT_BYTES:
-            errors.append(
-                f"insights.json is {insights_size / (1024 * 1024):.1f}MB and exceeds GitHub's 100MB limit"
-            )
-        elif insights_size >= 95 * 1024 * 1024:
-            warnings.append(
-                f"insights.json is {insights_size / (1024 * 1024):.1f}MB; reduce retained event history before it reaches 100MB"
-            )
+        if not is_ignored_build_output(INSIGHTS_PATH):
+            insights_size = INSIGHTS_PATH.stat().st_size
+            if insights_size >= GITHUB_HARD_LIMIT_BYTES:
+                errors.append(
+                    f"insights.json is {insights_size / (1024 * 1024):.1f}MB and exceeds GitHub's 100MB limit"
+                )
+            elif insights_size >= 95 * 1024 * 1024:
+                warnings.append(
+                    f"insights.json is {insights_size / (1024 * 1024):.1f}MB; reduce retained event history before it reaches 100MB"
+                )
         raw_insights = INSIGHTS_PATH.read_text(encoding="utf-8")
         if has_merge_conflict_markers(raw_insights):
             errors.append(f"{INSIGHTS_PATH} contains unresolved git merge conflict markers")
