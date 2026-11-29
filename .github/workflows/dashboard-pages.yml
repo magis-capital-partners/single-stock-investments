@@ -4,9 +4,8 @@ on:
   repository_dispatch:
     types: [market-risk-source-ready]
   # Recovery path after the 00:00 UTC D1 quota reset: retries D1 stages that a
-  # deploy deferred, and guarantees one retention pass per UTC day. Cheap when
-  # there is nothing to do: the deploy gate skips it unless the deploy inputs
-  # changed, a D1 stage is owed, or today's retention has not run. An off-peak
+  # deploy deferred. Standalone D1 maintenance normally prunes before this;
+  # the deploy gate also lets this run cover an outstanding retention pass. An off-peak
   # minute, because top-of-hour crons queue for hours here (00:15 fired ~04:45).
   schedule:
     - cron: "37 1 * * *"
@@ -322,11 +321,12 @@ jobs:
         needs.deploy-gate.outputs.should_deploy == 'true'
       )
     # One deploy at a time, never killed mid-flight (a D1 import or Pages
-    # upload cut in half helps nobody). A newer queued build replaces an older
-    # queued one, which is cancelled and never deploys.
+    # upload cut in half helps nobody). Share the queue with D1 maintenance;
+    # queued builds re-check their inputs before deploying.
     concurrency:
       group: dashboard-deploy
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     # Allow a cold restore of research and financial shards before D1 and Pages.
     # Per-file, startup-payload, privacy and source-integrity guards stay strict.

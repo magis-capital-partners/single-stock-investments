@@ -524,3 +524,46 @@ def test_alert_failures_are_warnings_never_errors(monkeypatch, capsys):
     monkeypatch.delenv("SLACK_WEBHOOK_URL")
     assert d1_alert.main(["--stages", "retention"]) == 0
     assert "SLACK_WEBHOOK_URL is not set" in capsys.readouterr().out
+
+def test_maintenance_at_storage_cap_never_starts_retention(monkeypatch, tmp_path, capsys):
+    maintenance = load_module("d1_maintenance", ACTION / "d1_maintenance.py")
+    monkeypatch.setattr(maintenance, "database_size", lambda *_: maintenance.FREE_LIMIT_BYTES)
+    monkeypatch.setattr(maintenance, "WranglerD1", lambda *_a, **_kw: pytest.fail("retention must not start"))
+    output = tmp_path / "output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert maintenance.main(["--wrangler", "wrangler.js", "--database", "ssi"]) == 1
+    assert "Retention blocked at the Free database cap" in capsys.readouterr().out
+    assert "pruned=false" in output.read_text()
+
+
+def test_maintenance_alerts_at_threshold_and_records_completed_retention(monkeypatch, tmp_path, capsys):
+    maintenance = load_module("d1_maintenance", ACTION / "d1_maintenance.py")
+    monkeypatch.setattr(maintenance, "database_size", lambda *_: maintenance.ALERT_BYTES)
+    monkeypatch.setattr(maintenance.d1_budget, "check", lambda *_: budget())
+    monkeypatch.setattr(maintenance, "WranglerD1", lambda *_a, **_kw: object())
+    monkeypatch.setattr(maintenance, "maintain", lambda *_: ("Retention completed.", True))
+    output = tmp_path / "output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert maintenance.main(["--wrangler", "wrangler.js", "--database", "ssi"]) == 1
+    assert "400,000,000-byte alert" in capsys.readouterr().out
+    assert "pruned=true" in output.read_text()
+
+
+def test_maintenance_checks_the_schema_and_budget_before_writing(monkeypatch):
+    maintenance = load_module("d1_maintenance", ACTION / "d1_maintenance.py")
+
+    class Database:
+        def tables(self):
+            return tables
+
+    monkeypatch.setattr(maintenance, "run_retention", lambda *_a, **_kw: pytest.fail("unexpected prune"))
+    tables = {"portfolio_ingest_nonces"}
+    moment = maintenance.datetime.now(maintenance.timezone.utc)
+    note, completed = maintenance.maintain(Database(), budget(), moment)
+    assert "missing SSI" in note and not completed
+
+    tables = maintenance.SSI_TABLES
+    note, completed = maintenance.maintain(Database(), budget(written=75_000), moment)
+    assert "daily account budget" in note and not completed

@@ -143,7 +143,7 @@ runs:
       shell: bash
       run: python _system/scripts/private_dashboard_assets.py
 
-    - name: Ensure Pages project and D1 database exist
+    - name: Resolve Pages project and existing SSI D1 database
       id: resources
       shell: bash
       env:
@@ -195,16 +195,13 @@ runs:
 
         DATABASE_ID="$(resolve_database_id)"
         if [ -z "$DATABASE_ID" ]; then
-          CREATE_LOG="$RUNNER_TEMP/cf-d1-create.log"
-          if ! "$WRANGLER" d1 create "$DATABASE_NAME" --location=enam \
-            >"$CREATE_LOG" 2>&1; then
-            if ! grep -Eqi 'already exists|300002' "$CREATE_LOG"; then
-              cat "$CREATE_LOG" >&2
-              exit 1
-            fi
-            echo "D1 database $DATABASE_NAME already exists; continuing."
-          fi
-          DATABASE_ID="$(resolve_database_id)"
+          echo "::error::Provision and verify the configured SSI D1 database before deploying."
+          exit 1
+        fi
+        # The reverse-split Worker has its own D1 and migrations.
+        if [ "$DATABASE_NAME" = 'single-stock-reverse-splits' ]; then
+          echo "::error::The reverse-split D1 cannot be used as the SSI dashboard database."
+          exit 1
         fi
 
         # Magis bucket already exists. Wrangler r2 list/create can fail when the
@@ -212,10 +209,6 @@ runs:
         # does not stay fail-closed.
         PRIVATE_ARCHIVE_READY=1
         echo "Binding PRIVATE_ARTIFACTS to $PRIVATE_BUCKET."
-        if [ -z "$DATABASE_ID" ]; then
-          echo "Cloudflare did not return a database ID for $DATABASE_NAME" >&2
-          exit 1
-        fi
 
         jq -n \
           --arg name "$PROJECT_NAME" \
