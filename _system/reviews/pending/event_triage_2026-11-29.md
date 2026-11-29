@@ -1,7 +1,7 @@
 # Event triage — human review queue
 
-**Date:** 2026-11-26
-**Rows:** 2313
+**Date:** 2026-11-29
+**Rows:** 2289
 
 | Date | Ticker | Source | Tier | Materiality | Rules | Title |
 |------|--------|--------|------|-------------|-------|-------|
@@ -30,41 +30,41 @@
 | 2026-10-31 | ROAD | news | context | 32 | rule_conflict, activist_cross_link, neutral_low_impact | Construction Partners (ROAD) After Strong Q3 And Higher Outl |
 | 2026-10-31 | SBUX | news | context | 32 | rule_conflict, activist_cross_link, neutral_low_impact | Starbucks: 3 Key Takeaways for Long-Term Investors |
 | 2026-10-31 | DG | news | context | 32 | rule_conflict, activist_cross_link, neutral_low_impact | Is Dollar General (DG) Cheap After Raising Its Outlook And E |
-| 2026-10-28 | AMZN | video_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Bill Ackman: Is Permanent Capital an Investor’s Biggest Edge |
-| 2026-10-28 | MSFT | video_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Bill Ackman: Is Permanent Capital an Investor’s Biggest Edge |
-| 2026-10-27 | BEN | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | Franklin Resources, Inc. — SC 13D/A |
-| 2026-10-27 | LBRDK | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | Liberty Broadband Corporation — SC 13D/A |
-| 2026-10-27 | OXY | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | OXY USA Inc — SC 13D/A |
-| 2026-10-27 | WMT | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | Walmart Inc — SC 13D/A |
-| 2026-10-27 | WMT | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | PX14A6G · WMT · 2025-05-27 |
-| 2026-10-27 | HON | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | Honeywell International Inc. — SC 13D/A |
-| 2026-10-27 | HON | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | SC 13D/A · HON · 2021-01-12 |
-| 2026-10-27 | TSN | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | TYSON LIMITED PARTNERSHIP — SC 13D/A |
-| 2026-10-27 | TSN | third_party | context | 21 | rule_conflict, activist_cross_link, neutral_low_impact | Tyson Limited Partnership (IRS I.D. #71-0692500) — SC 13D/A |
-| 2026-10-27 | JOE | vic_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01-Douglas-Dynamics |
-| 2026-10-27 | JOE | vic_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01-cleveland-cliffs |
-| 2026-10-27 | JOE | vic_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01-greencore-group |
-| 2026-10-27 | JOE | vic_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01_ICT_International_Container_Terminal_Services_Inc |
-| 2026-10-27 | JOE | vic_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 02-polypid |
-| 2026-10-27 | WMT | vic_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 02-pattern-group |
-| 2026-10-27 | MP | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | JHL Capital Group — SC 13D/A |
-| 2026-10-27 | MP | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | QVT (+4) — SC 13D/A |
-| 2026-10-27 | CART | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
-| 2026-10-27 | CART | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | SEQUOIA CAPITAL GLOBAL GROWTH FUND II, L.P. (... — SC 13D/A |
-| 2026-10-27 | LBRDK | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | John C. Malone — SC 13D/A |
-| 2026-10-27 | LBRDK | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Ronald A. Duncan — SC 13D/A |
-| 2026-10-27 | RKT | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Daniel Gilbert Trust #1 u/a/d 8/23/16 — SC 13D/A |
-| 2026-10-27 | RKT | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | ValueAct Capital — SC 13D/A |
-| 2026-10-27 | LCID | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | The Public Investment Fund — SC 13D/A |
-| 2026-10-27 | OXY | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | OLCV Net Power, LLC — SC 13D |
-| 2026-10-27 | WMT | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Walton Enterprises, LLC — SC 13D/A |
-| 2026-10-27 | NVTS | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Capricorn-Libra Investment Group, L.P. — SC 13D |
-| 2026-10-27 | NVTS | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13G/A |
-| 2026-10-27 | NVTS | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Singh Ranbir — SC 13D/A |
-| 2026-10-27 | TSN | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Mariner Research — DEFA14A |
-| 2026-10-27 | TKO | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
-| 2026-10-27 | TKO | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Silver (+1) — SC 13D/A |
-| 2026-10-27 | LUV | third_party | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — SC 13D/A |
+| 2026-10-28 | AMZN | video_research | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Bill Ackman: Is Permanent Capital an Investor’s Biggest Edge |
+| 2026-10-28 | MSFT | video_research | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Bill Ackman: Is Permanent Capital an Investor’s Biggest Edge |
+| 2026-10-27 | BEN | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | Franklin Resources, Inc. — SC 13D/A |
+| 2026-10-27 | LBRDK | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | Liberty Broadband Corporation — SC 13D/A |
+| 2026-10-27 | OXY | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | OXY USA Inc — SC 13D/A |
+| 2026-10-27 | WMT | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | Walmart Inc — SC 13D/A |
+| 2026-10-27 | WMT | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | PX14A6G · WMT · 2025-05-27 |
+| 2026-10-27 | HON | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | Honeywell International Inc. — SC 13D/A |
+| 2026-10-27 | HON | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | SC 13D/A · HON · 2021-01-12 |
+| 2026-10-27 | TSN | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | TYSON LIMITED PARTNERSHIP — SC 13D/A |
+| 2026-10-27 | TSN | third_party | context | 16 | rule_conflict, activist_cross_link, neutral_low_impact | Tyson Limited Partnership (IRS I.D. #71-0692500) — SC 13D/A |
+| 2026-10-27 | MP | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | JHL Capital Group — SC 13D/A |
+| 2026-10-27 | MP | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | QVT (+4) — SC 13D/A |
+| 2026-10-27 | JOE | vic_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01-Douglas-Dynamics |
+| 2026-10-27 | JOE | vic_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01-cleveland-cliffs |
+| 2026-10-27 | JOE | vic_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01-greencore-group |
+| 2026-10-27 | JOE | vic_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01_ICT_International_Container_Terminal_Services_Inc |
+| 2026-10-27 | JOE | vic_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 02-polypid |
+| 2026-10-27 | CART | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | SEQUOIA CAPITAL GLOBAL GROWTH FUND II, L.P. (... — SC 13D/A |
+| 2026-10-27 | LBRDK | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | John C. Malone — SC 13D/A |
+| 2026-10-27 | LBRDK | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Ronald A. Duncan — SC 13D/A |
+| 2026-10-27 | RKT | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Daniel Gilbert Trust #1 u/a/d 8/23/16 — SC 13D/A |
+| 2026-10-27 | LCID | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | The Public Investment Fund — SC 13D/A |
+| 2026-10-27 | OXY | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | OLCV Net Power, LLC — SC 13D |
+| 2026-10-27 | WMT | vic_research | context | 4 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 02-pattern-group |
+| 2026-10-27 | WMT | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Walton Enterprises, LLC — SC 13D/A |
+| 2026-10-27 | NVTS | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Capricorn-Libra Investment Group, L.P. — SC 13D |
+| 2026-10-27 | NVTS | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Singh Ranbir — SC 13D/A |
+| 2026-10-27 | TSN | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Mariner Research — DEFA14A |
+| 2026-10-27 | TKO | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Silver (+1) — SC 13D/A |
+| 2026-10-27 | CART | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
+| 2026-10-27 | RKT | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | ValueAct Capital — SC 13D/A |
+| 2026-10-27 | NVTS | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13G/A |
+| 2026-10-27 | TKO | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
+| 2026-10-27 | LUV | third_party | context | 3 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — SC 13D/A |
 | 2026-10-25 | CHTR | vic_research | context | 20 | rule_conflict, activist_cross_link, neutral_low_impact | 07-Charter-Communications |
 | 2026-10-25 | DLTR | vic_research | context | 20 | rule_conflict, activist_cross_link, neutral_low_impact | DLTR - 03-dollar-tree |
 | 2026-10-25 | LLY | vic_research | context | 20 | rule_conflict, activist_cross_link, neutral_low_impact | 05-Eli-Lilly-LLY-9821723250_1e07 |
