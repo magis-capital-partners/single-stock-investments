@@ -1,4 +1,4 @@
-# ABBV - Thematic context (2026-11-28)
+# ABBV - Thematic context (2026-11-29)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -11,8 +11,8 @@
 | VIX index level | 23.809999465942383 | 2026-11-27 | +38.5% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -1.61 | 2026-11-27 | -235.3% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 31.91 | 2026-11-27 | +112.5% | up | no (context) |
-| AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
+| AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | XLV health-care ETF (USD) | 184.1999969482422 | 2026-11-27 | +16.3% | up | no (context) |
 | XBI biotech ETF (USD) | 158.5 | 2026-11-27 | +29.0% | up | no (context) |
 | US Treasury 10Y yield (%) | 4.935999870300293 | 2026-11-27 | +23.5% | up | no (context) |

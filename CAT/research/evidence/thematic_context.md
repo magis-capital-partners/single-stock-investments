@@ -1,4 +1,4 @@
-# CAT - Thematic context (2026-11-28)
+# CAT - Thematic context (2026-11-29)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -11,8 +11,8 @@
 | VIX index level | 23.809999465942383 | 2026-11-27 | +38.5% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -1.61 | 2026-11-27 | -235.3% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 31.91 | 2026-11-27 | +112.5% | up | no (context) |
-| AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
+| AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | PPI: crushed and broken limestone mining (index) | 527.386 | 2026-10-01 | +5.5% | up | no (context) |
 | PPI: construction sand and gravel mining (index) | 612.406 | 2026-10-01 | +7.5% | up | no (context) |
 | PPI: construction sand, gravel and crushed stone (index) | 562.372 | 2026-10-01 | +6.1% | up | no (context) |

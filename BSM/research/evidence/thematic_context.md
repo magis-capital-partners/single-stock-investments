@@ -1,4 +1,4 @@
-# BSM - Thematic context (2026-11-28)
+# BSM - Thematic context (2026-11-29)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -11,8 +11,8 @@
 | VIX index level | 23.809999465942383 | 2026-11-27 | +38.5% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -1.61 | 2026-11-27 | -235.3% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 31.91 | 2026-11-27 | +112.5% | up | no (context) |
-| AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
+| AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | WTI crude (USD/bbl) | 83.08000183105469 | 2026-11-27 | +41.7% | up | no (context) |
 | Natural gas (USD/MMBtu; spot or futures fallback) | 3.490999937057495 | 2026-11-27 | -23.4% | down | no (context) |
 | Permian crude / oil-gas activity proxy | 111.4112 | 2026-10-01 | +8.5% | up | no (context) |

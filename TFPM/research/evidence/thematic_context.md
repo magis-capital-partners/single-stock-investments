@@ -1,4 +1,4 @@
-# TFPM - Thematic context (2026-11-28)
+# TFPM - Thematic context (2026-11-29)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -11,9 +11,9 @@
 | VIX index level | 23.809999465942383 | 2026-11-27 | +38.5% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -1.61 | 2026-11-27 | -235.3% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 31.91 | 2026-11-27 | +112.5% | up | no (context) |
-| AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| Gold futures (GC, USD/troy oz) | 3639.60009765625 | 2026-11-27 | -12.6% | down | no (context) |
+| AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Gold futures (GC, USD/troy oz) | 3668.5 | 2026-11-27 | -11.9% | down | no (context) |
 | GDX miners ETF (USD) | 79.18000030517578 | 2026-11-27 | -2.9% | down | no (context) |
 | GDX / GLD ratio (miners vs bullion) | 0.2368 | 2026-11-27 | +11.2% | up | no (context) |
 
