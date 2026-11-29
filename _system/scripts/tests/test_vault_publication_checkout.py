@@ -146,6 +146,7 @@ def test_publication_only_is_opt_in_and_the_three_loops_use_it():
     assert preserve["with"]["preserve-company-cache"] == "${{ inputs.preserve-company-cache }}"
 
     opted = set()
+    archive_owned_elsewhere = set(LOOPS.items()) | {("data-pipeline.yml", "activist")}
     for path in sorted(WORKFLOWS.glob("*.yml")):
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         for job_name, job in (document.get("jobs") or {}).items():
@@ -158,7 +159,7 @@ def test_publication_only_is_opt_in_and_the_three_loops_use_it():
                     opted.add(path.name)
                 if uses.endswith("commit-main"):
                     cache = (step.get("with") or {}).get("preserve-company-cache")
-                    if path.name in LOOPS and job_name == LOOPS[path.name]:
+                    if (path.name, job_name) in archive_owned_elsewhere:
                         assert str(cache).lower() == "false", path.name
                     elif cache is not None:
                         raise AssertionError(f"{path.name}:{job_name} sets preserve-company-cache")
