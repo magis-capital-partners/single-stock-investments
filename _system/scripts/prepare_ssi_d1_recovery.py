@@ -188,13 +188,31 @@ def ordered_rows(db: sqlite3.Connection, table: str) -> sqlite3.Cursor:
     metadata = db.execute("SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ?", (table,)).fetchone()
     if table == "sqlite_sequence":
         return db.execute("SELECT name, seq FROM sqlite_sequence ORDER BY name")
-    order_by = "rowid"
+    order_by = "id" if table == "fl_revisions" else "rowid"
     if metadata[0]:
         pk = sorted(
             (row[5], row[1]) for row in db.execute(f"PRAGMA table_info({identifier(table)})") if row[5]
         )
         order_by = ", ".join(identifier(name) for _, name in pk)
     return db.execute(f"SELECT * FROM {identifier(table)} ORDER BY {order_by}")
+
+
+
+def import_rows(db: sqlite3.Connection, table: str) -> sqlite3.Cursor:
+    if table != "fl_revisions":
+        return ordered_rows(db, table)
+    # Revision parents must already exist when each file commits. The table
+    # can be larger than one D1 import part.
+    return db.execute("""
+        WITH RECURSIVE revision_tree(id, depth) AS (
+            SELECT id, 0 FROM fl_revisions WHERE previous_revision IS NULL
+            UNION ALL
+            SELECT child.id, parent.depth + 1 FROM fl_revisions child
+            JOIN revision_tree parent ON parent.id = child.previous_revision
+        )
+        SELECT r.* FROM fl_revisions r JOIN revision_tree t ON t.id = r.id
+        ORDER BY t.depth, r.id
+    """)
 
 
 def literal(value: None | int | float | str | bytes) -> str:
@@ -291,21 +309,9 @@ def export_restore(db: sqlite3.Connection, output: Path, limit: int) -> list[dic
     files.flush()
     for table in table_order(db, tables):
         cost = 1 + len(db.execute(f"PRAGMA index_list({identifier(table)})").fetchall())
-        rows = ordered_rows(db, table)
-        self_references = any(row[2] == table for row in db.execute(f"PRAGMA foreign_key_list({identifier(table)})"))
-        dependent_rows: list[str] = []
-        dependent_cost = 0
-        for row in rows:
+        for row in import_rows(db, table):
             statements, scratch_writes = row_sql(table, row)
-            if self_references:
-                dependent_rows.extend(statements)
-                dependent_cost += cost + scratch_writes
-            else:
-                files.add(statements, cost + scratch_writes)
-        if dependent_rows:
-            # A revision chain can have deferred FK references. Keep the
-            # table in one transaction and let the local restore verify it.
-            files.add(dependent_rows, dependent_cost)
+            files.add(statements, cost + scratch_writes)
     if files.statements:
         files.flush()
     if "sqlite_sequence" in table_names(db):
@@ -323,6 +329,7 @@ def export_restore(db: sqlite3.Connection, output: Path, limit: int) -> list[dic
 
 def verify_restore(output: Path, parts: list[dict], source: sqlite3.Connection, tables: set[str], target: Path) -> None:
     with closing(sqlite3.connect(target)) as db:
+        db.execute("PRAGMA temp_store = MEMORY")
         db.execute("PRAGMA foreign_keys = ON")
         for part in parts:
             with (output / part["file"]).open(encoding="utf-8", newline="") as handle:
@@ -330,24 +337,92 @@ def verify_restore(output: Path, parts: list[dict], source: sqlite3.Connection, 
         verify_integrity(db)
         if schema_objects(source).items() - schema_objects(db).items():
             raise RecoveryError("The local restore differs from the retained schema.")
-        for table in tables | {"sqlite_sequence"}:
-            if any(before != after for before, after in zip_longest(ordered_rows(source, table), ordered_rows(db, table))):
-                raise RecoveryError(f"The local restore differs from retained data in {table}.")
+        compare_rows(source, db, tables | {"sqlite_sequence"})
 
 
-def prepare(source: Path, output: Path, limit: int) -> dict:
+
+def compare_rows(source: sqlite3.Connection, restored: sqlite3.Connection, tables: set[str]) -> None:
+    for table in tables:
+        existing = ordered_rows(source, table)
+        reloaded = ordered_rows(restored, table)
+        if any(before != after for before, after in zip_longest(existing, reloaded)):
+            raise RecoveryError(f"The local restore differs from retained data in {table}.")
+
+
+def write_json(path: Path, payload: dict) -> None:
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def app_tables(db: sqlite3.Connection) -> set[str]:
+    return {name for kind, name, _ in schema_objects(db) if kind == "table"}
+
+
+def copy_fund_letters(source: sqlite3.Connection, target: sqlite3.Connection, tables: set[str]) -> list[str]:
+    migrations = sorted(MIGRATIONS.glob("*_fund_letter*.sql"))
+    if not migrations or not tables:
+        raise RecoveryError("The source or repository has no Fund Letters schema.")
+    target.execute("PRAGMA foreign_keys = ON")
+    target.execute(schema_objects(source)[("table", "d1_migrations", "d1_migrations")])
+    for migration in migrations:
+        target.executescript(migration.read_text(encoding="utf-8"))
+    source_objects = {key for key in schema_objects(source) if key[2] in tables or key[1].startswith("fl_")}
+    target_objects = set(schema_objects(target)) - {("table", "d1_migrations", "d1_migrations")}
+    if source_objects != target_objects:
+        raise RecoveryError("The dedicated Fund Letters migrations do not cover the captured schema.")
+
+    names = [migration.name for migration in migrations]
+    placeholders = ", ".join("?" for _ in names)
+    with target:
+        target.executemany(
+            "INSERT INTO d1_migrations (id, name, applied_at) VALUES (?, ?, ?)",
+            source.execute(f"SELECT id, name, applied_at FROM d1_migrations WHERE name IN ({placeholders}) ORDER BY id", names),
+        )
+        for table in table_order(source, tables):
+            columns = source.execute(f"PRAGMA table_info({identifier(table)})").fetchall()
+            values = ", ".join("?" for _ in columns)
+            target.executemany(f"INSERT INTO {identifier(table)} VALUES ({values})", import_rows(source, table))
+
+    verify_integrity(target)
+    compare_rows(source, target, tables)
+    return names
+
+
+def package_restore(db: sqlite3.Connection, output: Path, verify_target: Path, report: dict, limit: int) -> dict:
+    tables = app_tables(db)
+    verify_integrity(db)
+    db.execute("VACUUM")
+    page_count = db.execute("PRAGMA page_count").fetchone()[0]
+    page_size = db.execute("PRAGMA page_size").fetchone()[0]
+    report.update({"retained": table_inventory(db, tables), "compacted_bytes": page_count * page_size})
+    if report["compacted_bytes"] >= TARGET_BYTES:
+        write_json(output / "inventory.json", report)
+        raise RecoveryError(f"The compacted copy is {report['compacted_bytes']:,} bytes. Review inventory.json before loading D1.")
+    parts = export_restore(db, output, limit)
+    verify_restore(output, parts, db, tables, verify_target)
+    verified_bytes = verify_target.stat().st_size
+    if verified_bytes >= TARGET_BYTES:
+        write_json(output / "inventory.json", report)
+        raise RecoveryError(f"The verified restore is {verified_bytes:,} bytes, over the recovery target.")
+    report.update({"restored_bytes": verified_bytes, "parts": parts})
+    write_json(output / "manifest.json", report)
+    return report
+
+
+def prepare(source: Path, output: Path, limit: int, *, split_fund_letters: bool = False) -> dict:
     if source.is_relative_to(ROOT) or output.is_relative_to(ROOT):
         raise RecoveryError("Use a private directory outside the repository for SQL exports and restore files.")
     if not source.is_file():
         raise RecoveryError("The SQL export does not exist.")
     output.mkdir(mode=0o700)
-    with TemporaryDirectory(prefix=".work-", dir=output) as scratch:
-        with closing(sqlite3.connect(Path(scratch) / "source.sqlite")) as db:
+    with TemporaryDirectory(prefix=".work-", dir=output) as scratch_path:
+        scratch = Path(scratch_path)
+        with closing(sqlite3.connect(scratch / "source.sqlite")) as db:
+            db.execute("PRAGMA temp_store = MEMORY")
             load_export(db, source)
             db.execute("PRAGMA foreign_keys = ON")
             migrations = migrate(db, sorted(MIGRATIONS.glob("*.sql")))
             verify_integrity(db)
-            tables = {name for kind, name, _ in schema_objects(db) if kind == "table"}
+            tables = app_tables(db)
             before = table_inventory(db, tables)
             book = latest_book(db)
             now = datetime.now(timezone.utc)
@@ -355,26 +430,43 @@ def prepare(source: Path, output: Path, limit: int) -> dict:
                 run_retention(LocalD1(db), today=now.date().isoformat(), now=now.strftime("%Y-%m-%dT%H:%M:%SZ"), force=True)
             if latest_book(db) != book:
                 raise RecoveryError("Retention changed the latest complete IBKR book.")
-            verify_integrity(db)
-            after = table_inventory(db, tables)
-            db.execute("VACUUM")
-            source_bytes = db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
             report = {
                 "version": 1, "prepared_at_utc": now.isoformat(), "migrations": migrations,
-                "book": book, "before": before, "retained": after, "compacted_bytes": source_bytes,
+                "book": book, "before": before,
             }
-            if source_bytes >= TARGET_BYTES:
-                (output / "inventory.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-                raise RecoveryError(f"The compacted copy is {source_bytes:,} bytes. Review inventory.json before loading D1.")
-            parts = export_restore(db, output, limit)
-            restored = Path(scratch) / "restored.sqlite"
-            verify_restore(output, parts, db, tables, restored)
-        verified_bytes = restored.stat().st_size
-        if verified_bytes >= TARGET_BYTES:
-            raise RecoveryError(f"The verified restore is {verified_bytes:,} bytes, over the recovery target.")
-    report.update({"restored_bytes": verified_bytes, "parts": parts})
-    (output / "manifest.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return report
+            if not split_fund_letters:
+                return package_restore(db, output, scratch / "restored.sqlite", report, limit)
+
+            if db.execute("SELECT 1 FROM fl_settings WHERE key='dedicated_database_required'").fetchone():
+                raise RecoveryError("Use the combined source for the Fund Letters split.")
+            letter_tables = {table for table in tables if table.startswith("fl_")}
+            letters_dir = output / "fund-letters"
+            dashboard_dir = output / "dashboard"
+            letters_dir.mkdir(mode=0o700)
+            dashboard_dir.mkdir(mode=0o700)
+            with closing(sqlite3.connect(scratch / "letters.sqlite")) as letters:
+                letters.execute("PRAGMA temp_store = MEMORY")
+                letter_migrations = copy_fund_letters(db, letters, letter_tables)
+                letter_report = {
+                    "version": 1, "prepared_at_utc": now.isoformat(), "migrations": letter_migrations,
+                    "before": {table: before[table] for table in sorted(letter_tables)},
+                }
+                letter_bundle = package_restore(letters, letters_dir, scratch / "letters-verified.sqlite", letter_report, limit)
+            with db:
+                for table in reversed(table_order(db, letter_tables)):
+                    db.execute(f"DELETE FROM {identifier(table)}")
+                db.execute("INSERT INTO fl_settings VALUES ('dedicated_database_required', '1')")
+            dashboard_bundle = package_restore(db, dashboard_dir, scratch / "dashboard-verified.sqlite", report, limit)
+            result = {
+                "version": 1, "layout": "split-fund-letters", "book": book, "prepared_at_utc": now.isoformat(),
+                "components": {
+                    name: {"manifest": f"{name}/manifest.json", "restored_bytes": bundle["restored_bytes"],
+                           "part_count": len(bundle["parts"])}
+                    for name, bundle in (("dashboard", dashboard_bundle), ("fund-letters", letter_bundle))
+                },
+            }
+            write_json(output / "manifest.json", result)
+            return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -382,11 +474,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", type=Path, required=True, help="Local SQL file from the trusted SSI D1 export")
     parser.add_argument("--output", type=Path, required=True, help="New directory within a private location")
     parser.add_argument("--max-writes-per-file", type=int, default=20_000)
+    parser.add_argument("--split-fund-letters", action="store_true", help="Prepare independent dashboard and Fund Letters restores")
     args = parser.parse_args(argv)
     if not 100 <= args.max_writes_per_file < 70_000:
         parser.error("--max-writes-per-file must be at least 100 and below the 70,000-row account guard")
     try:
-        report = prepare(args.source.resolve(), args.output.resolve(), args.max_writes_per_file)
+        report = prepare(
+            args.source.resolve(), args.output.resolve(), args.max_writes_per_file,
+            split_fund_letters=args.split_fund_letters,
+        )
     except RecoveryError as error:
         print(f"D1 preparation stopped. {error}", file=sys.stderr)
         return 1
@@ -394,7 +490,11 @@ def main(argv: list[str] | None = None) -> int:
         # SQLite errors from malformed exports can quote private row data.
         print(f"D1 preparation stopped ({type(error).__name__}). Check the private export and output path.", file=sys.stderr)
         return 1
-    print(f"Validated {len(report['parts'])} import files. Restored size {report['restored_bytes']:,} bytes.")
+    if args.split_fund_letters:
+        for name, bundle in report["components"].items():
+            print(f"{name}: validated {bundle['part_count']} files. Restored size {bundle['restored_bytes']:,} bytes.")
+    else:
+        print(f"Validated {len(report['parts'])} import files. Restored size {report['restored_bytes']:,} bytes.")
     print(f"Latest complete IBKR session {report['book']['session_date']}.")
     return 0
 

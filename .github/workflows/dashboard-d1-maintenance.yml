@@ -57,3 +57,14 @@ jobs:
         with:
           path: .deploy-gate-marker
           key: dashboard-d1-pruned-v1-${{ steps.d1.outputs.utc_date }}
+      - name: Check dedicated Fund Letters capacity
+        if: ${{ !cancelled() && vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_NAME: ${{ vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          python .github/actions/deploy-cloudflare-dashboard/d1_maintenance.py \
+            --wrangler dashboard/cloudflare/node_modules/wrangler/bin/wrangler.js \
+            --database "$DATABASE_NAME" --check

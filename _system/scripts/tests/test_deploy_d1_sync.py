@@ -567,3 +567,15 @@ def test_maintenance_checks_the_schema_and_budget_before_writing(monkeypatch):
     tables = maintenance.SSI_TABLES
     note, completed = maintenance.maintain(Database(), budget(written=75_000), moment)
     assert "daily account budget" in note and not completed
+
+
+def test_contract_migrations_and_seed_target_distinct_bindings(tmp_path):
+    cloud = FakeCloud(ops_state={"sleeve:sql_sha256": SLEEVE_HASH, "prune:last_date": TODAY})
+    sync = sync_with(cloud, tmp_path, fund_letters=True)
+
+    sync.run()
+
+    migration_targets = [call[4] for call in cloud.calls if cloud.kind(call) == "migrations"]
+    assert migration_targets == ["DB", "FUND_LETTERS_DB"]
+    sync_reads = [call for call in cloud.calls if cloud.kind(call) == "query"]
+    assert sync_reads and all(call[3] == "DB" for call in sync_reads)

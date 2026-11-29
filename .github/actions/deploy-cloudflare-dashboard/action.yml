@@ -9,6 +9,10 @@ inputs:
     description: Cloudflare D1 database name
     required: false
     default: single-stock-investments
+  fund-letters-database-name:
+    description: Name of the verified dedicated Fund Letters D1 database
+    required: false
+    default: ""
   private-artifacts-bucket:
     description: Private R2 bucket for immutable portfolio evidence
     required: false
@@ -149,6 +153,7 @@ runs:
       env:
         PROJECT_NAME: ${{ inputs.project-name }}
         DATABASE_NAME: ${{ inputs.database-name }}
+        FUND_LETTERS_DATABASE_NAME: ${{ inputs.fund-letters-database-name }}
         INGEST_WORKER_NAME: ${{ inputs.ingest-worker-name }}
         PRIVATE_BUCKET: ${{ inputs.private-artifacts-bucket }}
       run: |
@@ -181,10 +186,9 @@ runs:
           fi
         fi
 
+        databases="$("$WRANGLER" d1 list --json)"
         resolve_database_id() {
-          local databases
-          databases="$("$WRANGLER" d1 list --json 2>/dev/null || true)"
-          jq -r --arg name "$DATABASE_NAME" '
+          jq -r --arg name "$1" '
             (if type == "array" then .
              elif type == "object" then (.result // [])
              else [] end)
@@ -193,7 +197,7 @@ runs:
           ' <<<"$databases" | head -n1
         }
 
-        DATABASE_ID="$(resolve_database_id)"
+        DATABASE_ID="$(resolve_database_id "$DATABASE_NAME")"
         if [ -z "$DATABASE_ID" ]; then
           echo "::error::Provision and verify the configured SSI D1 database before deploying."
           exit 1
@@ -202,6 +206,18 @@ runs:
         if [ "$DATABASE_NAME" = 'single-stock-reverse-splits' ]; then
           echo "::error::The reverse-split D1 cannot be used as the SSI dashboard database."
           exit 1
+        fi
+
+        FUND_LETTERS_DATABASE_ID=""
+        if [ -n "$FUND_LETTERS_DATABASE_NAME" ]; then
+          FUND_LETTERS_DATABASE_ID="$(resolve_database_id "$FUND_LETTERS_DATABASE_NAME")"
+          if [ -z "$FUND_LETTERS_DATABASE_ID" ] || [ "$FUND_LETTERS_DATABASE_ID" = "$DATABASE_ID" ] ||
+             [ "$FUND_LETTERS_DATABASE_NAME" = 'single-stock-reverse-splits' ]; then
+            echo "::error::Fund Letters needs a pre-provisioned D1 distinct from SSI and reverse splits."
+            exit 1
+          fi
+          mkdir -p _cf_project/fund-letters-migrations
+          cp dashboard/cloudflare/migrations/*_fund_letter*.sql _cf_project/fund-letters-migrations/
         fi
 
         # Magis bucket already exists. Wrangler r2 list/create can fail when the
@@ -214,6 +230,8 @@ runs:
           --arg name "$PROJECT_NAME" \
           --arg database_name "$DATABASE_NAME" \
           --arg database_id "$DATABASE_ID" \
+          --arg letters_name "$FUND_LETTERS_DATABASE_NAME" \
+          --arg letters_id "$FUND_LETTERS_DATABASE_ID" \
           --arg private_bucket "$PRIVATE_BUCKET" \
           --argjson archive "$PRIVATE_ARCHIVE_READY" \
           '{
@@ -223,12 +241,17 @@ runs:
             pages_build_output_dir: "./site",
             services: [{ binding: "REVERSE_SPLITS", service: "single-stock-reverse-split-live" }],
             r2_buckets: [{ binding: "RS_PILOT_EVIDENCE", bucket_name: "single-stock-reverse-splits-evidence" }],
-            d1_databases: [{
+            d1_databases: ([{
               binding: "DB",
               database_name: $database_name,
               database_id: $database_id,
               migrations_dir: "../dashboard/cloudflare/migrations"
-            }]
+            }] + (if $letters_id != "" then [{
+              binding: "FUND_LETTERS_DB",
+              database_name: $letters_name,
+              database_id: $letters_id,
+              migrations_dir: "./fund-letters-migrations"
+            }] else [] end))
           } | .r2_buckets += (if $archive == 1 then [{ binding: "PRIVATE_ARTIFACTS", bucket_name: $private_bucket }] else [] end)' \
           > _cf_project/wrangler.jsonc
         jq -n \
@@ -248,6 +271,7 @@ runs:
             }]
           }' > _cf_project/wrangler.market-risk.jsonc
         echo "database_id=$DATABASE_ID" >> "$GITHUB_OUTPUT"
+        echo "fund_letters_database_id=$FUND_LETTERS_DATABASE_ID" >> "$GITHUB_OUTPUT"
 
     # Budget guard, migrations, then the three write stages -- each gated so a
     # deploy with nothing new writes nothing: the sleeve book only when its SQL
@@ -263,11 +287,20 @@ runs:
       id: d1
       shell: bash
       env:
-        DATABASE_NAME: ${{ inputs.database-name }}
         FULL_RESYNC: ${{ inputs.full-resync }}
+        FUND_LETTERS_DATABASE_ID: ${{ steps.resources.outputs.fund_letters_database_id }}
       run: |
         set -euo pipefail
-        python .github/actions/deploy-cloudflare-dashboard/d1_sync.py           --wrangler dashboard/cloudflare/node_modules/.bin/wrangler           --config _cf_project/wrangler.jsonc           --database DB           --workdir "$RUNNER_TEMP/d1-sync"           --full-resync "$FULL_RESYNC"
+        args=()
+        if [ -n "$FUND_LETTERS_DATABASE_ID" ]; then
+          args+=(--fund-letters)
+        fi
+        python .github/actions/deploy-cloudflare-dashboard/d1_sync.py \
+          --wrangler dashboard/cloudflare/node_modules/.bin/wrangler \
+          --config _cf_project/wrangler.jsonc \
+          --database DB \
+          --workdir "$RUNNER_TEMP/d1-sync" \
+          --full-resync "$FULL_RESYNC" "${args[@]}"
 
     - name: Configure private Pages secrets and deploy signed market-risk ingest Worker
       shell: bash

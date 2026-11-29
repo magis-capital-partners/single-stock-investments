@@ -1,4 +1,5 @@
 import hashlib
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 from _system.scripts import prepare_ssi_d1_recovery as recovery
 
 
-def make_export(path: Path, *, foreign_migration: bool = False) -> tuple[str, bytes]:
+def make_export(path: Path, *, foreign_migration: bool = False, letter_revisions: int = 0) -> tuple[str, bytes]:
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute("CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TEXT DEFAULT CURRENT_TIMESTAMP)")
         for migration in sorted(recovery.MIGRATIONS.glob("*.sql")):
@@ -40,6 +41,21 @@ def make_export(path: Path, *, foreign_migration: bool = False) -> tuple[str, by
         """, (text, blob))
         db.execute("INSERT INTO sleeve_realized_pages VALUES ('orphan', 1, 1, '2026-01-05', '2026-01-05', '2026-01-05', '2026-01-05', '[]', '[]')")
         db.execute("UPDATE sqlite_sequence SET seq = seq + 101 WHERE name = 'd1_migrations'")
+        if letter_revisions:
+            db.execute("INSERT INTO fl_funds(id,name) VALUES ('example','Synthetic Fund')")
+            db.execute("""
+                INSERT INTO fl_letters(id,fund_id,content_hash,pipeline_version,ingested_at,published_revision)
+                VALUES ('letter','example','hash','test','2026-01-05',?)
+            """, (f"rev-{letter_revisions:03}",))
+            db.execute("PRAGMA defer_foreign_keys = ON")
+            # The raw SQLite row order is the reverse of the FK order.
+            for n in range(letter_revisions, 0, -1):
+                db.execute("""
+                    INSERT INTO fl_revisions(id,letter_id,created_at,author,status,overview,content_json,checks_json,previous_revision)
+                    VALUES (?,'letter','2026-01-05','fixture','published','','{}','{}',?)
+                """, (f"rev-{n:03}", f"rev-{n - 1:03}" if n > 1 else None))
+            db.execute("INSERT INTO fl_settings VALUES ('entity_resolver','fixture-v1')")
+            db.commit()
         with path.open("w", encoding="utf-8", newline="") as handle:
             for statement in db.iterdump():
                 handle.write(statement + "\n")
@@ -93,3 +109,26 @@ def test_recovery_reports_inventory_without_import_files_if_over_target(tmp_path
     with pytest.raises(recovery.RecoveryError, match="Review inventory.json"):
         recovery.prepare(raw, output, limit=180)
     assert {path.name for path in output.iterdir()} == {"inventory.json"}
+
+
+def test_split_restores_all_letter_revisions_to_a_separate_database(tmp_path):
+    raw = tmp_path / "source.sql"
+    output = tmp_path / "bundle"
+    make_export(raw, letter_revisions=64)
+
+    report = recovery.prepare(raw, output, limit=100, split_fund_letters=True)
+
+    assert report["layout"] == "split-fund-letters"
+    assert report["book"]["session_date"] == "2026-01-05"
+    letters = json.loads((output / report["components"]["fund-letters"]["manifest"]).read_text())
+    dashboard = json.loads((output / report["components"]["dashboard"]["manifest"]).read_text())
+    assert letters["migrations"] == ["0023_fund_letters.sql", "0026_fund_letter_entities.sql"]
+    assert all(table.startswith("fl_") or table == "d1_migrations" for table in letters["retained"])
+    assert letters["retained"]["fl_revisions"]["rows"] == 64
+    assert dashboard["retained"]["fl_revisions"]["rows"] == 0
+    assert dashboard["retained"]["fl_settings"]["rows"] == 1
+    assert dashboard["retained"]["portfolio_source_runs"]["rows"] == 1
+    assert sum(
+        'INSERT INTO "fl_revisions"' in (output / "fund-letters" / part["file"]).read_text()
+        for part in letters["parts"]
+    ) > 1

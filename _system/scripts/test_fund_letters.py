@@ -330,3 +330,52 @@ def test_a_published_letter_with_an_unreadable_extract_is_withdrawn_here_and_onl
     assert replay.execute("SELECT published_revision FROM fl_letters").fetchone()[0] == revision_id
     # A revision an owner published online since then is left in place.
     assert online("owner-revision").execute("SELECT published_revision FROM fl_letters").fetchone()[0] == "owner-revision"
+
+
+def test_release_selects_dedicated_db_and_rejects_split_dashboard(tmp_path, monkeypatch):
+    import hashlib
+    import sys
+    from types import SimpleNamespace
+
+    import sync_fund_letters_release as sync
+
+    release = tmp_path / "_private" / "release"
+    release.mkdir(parents=True)
+    sql = "INSERT OR IGNORE INTO fl_funds VALUES ('f','Test','','','[]');\n"
+    (release / "archive.sql").write_bytes(sql.encode("utf-8"))
+    (release / "manifest.json").write_text(json.dumps({"id": hashlib.sha256(sql.encode()).hexdigest()[:24]}))
+    config = tmp_path / "wrangler.json"
+    configuration = {
+        "d1_databases": [
+            {"binding": "DB", "database_id": "core"},
+            {"binding": "FUND_LETTERS_DB", "database_id": "letters"},
+        ],
+        "r2_buckets": [{"binding": "PRIVATE_ARTIFACTS", "bucket_name": "test-bucket"}],
+    }
+    config.write_text(json.dumps(configuration))
+    monkeypatch.setattr(sync, "ROOT", tmp_path)
+    monkeypatch.setattr(sync, "budget_check", lambda: None)
+    args = ["sync_fund_letters_release.py", str(release), "--config", str(config), "--remote"]
+    calls = []
+
+    def run(command, **_kwargs):
+        calls.append(command)
+        first = {"success": True, "results": [{"blocked": 1}] if command[4] == "DB" else []}
+        return SimpleNamespace(returncode=0, stdout=json.dumps([first]), stderr="")
+
+    monkeypatch.setattr(sync.subprocess, "run", run)
+    monkeypatch.setattr(sys, "argv", [*args, "--target-database-id", "core"])
+    with pytest.raises(ValueError, match="matching explicit"):
+        sync.main()
+    assert not calls
+    monkeypatch.setattr(sys, "argv", [*args, "--target-database-id", "letters"])
+    assert sync.main() == 0
+    assert len(calls) == 2 and all(command[4] == "FUND_LETTERS_DB" for command in calls)
+
+    config.write_text(json.dumps({**configuration, "d1_databases": configuration["d1_databases"][:1]}))
+    (release / "remote-progress.json").unlink()
+    calls.clear()
+    monkeypatch.setattr(sys, "argv", [*args, "--target-database-id", "core"])
+    with pytest.raises(ValueError, match="rejected the release target"):
+        sync.main()
+    assert len(calls) == 1 and "--json" in calls[0]
