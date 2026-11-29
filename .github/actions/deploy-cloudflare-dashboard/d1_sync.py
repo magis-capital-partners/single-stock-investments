@@ -113,6 +113,7 @@ class D1Sync:
         python: str = sys.executable,
         budget: d1_budget.Budget | None = None,
         full_resync: bool = False,
+        fund_letters: bool = False,
     ):
         self.wrangler = wrangler
         self.config = config
@@ -124,6 +125,7 @@ class D1Sync:
         self.python = python
         self.budget = budget
         self.full_resync = full_resync
+        self.fund_letters = fund_letters
         self.stages: list[Stage] = []
         self.quota_hit = False
         self.pruned_today = False
@@ -195,22 +197,22 @@ class D1Sync:
         self.stages.append(stage)
         log(f"=== D1 budget guard: {detail}")
 
-    def stage_migrations(self) -> None:
+    def stage_migrations(self, database: str, label: str) -> None:
         started = time.monotonic()
-        proc = self._wrangler("migrations", "apply", self.database, "--remote", "--config", self.config)
+        proc = self._wrangler("migrations", "apply", database, "--remote", "--config", self.config)
         output = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode == 0:
             applied = sorted(set(MIGRATION_NAME.findall(output)))
             if "No migrations to apply" in output or not applied:
-                self._record(Stage("migrations", "skipped", "no pending migrations"), started)
+                self._record(Stage(label, "skipped", "no pending migrations"), started)
             else:
-                self._record(Stage("migrations", "ok", "applied " + ", ".join(applied)), started)
+                self._record(Stage(label, "ok", "applied " + ", ".join(applied)), started)
             return
         if self._is_quota(proc):
             self.quota_hit = True
-            self._record(Stage("migrations", "deferred", "daily quota (7500)"), started)
+            self._record(Stage(label, "deferred", "daily quota (7500)"), started)
             return
-        self._record(Stage("migrations", "failed", _tail(proc)), started)
+        self._record(Stage(label, "failed", _tail(proc)), started)
 
     def stage_ops_state(self) -> None:
         started = time.monotonic()
@@ -361,7 +363,9 @@ class D1Sync:
 
     def run(self) -> list[Stage]:
         self.stage_budget()
-        self.stage_migrations()
+        self.stage_migrations(self.database, "migrations")
+        if self.fund_letters:
+            self.stage_migrations("FUND_LETTERS_DB", "Fund Letters migrations")
         # Read even over budget: it is one small query, and it is what tells
         # the write stages whether they have anything to defer at all.
         self.stage_ops_state()
@@ -438,6 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
     parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
     parser.add_argument("--full-resync", default="false")
+    parser.add_argument("--fund-letters", action="store_true")
     args = parser.parse_args(argv)
 
     moment = datetime.now(timezone.utc)
@@ -450,6 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         today=moment.strftime("%Y-%m-%d"),
         now=moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
         full_resync=str(args.full_resync).lower() == "true",
+        fund_letters=args.fund_letters,
     )
     sync.run()
     summary = sync.summary_markdown()

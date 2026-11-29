@@ -268,7 +268,7 @@ test('smart search tokens, multi-fund overlap, battleground signals, and owner p
   assert.equal(macroLetters.letters.length, 1);
   assert.equal(macroLetters.letters[0].id, 'lbear');
 
-  DB.db.exec("CREATE TABLE portfolio_positions (symbol TEXT, position REAL); INSERT INTO portfolio_positions VALUES ('ACME', 100);");
+  DB.db.exec("CREATE TABLE portfolio_source_runs (source_run_id TEXT, source TEXT, complete INTEGER, as_of TEXT); INSERT INTO portfolio_source_runs VALUES ('current','ibkr',1,'2026-10-23'),('old','ibkr',1,'2026-10-22'); CREATE TABLE portfolio_positions (source_run_id TEXT, symbol TEXT, quantity_decimal TEXT); INSERT INTO portfolio_positions VALUES ('current','ACME','100'),('current','ZERO','0'),('old','STALE','100');");
   const readerSession = await (await onRequestGet(context({action:'session'},reader,DB))).json();
   assert.equal('book_tickers' in readerSession, false);
   const ownerSession = await (await onRequestGet(context({action:'session'},owner,DB))).json();
@@ -562,3 +562,26 @@ test('the ideas feed puts companies more independent managers discussed first, e
   ]);
 });
 
+test('dedicated Fund Letters reads and owner edits leave the main D1 untouched', async () => {
+  const main = database(), letters = database();
+  seed(letters);
+  letters.db.exec("INSERT INTO fl_reviews(letter_id,kind,detail) VALUES ('l0','date','fixture')");
+  main.db.exec("INSERT INTO fl_settings VALUES ('dedicated_database_required','1')");
+  const readerContext = context({action:'funds'}, reader, main);
+  readerContext.env.FUND_LETTERS_DB = letters;
+  const catalog = await onRequestGet(readerContext);
+  assert.equal(catalog.status, 200);
+  assert.equal((await catalog.json()).funds.length, 1);
+  const editContext = {
+    ...readerContext,
+    data: {humanViewer:owner},
+    request: new Request('https://test.example/api/fund-letters', {
+      method: 'POST', headers: {origin:'https://test.example','content-type':'application/json'},
+      body: JSON.stringify({action:'resolve', letter_id:'l0', kind:'date', reason:'Synthetic edit'}),
+    }),
+  };
+  assert.equal((await onRequestPost(editContext)).status, 200);
+  assert.equal(letters.db.prepare("SELECT status FROM fl_reviews WHERE kind='date'").get().status, 'resolved');
+  assert.equal(main.db.prepare('SELECT count(*) AS n FROM fl_reviews').get().n, 0);
+  assert.equal((await onRequestGet(context({action:'funds'}, reader, main))).status, 503);
+});

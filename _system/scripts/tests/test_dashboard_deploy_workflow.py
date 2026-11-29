@@ -228,3 +228,25 @@ def test_maintenance_targets_the_same_database_and_never_displaces_pages():
     all_steps = load(ACTION)["runs"]["steps"]
     resources = next(step for step in all_steps if step.get("id") == "resources")
     assert "d1 create" not in resources["run"]
+
+
+def test_fund_letters_binding_is_optional_pages_only_and_uses_canonical_migrations():
+    workflow = load(WORKFLOW)
+    pages = next(step for step in workflow["jobs"]["build"]["steps"] if step.get("id") == "cloudflare")
+    assert "vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE" in pages["with"]["fund-letters-database-name"]
+
+    action = load(ACTION)
+    assert action["inputs"]["fund-letters-database-name"]["default"] == ""
+    steps = action["runs"]["steps"]
+    resources = next(step["run"] for step in steps if step.get("id") == "resources")
+    page_config, worker_config = resources.split("> _cf_project/wrangler.jsonc", 1)
+    assert 'binding: "FUND_LETTERS_DB"' in page_config
+    assert 'binding: "FUND_LETTERS_DB"' not in worker_config
+    assert "_fund_letter*.sql" in resources
+    assert 'if [ -z "$FUND_LETTERS_DATABASE_ID" ]' in resources
+    assert '[ "$FUND_LETTERS_DATABASE_ID" = "$DATABASE_ID" ]' in resources
+
+    maintenance = load(WORKFLOW.with_name("dashboard-d1-maintenance.yml"))
+    letters = next(step for step in maintenance["jobs"]["maintenance"]["steps"] if step.get("name") == "Check dedicated Fund Letters capacity")
+    assert "--check" in letters["run"]
+    assert "vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE" in letters["env"]["DATABASE_NAME"]

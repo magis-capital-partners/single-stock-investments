@@ -5,6 +5,17 @@ import { EDITORIAL_CHECKS, FIRST_MENTIONED_SQL, IDEA_IDENTITY_SQL, LETTER_SORT_S
 const all = async (db, sql, args = []) => (await db.prepare(sql).bind(...args).all()).results || [];
 const first = (db, sql, args = []) => db.prepare(sql).bind(...args).first();
 const run = (db, sql, args = []) => db.prepare(sql).bind(...args).run();
+
+async function fundLettersDatabase(env) {
+  const db = requireDatabase({ DB: env?.FUND_LETTERS_DB === undefined ? env?.DB : env.FUND_LETTERS_DB });
+  // A split dashboard retains the old schema for migrations, with a sentinel
+  // that protects the empty tables from readers and legacy writers.
+  if (await first(db, "SELECT 1 AS blocked FROM fl_settings WHERE key='dedicated_database_required'")) {
+    throw new Error("The dedicated Fund Letters database binding is required");
+  }
+  return db;
+}
+
 const ORIGINAL_TEXT_BYTES = 20_000_000;
 const IDEA_FROM = `FROM fl_ideas i JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id
   JOIN fl_funds f ON f.id=l.fund_id JOIN fl_revisions r ON r.id=l.published_revision`;
@@ -113,7 +124,11 @@ export async function onRequestGet(context) {
     let book_tickers = [];
     if (viewer.role === "owner" && context.env?.DB) {
       try {
-        const rows = await all(context.env.DB, "SELECT DISTINCT symbol FROM portfolio_positions WHERE position != 0 AND symbol IS NOT NULL AND TRIM(symbol)!='' LIMIT 300");
+        const rows = await all(context.env.DB, `SELECT DISTINCT p.symbol FROM portfolio_positions p
+          WHERE p.source_run_id=(SELECT source_run_id FROM portfolio_source_runs
+            WHERE source='ibkr' AND complete=1 ORDER BY as_of DESC LIMIT 1)
+          AND CAST(p.quantity_decimal AS REAL)<>0 AND p.symbol IS NOT NULL AND TRIM(p.symbol)<>''
+          ORDER BY p.symbol LIMIT 300`);
         book_tickers = rows.map(r => String(r.symbol || "").trim().toUpperCase()).filter(Boolean);
       } catch {
         book_tickers = [];
@@ -123,7 +138,7 @@ export async function onRequestGet(context) {
   }
   if (["review", "source", "document", "original", "revisions", "draft"].includes(action) && viewer.role !== "owner") return privateJson({ error: "Owner access required." }, 403);
   try {
-    const db = requireDatabase(context.env);
+    const db = await fundLettersDatabase(context.env);
     const { offset, limit } = pageArgs(params);
     if (action === "funds") {
       const [rows, periodRows, tickerRows] = await Promise.all([
@@ -373,7 +388,7 @@ export async function onRequestPost(context) {
     const body = await boundedBody(context.request);
     if (body === null) return privateJson({ error: "Draft too large." }, 413);
     const payload = JSON.parse(body);
-    const db = requireDatabase(context.env);
+    const db = await fundLettersDatabase(context.env);
     const stamp = new Date().toISOString();
     const letter = await first(db, "SELECT * FROM fl_letters WHERE id=?", [payload.letter_id]);
     if (!letter) return privateJson({ error: "Letter not found." }, 404);
