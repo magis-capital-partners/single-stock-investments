@@ -45,9 +45,9 @@ Off-hours work is fine, and after 16:15 ET on a weekday is the normal window.
 | System | IDs |
 |---|---|
 | spx-0dte | 17 (live executor), 18 (ibc_guard probe), 19 (market-data line probe, off-hours only), 87 (ES/SPX basis sampler), 88 (off-hours what-if), 97 (emergency watchdog) |
-| ls-algo | 0 (disabled-reserved), 41 (rebalance), 77 (flow), 83 (read-only stale-order interlock), 90 (screener), 198 (contract probe), leased pool 100–129 |
+| ls-algo | 0 (disabled-reserved), 41 (rebalance), 77 (flow), 83 (read-only stale-order interlock), 90 (screener), 198 (contract probe), leased pool 100–123 (124–129 freed 2026-11-30; process ceiling 16) |
 | this repo — portfolio hub | 71/72/73 (legacy sleeves / sync), 81 (collector, disabled-reserved), 82 (observer, reserved), **91** (order bridge, sole hub transmitter) |
-| etf-0dte | 50–54 (SPY/QQQ/TSLA/NVDA/AMZN live executors), 130–134 (their dead-executor watchdogs) |
+| etf-0dte | 50–54 (SPY/QQQ/TSLA/NVDA/AMZN live executors), 130–134 (their dead-executor watchdogs), 150–154 (their morning unwinds of delivered shares) |
 | this repo — reverse-split | **60** (live stock-short executor, prefix `RSLIVE|`, shadow until owner arm, ≤8 streaming stock lines), 140 (watchdog, reserved, not built) |
 | Retired | 92, 197, 207, 551, 241–273, 341–373, 1041–1568 |
 | Operator TWS | manual only |

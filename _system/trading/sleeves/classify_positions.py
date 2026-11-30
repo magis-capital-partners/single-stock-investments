@@ -20,11 +20,12 @@ MICHAEL_REF = "MICHAEL_SLEEVE"
 OPTION_SEC_TYPES = {"OPT", "FOP"}
 
 # etf-0dte: spx-0dte's SPY, QQQ, TSLA, NVDA and AMZN 0DTE executors (IB clients
-# 50-54, their dead-executor watchdogs 130-134). They trade physically settled
+# 50-54, their dead-executor watchdogs 130-134, their morning share unwinds
+# 150-154). They trade physically settled
 # options in this shared account and stamp every order with their product's
 # prefix. An assigned short delivers 100 shares per contract overnight; spx-0dte
 # forecasts the delivery (etf_0dte_delivery.py) and its morning unwind sells it
-# at 09:30.
+# from 07:15, ending by 09:45.
 #
 #   etf_0dte                        their SPY / QQQ / TSLA / NVDA / AMZN options
 #   etf_0dte_delivery               shares of those roots the forecast predicted

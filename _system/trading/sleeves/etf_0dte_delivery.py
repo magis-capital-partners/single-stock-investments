@@ -1,7 +1,8 @@
 """Read spx-0dte's etf-0dte delivery forecast. Read-only: it opens files, nothing else.
 
 etf-0dte is spx-0dte's SPY, QQQ, TSLA, NVDA and AMZN 0DTE executors (IB clients
-50-54, dead-executor watchdogs 130-134, orderRef prefixes ``SPY0DTE|`` /
+50-54, dead-executor watchdogs 130-134, morning share unwinds 150-154, orderRef
+prefixes ``SPY0DTE|`` /
 ``QQQ0DTE|`` / ``TSLA0DTE|`` / ``NVDA0DTE|`` / ``AMZN0DTE|``). They trade
 physically settled options in the account this repo shares, so an assigned short
 delivers 100 shares per contract overnight. At each close the executor (or, if it
@@ -14,7 +15,7 @@ died, its watchdog) writes the shares it expects to be delivered:
 ``nvda`` or ``amzn``;
 ``session`` is the session that closed (``YYYY-MM-DD``); ``shares`` is signed net
 shares (a short put assigned delivers +100, a short call -100). The morning unwind
-reads the same file and sells the delivery at 09:30. A dry run writes under
+reads the same file and sells the delivery from 07:15, ending by 09:45. A dry run writes under
 ``<live_dir>/<dry-run dir>/<product>/...``, which this reader never looks at, so a
 simulated book can never explain real shares.
 
