@@ -1,5 +1,6 @@
-// Node-only. Keeps collector-dashboard/operations.json fresh between checkpoints
-// without publishing anything that is not already durable.
+// Node-only. Publishes committed operations state through a single receipt
+// channel. Box R reads its persistent WAL database. Ephemeral collectors keep
+// using the most recent acknowledged full archive.
 //
 // A full save captures the views from the exact bytes it checkpoints and publishes
 // them only after the checkpoint pointer commits. Between saves, the refresher
@@ -132,7 +133,7 @@ function removeScratch(dir){
   rmSync(target,{recursive:true,force:true});
 }
 
-function operationsWorker(workerURL,timeoutMs){
+function operationsWorker(workerURL,timeoutMs,workingFile=null){
   const waiting=new Map();
   let worker=null,dir=null,sequence=0,closed=false,closing=null,stopping=Promise.resolve();
   function settle(error){for(const [id,w] of waiting){clearTimeout(w.timer);waiting.delete(id);w.reject(error);}}
@@ -147,7 +148,7 @@ function operationsWorker(workerURL,timeoutMs){
   }
   function start(){
     dir=mkdtempSync(join(tmpdir(),'reverse-split-operations-'));
-    const current=new Worker(workerURL,{workerData:{dir}});worker=current;current.unref();
+    const current=new Worker(workerURL,{workerData:{dir,workingFile}});worker=current;current.unref();
     current.on('message',m=>{const w=waiting.get(m.id);if(!w)return;clearTimeout(w.timer);waiting.delete(m.id);if(m.ok)w.resolve(m);else w.reject(new Error(m.error||'Operations evaluation failed'));});
     const fail=error=>{if(worker!==current)return;settle(error);stopWorker();};
     current.on('error',fail);current.on('exit',code=>fail(new Error('Operations evaluation worker exited ('+code+')')));
@@ -177,7 +178,55 @@ function operationsWorker(workerURL,timeoutMs){
   return {call,alive:()=>worker!==null,close};
 }
 
+function workingOperationsRefresher({channel,workingFile,intervalMs,maxStateAgeMs,clock,timeoutMs,workerURL}){
+  const worker=operationsWorker(workerURL,timeoutMs,workingFile);
+  const tickMs=Math.max(250,Math.min(1000,Math.floor(intervalMs/4)));
+  let running=null,closed=false,nextAt=0;
+  const health={status:'waiting_for_local_state',interval_seconds:intervalMs/1000,max_state_age_seconds:maxStateAgeMs/1000,
+    refreshes:0,published:0,skipped:{},last_generated_at:null,last_state_at:null,last_published_at:null,last_error:null};
+  async function refresh(){
+    const started=clock(),at=new Date(started).toISOString();
+    nextAt=started+intervalMs;
+    const timeout=Math.min(timeoutMs,maxStateAgeMs-publicationHeadroom(maxStateAgeMs));
+    let result;
+    try{
+      result=await worker.call({type:'evaluate_working',now:at,maxStateAgeMs},{timeout});
+    }catch(error){
+      channel.record({event:'feed_checkpoint_failed',at:new Date(clock()).toISOString(),phase:'read_and_render',error_type:error.name});
+      throw error;
+    }
+    if(result.reason&&health.status!==result.reason){
+      channel.record({event:'refresh_refused',at:new Date(clock()).toISOString(),kind:'feed_checkpoint',reason:result.reason,
+        state_at:result.stateAt??null,max_state_age_seconds:maxStateAgeMs/1000});
+    }
+    const publication=result.text
+      ?await channel.publish({text:result.text,digest:result.digest,stateAt:result.stateAt,generatedAt:at,urgent:true,kind:'feed_checkpoint',renderMode:'persistent_working_copy'})
+      :{published:false,reason:result.reason};
+    health.refreshes++;
+    if(publication.published){
+      health.published++;
+      Object.assign(health,{status:'refreshing',last_generated_at:at,last_state_at:result.stateAt,last_published_at:publication.receipt.upload_completed_at,last_error:null});
+    }else{
+      health.status=publication.reason;
+      health.skipped[publication.reason]=(health.skipped[publication.reason]||0)+1;
+    }
+    return publication;
+  }
+  return {
+    tickMs,
+    due:(now=clock())=>!closed&&!running&&now>=nextAt,
+    refresh(){
+      if(closed)return Promise.resolve({published:false,reason:'closed'});
+      if(!running)running=refresh().catch(error=>{health.status='retry_pending';health.last_error=error.message;throw error;}).finally(()=>{running=null;});
+      return running;
+    },
+    health:()=>({...health,skipped:{...health.skipped}}),
+    async close(){closed=true;if(running)await running.catch(()=>{});await worker.close();await channel.idle();},
+  };
+}
+
 export function operationsRefresher({checkpoint,intervalMs=30000,maxStateAgeMs=120000,clock=Date.now,timeoutMs=60000,workerURL=new URL('./operations-worker.mjs',import.meta.url)}={}){
+  if(checkpoint?.workingFile)return workingOperationsRefresher({channel:checkpoint.operations,workingFile:checkpoint.workingFile,intervalMs,maxStateAgeMs,clock,timeoutMs,workerURL});
   if(!checkpoint?.operations||!checkpoint.durable)throw new Error('Operations refresh requires a durable-checkpoint publisher');
   const channel=checkpoint.operations,tickMs=Math.max(250,Math.min(1000,Math.floor(intervalMs/4)));
   const workBudget=state=>Math.min(timeoutMs,maxStateAgeMs-(clock()-state)-publicationHeadroom(maxStateAgeMs));

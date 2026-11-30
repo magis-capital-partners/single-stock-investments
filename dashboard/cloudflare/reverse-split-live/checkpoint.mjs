@@ -8,8 +8,9 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {sha} from './worker.mjs';
 import {captureReadSnapshot,publishReadSnapshot} from './snapshot-publish.mjs';
 import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,assembleCheckpoint,createCheckpointCompressor,encodeCheckpointDelta,restoreCheckpoint,restoreCheckpointDelta,supportsCheckpointDelta} from './checkpoint-codec.mjs';
-import {operationsChannel} from './operations-publication.mjs';
+import {operationsChannel,OPERATIONS_KEY} from './operations-publication.mjs';
 import {publishCheckpointSnapshot} from './snapshot-background.mjs';
+import {captureWorkingCopy,FEED_STATE_KEY,openWorkingCopy} from './working-checkpoint.mjs';
 const GENERATION_KEY=/^collector-state\/checkpoints\/([a-f0-9]{64})-([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.sqlite(\.gz)?$/;
 export function checkpointObjectKey(receipt){
  const key=receipt.key||`collector-state/slot${receipt.slot}.sqlite`;
@@ -56,27 +57,46 @@ async function confirmTimedOutUpload(env,key,body,delta){
 export function localAdapter(db){const make=(sql,args=[])=>({bind:(...values)=>make(sql,values),first:async()=>db.prepare(sql).get(...args)||null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {prepare:sql=>make(sql),batch:async statements=>{db.exec('BEGIN');try{const rows=[];for(const s of statements)rows.push(await s.run());db.exec('COMMIT');return rows;}catch(e){db.exec('ROLLBACK');throw e;}}};}
 
 // Keep one committed local image for refreshes, which evaluate only already-durable state.
-export async function openCheckpoint(env,{retainDurableBytes=false,operationsOptions={},publishOperationsFromFull=true,prepareOperations=null,writeDeltas=false}={}){
-  const remote=env.controlDB,dir=mkdtempSync(join(tmpdir(),'reverse-split-')),file=join(dir,'research.sqlite');let db,receipt,receiptValue,publicationTask=null,latestSnapshot=null,deferDerived=false,saving=Promise.resolve(),durable=null,refreshPointer=false,pruneTask=null,fullBase=null;
+export async function openCheckpoint(env,{retainDurableBytes=false,operationsOptions={},publishOperationsFromFull=true,prepareOperations=null,writeDeltas=false,workingDirectory=null}={}){
+  const remote=env.controlDB,dir=mkdtempSync(join(tmpdir(),'reverse-split-'));
+  let file=join(dir,'research.sqlite'),workingCopy=null,db,receipt,receiptValue,publicationTask=null,latestSnapshot=null,deferDerived=false,saving=Promise.resolve(),durable=null,refreshPointer=false,pruneTask=null,fullBase=null;
   const pruneQueue=new Set(),pruneStop=new AbortController();
   // Large checkpoint blobs have a different latency budget from D1 pointer updates.
   const uploadTimeoutMs=Math.max(250,Math.min(35000,Math.floor((operationsOptions.maxStateAgeMs??75000)/2)));
   const pointerTimeoutMs=Math.min(5000,uploadTimeoutMs);
   const readPointer=()=>remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'",{signal:AbortSignal.timeout(pointerTimeoutMs)}).first();
-  try{
-    receiptValue=(await readPointer())?.value??null;receipt=JSON.parse(receiptValue||'null');
-    if(receipt)writeFileSync(file,await readCheckpoint(env.EVIDENCE,receipt));
-    // synchronous=OFF: this file is a working copy restored from the committed R2
-    // checkpoint on every start, so an fsync per write buys no durability.
-    db=new DatabaseSync(file);db.exec('PRAGMA journal_mode=DELETE');db.exec('PRAGMA synchronous=OFF');for(const name of readdirSync(new URL('./migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8'));
-    env.DB=localAdapter(db);
+  async function restore(path){
+    if(receipt)writeFileSync(path,await readCheckpoint(env.EVIDENCE,receipt));
+  }
+  async function initialize(db){
+    for(const name of readdirSync(new URL('./migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8'));
     const bootstrap=readFileSync(new URL('./bootstrap.json',import.meta.url)),bootstrapHash=await sha(bootstrap);
     if(!db.prepare("SELECT value FROM rs_state WHERE key='prior_history_bootstrap'").get()||db.prepare("SELECT value FROM rs_state WHERE key='prior_history_bootstrap'").get().value!==bootstrapHash){
       const data=JSON.parse(bootstrap);if(data.schema!=='reverse_split_prior_history.v1')throw new Error('Unexpected historical action seed');
       db.exec('BEGIN');try{for(const r of data.records){if(!r.verified||!r.cik||!r.effective_date||!r.known_at||!r.source_url?.startsWith('https://'))throw new Error('Unbound historical action');db.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').run(r.cik+':'+r.effective_date,r.cik,r.effective_date,r.known_at,JSON.stringify(r));}db.prepare("INSERT INTO rs_state(key,value,updated_at) VALUES('prior_history_bootstrap',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").run(bootstrapHash,new Date().toISOString());db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
     }
+  }
+  try{
+    receiptValue=(await readPointer())?.value??null;receipt=JSON.parse(receiptValue||'null');
+    if(workingDirectory){
+      workingCopy=await openWorkingCopy(workingDirectory,receipt,{restore,initialize,getFeed:async()=>{
+        const object=await env.EVIDENCE.get(OPERATIONS_KEY,{signal:AbortSignal.timeout(8000),urgent:true});
+        return object?JSON.parse(new TextDecoder().decode(await object.arrayBuffer())):null;
+      }});
+      ({db,path:file}=workingCopy);
+    }else{
+      await restore(file);
+      // This ephemeral database restores the committed archive on every start.
+      db=new DatabaseSync(file);
+      db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=OFF');
+      await initialize(db);
+    }
+    env.DB=localAdapter(db);
   }catch(e){db?.close();cleanup(dir);throw e;}
   const operations=operationsChannel(env,{db,...operationsOptions});
+  const feedClock=workingCopy?db.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at WHERE excluded.updated_at>rs_state.updated_at'):null;
+  const feedClockInterval=Math.min(5000,Math.floor((operationsOptions.maxStateAgeMs??75000)/3));
+  let lastFeedState=0;
   const compressCheckpoint=createCheckpointCompressor();
   async function commitPointer(next,at){
     env.assertCollectorLease?.();
@@ -133,6 +153,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     const payload=delta||(encoded&&assembleCheckpoint(encoded));
     const key=`collector-state/checkpoints/${payload?.stored_sha256||digest}-${generation}.sqlite`+(encoded?'.gz':'');
     const next={slot:parent?.slot===0?1:0,sha256:digest,bytes:length,at,key,generation};
+    if(workingCopy)next.working_copy_id=workingCopy.id;
     if(encoded)Object.assign(next,{compression:encoded.compression,stored_bytes:payload.stored_bytes,stored_sha256:payload.stored_sha256});
     if(delta)Object.assign(next,{format:COMPACT_BLOCK_DELTA_FORMAT,changed_blocks:delta.indices,base:fullBase.receipt});
     if(parent)next.previous=previousReceipt(parent);
@@ -169,7 +190,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     return next;
   }
   async function publishSnapshot(snapshot,options){
-    const result=snapshot.receipt?await publishCheckpointSnapshot(env,db,snapshot,{...options,operations,publishOperations:publishOperationsFromFull}):await publishReadSnapshot(env,db,snapshot,{...options,operations});
+    const result=snapshot.receipt?await publishCheckpointSnapshot(env,db,snapshot,{...options,operations,publishOperations:publishOperationsFromFull&&!workingCopy}):await publishReadSnapshot(env,db,snapshot,{...options,operations});
     const at=result.at||snapshot.at;
     if(!env.snapshotActivated){await remote.prepare("INSERT INTO rs_state VALUES('collector_publication','r2',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").bind(at).run();env.snapshotActivated=true;}
     env.publicationHealth={status:result.complete?'published':'current_published_history_pending',snapshot_at:at,history_complete:result.complete};
@@ -195,6 +216,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
   }
   async function saveInternal({publicationMode='d1',backgroundViews=false,checkpointOnly=false}={}){
       if(checkpointOnly&&publicationMode!=='r2')throw new Error('Checkpoint-only handoff requires private R2 publication');
+      if(workingCopy&&(publicationMode!=='r2'||env.CHECKPOINT_COMPRESSION!=='gzip'||!backgroundViews))throw new Error('Persistent RS checkpoints require compressed background R2 backups');
       for(const p of env.pending.splice(0))await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE id=? AND token=? AND state='queued'").bind(p.id,p.token).run();
       const at=new Date().toISOString(),jobs=db.prepare('SELECT state,count(*) AS count,min(created_at) AS oldest FROM rs_jobs GROUP BY state').all();
       db.prepare("INSERT INTO rs_state(key,value,updated_at) VALUES('collector_job_counts',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").run(JSON.stringify(jobs),at);
@@ -204,19 +226,20 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
         const started=Date.now(),snapshot=checkpointOnly||backgroundViews?null:captureReadSnapshot(db);
         const generation=randomUUID(),compressed=env.CHECKPOINT_COMPRESSION==='gzip';
         const path=compressed?join(dir,'capture-'+generation+'.sqlite'):null;
-        let image,bytes;
+        let image,bytes,stateAt=at;
         try{
           if(path){
-            copyFileSync(file,path,constants.COPYFILE_FICLONE);
+            if(workingCopy)stateAt=await captureWorkingCopy(file,path);
+            else copyFileSync(file,path,constants.COPYFILE_FICLONE);
             image={path,length:statSync(path).size};
           }else bytes=readFileSync(file);
           const captured=Date.now();
-          const next=await storeCheckpoint(bytes,at,{image,generation,captureMs:captured-started,onCommitted:retainDurableBytes?committed=>{
+          const next=await storeCheckpoint(bytes,stateAt,{image,generation,captureMs:captured-started,onCommitted:retainDurableBytes&&!workingCopy?committed=>{
             const old=durable?.image;
             durable={generation,at:committed.at,sha256:committed.sha256,image,bytes};
             if(old)rmSync(old.path,{force:true});
           }:null});
-          env.checkpointHealth={state_at:at,bytes:next.bytes,stored_bytes:next.stored_bytes||next.bytes,capture_ms:captured-started,store_ms:Date.now()-captured,total_ms:Date.now()-started};
+          env.checkpointHealth={state_at:stateAt,bytes:next.bytes,stored_bytes:next.stored_bytes||next.bytes,capture_ms:captured-started,store_ms:Date.now()-captured,total_ms:Date.now()-started};
           if(backgroundViews&&!checkpointOnly){
             if(image){
               const linked=join(dir,'dashboard-'+generation+'.sqlite');
@@ -271,6 +294,15 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     save(options){const task=saving.catch(()=>{}).then(()=>saveInternal(options));saving=task;return task;},
     changedSince(at){return Boolean(db.prepare('SELECT id FROM rs_events WHERE analyzed_at>? LIMIT 1').get(at));},
     operations,
+    workingFile:workingCopy?.path||null,
+    markFeedState(at){
+      if(!feedClock)return;
+      const ms=Date.parse(at);
+      if(!Number.isFinite(ms)||ms-lastFeedState<feedClockInterval)return;
+      env.assertCollectorLease?.();
+      feedClock.run(FEED_STATE_KEY,at,at);
+      lastFeedState=ms;
+    },
     durable(){return durable&&{generation:durable.generation,at:durable.at,sha256:durable.sha256};},
     durableImage(generation){return durable?.generation===generation?durable.image:null;},
     takeDurableBytes(generation){if(durable?.generation!==generation||!durable.bytes)return null;const bytes=durable.bytes;durable.bytes=null;return bytes;},
