@@ -312,12 +312,12 @@ def main(argv=None):
     parser.add_argument("--feed-dir", help="operations-fetch/-cadence: the fetcher's directory")
     parser.add_argument("--poll-seconds", type=float, default=5, help="operations-fetch")
     parser.add_argument("--day", help="operations-cadence: ET date (default today)")
-    parser.add_argument("--min-sessions", type=int, default=5,
+    parser.add_argument("--min-sessions", type=int, default=1,
                         help="shadow-report: complete operating sessions")
     parser.add_argument("--min-feed-coverage", type=float, default=0.95, help="shadow-report")
     parser.add_argument("--min-opportunities", type=int, default=3, help="shadow-report")
     parser.add_argument("--min-issuers", type=int, default=3, help="shadow-report")
-    parser.add_argument("--min-opportunity-sessions", type=int, default=2, help="shadow-report")
+    parser.add_argument("--min-opportunity-sessions", type=int, default=1, help="shadow-report")
     parser.add_argument("--mechanics-report", help="shadow-report: the stage-P report")
     parser.add_argument("--mechanics-journal", help="shadow-report: the stage-P journal")
     parser.add_argument("--max-gap-seconds", type=int, default=120, help="shadow-report")

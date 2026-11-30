@@ -237,7 +237,7 @@ to start, and its evidence is reviewed before the next.
 | Stage | Where | Proves | Evidence |
 |---|---|---|---|
 | **P: paper mechanics** | Laptop paper, supervised, delayed data | Order mechanics only, on IBKR's simulated market (see the mechanics test above) | `integration-test --mechanics-only` report, `pass: true` |
-| **S: live shadow** | NY4, client 60, the dedicated shadow journal (`run --shadow`; never transmits an entry) | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report`: ≥ 5 complete sessions, ≥ 3 deduplicated opportunities from 3 issuers over ≥ 2 sessions, verified stage-P mechanics (rules below). Option B's conditional entries are reported separately and never count (below) |
+| **S: live shadow** | NY4, client 60, the dedicated shadow journal (`run --shadow`; never transmits an entry) | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
 | **L: live pilot** | NY4, owner arm file | Real fills, cancels, recalls and fees at the smallest size | The owner sets pilot caps (e.g. `max_names: 1`, a small `target_notional`) and widens them only after reviewing the pilot's fills and the account reconciliation |
 
 ```text
@@ -245,7 +245,7 @@ python -m _system.trading.rs_paper_executor shadow-report --config /etc/rs-live/
 ```
 
 `shadow-report` is read-only. It holds no writer lock and opens no broker
-connection. The owner's acceptance rules (2026-11-19) are engineering facts,
+connection. The owner's acceptance rules (updated 2026-11-30) are engineering facts,
 not proof of profitability. `ready_for_arm_review` needs every one of them, and
 `failed_checks` names the ones missing:
 
@@ -254,7 +254,7 @@ not proof of profitability. `ready_for_arm_review` needs every one of them, and
   no cover. Protection of genuine RS positions runs on the live journal, and is
   never labelled zero-order shadow validation; `run --shadow` refuses to start
   while RS holds live names.
-* **At least 5 complete operating sessions** (`--min-sessions`). Complete means
+* **At least one complete operating session** (`--min-sessions`). Complete means
   both:
   * the process heartbeat gap stays within 120 s;
   * the feed was fresh, by the producer's clock, for at least 95% of
@@ -263,9 +263,9 @@ not proof of profitability. `ready_for_arm_review` needs every one of them, and
   Each session reports the process gap, feed freshness, the longest stale
   stretch, the download lag, and per-security quote availability
   (`quote_check`), all separately.
-* **At least 3 fully gated opportunities from 3 issuers across at least 2
-  sessions** (`--min-opportunities`, `--min-issuers`,
-  `--min-opportunity-sessions`). Opportunities are deduplicated by issuer (CIK)
+* **At least three fully gated opportunities from three issuers**
+  (`--min-opportunities`, `--min-issuers`). All three may come from one
+  session (`--min-opportunity-sessions`). Opportunities are deduplicated by issuer (CIK)
   and action. These never count, and are listed under `excluded_entries`:
   * synthetic controls;
   * repeated evaluations;

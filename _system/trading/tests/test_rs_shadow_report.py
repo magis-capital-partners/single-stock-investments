@@ -1,4 +1,4 @@
-"""Shadow acceptance (read-only journal; no socket): owner rules of 2026-11-19."""
+"""Verify shadow acceptance using read-only journals."""
 
 from datetime import datetime, timedelta
 import json
@@ -26,10 +26,10 @@ def entry(j, at, cik, action, **extra):
 
 
 def build(path, *, role="shadow", stale=None, gap=None, order=False, halt=None,
-          entries="three"):
+          entries="three", days=DAYS):
     j = Journal(path, "p", "RSLIVE|")
     j.set("journal_role", role)
-    for day in DAYS:
+    for day in days:
         t = datetime.fromisoformat(day + "T14:30:00+00:00")
         end = datetime.fromisoformat(day + "T21:00:00+00:00")
         while t < end:
@@ -46,9 +46,9 @@ def build(path, *, role="shadow", stale=None, gap=None, order=False, halt=None,
         j.event(day + "T15:01:00+00:00", "quote_check",
                 {"conid": 7, "ticker": "Q", "available": False, "reason": "stale or future evidence"})
     if entries == "three":
-        entry(j, "2026-11-17T15:05:00+00:00", "111", "a1")
-        entry(j, "2026-11-18T15:05:00+00:00", "222", "a2")
-        entry(j, "2026-11-18T15:06:00+00:00", "333", "a3")
+        entry(j, days[0] + "T15:04:00+00:00", "111", "a1")
+        entry(j, days[-1] + "T15:05:00+00:00", "222", "a2")
+        entry(j, days[-1] + "T15:06:00+00:00", "333", "a3")
     elif entries == "excluded":
         entry(j, "2026-11-17T15:05:00+00:00", "111", "a1")
         entry(j, "2026-11-17T15:06:00+00:00", "111", "a1", id="other-publisher")  # duplicate
@@ -163,15 +163,22 @@ def test_mechanics_report_is_checked_against_its_own_journal(tmp_path):
 
 
 def test_cli_shadow_report_exit_codes(tmp_path, capsys):
-    state = build(tmp_path / "s.sqlite")
+    state = build(tmp_path / "s.sqlite", days=(DAYS[0],))
     rp, jp = mechanics(tmp_path)
     config = tmp_path / "c.json"
     config.write_text(json.dumps({
         "endpoint": {"account": "DU000000", "client_id": 171, "port": 4002},
         "policy": {"spx_reserve": 1, "cash_buffer": 1, "daily_loss_limit": 1}}))
-    base = ["shadow-report", "--config", str(config), "--state", str(state), "--min-sessions", "2"]
-    assert cli.main(base + ["--mechanics-report", str(rp), "--mechanics-journal", str(jp)]) == 0
-    assert json.loads(capsys.readouterr().out)["ready_for_arm_review"] is True
+    base = ["shadow-report", "--config", str(config), "--state", str(state)]
+    proof = ["--mechanics-report", str(rp), "--mechanics-journal", str(jp)]
+    assert cli.main(base + proof) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["ready_for_arm_review"] is True
+    assert report["checks"]["complete_sessions"] == report["checks"]["opportunity_sessions"] == 1
+    assert report["checks"]["opportunities"] == report["checks"]["opportunity_issuers"] == 3
+    assert shadow_report(state, mechanics=verify_mechanics(rp, jp))["ready_for_arm_review"] is True
+    assert cli.main(base + proof + ["--min-opportunity-sessions", "2"]) == 3
+    assert json.loads(capsys.readouterr().out)["failed_checks"] == ["enough_opportunities"]
     assert cli.main(base) == 3  # no verified stage-P mechanics
     capsys.readouterr()
     assert cli.main(base + ["--mechanics-report", str(rp)]) == 2

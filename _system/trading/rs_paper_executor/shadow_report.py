@@ -200,9 +200,9 @@ def _dedupe(entries, entry_window_seconds):
     return seen, excluded
 
 
-def shadow_report(state_path, *, calendar=None, min_sessions=5, max_gap_seconds=120,
+def shadow_report(state_path, *, calendar=None, min_sessions=1, max_gap_seconds=120,
                   min_feed_coverage=0.95, feed_fresh_seconds=120, min_opportunities=3,
-                  min_issuers=3, min_opportunity_sessions=2, entry_window_seconds=900,
+                  min_issuers=3, min_opportunity_sessions=1, entry_window_seconds=900,
                   mechanics=None, since=None, until=None):
     calendar = calendar or Calendar()
     db = _ro(state_path)
