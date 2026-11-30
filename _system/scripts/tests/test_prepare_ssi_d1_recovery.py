@@ -132,3 +132,54 @@ def test_split_restores_all_letter_revisions_to_a_separate_database(tmp_path):
         'INSERT INTO "fl_revisions"' in (output / "fund-letters" / part["file"]).read_text()
         for part in letters["parts"]
     ) > 1
+
+def test_catchup_replays_edits_and_removals_with_original_receipts(tmp_path):
+    from _system.scripts import prepare_ssi_d1_catchup as catchup
+
+    old_export = tmp_path / "old.sql"
+    fresh_export = tmp_path / "fresh.sql"
+    baseline = tmp_path / "baseline"
+    refreshed = tmp_path / "refreshed"
+    reconciled = tmp_path / "reconciled"
+
+    _, blob = make_export(old_export, letter_revisions=3)
+    with closing(sqlite3.connect(":memory:")) as db:
+        recovery.load_export(db, old_export)
+        db.execute("UPDATE fl_settings SET value='fixture-v2' WHERE key='entity_resolver'")
+        db.execute("UPDATE fl_revisions SET overview='Synthetic edit' WHERE id='rev-002'")
+        db.execute("UPDATE fl_letters SET published_revision='rev-004' WHERE id='letter'")
+        db.execute("""
+            INSERT INTO fl_revisions(id,letter_id,created_at,author,status,overview,content_json,checks_json,previous_revision)
+            VALUES ('rev-004','letter','2026-01-05','fixture','published','','{}','{}','rev-002')
+        """)
+        db.execute("DELETE FROM fl_revisions WHERE id='rev-003'")
+        updated_page = ("UTF-8 résumé and SQL quotes ' \r\n" * 4_000) + "changed"
+        db.execute("UPDATE sleeve_realized_pages SET records_json=? WHERE content_sha='page'", (updated_page,))
+        db.execute("UPDATE portfolio_account_values SET value_decimal='10' WHERE tag='example'")
+        db.commit()
+        with fresh_export.open("w", encoding="utf-8", newline="") as handle:
+            for statement in db.iterdump():
+                handle.write(statement + "\n")
+    recovery.prepare(old_export, baseline, 120, split_fund_letters=True)
+    recovery.prepare(fresh_export, refreshed, 120, split_fund_letters=True)
+    result = catchup.prepare(baseline, refreshed, reconciled, limit=120)
+
+    for role, info in result["components"].items():
+        prior = catchup.read_manifest(baseline / role)
+        after = catchup.read_manifest(reconciled / role)
+        assert info["new_parts"] > 0
+        assert after["parts"][:len(prior["parts"])] == prior["parts"]
+        assert all(part["estimated_writes"] <= 120 for part in after["parts"][len(prior["parts"]):])
+        with closing(sqlite3.connect(":memory:")) as db:
+            catchup.load_role(reconciled / role, after, db)
+            assert db.execute("SELECT count(*) FROM _ssi_restore_parts").fetchone() == (info["part_count"],)
+            assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+            if role == "dashboard":
+                assert db.execute("SELECT records_json, daily_json FROM sleeve_realized_pages").fetchone() == (updated_page, blob)
+                assert db.execute("SELECT count(*) FROM fl_revisions").fetchone() == (0,)
+                assert db.execute("SELECT value_decimal FROM portfolio_account_values").fetchone() == ("10",)
+            else:
+                assert db.execute("SELECT id FROM fl_revisions ORDER BY id").fetchall() == [
+                    ("rev-001",), ("rev-002",), ("rev-004",),
+                ]
+                assert db.execute("SELECT published_revision FROM fl_letters").fetchone() == ("rev-004",)
