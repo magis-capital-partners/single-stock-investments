@@ -37,7 +37,7 @@ Nothing is deployed automatically.
   SPX/ETF code or services. No test opens a Gateway or vendor connection.
 * Live is a separate endpoint class (`LiveEndpoint`), not a JSON switch on paper.
   It accepts only the registry-allocated `reverse-split` executor ID (registry
-  `2026-11-18.1`, hash-pinned, mirrored in spx-0dte and ls-algo), the registry's
+  `2026-11-30.1`, hash-pinned, mirrored in spx-0dte and ls-algo), the registry's
   Gateway live port on loopback, a `U` account, the host file
   `/etc/rs-live-approved`, and `--connect-live`. Transmission needs the arm file
   on top of that.

@@ -7,17 +7,17 @@ The NY4 Gateway is shared by **spx-0dte**, **ls-algo**, this repo, and
 (small-cap stock shorts from this repo; yields to everyone). SPX 0DTE
 is the protected party. The allocation source of truth is
 `_system/trading/ib_gateway_client_registry.v1.json`, registry version
-`2026-11-18.1`, canonical SHA-256
-`2b8e284e47c5372afd2f2af587b03d1941c263b53c169496f44343205250f268`.
+`2026-11-30.1`, canonical SHA-256
+`96fdaf93bdd1278b45b3e1c1778e8421eb0e94f5262e7248b7b1e8c59ffceedb`.
 The same version/hash is mirrored in the other two repos. Prose is explanatory,
 not an allocation authority.
 
 | System | IDs |
 |---|---|
 | spx-0dte | 17 live executor; 18 ibc_guard probe; 19 off-hours line probe; 87 basis sampler; 88 off-hours what-if; 97 emergency watchdog |
-| ls-algo | 0 disabled-reserved; 83 read-only stale-order interlock; 41 rebalance; 77 flow; 90 screener; 198 contract probe; leased pool 100–129 |
+| ls-algo | 0 disabled-reserved; 83 read-only stale-order interlock; 41 rebalance; 77 flow; 90 screener; 198 contract probe; leased pool 100–123 (124–129 freed 2026-11-30, when ls-algo's process ceiling `MAX_TWS_CLIENTS` went 26 → 16) |
 | single-stock-investments | 71 Drew legacy sleeve; 72 Michael legacy sleeve; 73 legacy read-only sync; 81 disabled/reserved collector; 82 reserved/no-connect observer; **91 event-driven hub bridge and sole hub transmitter** |
-| etf-0dte | 50 SPY 0DTE live executor; 51 QQQ 0DTE live executor; 52 TSLA 0DTE live executor; 53 NVDA 0DTE live executor; 54 AMZN 0DTE live executor; 130 SPY dead-executor watchdog; 131 QQQ dead-executor watchdog; 132 TSLA dead-executor watchdog; 133 NVDA dead-executor watchdog; 134 AMZN dead-executor watchdog. Order-ref prefixes `SPY0DTE|` / `QQQ0DTE|` / `TSLA0DTE|` / `NVDA0DTE|` / `AMZN0DTE|` |
+| etf-0dte | 50 SPY 0DTE live executor; 51 QQQ 0DTE live executor; 52 TSLA 0DTE live executor; 53 NVDA 0DTE live executor; 54 AMZN 0DTE live executor; 130 SPY dead-executor watchdog; 131 QQQ dead-executor watchdog; 132 TSLA dead-executor watchdog; 133 NVDA dead-executor watchdog; 134 AMZN dead-executor watchdog; 150 SPY / 151 QQQ / 152 TSLA / 153 NVDA / 154 AMZN morning unwind of delivered shares (off the socket by 09:45 ET; stamps its product's prefix). Order-ref prefixes `SPY0DTE|` / `QQQ0DTE|` / `TSLA0DTE|` / `NVDA0DTE|` / `AMZN0DTE|` |
 | reverse-split | 60 live stock-short executor (`_system/trading/rs_paper_executor`, `--connect-live`; shadow until the owner arm file is valid; at most 8 streaming stock lines); 140 dead-executor watchdog, **reserved, not built**. Order-ref prefix `RSLIVE|`. Yields to every other system: fits only after SPX's reserve in the book margin limit, flattens first on the account cushion ladder, and claims its names in `ib_account_symbol_claims.v1` before the first order |
 
 **Rule 0 — the one that governs the rest. During market hours on a market day
