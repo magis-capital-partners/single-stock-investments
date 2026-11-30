@@ -229,10 +229,10 @@ def literal(value: None | int | float | str | bytes) -> str:
     return repr(value)
 
 
-def row_sql(table: str, row: tuple) -> tuple[list[str], int]:
+def row_sql(table: str, row: tuple, *, on_conflict: str = "") -> tuple[list[str], int]:
     values = [literal(value) for value in row]
     prefix = f"INSERT INTO {identifier(table)} VALUES ("
-    sql = prefix + ", ".join(values) + ");"
+    sql = prefix + ", ".join(values) + ")" + on_conflict + ";"
     if len(sql.encode("utf-8")) <= SQL_LIMIT:
         return [sql], 0
 
@@ -252,7 +252,7 @@ def row_sql(table: str, row: tuple) -> tuple[list[str], int]:
         )
         lookup = f"(SELECT value FROM {LARGE_VALUE} WHERE id = {index})"
         values[index] = f"CAST({lookup} AS TEXT)" if isinstance(value, str) else lookup
-    sql = prefix + ", ".join(values) + ");"
+    sql = prefix + ", ".join(values) + ")" + on_conflict + ";"
     if len(sql.encode("utf-8")) > SQL_LIMIT or not statements:
         raise RecoveryError(f"The restore cannot represent an oversized row in {table}.")
     # A DELETE can affect one scratch row per source column.

@@ -124,6 +124,28 @@ test("broker snapshot atomically carries lot ownership and exact owner economics
   assert.equal((await loadPortfolio(env, "michael")).positions.length, 0, "no residual fallback when canonical ownership is required");
 });
 
+test("archiving a complete older Flex book preserves active lot allocations", async () => {
+  const { env, database } = freshEnv();
+  const older = sharedSnapshot();
+  const latest = sharedSnapshot();
+  latest.source_run_id = "owned-later";
+  latest.as_of = "2026-09-29T11:15:14Z";
+  latest.completeness.session_date = "2026-09-28";
+  latest.completeness.ownership.through = "2026-09-28";
+  latest.completeness.ownership.allocations[0].owner = "drew";
+
+  await store(env, latest);
+  const historical = await store(env, older);
+  assert.equal(historical.duplicate, false);
+  assert.equal(historical.contracts_cached, 0);
+  const archived = database.prepare(`SELECT count(*) AS count FROM portfolio_allocation_projections
+    WHERE source_run_id=?`).get(older.source_run_id);
+  assert.equal(archived.count, 1);
+  const current = database.prepare("SELECT owner FROM portfolio_allocations ORDER BY owner").all().map(row => row.owner);
+  assert.deepEqual(current, ["drew", "michael"]);
+  assert.equal((await loadPortfolio(env, "all")).snapshot.source_run_id, latest.source_run_id);
+});
+
 test("invalid or missing lot ownership cannot replace the verified book", async () => {
   const { env } = freshEnv();
   await store(env, GOLDEN);
