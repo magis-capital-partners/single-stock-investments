@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "ticker": "SHAZ",
+  "as_of": "2026-11-30",
+  "pack_hash": "f1a2ae91f9656068ce20170570ca8008340364a7447e9cf9d022513c63203449",
+  "pack_as_of": "2026-11-30",
+  "claim_count": 243,
+  "severity_histogram": {
+    "1": 0,
+    "2": 83,
+    "3": 29,
+    "4": 131,
+    "5": 0
+  },
+  "concept_tier_histogram": {
+    "primary": 34,
+    "secondary": 171,
+    "footnote_detail": 38
+  },
+  "management_ledger": {
+    "as_of": "2026-11-30",
+    "pack_hash": "f1a2ae91f9656068ce20170570ca8008340364a7447e9cf9d022513c63203449",
+    "promise_count": 0,
+    "statement_count": 0,
+    "resolved_count": 0,
+    "hit_rate": null,
+    "unresolvable_count": 0,
+    "observed_buybacks": null,
+    "rows": []
+  },
+  "spawner": {
+    "pack_hash": "f1a2ae91f9656068ce20170570ca8008340364a7447e9cf9d022513c63203449",
+    "components": {
+      "buyback_trajectory": {
+        "share_count_change_pct": 93.88,
+        "read": "diluting",
+        "evidence_ref": {
+          "metric": "shares_outstanding",
+          "tag": "WeightedAverageNumberOfDilutedSharesOutstanding"
+        }
+      },
+      "capex_intensity": {
+        "capex_to_ocf": 4.15,
+        "read": "reinvesting_heavily",
+        "evidence_ref": {
+          "capex_tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+          "ocf_tag": "NetCashProvidedByUsedInOperatingActivities"
+        }
+      }
+    },
+    "abstentions": [
+      "small_bet_discipline:requires_segment_history",
+      "kill_discipline:requires_segment_history"
+    ],
+    "basis": "filing_facts"
+  },
+  "dropped_modalities": {
+    "unrouted_delta_rows": 78,
+    "market_mechanics": "requires borrow/days-to-cover feed (see refresh_short_alpha_borrow.py)"
+  },
+  "claims_compacted": true,
+  "claims_verified_into": "ssi_verified_claims_2026-11-30.json",
+  "claims_compaction_note": "Claim bodies live in ssi_verified_claims (superset: adds `verification`). Re-run build_ssi_claims.py to rebuild this array."
+}
