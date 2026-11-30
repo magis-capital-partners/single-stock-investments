@@ -22,11 +22,13 @@ import {operationsRefreshSettings,operationsRefresher} from './operations-public
 import {installRecoveryBundle,installRequestedRecovery,drainRecoveryBodies} from './recovery-bundle.mjs';
 const now=()=>new Date().toISOString();
 const DASHBOARD_INTERVAL_MS=60000;
+const WORKING_ARCHIVE_INTERVAL_MS=120000;
 export const researchWriteBudget=(day,registrationDay)=>day===registrationDay?70000:40000;
 export const needsStartupReconciliation=(last,at=Date.now())=>Number.isFinite(Date.parse(last))&&at-Date.parse(last)>15*60000;
-export async function watchCollector(env,{interval=1,maximumMs=300*60000,standbyMs=0,sleep=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,operations=operationsRefreshSettings()}={}){
+export async function watchCollector(env,{interval=1,maximumMs=300*60000,standbyMs=0,sleep=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,operations=operationsRefreshSettings(),workingDirectory=process.env.RS_COLLECTOR_WORKING_DIR}={}){
   const remote=env.controlDB,token=crypto.randomUUID(),started=Date.now();let lease,checkpoint,stopping=false,ticks=0,jobs=0,lastSaved=0,lastFullSaved=0,lastRecordCount=0,lastHeartbeat=0,lastImport=0,lastNews=0,lastBorrow=0,lastSources=0,lastFullEvaluation=0,budgetDay,baseline={},flexTask=null,financialTask=null,sourceTask=null,newsTask=null,borrowTask=null,evaluation,unsubscribe,leaseTimer,leaseError,renewing=Promise.resolve(),saving=Promise.resolve(),evaluationSavePending=false;let activeSymbols=new Set();
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
+  let archiveTask=null,archiveNextAt=0;
   let recoveryTimer,recoveryTask=null,runtimeStatus='starting',runtimeHeartbeatAt=null;
   const sessionHealth=createSessionHealthSampler(env,()=>({
     status:runtimeStatus,heartbeat_at:runtimeHeartbeatAt,market_data:env.market?.health||null,publication:env.publicationHealth||null,
@@ -35,6 +37,14 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   async function budget(){const day=now().slice(0,10);if(day!==budgetDay){budgetDay=day;baseline=JSON.parse((await remote.prepare('SELECT value FROM rs_state WHERE key=?').bind('collector_usage:'+day).first())?.value||'{}');Object.assign(env.usage,{rows_read:0,rows_written:0,queries:0});}return Number(baseline.rows_read||0)+env.usage.rows_read<450000&&Number(baseline.rows_written||0)+env.usage.rows_written<researchWriteBudget(day,env.EXECUTION_REGISTRATION_DAY);}
   const renewLease=()=>{renewing=renewing.then(async()=>{const next=String(Date.now()+600000)+':'+token,ok=await remote.prepare("UPDATE rs_state SET value=?,updated_at=? WHERE key='collector_lease' AND value=? RETURNING value").bind(next,now(),lease).first();if(!ok)throw new Error('Collector lease lost');lease=next;}).catch(e=>{leaseError=e;stopping=true;});return renewing;};
   async function save(options={}){
+    if(checkpoint?.workingFile&&!options.handoff){
+      if(archiveTask||Date.now()<archiveNextAt)return;
+      archiveNextAt=Date.now()+WORKING_ARCHIVE_INTERVAL_MS;
+      archiveTask=saveInternal(options).catch(error=>{
+        console.error(JSON.stringify({event:'background_archive_deferred',error:error.message}));
+      }).finally(()=>{archiveTask=null;});
+      return;
+    }
     const task=saving.catch(()=>{}).then(()=>saveInternal(options));saving=task;return task;
   }
   // The checkpoint CAS checks the owner against D1. This extra local check
@@ -57,12 +67,14 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     const ownerFile=process.env.RS_COLLECTOR_OWNER_FILE,claimed=await claimCollectorLease(remote,{owner:token,reclaimOwner:readReclaimOwner(ownerFile),waitMs:Math.min(standbyMs,maximumMs),sleep,shouldStop:()=>stopping||shouldStop(),onWaiting:async status=>{const value={...status,status:'prepared_waiting_for_lease',pipeline_commit:process.env.RS_PIPELINE_COMMIT||null,market_data_connections:0,broker_connections:0,orders:0};await env.EVIDENCE.put('collector-standby/latest.json',new TextEncoder().encode(JSON.stringify(value)),{httpMetadata:{contentType:'application/json'}});}});
     if(!claimed)return {skipped:true,reason:'Another collector owns the bounded lease or standby ended'};lease=claimed.lease;recordOwner(ownerFile,token);
     leaseTimer=setInterval(renewLease,120000);env.collectorLeaseOwner=token;env.assertCollectorLease=()=>{if(leaseError)throw leaseError;if(Date.now()>=Number(lease.split(':')[0]))throw new Error('Collector lease expired');};
-    await ensureRemoteReadIndexes(remote);checkpoint=await openCheckpoint(env,{retainDurableBytes:operations.intervalMs>0,publishOperationsFromFull:operations.intervalMs===0,operationsOptions:{maxStateAgeMs:operations.maxStateAgeMs},prepareOperations:candidate=>refresher?.prepare(candidate),writeDeltas:process.env.RS_CHECKPOINT_DELTA==='1'});if(env.recoveryBundle)await installRecoveryBundle(env,env.recoveryBundle);await installRequestedRecovery(env);env.CHECKPOINT_COMPRESSION='gzip';env.PUBLICATION_MODE='r2';env.FAST_MONITOR=true;env.ENABLE_DELAY_STUDY=true;env.eventSerial=new Map();env.EXPECTED_CADENCE_SECONDS='15';installFinancialImport(env);await env.restoreFinancialScores();await initializeShadow(env);await initializeExecution(env);await initializeValidation(env);await initializeReview(env);await initializeAnnouncementQuotes(env);announcementTimer=setInterval(()=>{if(!stopping&&!draining&&!announcementTask)announcementTask=announcementQuoteTick(env).catch(error=>console.error(JSON.stringify({event:'announcement_quotes_degraded',error:error.message}))).finally(()=>{announcementTask=null;});},1000);await budget();
+    const persistentDirectory=operations.intervalMs>0?workingDirectory:null;
+    await ensureRemoteReadIndexes(remote);checkpoint=await openCheckpoint(env,{workingDirectory:persistentDirectory,retainDurableBytes:operations.intervalMs>0&&!persistentDirectory,publishOperationsFromFull:operations.intervalMs===0,operationsOptions:{maxStateAgeMs:operations.maxStateAgeMs},prepareOperations:candidate=>refresher?.prepare(candidate),writeDeltas:process.env.RS_CHECKPOINT_DELTA==='1'});if(env.recoveryBundle)await installRecoveryBundle(env,env.recoveryBundle);await installRequestedRecovery(env);env.CHECKPOINT_COMPRESSION='gzip';env.PUBLICATION_MODE='r2';env.FAST_MONITOR=true;env.ENABLE_DELAY_STUDY=true;env.eventSerial=new Map();env.EXPECTED_CADENCE_SECONDS='15';installFinancialImport(env);await env.restoreFinancialScores();await initializeShadow(env);await initializeExecution(env);await initializeValidation(env);await initializeReview(env);await initializeAnnouncementQuotes(env);announcementTimer=setInterval(()=>{if(!stopping&&!draining&&!announcementTask)announcementTask=announcementQuoteTick(env).catch(error=>console.error(JSON.stringify({event:'announcement_quotes_degraded',error:error.message}))).finally(()=>{announcementTask=null;});},1000);await budget();
     evaluation=createEvaluationLoop({shouldEvaluate:ticker=>!stopping&&(activeSymbols.has(ticker)||(['AAPL','SPY','IWM'].includes(ticker)&&env.validationPlan&&Date.now()>=Date.parse(env.validationPlan.start_at)&&Date.now()<=Date.parse(env.validationPlan.end_at))),onError:error=>console.error(JSON.stringify({event:'quote_evaluation_degraded',error:error.message})),evaluate:async event=>{
       const full=!!event||Date.now()-lastFullEvaluation>=15000,options={...(event?{event}:{}),pricesOnly:!full};await shadowTick(env,options);await executionTick(env,options);await validationTick(env);await reviewTick(env);
       if(full){lastFullEvaluation=Date.now();activeSymbols=new Set((await env.DB.prepare("SELECT ticker FROM rs_shadow_tracks WHERE state IN ('armed','partial_entry','open','exit_pending') UNION SELECT ticker FROM rs_execution_tracks WHERE state IN ('armed','partial_entry','open','exit_pending')").all()).results.map(r=>r.ticker));}
       if(full){const recent=(await env.DB.prepare('SELECT ticker FROM rs_events WHERE first_seen_at>=? AND ticker IS NOT NULL').bind(new Date(Date.now()-900000).toISOString()).all()).results.map(r=>r.ticker);env.market?.reconcileSymbols?.([...activeSymbols,...recent,...(env.announcementQuoteSymbols||[])]);}
       const count=(await env.DB.prepare('SELECT (SELECT count(*) FROM rs_shadow_records)+(SELECT count(*) FROM rs_execution_records) AS count').first()).count;
+      checkpoint.markFeedState(now());
       if(!stopping&&!draining&&count!==lastRecordCount&&Date.now()-lastSaved>=5000&&!evaluationSavePending){evaluationSavePending=true;save().then(()=>{lastRecordCount=count;}).catch(error=>console.error(JSON.stringify({event:'quote_checkpoint_deferred',error:error.message}))).finally(()=>{evaluationSavePending=false;});}
     }});
     unsubscribe=env.market?.onQuote?.(ticker=>{
@@ -88,15 +100,14 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     await heartbeat('starting');
     if(env.market?.health?.status!=='not_configured')try{await env.market.quote('AAPL');}catch(e){await putState(env,'shadow_quote_error',{at:now(),message:e.message});}
     await evaluation.run();borrowTask=pollIBKRBorrow(env).catch(()=>{}).finally(()=>{borrowTask=null;});await save();
-    // operations.json between checkpoints: re-evaluated from the last committed checkpoint
-    // on a worker thread (operations-publication.mjs). No database call, no checkpoint,
-    // never awaited by this loop, the quote evaluation or a save.
+    if(checkpoint.workingFile)await heartbeat('running');
+    // The publisher evaluates a committed SQLite view off the collector loop.
     if(operations.intervalMs>0){refresher=operationsRefresher({checkpoint,intervalMs:operations.intervalMs,maxStateAgeMs:operations.maxStateAgeMs});operationsTimer=setInterval(()=>{
       if(stopping||draining||shouldStop())return;try{env.assertCollectorLease();}catch{return;}
       // Keep the saved research state current even when the main loop waits on a
       // filing job. This uses the existing serialized save path and skips the
       // expensive derived dashboard pages. Full views retain their own cadence.
-      if(!operationsCheckpointTask&&Date.now()>=operationsCheckpointRetryAt&&checkpointDue()){
+      if(!checkpoint.workingFile&&!operationsCheckpointTask&&Date.now()>=operationsCheckpointRetryAt&&checkpointDue()){
         operationsCheckpointRetryAt=Date.now()+Math.min(5000,checkpointTarget);
         operationsCheckpointTask=save({checkpointOnly:true,onlyIfDue:true}).catch(error=>console.error(JSON.stringify({event:'operations_checkpoint_deferred',error:error.message}))).finally(()=>{operationsCheckpointTask=null;});
       }
@@ -145,9 +156,9 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   }finally{
     draining=true;
     try{await finishHandoff({keepQuotes:normalHandoff&&!stopping&&!leaseError,
-      drain:async()=>{if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await saving;await checkpoint?.flush({handoff:true});},
+      drain:async()=>{if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
       quiesce:async()=>{stopping=true;clearInterval(evaluationTimer);clearInterval(announcementTimer);clearInterval(operationsTimer);if(operationsTask)await operationsTask;env.onAnnouncementDetection=null;unsubscribe?.();env.onShadowDecision=null;await sessionHealth.flush();await evaluation?.close();},
-      persist:async()=>{if(checkpoint){try{await heartbeat(normalHandoff?'handoff':'stopped');}finally{await save({checkpointOnly:true});}}},
+      persist:async()=>{if(checkpoint){try{await heartbeat(normalHandoff?'handoff':'stopped');}finally{await save({checkpointOnly:true,handoff:true});}}},
       close:async()=>{try{await refresher?.close();}finally{checkpoint?.close();}}});}finally{
     process.removeListener('SIGTERM',stop);process.removeListener('SIGINT',stop);clearInterval(evaluationTimer);
     clearInterval(announcementTimer);clearInterval(operationsTimer);clearInterval(recoveryTimer);clearInterval(leaseTimer);await renewing;await env.market?.releaseForHandoff?.();delete env.assertCollectorLease;delete env.collectorLeaseOwner;env.DB=remote;await remote.prepare("UPDATE rs_state SET value='0',updated_at=? WHERE key='collector_lease' AND value=?").bind(now(),lease||'').run();

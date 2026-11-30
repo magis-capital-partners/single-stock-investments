@@ -35,6 +35,7 @@ case "${1:-}" in
     export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=4096}"
     # Lets a restart retake this box's own lease at once (collector-lease.mjs).
     export RS_COLLECTOR_OWNER_FILE="${STATE_DIRECTORY:-/var/lib/rs-collector}/owner"
+    export RS_COLLECTOR_WORKING_DIR="${STATE_DIRECTORY:-/var/lib/rs-collector}/working"
     exec node "$LIVE/collector.mjs" --watch --interval 1 --run-minutes 0 --standby-seconds 1800
     ;;
   market-status)

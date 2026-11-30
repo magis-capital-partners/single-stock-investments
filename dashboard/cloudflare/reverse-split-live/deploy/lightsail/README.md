@@ -162,6 +162,30 @@ revision and verify that a full checkpoint has committed.
 
 ## 5. Day to day
 
+### Operations checkpoints and recovery archives
+
+With operations refresh enabled, Box R keeps its working SQLite database in
+`/var/lib/rs-collector/working`. SQLite commits use a durable WAL. Successful
+evaluation advances a saved operations clock, and a read-only worker evaluates
+a consistent transaction as the source of the compact operations checkpoint.
+The publisher stages only that report, records its acknowledged upload and
+hash in the existing immutable receipt, then makes the same bytes visible to
+readers. Both the real saved-state clock and the generation clock are retained.
+
+Full SQLite recovery archives remain checksummed and committed using the
+existing R2 pointer. A separate online backup captures a pinned read snapshot
+with a minimum two-minute interval between background attempts. Slow archive
+encoding or storage does not hold the operations publisher or quote loop.
+The archive retains the existing full/delta format and recovery tools.
+
+A process restart resumes the same local database, including committed
+decisions newer than its latest R2 archive. The database identity must match
+the archive lineage. If its disk is lost and the newest verified archive
+predates the published operations checkpoint, startup requires recovery and
+reconciliation before the feed can resume. Preserve the working database and
+its WAL together. Before rolling back to an older collector that uses only the
+off-host archive, verify that the final archive has caught up to the feed.
+
 - **Code updates:** `rs-update.timer` at 20:30 ET. A new commit that does not change the collector
   folder is fast-forwarded without a restart. A commit that does change it is taken only after
   the exact main commit passes the deploy job in GitHub's "Reverse-split live service" workflow.

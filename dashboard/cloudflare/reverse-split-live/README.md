@@ -143,7 +143,13 @@ enrollment; later UTC days return to 40k. This is below the account's 100k/day
 Free limit and does not reset or conceal consumed usage. The budget remains a
 fail-closed stop; it is not an unlimited production-service guarantee.
 
-Between checkpoints the collector refreshes `collector-dashboard/operations.json`
+Box R publishes `collector-dashboard/operations.json` from its persistent,
+transactionally committed working database. The compact operations checkpoint
+and its receipt are acknowledged independently of the full recovery archive.
+The saved-state clock advances after successful collector evaluation. See the
+[Box R recovery notes](deploy/lightsail/README.md#operations-checkpoints-and-recovery-archives).
+
+Between checkpoints an ephemeral collector refreshes `collector-dashboard/operations.json`
 at a 30-second target (`RS_OPERATIONS_PUBLISH_SECONDS`; `0` disables), independently
 of full dashboard publications. The executor still enforces its 120-second age rules.
 A refresh itself never checkpoints and makes no D1 call: a worker

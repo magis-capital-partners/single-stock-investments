@@ -7,8 +7,9 @@ import {writeFileSync,rmSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {operationalEvidence} from './operational-evidence.mjs';
 import {operationsText,operationsDigest} from './operations-publication.mjs';
+import {FEED_CHECKPOINT_KIND,FEED_STATE_KEY,readWorkingCopy} from './working-checkpoint.mjs';
 const GENERATION=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-let db=null,file=null,generation=null;
+let db=null,file=null,generation=null,working=null;
 function release(){try{db?.close();}finally{db=null;if(file)rmSync(file,{force:true});file=null;generation=null;}}
 function load({generation:next,sha256,bytes,name,length}){
   if(!GENERATION.test(String(next)))throw new Error('Invalid checkpoint generation');
@@ -32,6 +33,23 @@ function load({generation:next,sha256,bytes,name,length}){
   }
   release();db=opened;file=path;generation=next;
 }
+function evaluateWorking(now,maxStateAgeMs){
+  if(!workerData.workingFile)throw new Error('Missing persistent operations source');
+  working??=new DatabaseSync(workerData.workingFile,{readOnly:true});
+  working.exec('BEGIN');
+  try{
+    const copy=readWorkingCopy(working);
+    const state=working.prepare('SELECT value FROM rs_state WHERE key=?');
+    const runtime=JSON.parse(state.get('shadow_runtime')?.value||'null');
+    const stateAt=state.get(FEED_STATE_KEY)?.value;
+    const stateAge=Date.parse(now)-Date.parse(stateAt),heartbeatAge=Date.parse(now)-Date.parse(runtime?.heartbeat_at);
+    if(!(stateAge>=0)||runtime?.status!=='running'||!(heartbeatAge>=-2000&&heartbeatAge<=180000))return {reason:'local_collector_unhealthy',stateAt};
+    if(stateAge>maxStateAgeMs)return {reason:'paused_checkpoint_too_old',stateAt};
+    const view=operationalEvidence(working,now);
+    const text=operationsText({...view,state_checkpoint:{kind:FEED_CHECKPOINT_KIND,working_copy_id:copy.id}},stateAt);
+    return {text,digest:operationsDigest(text),stateAt};
+  }finally{working.exec('ROLLBACK');}
+}
 parentPort.on('message',message=>{
   const {id,type}=message;
   try{
@@ -40,7 +58,8 @@ parentPort.on('message',message=>{
       if(!db||message.generation!==generation)throw new Error('Committed checkpoint copy is not loaded');
       const text=operationsText(operationalEvidence(db,message.now),message.stateAt);
       parentPort.postMessage({id,ok:true,text,digest:operationsDigest(text)});
-    }else if(type==='close'){release();parentPort.postMessage({id,ok:true});parentPort.close();}
+    }else if(type==='evaluate_working'){parentPort.postMessage({id,ok:true,...evaluateWorking(message.now,message.maxStateAgeMs)});}
+    else if(type==='close'){release();working?.close();parentPort.postMessage({id,ok:true});parentPort.close();}
     else throw new Error('Unknown operations worker request');
   }catch(error){parentPort.postMessage({id,ok:false,error:error.message});}
 });
