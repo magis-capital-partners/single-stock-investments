@@ -21,6 +21,10 @@ inputs:
     description: Public edge Worker used only for signed market-risk ingestion
     required: false
     default: single-stock-market-risk-ingest
+  d1-cutover:
+    description: Verified D1 transition containing expected bindings and the source bookmark hash
+    required: false
+    default: ""
   full-resync:
     description: Re-emit every dashboard seed row (ignores the persisted per-ticker hashes)
     required: false
@@ -154,11 +158,17 @@ runs:
         PROJECT_NAME: ${{ inputs.project-name }}
         DATABASE_NAME: ${{ inputs.database-name }}
         FUND_LETTERS_DATABASE_NAME: ${{ inputs.fund-letters-database-name }}
+        SSI_D1_CUTOVER: ${{ inputs.d1-cutover }}
         INGEST_WORKER_NAME: ${{ inputs.ingest-worker-name }}
         PRIVATE_BUCKET: ${{ inputs.private-artifacts-bucket }}
       run: |
         set -euo pipefail
         WRANGLER="dashboard/cloudflare/node_modules/.bin/wrangler"
+
+        if [ -n "$SSI_D1_CUTOVER" ]; then
+          DATABASE_NAME="$(jq -er '.dashboard_name | select(test("^[a-z0-9-]+$"))' <<<"$SSI_D1_CUTOVER")"
+          FUND_LETTERS_DATABASE_NAME="$(jq -er '.fund_letters_name | select(test("^[a-z0-9-]+$"))' <<<"$SSI_D1_CUTOVER")"
+        fi
 
         project_exists() {
           local projects
@@ -283,8 +293,16 @@ runs:
     # at the database storage limit is also deferred. Pages can publish with the
     # last synchronized data and the workflow reports the deferral afterwards.
     # Other D1 errors fail this step. The summary reports per-stage usage.
+    - name: Verify staged split databases and the original D1 boundary
+      if: inputs.d1-cutover != ''
+      shell: bash
+      env:
+        SSI_D1_CUTOVER: ${{ inputs.d1-cutover }}
+      run: python .github/actions/deploy-cloudflare-dashboard/d1_cutover_guard.py --check-migrations
+
     - name: Apply D1 schema and synchronize current dashboard state
       id: d1
+      if: inputs.d1-cutover == ''
       shell: bash
       env:
         FULL_RESYNC: ${{ inputs.full-resync }}
@@ -389,6 +407,13 @@ runs:
             echo "- Signed endpoint: ${INGEST_URL}/api/v1/market-risk/ingest"
           fi
         } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Recheck the original D1 before switching Pages
+      if: inputs.d1-cutover != ''
+      shell: bash
+      env:
+        SSI_D1_CUTOVER: ${{ inputs.d1-cutover }}
+      run: python .github/actions/deploy-cloudflare-dashboard/d1_cutover_guard.py
 
     - name: Deploy Cloudflare Pages
       id: deploy

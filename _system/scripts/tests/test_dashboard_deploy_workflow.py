@@ -250,3 +250,49 @@ def test_fund_letters_binding_is_optional_pages_only_and_uses_canonical_migratio
     letters = next(step for step in maintenance["jobs"]["maintenance"]["steps"] if step.get("name") == "Check dedicated Fund Letters capacity")
     assert "--check" in letters["run"]
     assert "vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE" in letters["env"]["DATABASE_NAME"]
+
+
+def test_cutover_holds_the_original_boundary_and_both_staged_bindings(tmp_path):
+    from hashlib import sha256
+    import json
+    from runpy import run_path
+
+    check = run_path(str(ACTION.with_name("d1_cutover_guard.py")))
+    project = tmp_path / "_cf_project"
+    project.mkdir()
+    guard = {
+        "source_id": "00000001-0001-4001-8001-000000000001",
+        "dashboard_id": "00000002-0001-4001-8001-000000000001",
+        "fund_letters_id": "00000003-0001-4001-8001-000000000001",
+        "source_bookmark_sha256": sha256(b"stable").hexdigest(),
+    }
+    dashboard = {"binding": "DB", "database_id": guard["dashboard_id"]}
+    letters = {"binding": "FUND_LETTERS_DB", "database_id": guard["fund_letters_id"]}
+    (project / "wrangler.jsonc").write_text(json.dumps({"d1_databases": [dashboard, letters]}))
+    (project / "wrangler.market-risk.jsonc").write_text(json.dumps({"d1_databases": [dashboard]}))
+    for directory in (tmp_path / "dashboard/cloudflare/migrations", project / "fund-letters-migrations"):
+        directory.mkdir(parents=True)
+        (directory / "0001_setup.sql").touch()
+
+    def request(path, body=None):
+        if path == guard["source_id"] + "/time_travel/bookmark":
+            return {"bookmark": "stable"}
+        assert body == {"sql": "SELECT name FROM d1_migrations ORDER BY id"}
+        return [{"results": [{"name": "0001_setup.sql"}]}]
+
+    assert check["verify"](guard, project, True, request) is None
+
+    def changed(path):
+        return {"bookmark": "new-committed-source-state"}
+
+    with pytest.raises(check["CutoverError"], match="original D1 changed"):
+        check["verify"](guard, project, False, changed)
+    (project / "wrangler.market-risk.jsonc").write_text(json.dumps({"d1_databases": [letters]}))
+    with pytest.raises(check["CutoverError"], match="market-risk Worker"):
+        check["verify"](guard, project, True, request)
+
+    names = [step.get("name") for step in load(ACTION)["runs"]["steps"]]
+    assert names.index("Verify staged split databases and the original D1 boundary") < names.index(
+        "Configure private Pages secrets and deploy signed market-risk ingest Worker"
+    )
+    assert names.index("Recheck the original D1 before switching Pages") < names.index("Deploy Cloudflare Pages")
