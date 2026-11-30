@@ -37,6 +37,7 @@ jobs:
       - run: npm ci --prefix dashboard/cloudflare
       - name: Check capacity and retain dashboard history
         id: d1
+        if: vars.SSI_D1_CUTOVER == ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
