@@ -1,6 +1,6 @@
 # Holdings
 
-Synced from `_system/portfolio/registry.json`. Last sync: 2026-11-29.
+Synced from `_system/portfolio/registry.json`. Last sync: 2026-11-30.
 
 **Classification schema:** `_system/frameworks/classification.md` · source map: `_system/portfolio/classification.json`
 
@@ -785,6 +785,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-11-29.
 | SEVN | SEVN/ | Seven Hills Realty Trust | US | 2026-07-17 | 2026-11-29 | turnaround | watch |
 | SFT.L | SFT.L/ | Software Circle | UK | — | 2026-11-29 | unknown | watch |
 | SGN.WA | SGN.WA/ | Sygnity | EU | — | 2026-11-29 | unknown | watch |
+| SHAZ | SHAZ/ | SharonAI Holdings Inc. | US | 2026-11-30 | 2026-11-30 | optionality | watch |
 | SHC | SHC/ | Sotera Health Company | US | 2026-07-09 | 2026-11-29 | unknown | watch |
 | SHOP | SHOP/ | SHOP | US | 2026-07-29 | 2026-11-29 | unknown | watch |
 | SHW | SHW/ | Sherwin-Williams | US | 2026-07-10 | 2026-11-29 | unknown | watch |
@@ -993,7 +994,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-11-29.
 | ZETA | ZETA/ | ZETA | US | 2026-07-28 | 2026-11-29 | unknown | watch |
 | ZTS | ZTS/ | Zoetis | US | 2026-07-10 | 2026-11-29 | unknown | watch |
 
-**986 holdings total.** Registry: `_system/portfolio/registry.json`
+**987 holdings total.** Registry: `_system/portfolio/registry.json`
 
 ## Owned
 

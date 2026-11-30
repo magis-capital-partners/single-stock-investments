@@ -1,0 +1,131 @@
+{
+  "schema_version": "1.0",
+  "ticker": "SHAZ",
+  "as_of": "2026-11-30",
+  "facts": [
+    {
+      "field_id": "operating_cash_flow_m",
+      "value": -2638947.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact NetCashProvidedByUsedInOperatingActivities; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "capital_expenditures_m",
+      "value": 10950712.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact PaymentsToAcquirePropertyPlantAndEquipment; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "cash_m",
+      "value": 71073024.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact CashAndCashEquivalentsAtCarryingValue; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "shares_outstanding",
+      "value": 9804075.0,
+      "unit": "shares",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact WeightedAverageNumberOfDilutedSharesOutstanding; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "revenue_m",
+      "value": 1566631.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact RevenueFromContractWithCustomerExcludingAssessedTax; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "operating_income_m",
+      "value": -13785941.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact OperatingIncomeLoss; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "net_income_m",
+      "value": -39623909.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact NetIncomeLoss; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "stockholders_equity_m",
+      "value": -10148257.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "confidence": "high",
+      "locked": true
+    },
+    {
+      "field_id": "normalized_owner_earnings_m",
+      "value": -13589659.0,
+      "unit": "USD millions",
+      "source": {
+        "ref": "SHAZ/research/evidence/filing_facts_2026-11-30.json",
+        "locator": "IX fact NetCashProvidedByUsedInOperatingActivities; extracted line n/a",
+        "as_of": "2025-12-31",
+        "content_sha256": "62dec98e66fcde95a1a21716b02860307ee0e660d85a3fcd4452a1bb73c270b2"
+      },
+      "derived_from": [
+        "operating_cash_flow_m",
+        "capital_expenditures_m"
+      ],
+      "formula": "operating_cash_flow_m - abs(capital_expenditures_m)",
+      "confidence": "medium",
+      "locked": true
+    }
+  ],
+  "source_count": 1,
+  "generated_at": "2026-11-30T16:40:43.465716Z"
+}
