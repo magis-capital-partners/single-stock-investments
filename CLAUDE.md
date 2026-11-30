@@ -51,13 +51,14 @@ Rules that keep SPX safe (test-enforced where noted):
    and is leak-tested (50 quotes → 0 open lines, ≤1 concurrent). Keep it
    that way; never add a streaming subscription to the hub.
 
-   **Measured 2026-10-27 16:20 ET** (spx-0dte
-   `scripts/probe_market_data_lines.py`, client 19, off-hours,
-   owner-approved): no error 101 at **504** simultaneous lines, the most one
-   0DTE expiry qualified. Whether the pool holds the ~600 that SPX (~440) plus
-   the two etf-0dte executors (80 each) need is NOT yet proven: the probe now
-   ladders across `--max-expiries`, so the next owner-approved run is
-   `--target 600 --max-expiries 3`, then 640.
+   **Measured 2026-11-09 17:07-17:10 ET** (spx-0dte
+   `scripts/probe_market_data_lines.py --max-expiries 3`, client 19,
+   off-hours, owner-approved): no error 101 at 720, 760 and **800**
+   simultaneous lines (600/640/680 on 11-07; 504 on 10-27). Nothing above 800
+   is proven. spx-0dte's live set streams SPX 440 + SPY/QQQ/TSLA 80 each + at
+   most 6 QQQ condor pins = **686** (summed in spx-0dte's IB safety gate,
+   `live/test_account_line_budget.py`, PR #787), so every other streaming
+   line on the account comes out of the remaining ~114.
 5. **`reqAutoOpenOrders` must never appear in this repo** (test-enforced) —
    binding TWS orders is how a hub session could end up owning SPX orders.
 6. **Never stop/restart the Gateway process** or flip its global Read-Only
@@ -65,6 +66,14 @@ Rules that keep SPX safe (test-enforced where noted):
    are disconnected. spx-0dte's `ibc_guard` restart carve-out requires
    independent evidence that the protected executor is dead, in addition to
    its handshake checks and restart cap. SSI never invokes that carve-out.
+   It never restarts where a bounce would only cut another executor: outside
+   SPX's session (after SPX's dated option close, 16:00 / 13:00 on an early
+   close, or on a day SPX does not trade, stands down or is killed) while any
+   other product's executor holds a live lock (2026-11-13), and inside SPX's
+   session while another product's executor is demonstrably trading through
+   the Gateway (a live lock, its own heartbeat under 60 s old in a trading
+   state, IB upstream not lost): it pages a P0 manual decision instead
+   (2026-11-30).
 
    *Note (spx-0dte plan W7, 2026-10-27; a reading of the carve-out, not a
    change to it):* the executor-dead evidence is the **SPX** executor's
