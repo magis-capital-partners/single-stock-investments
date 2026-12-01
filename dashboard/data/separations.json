@@ -1,16 +1,16 @@
 {
   "schema_version": "separations.v1",
-  "generated_at": "2026-11-24T02:22:15Z",
-  "as_of": "2026-11-24",
+  "generated_at": "2026-12-01T05:56:49Z",
+  "as_of": "2026-12-01",
   "caption": "Forced selling is a research trigger and a timing input. It does not change intrinsic value, and the average post-spin excess return has compressed as the trade became known. A spread without a filed formula is a headline.",
   "definition": "A separation hands a security to holders who did not choose it, or offers one at a discount to holders who must decide. The register holds the filed terms; the flow model says who must sell, how much, and until when.",
   "counts": {
-    "ranked": 1,
-    "discovery": 6,
+    "ranked": 2,
+    "discovery": 8,
     "closed": 8,
     "by_kind": {
       "split_off": 5,
-      "spin_off": 10
+      "spin_off": 13
     }
   },
   "rows": [
@@ -53,19 +53,19 @@
       "spread": {
         "basis": "final_filed",
         "as_of": "2026-11-23",
-        "parent_price": 99.92500305175781,
+        "parent_price": 95.41,
         "spinco_price": 16.68000030517578,
         "implied_ratio": 4.5939,
-        "uncapped_ratio": 6.410057,
+        "uncapped_ratio": 6.120426,
         "upper_limit_ratio": 4.5939,
         "upper_limit_binding": true,
         "discount_pct": 7.0,
-        "realized_discount_pct": -23.3162,
+        "realized_discount_pct": -19.6874,
         "days_to_settlement": -45,
         "annualized_spread_pct": null,
         "odd_lot_payoff_per_99": {
-          "gain_usd": -2314.16,
-          "gain_pct": -23.3929
+          "gain_usd": -1867.18,
+          "gain_pct": -19.7677
         },
         "proration": {
           "low": 0.15,
@@ -74,13 +74,13 @@
           "basis": "reference_set"
         },
         "holder_expected_gain_pct": {
-          "low": -3.4974,
-          "base": -5.8291,
-          "high": -9.3265
+          "low": -2.9531,
+          "base": -4.9218,
+          "high": -7.875
         },
         "quote_sources": {
-          "parent": "separation_market",
-          "spinco": "separation_market"
+          "parent": "market_inputs",
+          "spinco": "separation_market_stale"
         }
       },
       "flows": {
@@ -96,7 +96,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -140,7 +140,7 @@
           "window_start": "2026-10-09",
           "window_end": "2027-10-09",
           "float_flag": "float_unknown",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -215,6 +215,148 @@
       "authority": "none"
     },
     {
+      "separation_id": "sep:ip-smds-2026",
+      "kind": "spin_off",
+      "kind_label": "Spin-off",
+      "status": "filed",
+      "lifecycle": "active",
+      "parent_ticker": "IP",
+      "spinco_ticker": "SMDS",
+      "spinco_name": "DS Smith plc",
+      "dates": {
+        "announced": "2026-11-23",
+        "filed": "2026-11-23",
+        "record": "2026-12-03",
+        "distribution": "2026-12-07"
+      },
+      "ends": "2026-12-07",
+      "ends_label": "Distribution 2026-12-07",
+      "gates": {
+        "identity": {
+          "pass": true,
+          "missing": []
+        },
+        "terms": {
+          "pass": true,
+          "missing": []
+        },
+        "status": "ranked"
+      },
+      "terms_summary": "0.36 SpinCo shares per parent share, parent retains 19.9%.",
+      "spread": null,
+      "flows": {
+        "parent": {
+          "status": "n_a",
+          "reason": "no_mechanical_parent_seller_in_a_pro_rata_distribution",
+          "pct_of_float_low": null,
+          "pct_of_float_base": null,
+          "pct_of_float_high": null,
+          "pct_of_adv_days": null,
+          "net_shares_base": null,
+          "net_flow_usd_base": null,
+          "window_start": null,
+          "window_end": null,
+          "float_flag": "float_adj",
+          "run_date": "2026-12-01",
+          "model_version": "separation-flow-v1",
+          "legs": [
+            {
+              "leg": "parent_share_retirement",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "no_mechanical_parent_seller_in_a_pro_rata_distribution"
+            }
+          ],
+          "research_only": true,
+          "in_base_irr": false,
+          "authority": "none"
+        },
+        "spinco": {
+          "status": "ok",
+          "reason": null,
+          "pct_of_float_low": null,
+          "pct_of_float_base": null,
+          "pct_of_float_high": null,
+          "pct_of_adv_days": null,
+          "net_shares_base": -12078116.0,
+          "net_flow_usd_base": null,
+          "window_start": "2026-12-07",
+          "window_end": "2026-12-14",
+          "float_flag": "n_a",
+          "run_date": "2026-12-01",
+          "model_version": "separation-flow-v1",
+          "legs": [
+            {
+              "leg": "index_exclusion_sale",
+              "direction": "sell",
+              "index": "sp500",
+              "shares_base": -12078116.0,
+              "pct_of_float_base": null,
+              "window_start": "2026-12-07",
+              "window_end": "2026-12-14",
+              "confidence": "estimate",
+              "source": "sp500 tracker fraction x parent float x ratio; policy=add_then_review",
+              "reason": null
+            },
+            {
+              "leg": "mandate_mismatch_sale",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "no_passive_or_mandate_classification_of_parent_holders"
+            },
+            {
+              "leg": "retained_stake_overhang",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "spinco_shares_outstanding_missing"
+            }
+          ],
+          "research_only": true,
+          "in_base_irr": false,
+          "authority": "none"
+        }
+      },
+      "sources": [
+        {
+          "form": "8-K",
+          "accession": "0001628280-26-075360",
+          "url": "https://www.sec.gov/Archives/edgar/data/51434/000162828026075360/ip-20261122.htm",
+          "filed": "2026-11-23",
+          "locator": "Item 8.01, board approval and expected distribution ratios"
+        },
+        {
+          "form": "8-K",
+          "accession": "0001628280-26-075971",
+          "url": "https://www.sec.gov/Archives/edgar/data/51434/000162828026075971/ip-20261122.htm",
+          "filed": "2026-11-25",
+          "locator": "Item 8.01, expected SMDS ADS listing and due-bill trading"
+        }
+      ],
+      "next": "Read the Form 10: distribution ratio, record and distribution dates, SpinCo debt, insider equity. Then ask who must sell.",
+      "notes": "Expected 0.36 DS Smith ADS per IP common share. Each ADS represents five ordinary shares. Definitive ratio follows the record time.",
+      "research_only": true,
+      "in_base_irr": false,
+      "authority": "none"
+    },
+    {
       "separation_id": "sep:aptv-versigent-2026",
       "kind": "spin_off",
       "kind_label": "Spin-off",
@@ -267,7 +409,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -299,7 +441,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "n_a",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -419,7 +561,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -451,7 +593,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "n_a",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -559,7 +701,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -591,7 +733,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -699,7 +841,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -731,7 +873,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "float_adj",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -851,7 +993,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "n_a",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -883,7 +1025,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "n_a",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -991,7 +1133,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "n_a",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -1023,7 +1165,7 @@
           "window_start": null,
           "window_end": null,
           "float_flag": "n_a",
-          "run_date": "2026-11-24",
+          "run_date": "2026-12-01",
           "model_version": "separation-flow-v1",
           "legs": [
             {
@@ -1690,6 +1832,143 @@
       "authority": "none"
     },
     {
+      "separation_id": "sep:kbr-tzic-2027",
+      "kind": "spin_off",
+      "kind_label": "Spin-off",
+      "status": "filed",
+      "lifecycle": "candidate",
+      "parent_ticker": "KBR",
+      "spinco_ticker": "TZIC",
+      "spinco_name": "Trinzic, Inc.",
+      "dates": {
+        "filed": "2026-09-30",
+        "distribution": "2027-01-04"
+      },
+      "ends": "2027-01-04",
+      "ends_label": "Distribution 2027-01-04",
+      "gates": {
+        "identity": {
+          "pass": true,
+          "missing": []
+        },
+        "terms": {
+          "pass": false,
+          "missing": [
+            "terms.distribution_ratio"
+          ]
+        },
+        "status": "discovery"
+      },
+      "terms_summary": "Terms are not extracted.",
+      "spread": null,
+      "flows": {
+        "parent": {
+          "status": "n_a",
+          "reason": "no_mechanical_parent_seller_in_a_pro_rata_distribution",
+          "pct_of_float_low": null,
+          "pct_of_float_base": null,
+          "pct_of_float_high": null,
+          "pct_of_adv_days": null,
+          "net_shares_base": null,
+          "net_flow_usd_base": null,
+          "window_start": null,
+          "window_end": null,
+          "float_flag": "n_a",
+          "run_date": "2026-12-01",
+          "model_version": "separation-flow-v1",
+          "legs": [
+            {
+              "leg": "parent_share_retirement",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "no_mechanical_parent_seller_in_a_pro_rata_distribution"
+            }
+          ],
+          "research_only": true,
+          "in_base_irr": false,
+          "authority": "none"
+        },
+        "spinco": {
+          "status": "n_a",
+          "reason": "no_passive_or_mandate_classification_of_parent_holders;parent_memberships_unknown",
+          "pct_of_float_low": null,
+          "pct_of_float_base": null,
+          "pct_of_float_high": null,
+          "pct_of_adv_days": null,
+          "net_shares_base": null,
+          "net_flow_usd_base": null,
+          "window_start": null,
+          "window_end": null,
+          "float_flag": "n_a",
+          "run_date": "2026-12-01",
+          "model_version": "separation-flow-v1",
+          "legs": [
+            {
+              "leg": "index_exclusion_sale",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "parent_memberships_unknown"
+            },
+            {
+              "leg": "mandate_mismatch_sale",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "no_passive_or_mandate_classification_of_parent_holders"
+            }
+          ],
+          "research_only": true,
+          "in_base_irr": false,
+          "authority": "none"
+        }
+      },
+      "sources": [
+        {
+          "form": "10-12B",
+          "accession": "0001140361-26-038098",
+          "url": "https://www.sec.gov/Archives/edgar/data/2101664/000114036126038098/ny20061458x7_1012b.htm",
+          "filed": "2026-09-30",
+          "locator": "Form 10 registration for intended NYSE listing"
+        },
+        {
+          "form": "8-K",
+          "accession": "0001357615-26-000201",
+          "url": "https://www.sec.gov/Archives/edgar/data/1357615/000135761526000201/kbr-20261105.htm",
+          "filed": "2026-11-09",
+          "locator": "Item 5.02, target completion date and conditional terms"
+        },
+        {
+          "form": "10-12B/A",
+          "accession": "0001140361-26-045514",
+          "url": "https://www.sec.gov/Archives/edgar/data/2101664/000114036126045514/ny20061458x11_ex99-1.htm",
+          "filed": "2026-11-24",
+          "locator": "Exhibit 99.1, pro forma ratio assumption"
+        }
+      ],
+      "next": "Read the Form 10: distribution ratio, record and distribution dates, SpinCo debt, insider equity. Then ask who must sell.",
+      "notes": "January 4 is the target, subject to approval and conditions. The one-for-two ratio in pro forma disclosures is an assumption and remains outside registered terms.",
+      "research_only": true,
+      "in_base_irr": false,
+      "authority": "none"
+    },
+    {
       "separation_id": "sep:dhr-vlto-2023",
       "kind": "spin_off",
       "kind_label": "Spin-off",
@@ -2284,6 +2563,138 @@
       "research_only": true,
       "in_base_irr": false,
       "authority": "none"
+    },
+    {
+      "separation_id": "sep:skf-vertevo-2026",
+      "kind": "spin_off",
+      "kind_label": "Spin-off",
+      "status": "filed",
+      "lifecycle": "candidate",
+      "parent_ticker": "SKF B",
+      "spinco_ticker": "SKFVER B",
+      "spinco_name": "SKF Vertevo AB",
+      "dates": {
+        "filed": "2026-11-10",
+        "record": "2026-11-27"
+      },
+      "ends": null,
+      "ends_label": "Distribution date not stated",
+      "gates": {
+        "identity": {
+          "pass": false,
+          "missing": [
+            "parent_cik"
+          ]
+        },
+        "terms": {
+          "pass": false,
+          "missing": [
+            "dates.distribution"
+          ]
+        },
+        "status": "discovery"
+      },
+      "terms_summary": "0.2 SpinCo shares per parent share.",
+      "spread": null,
+      "flows": {
+        "parent": {
+          "status": "n_a",
+          "reason": "no_mechanical_parent_seller_in_a_pro_rata_distribution",
+          "pct_of_float_low": null,
+          "pct_of_float_base": null,
+          "pct_of_float_high": null,
+          "pct_of_adv_days": null,
+          "net_shares_base": null,
+          "net_flow_usd_base": null,
+          "window_start": null,
+          "window_end": null,
+          "float_flag": "n_a",
+          "run_date": "2026-12-01",
+          "model_version": "separation-flow-v1",
+          "legs": [
+            {
+              "leg": "parent_share_retirement",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "no_mechanical_parent_seller_in_a_pro_rata_distribution"
+            }
+          ],
+          "research_only": true,
+          "in_base_irr": false,
+          "authority": "none"
+        },
+        "spinco": {
+          "status": "n_a",
+          "reason": "no_passive_or_mandate_classification_of_parent_holders;parent_memberships_unknown",
+          "pct_of_float_low": null,
+          "pct_of_float_base": null,
+          "pct_of_float_high": null,
+          "pct_of_adv_days": null,
+          "net_shares_base": null,
+          "net_flow_usd_base": null,
+          "window_start": null,
+          "window_end": null,
+          "float_flag": "float_unknown",
+          "run_date": "2026-12-01",
+          "model_version": "separation-flow-v1",
+          "legs": [
+            {
+              "leg": "index_exclusion_sale",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "parent_memberships_unknown"
+            },
+            {
+              "leg": "mandate_mismatch_sale",
+              "direction": "sell",
+              "index": null,
+              "shares_base": null,
+              "pct_of_float_base": null,
+              "window_start": null,
+              "window_end": null,
+              "confidence": "n_a",
+              "source": "missing_inputs",
+              "reason": "no_passive_or_mandate_classification_of_parent_holders"
+            }
+          ],
+          "research_only": true,
+          "in_base_irr": false,
+          "authority": "none"
+        }
+      },
+      "sources": [
+        {
+          "form": "Listing prospectus",
+          "accession": null,
+          "url": "https://fi.se/sv/vara-register/fis-marknadsregister/prospekt/register/GetFile?id=26-25927",
+          "filed": "2026-11-10",
+          "locator": "Distribution and admission to trading, 5,783,611 series A and 85,286,602 series B shares"
+        },
+        {
+          "form": "Issuer notice",
+          "accession": null,
+          "url": "https://view.news.eu.nasdaq.com/view?id=b66973d9e5b0f072dc64d4d0eccc217a6&lang=en&src=listed",
+          "filed": "2026-11-10",
+          "locator": "Record date, Nasdaq Stockholm ticker symbols and same-class distribution ratio"
+        }
+      ],
+      "next": "Read the Form 10: distribution ratio, record and distribution dates, SpinCo debt, insider equity. Then ask who must sell.",
+      "notes": "One SKF Vertevo share per five SKF shares of the same class. SKFVER A and SKFVER B are expected to begin trading December 1. First trade is distinct from the distribution date. The U.S. CIK identity gate leaves this Stockholm record in discovery.",
+      "research_only": true,
+      "in_base_irr": false,
+      "authority": "none"
     }
   ],
   "by_ticker": {
@@ -2325,6 +2736,24 @@
     ],
     "ADIG": [
       "sep:rezi-adig-2026"
+    ],
+    "IP": [
+      "sep:ip-smds-2026"
+    ],
+    "SMDS": [
+      "sep:ip-smds-2026"
+    ],
+    "SKF B": [
+      "sep:skf-vertevo-2026"
+    ],
+    "SKFVER B": [
+      "sep:skf-vertevo-2026"
+    ],
+    "KBR": [
+      "sep:kbr-tzic-2027"
+    ],
+    "TZIC": [
+      "sep:kbr-tzic-2027"
     ],
     "DHR": [
       "sep:dhr-vlto-2023"
@@ -2672,6 +3101,150 @@
           "counterparty": "REZI",
           "ends": null,
           "ends_label": "Distribution date not stated",
+          "flow": {
+            "pct_of_float_base": null,
+            "pct_of_adv_days": null,
+            "window_start": null,
+            "window_end": null,
+            "status": "n_a"
+          }
+        }
+      ],
+      "odd_lot": {
+        "eligible_owners": [],
+        "expiration": null
+      }
+    },
+    "IP": {
+      "roles": [
+        {
+          "separation_id": "sep:ip-smds-2026",
+          "role": "parent",
+          "kind": "spin_off",
+          "status": "filed",
+          "counterparty": "SMDS",
+          "ends": "2026-12-07",
+          "ends_label": "Distribution 2026-12-07",
+          "flow": {
+            "pct_of_float_base": null,
+            "pct_of_adv_days": null,
+            "window_start": null,
+            "window_end": null,
+            "status": "n_a"
+          }
+        }
+      ],
+      "odd_lot": {
+        "eligible_owners": [],
+        "expiration": null
+      }
+    },
+    "SMDS": {
+      "roles": [
+        {
+          "separation_id": "sep:ip-smds-2026",
+          "role": "spinco",
+          "kind": "spin_off",
+          "status": "filed",
+          "counterparty": "IP",
+          "ends": "2026-12-07",
+          "ends_label": "Distribution 2026-12-07",
+          "flow": {
+            "pct_of_float_base": null,
+            "pct_of_adv_days": null,
+            "window_start": "2026-12-07",
+            "window_end": "2026-12-14",
+            "status": "ok"
+          }
+        }
+      ],
+      "odd_lot": {
+        "eligible_owners": [],
+        "expiration": null
+      }
+    },
+    "SKF B": {
+      "roles": [
+        {
+          "separation_id": "sep:skf-vertevo-2026",
+          "role": "parent",
+          "kind": "spin_off",
+          "status": "filed",
+          "counterparty": "SKFVER B",
+          "ends": null,
+          "ends_label": "Distribution date not stated",
+          "flow": {
+            "pct_of_float_base": null,
+            "pct_of_adv_days": null,
+            "window_start": null,
+            "window_end": null,
+            "status": "n_a"
+          }
+        }
+      ],
+      "odd_lot": {
+        "eligible_owners": [],
+        "expiration": null
+      }
+    },
+    "SKFVER B": {
+      "roles": [
+        {
+          "separation_id": "sep:skf-vertevo-2026",
+          "role": "spinco",
+          "kind": "spin_off",
+          "status": "filed",
+          "counterparty": "SKF B",
+          "ends": null,
+          "ends_label": "Distribution date not stated",
+          "flow": {
+            "pct_of_float_base": null,
+            "pct_of_adv_days": null,
+            "window_start": null,
+            "window_end": null,
+            "status": "n_a"
+          }
+        }
+      ],
+      "odd_lot": {
+        "eligible_owners": [],
+        "expiration": null
+      }
+    },
+    "KBR": {
+      "roles": [
+        {
+          "separation_id": "sep:kbr-tzic-2027",
+          "role": "parent",
+          "kind": "spin_off",
+          "status": "filed",
+          "counterparty": "TZIC",
+          "ends": "2027-01-04",
+          "ends_label": "Distribution 2027-01-04",
+          "flow": {
+            "pct_of_float_base": null,
+            "pct_of_adv_days": null,
+            "window_start": null,
+            "window_end": null,
+            "status": "n_a"
+          }
+        }
+      ],
+      "odd_lot": {
+        "eligible_owners": [],
+        "expiration": null
+      }
+    },
+    "TZIC": {
+      "roles": [
+        {
+          "separation_id": "sep:kbr-tzic-2027",
+          "role": "spinco",
+          "kind": "spin_off",
+          "status": "filed",
+          "counterparty": "KBR",
+          "ends": "2027-01-04",
+          "ends_label": "Distribution 2027-01-04",
           "flow": {
             "pct_of_float_base": null,
             "pct_of_adv_days": null,
@@ -3077,7 +3650,21 @@
       "pct_of_adv_days": 27.597,
       "confidence": "estimate",
       "evidence_url": "https://www.sec.gov/Archives/edgar/data/1613103/000162828026061683/kangaroo-scheduleto.htm",
-      "as_of": "2026-11-24"
+      "as_of": "2026-12-01"
+    },
+    {
+      "separation_id": "sep:ip-smds-2026",
+      "ticker": "SMDS",
+      "side": "spinco",
+      "kind": "spin_off",
+      "what": "Spin-off: modelled selling of 12.1M shares (float unknown)",
+      "window_start": "2026-12-07",
+      "window_end": "2026-12-14",
+      "pct_of_float_base": null,
+      "pct_of_adv_days": null,
+      "confidence": "estimate",
+      "evidence_url": "https://www.sec.gov/Archives/edgar/data/51434/000162828026075360/ip-20261122.htm",
+      "as_of": "2026-12-01"
     },
     {
       "separation_id": "sep:pfe-zts-2013",
@@ -3180,6 +3767,18 @@
   ],
   "discovery_events": [
     {
+      "event_id": "sepev:67650901bdfd",
+      "cik": "0002142558",
+      "entity_name": "Mobility",
+      "ticker": null,
+      "form": "S-4/A",
+      "accession": "0001193125-26-482144",
+      "filed": "2026-11-30",
+      "url": "https://www.sec.gov/Archives/edgar/data/2142558/000119312526482144/d128758ds4a.htm",
+      "kind_hint": "split_off",
+      "query_family": "split_off_s4"
+    },
+    {
       "event_id": "sepev:3c8f88a7269e",
       "cik": "0002130999",
       "entity_name": "Axiom Solutions International, Inc.",
@@ -3190,18 +3789,6 @@
       "url": "https://www.sec.gov/Archives/edgar/data/2130999/000119312526465664/d42824dex991.htm",
       "kind_hint": "spin_off",
       "query_family": "spin_off_info_statement"
-    },
-    {
-      "event_id": "sepev:0a5bbc4f86a8",
-      "cik": "0002101664",
-      "entity_name": "Trinzic, Inc.",
-      "ticker": "TZIC",
-      "form": "10-12B/A",
-      "accession": "0001140361-26-042809",
-      "filed": "2026-11-09",
-      "url": "https://www.sec.gov/Archives/edgar/data/2101664/000114036126042809/ny20061458x9_ex99-1.htm",
-      "kind_hint": "spin_off",
-      "query_family": "spin_off_form10"
     },
     {
       "event_id": "sepev:cad1fbadb3dc",
@@ -3456,7 +4043,7 @@
       "sep:mdt-mmed-2026"
     ],
     "discovery_consecutive_failures": 0,
-    "checked_at": "2026-11-24T02:22:15Z"
+    "checked_at": "2026-12-01T05:56:49Z"
   },
   "research_only": true,
   "in_base_irr": false,
