@@ -1,8 +1,8 @@
-# APH — Insider conviction (2026-11-03)
+# APH — Insider conviction (2026-11-30)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 0.69 (negligible) · **Bull case support:** none
+**ICS:** 0.44 (negligible) · **Bull case support:** none
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
@@ -18,7 +18,7 @@
 
 - Lampo Craig A: 193200 @ $167.3093 on 2026-08-04
 - Lampo Craig A: 100000 @ $149.9813 on 2026-02-18
-- NORWITT RICHARD ADAM: 799576 @ $82.4762 on 2026-11-02
+- WALTER LUC: 100000 @ $77.6816 on 2026-11-30
 
 Source: `_system/reference/market-data/insider/APH_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
