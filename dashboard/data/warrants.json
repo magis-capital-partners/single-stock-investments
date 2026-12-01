@@ -2,12 +2,12 @@
   "alerts": [
     {
       "kind": "unresolved_sec_events",
-      "message": "100 SEC warrant filing(s) await identity and terms review.",
+      "message": "101 SEC warrant filing(s) await identity and terms review.",
       "severity": "medium"
     },
     {
       "kind": "contract_clock",
-      "message": "60 days to contractual expiry; verify exchange cutoff and settlement mechanics.",
+      "message": "53 days to contractual expiry; verify exchange cutoff and settlement mechanics.",
       "severity": "medium",
       "ticker": "CORZW",
       "warrant_id": "0001839341:0001628280-24-010682:tranche-1"
@@ -963,6 +963,27 @@
       "terms_status": "unparsed"
     },
     {
+      "accession": "0001493152-26-054681",
+      "cik": "0000923601",
+      "description": "EX-99.3",
+      "event_id": "warrant-sec:0000923601:0001493152-26-054681",
+      "file_type": "EX-99.3",
+      "filed_at": "2026-11-30",
+      "form": "8-K/A",
+      "identity_status": "unresolved",
+      "issuer": "Algorhythm Holdings, Inc.  (RIME)  (CIK 0000923601)",
+      "items": [
+        "9.01"
+      ],
+      "lane_hint": "other",
+      "observed_at": "2026-12-01T05:56:42Z",
+      "research_priority_score": 0,
+      "resolution_state": "pending",
+      "review_reason": "New warrant-language filing; verify transferability, series identity, and exact agreement terms.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/923601/000149315226054681/ex99-3.htm",
+      "terms_status": "unparsed"
+    },
+    {
       "accession": "0001493152-26-051442",
       "cik": "0001879726",
       "description": "8-K/A",
@@ -1094,40 +1115,19 @@
       "review_reason": "New warrant-language filing; verify transferability, series identity, and exact agreement terms.",
       "source_url": "https://www.sec.gov/Archives/edgar/data/1590418/000168316826008192/focus_ex9904.htm",
       "terms_status": "unparsed"
-    },
-    {
-      "accession": "0000876167-26-000137",
-      "cik": "0000876167",
-      "description": "EX-99.3",
-      "event_id": "warrant-sec:0000876167:0000876167-26-000137",
-      "file_type": "EX-99.3",
-      "filed_at": "2026-10-29",
-      "form": "8-K/A",
-      "identity_status": "unresolved",
-      "issuer": "PROGRESS SOFTWARE CORP /MA  (PRGS)  (CIK 0000876167)",
-      "items": [
-        "9.01"
-      ],
-      "lane_hint": "other",
-      "observed_at": "2026-11-03T10:35:37Z",
-      "research_priority_score": 0,
-      "resolution_state": "pending",
-      "review_reason": "New warrant-language filing; verify transferability, series identity, and exact agreement terms.",
-      "source_url": "https://www.sec.gov/Archives/edgar/data/876167/000087616726000137/exhibit993-domoproformafin.htm",
-      "terms_status": "unparsed"
     }
   ],
-  "generated_at": "2026-11-24T02:22:00Z",
+  "generated_at": "2026-12-01T05:56:43Z",
   "health": {
     "discovery": {
       "consecutive_failures": 0,
       "healer": "python _system/scripts/refresh_warrant_universe.py --discover --refresh-market --capture-cohort",
       "last_added_count": 1,
       "last_error": null,
-      "last_success_at": "2026-11-24T02:22:00Z",
+      "last_success_at": "2026-12-01T05:56:42Z",
       "schema_version": "1.0",
       "unhealthy": false,
-      "updated_at": "2026-11-24T02:22:00Z"
+      "updated_at": "2026-12-01T05:56:42Z"
     },
     "healers": [
       "python _system/scripts/refresh_warrant_universe.py --refresh-market --capture-cohort",
@@ -1137,8 +1137,8 @@
     "last_known_good_preserved": false,
     "market_age_days": 0,
     "market_freshness_state": "ready",
-    "market_generated_at": "2026-11-24T02:21:59Z",
-    "market_last_successful_refresh": "2026-11-24T02:21:59Z",
+    "market_generated_at": "2026-12-01T05:56:42Z",
+    "market_last_successful_refresh": "2026-12-01T05:56:42Z",
     "stale_active_quotes": [],
     "status": "healthy",
     "structural_errors": []
@@ -1150,11 +1150,11 @@
         {
           "horizon_days": 90,
           "lane": "chapter_11",
-          "max_return_pct": -36.89,
-          "mean_return_pct": -42.83,
+          "max_return_pct": -24.15,
+          "mean_return_pct": -38.84,
           "min_return_pct": -52.02,
           "positive_rate_pct": 0.0,
-          "sample_size": 3
+          "sample_size": 6
         },
         {
           "horizon_days": 90,
@@ -1175,14 +1175,14 @@
           "sample_size": 2
         }
       ],
-      "generated_at": "2026-11-24T02:22:00Z",
-      "outcome_count": 7,
+      "generated_at": "2026-12-01T05:56:42Z",
+      "outcome_count": 10,
       "policy": "descriptive_only_no_automatic_weight_changes",
       "schema_version": "1.0"
     },
-    "cohort_count": 14,
+    "cohort_count": 17,
     "next_resolution": "90- and 365-day outcomes resolve from append-only market history.",
-    "resolved_outcome_count": 7
+    "resolved_outcome_count": 10
   },
   "policy": {
     "collateral_rule": "A long warrant is not treated as covered-call collateral without account-specific broker confirmation.",
@@ -1198,25 +1198,25 @@
       "contract_clock": {
         "call": null,
         "callable": false,
-        "days_to_expiry": 60,
-        "elapsed_pct": 94.53,
+        "days_to_expiry": 53,
+        "elapsed_pct": 95.16,
         "expiry": "2027-01-23",
         "issue_date": "2024-01-23",
         "threshold": null
       },
       "corporate_action": null,
       "diagnostics": {
-        "breakeven_common": 12.54,
+        "breakeven_common": 12.41,
         "cagr_to_breakeven_pct": null,
         "diluted_overhang_pct": null,
         "exercise_cost_per_warrant": 6.81,
         "fair_value": null,
-        "intrinsic_value": 4.52,
+        "intrinsic_value": 5.5,
         "model_route": "dilution_aware_pending",
-        "moneyness_pct": 66.37,
-        "move_to_breakeven_pct": 10.68,
+        "moneyness_pct": 80.76,
+        "move_to_breakeven_pct": 0.81,
         "opportunity_score": null,
-        "parity_premium": 1.21,
+        "parity_premium": 0.1,
         "warning": "Delayed closes are diagnostics, not executable prices or fair values."
       },
       "exchange": "Nasdaq",
@@ -1247,37 +1247,37 @@
       "lifecycle": "active",
       "market": {
         "common": {
-          "adv20": 18204575.0,
+          "adv20": 19167315.0,
           "ask": null,
           "bid": null,
-          "close": 11.33,
+          "close": 12.31,
           "currency": "USD",
           "exchange": "NMS",
-          "fetched_at": "2026-11-24T02:21:58Z",
-          "previous_close": 13.36,
-          "quote_date": "2026-11-20",
+          "fetched_at": "2026-12-01T05:56:41Z",
+          "previous_close": 11.36,
+          "quote_date": "2026-11-30",
           "role": "common",
           "source": "yahoo_chart_v8_delayed_close",
           "symbol": "CORZ",
-          "volume": 22270200,
+          "volume": 19840300,
           "warrant_id": "0001839341:0001628280-24-010682:tranche-1"
         },
         "executable": false,
         "quote_age_days": 0,
         "warrant": {
-          "adv20": 135111.0,
+          "adv20": 222035.0,
           "ask": null,
           "bid": null,
-          "close": 5.73,
+          "close": 5.6,
           "currency": "USD",
           "exchange": "NMS",
-          "fetched_at": "2026-11-24T02:21:58Z",
+          "fetched_at": "2026-12-01T05:56:41Z",
           "previous_close": null,
-          "quote_date": "2026-11-23",
+          "quote_date": "2026-11-30",
           "role": "warrant",
           "source": "yahoo_chart_v8_delayed_close",
           "symbol": "CORZW",
-          "volume": 135111,
+          "volume": 222035,
           "warrant_id": "0001839341:0001628280-24-010682:tranche-1"
         }
       },
@@ -1326,8 +1326,8 @@
       "contract_clock": {
         "call": null,
         "callable": false,
-        "days_to_expiry": 791,
-        "elapsed_pct": 56.7,
+        "days_to_expiry": 784,
+        "elapsed_pct": 57.09,
         "expiry": "2029-01-23",
         "issue_date": "2024-01-23",
         "threshold": {
@@ -1339,17 +1339,17 @@
       },
       "corporate_action": null,
       "diagnostics": {
-        "breakeven_common": 12.37,
-        "cagr_to_breakeven_pct": 4.14,
+        "breakeven_common": 12.32,
+        "cagr_to_breakeven_pct": 0.04,
         "diluted_overhang_pct": null,
         "exercise_cost_per_warrant": 0.01,
         "fair_value": null,
-        "intrinsic_value": 11.32,
+        "intrinsic_value": 12.3,
         "model_route": "clause_aware_pending",
-        "moneyness_pct": 113200.0,
-        "move_to_breakeven_pct": 9.18,
+        "moneyness_pct": 123000.0,
+        "move_to_breakeven_pct": 0.08,
         "opportunity_score": null,
-        "parity_premium": 1.04,
+        "parity_premium": 0.01,
         "warning": "Delayed closes are diagnostics, not executable prices or fair values."
       },
       "exchange": "Nasdaq",
@@ -1380,37 +1380,37 @@
       "lifecycle": "active",
       "market": {
         "common": {
-          "adv20": 18204575.0,
+          "adv20": 19167315.0,
           "ask": null,
           "bid": null,
-          "close": 11.33,
+          "close": 12.31,
           "currency": "USD",
           "exchange": "NMS",
-          "fetched_at": "2026-11-24T02:21:59Z",
-          "previous_close": 13.36,
-          "quote_date": "2026-11-20",
+          "fetched_at": "2026-12-01T05:56:41Z",
+          "previous_close": 11.36,
+          "quote_date": "2026-11-30",
           "role": "common",
           "source": "yahoo_chart_v8_delayed_close",
           "symbol": "CORZ",
-          "volume": 22270200,
+          "volume": 19840300,
           "warrant_id": "0001839341:0001628280-24-010682:tranche-2"
         },
         "executable": false,
         "quote_age_days": 0,
         "warrant": {
-          "adv20": 5078.0,
+          "adv20": 7443.0,
           "ask": null,
           "bid": null,
-          "close": 12.36,
+          "close": 12.31,
           "currency": "USD",
           "exchange": "NMS",
-          "fetched_at": "2026-11-24T02:21:58Z",
+          "fetched_at": "2026-12-01T05:56:41Z",
           "previous_close": null,
-          "quote_date": "2026-11-23",
+          "quote_date": "2026-11-30",
           "role": "warrant",
           "source": "yahoo_chart_v8_delayed_close",
           "symbol": "CORZZ",
-          "volume": 5078,
+          "volume": 7443,
           "warrant_id": "0001839341:0001628280-24-010682:tranche-2"
         }
       },
@@ -1465,25 +1465,25 @@
       "contract_clock": {
         "call": null,
         "callable": false,
-        "days_to_expiry": 8984,
-        "elapsed_pct": 18.01,
+        "days_to_expiry": 8977,
+        "elapsed_pct": 18.07,
         "expiry": "2051-06-30",
         "issue_date": "2021-06-30",
         "threshold": null
       },
       "corporate_action": null,
       "diagnostics": {
-        "breakeven_common": 14.074,
-        "cagr_to_breakeven_pct": 10.87,
+        "breakeven_common": 14.0759,
+        "cagr_to_breakeven_pct": 10.57,
         "diluted_overhang_pct": null,
         "exercise_cost_per_warrant": 13.61,
         "fair_value": null,
         "intrinsic_value": 0.0,
         "model_route": "dilution_aware_pending",
-        "moneyness_pct": -91.73,
-        "move_to_breakeven_pct": 1167.92,
+        "moneyness_pct": -91.13,
+        "move_to_breakeven_pct": 1082.85,
         "opportunity_score": null,
-        "parity_premium": 0.661,
+        "parity_premium": 0.663,
         "warning": "Delayed closes are diagnostics, not executable prices or fair values."
       },
       "exchange": "Nasdaq",
@@ -1514,37 +1514,37 @@
       "lifecycle": "active",
       "market": {
         "common": {
-          "adv20": 21696370.0,
+          "adv20": 21180965.0,
           "ask": null,
           "bid": null,
-          "close": 1.11,
+          "close": 1.19,
           "currency": "USD",
           "exchange": "NMS",
-          "fetched_at": "2026-11-24T02:21:59Z",
-          "previous_close": 1.23,
-          "quote_date": "2026-11-20",
+          "fetched_at": "2026-12-01T05:56:42Z",
+          "previous_close": 1.13,
+          "quote_date": "2026-11-30",
           "role": "common",
           "source": "yahoo_chart_v8_delayed_close",
           "symbol": "HTZ",
-          "volume": 22826600,
+          "volume": 14693500,
           "warrant_id": "0001657853:0001104659-21-089858:public"
         },
         "executable": false,
         "quote_age_days": 0,
         "warrant": {
-          "adv20": 22887.0,
+          "adv20": 54475.0,
           "ask": null,
           "bid": null,
-          "close": 0.661,
+          "close": 0.663,
           "currency": "USD",
           "exchange": "NMS",
-          "fetched_at": "2026-11-24T02:21:59Z",
+          "fetched_at": "2026-12-01T05:56:41Z",
           "previous_close": null,
-          "quote_date": "2026-11-23",
+          "quote_date": "2026-11-30",
           "role": "warrant",
           "source": "yahoo_chart_v8_delayed_close",
           "symbol": "HTZWW",
-          "volume": 22887,
+          "volume": 54475,
           "warrant_id": "0001657853:0001104659-21-089858:public"
         }
       },
@@ -1598,7 +1598,7 @@
           "window": "20 of 30 trading days"
         },
         "callable": true,
-        "days_to_expiry": -1768,
+        "days_to_expiry": -1775,
         "elapsed_pct": 100.0,
         "expiry": "2022-01-21",
         "issue_date": "2020-09-24",
@@ -1698,7 +1698,7 @@
           "window": "20 of 30 trading days"
         },
         "callable": true,
-        "days_to_expiry": -788,
+        "days_to_expiry": -795,
         "elapsed_pct": 100.0,
         "expiry": "2024-09-27",
         "issue_date": "2019-09-13",
@@ -1799,7 +1799,7 @@
           "window": "20 of 30 trading days"
         },
         "callable": true,
-        "days_to_expiry": -628,
+        "days_to_expiry": -635,
         "elapsed_pct": 100.0,
         "expiry": "2025-03-06",
         "issue_date": "2021-09-21",
@@ -1902,7 +1902,7 @@
           "window": "20 of 30 trading days"
         },
         "callable": true,
-        "days_to_expiry": -610,
+        "days_to_expiry": -617,
         "elapsed_pct": 100.0,
         "expiry": "2025-03-24",
         "issue_date": "2020-11-24",
@@ -2003,7 +2003,7 @@
           "window": "20 of 30 trading days"
         },
         "callable": true,
-        "days_to_expiry": -76,
+        "days_to_expiry": -83,
         "elapsed_pct": 100.0,
         "expiry": "2026-09-09",
         "issue_date": "2019-09-09",
@@ -2068,7 +2068,7 @@
           "warrant_id": "0001753539:0001753539-21-000084:public"
         },
         "executable": false,
-        "quote_age_days": 77,
+        "quote_age_days": 84,
         "warrant": {
           "adv20": 27180.0,
           "ask": null,
@@ -2142,7 +2142,7 @@
     "review_ready": 0,
     "survival_blocked": 3,
     "terms_blocked": 0,
-    "unresolved_events": 100
+    "unresolved_events": 101
   },
   "title": "Rare warrant opportunity monitor"
 }
