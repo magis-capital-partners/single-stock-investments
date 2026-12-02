@@ -25,7 +25,7 @@ export function publicPilotStatus(report) {
   ) return null;
   const ticket = report.ticket;
   return {
-    ...pick(report, "schema observed_at session_day account client_id target_notional max_names armed host_approved arm_reason policy_hash entry_window_seconds claims_directory_present watchdog_unit_present"),
+    ...pick(report, "schema observed_at session_day account client_id target_notional max_names armed host_approved arm_reason policy_hash entry_window_seconds claims_directory_present watchdog_unit_present watchdog_state watchdog_checked_at broker_recovery_enabled"),
     feed: pick(report.feed, "fresh receipt_verified generated_at state_at upload_completed_at received_at catalog_count recent_count"),
     evidence: pick(report.evidence, "approved_current borrow_current halt_clear_current ssr_clear_current"),
     candidates: safeRows(report.candidates, "ticker company published_at first_seen_at effective_date score result", 40),

@@ -111,8 +111,9 @@
       ${gate("Borrow", evidence.borrow_current > 0 ? "Evidence" : "Waiting", `${count(evidence.borrow_current)} current rows`)}
       ${gate("Halt and SSR", evidence.halt_clear_current > 0 && evidence.ssr_clear_current > 0 ? "Evidence" : "Blocked",
         `${count(evidence.halt_clear_current)} halt-clear · ${count(evidence.ssr_clear_current)} SSR-clear`)}
-      ${gate("Shared-account safeguards", snapshot.claims_directory_present && snapshot.watchdog_unit_present ? "Review" : "Blocked",
-        `Claims ${snapshot.claims_directory_present ? "present" : "pending"} · recovery ${snapshot.watchdog_unit_present ? "present" : "pending"}`)}
+      ${gate("Shared-account safeguards", snapshot.claims_directory_present && snapshot.broker_recovery_enabled ? "Review" : "Blocked",
+        `Claims ${snapshot.claims_directory_present ? "present" : "pending"} · watchdog ${esc(String(snapshot.watchdog_state || "pending").replaceAll("_", " "))}
+          · broker recovery ${snapshot.broker_recovery_enabled ? "enabled" : "pending"}`)}
       ${gate("Live transmission", snapshot.armed === true ? "Armed" : "Disarmed",
         ticket.halted ? "Entry halt in journal" : esc(snapshot.arm_reason || "Awaiting validated arm"))}
     </ol>
