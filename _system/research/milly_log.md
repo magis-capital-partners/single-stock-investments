@@ -259,3 +259,4 @@ One row per adversarial or consistency re-pass. Append via `milly_repass.py` or 
 | 2026-11-27 | ASML | standard_batch | OK | marvin_cloud_refresh |
 | 2026-11-28 | ASML | standard_batch | OK | marvin_cloud_refresh |
 | 2026-11-29 | ASML | standard_batch | OK | marvin_cloud_refresh |
+| 2026-12-02 | ASML | standard_batch | OK | marvin_cloud_refresh |
