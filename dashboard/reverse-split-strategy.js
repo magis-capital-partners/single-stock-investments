@@ -55,7 +55,7 @@
       const [title,viz,selector]=view;
       const execution=state.section==='execution';
       host.dataset.rssReady='true';
-      host.innerHTML=`<header class="rss-header"><div><p class="rss-kicker">Reverse-split short</p><h2>${title}</h2><p>${execution?'Orders, fills, positions and P&L from the paper executor.':'Second or later documented split · fundamental distress score ≥60 · five-session historical hold.'}</p></div><span class="rss-status">${execution?'IBKR paper · read only':'Research and simulated positions · no orders'}</span></header><nav class="rss-tabs" aria-label="Reverse-split strategy detail">${sections.map(([id,name])=>`<button type="button" data-rss-section="${id}" aria-pressed="${state.section===id}">${name}</button>`).join('')}</nav><div data-rss-body>${viz?.render()||'<p>This view is unavailable.</p>'}</div>`;
+      host.innerHTML=`<header class="rss-header"><div><p class="rss-kicker">Reverse-split short</p><h2>${title}</h2><p>${execution?'Follow NY4 from its evidence checks through fills and the final position.':'Second or later documented split · fundamental distress score ≥60 · five-session historical hold.'}</p></div><span class="rss-status">${execution?'Pilot and paper · read only':'Research and simulated positions · no orders'}</span></header><nav class="rss-tabs" aria-label="Reverse-split strategy detail">${sections.map(([id,name])=>`<button type="button" data-rss-section="${id}" aria-pressed="${state.section===id}">${name}</button>`).join('')}</nav><div data-rss-body>${viz?.render()||'<p>This view is unavailable.</p>'}</div>`;
       viz?.attach(host.querySelector(selector));
       return true;
     }

@@ -2,6 +2,7 @@
   "use strict";
 
   const feed = "/api/v2/portfolio/rs-execution";
+  const pilotFeed = "/api/v2/portfolio/rs-pilot";
   const controllers = new WeakMap();
   const price = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 4});
   const dollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", signDisplay: "exceptZero"});
@@ -26,13 +27,23 @@
   const terminal = new Set(["filled", "rejected", "cancelled"]);
 
   function render() {
-    return `<section class="rse" data-rs-execution aria-label="Reverse-split paper execution">
+    return `<section class="rse" data-rs-execution aria-label="Reverse-split execution">
+      <section class="rse-pilot" aria-label="NY4 live pilot">
+        <div class="rse-toolbar">
+          <div class="rse-connection"><span class="rse-dot" data-rse-pilot-dot></span><span data-rse-pilot-status role="status">Reading the NY4 pilot report</span></div>
+          <div class="rse-tools"><button type="button" data-rse-pilot-refresh>Refresh NY4 report</button></div>
+        </div>
+        <div data-rse-pilot-content aria-busy="true"><p class="rse-empty">Loading the live pilot.</p></div>
+      </section>
+      <details class="rse-paper" data-rse-paper>
+        <summary>Paper sessions</summary>
       <div class="rse-toolbar">
         <div class="rse-connection"><span class="rse-dot" data-rse-dot></span><span data-rse-status role="status">Connecting to paper feed</span></div>
         <div class="rse-tools"><label>Paper session <select data-rse-session><option value="">Latest session</option></select></label>
           <button type="button" data-rse-refresh>Refresh</button></div>
       </div>
       <div data-rse-content aria-busy="true"><p class="rse-empty">Loading paper execution.</p></div>
+      </details>
     </section>`;
   }
 
@@ -45,6 +56,133 @@
 
   function metric(title, value, note, style = "") {
     return `<div><dt>${title}</dt><dd class="${style}">${value}</dd><small>${note}</small></div>`;
+  }
+
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString("en-US") : "—";
+  const seconds = value => Number.isFinite(value) ? value.toFixed(1) + " s" : "—";
+  function age(later, earlier) {
+    const result = (Date.parse(later) - Date.parse(earlier)) / 1000;
+    return Number.isFinite(result) && result >= 0 ? result : null;
+  }
+
+  function feedClock(feed, observed) {
+    const segments = [
+      ["Save to upload", age(feed.upload_completed_at, feed.state_at), "save"],
+      ["Upload to NY4", age(feed.received_at, feed.upload_completed_at), "transfer"],
+      ["Receipt to check", age(observed, feed.received_at), "observe"],
+    ];
+    const ready = feed.receipt_verified === true && segments.every(([, value]) => value !== null);
+    const total = age(observed, feed.state_at);
+    return `<section class="rse-panel rse-pilot-clock"><h3>Feed timing</h3>
+      <div><dl class="rse-clocks">
+        ${[["State saved", feed.state_at], ["Upload complete", feed.upload_completed_at],
+          ["Received on NY4", feed.received_at], ["Checked on NY4", observed]].map(([label, stamp]) =>
+            `<div><dt>${label}</dt><dd>${date(stamp)}</dd></div>`).join("")}
+      </dl>
+      ${ready ? `<div class="rse-age-track" role="img" aria-label="${esc(segments.map(([label, value]) => label + " " + seconds(value)).join(", "))}">
+          ${segments.map(([, value, key]) => `<span class="rse-age-${key}" style="width:${100 * value / Math.max(total, 120)}%"></span>`).join("")}
+        </div>
+        <p class="rse-note">${segments.map(([label, value]) => `${label} ${seconds(value)}`).join(" · ")}</p>` : ""}
+      <p class="rse-note">Saved-state age at check ${seconds(total)} · 120 s limit
+        · ${feed.receipt_verified === true ? "Upload receipt verified" : "Awaiting verified upload receipt"}</p></div>
+    </section>`;
+  }
+
+  function gate(title, state, detail) {
+    return `<li data-gate="${state}"><span>${title}</span><strong>${state}</strong><small>${detail}</small></li>`;
+  }
+
+  function renderPilot(snapshot) {
+    const {feed, evidence, ticket} = snapshot;
+    const working = ticket.orders.filter(row => !terminal.has(row.state));
+    const shortFills = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "SELL"));
+    const covers = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "BUY"));
+    const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
+    return `<dl class="rse-metrics">
+      ${metric("Pilot size", valueText(price, snapshot.target_notional), "One name · same-day round trip")}
+      ${metric("New in entry window", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
+      ${metric("Live orders", count(ticket.orders.length), `${count(working.length)} pending · ${count(ticket.fills.length)} recorded fills`)}
+      ${metric("Shares short", count(ticket.shares_short), ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
+    </dl>
+    <p class="rse-note">NY4 · ${esc(snapshot.account)} · Client ${count(snapshot.client_id)} · Session ${esc(snapshot.session_day)}</p>
+    <ol class="rse-gates" aria-label="Entry checks at the time of the NY4 report">
+      ${gate("Announcement", feed.fresh === true ? "Fresh" : "Waiting", `${count(feed.recent_count)} new within ${count(snapshot.entry_window_seconds / 60)} min`)}
+      ${gate("Approved identity", evidence.approved_current > 0 ? "Evidence" : "Waiting", `${count(evidence.approved_current)} current mappings`)}
+      ${gate("Borrow", evidence.borrow_current > 0 ? "Evidence" : "Waiting", `${count(evidence.borrow_current)} current rows`)}
+      ${gate("Halt and SSR", evidence.halt_clear_current > 0 && evidence.ssr_clear_current > 0 ? "Evidence" : "Blocked",
+        `${count(evidence.halt_clear_current)} halt-clear · ${count(evidence.ssr_clear_current)} SSR-clear`)}
+      ${gate("Shared-account safeguards", snapshot.claims_directory_present && snapshot.watchdog_unit_present ? "Review" : "Blocked",
+        `Claims ${snapshot.claims_directory_present ? "present" : "pending"} · recovery ${snapshot.watchdog_unit_present ? "present" : "pending"}`)}
+      ${gate("Live transmission", snapshot.armed === true ? "Armed" : "Disarmed",
+        ticket.halted ? "Entry halt in journal" : esc(snapshot.arm_reason || "Awaiting validated arm"))}
+    </ol>
+    ${feedClock(feed, snapshot.observed_at)}
+    ${table("Announcements in the entry window", ["Company", "Announcement (ET)", "First seen (ET)", "Split effective", "Score", "Research result"],
+      snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
+        <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${esc(row.effective_date || "—")}</td>
+        <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}</td><td>${esc(String(row.result || "Pending").replaceAll("_", " "))}</td></tr>`),
+      "Awaiting an announcement inside the pilot entry window.")}
+    <p class="rse-note"><a href="#/strategies/reverse-split/shadow">Open the full research and evidence audit</a></p>
+    ${table("Live ticket timeline", ["Time (ET)", "Event", "Detail"],
+      ticket.events.map(e => `<tr><td>${date(e.at)}</td><td>${esc(e.label)}</td><td>${esc(e.detail || "—")}</td></tr>`),
+      "Awaiting a live ticket.")}
+    ${table("Live orders", ["Submitted (ET)", "Symbol", "Side", "Status", "Filled / requested", "Limit", "Reference"],
+      ticket.orders.map(row => `<tr><td>${date(row.at)}</td><td>${esc(row.ticker)}</td>
+        <td>${row.side === "SELL" ? "Short" : "Cover"}</td><td>${esc(states[row.state] || row.state)}</td>
+        <td>${count(row.filled)} / ${count(row.shares)}</td><td>${valueText(price, row.limit_price)}</td><td><code>${esc(row.ref)}</code></td></tr>`),
+      "Awaiting broker orders.")}
+    ${ticket.fills.length ? `<p class="rse-note">Short filled ${count(sum(shortFills, "shares"))} shares
+      · covered ${count(sum(covers, "shares"))} · recorded commissions ${valueText(price, sum(ticket.fills, "commission"))}</p>
+      ${table("Live fills", ["Time (ET)", "Shares", "Price", "Commission", "Reference"],
+        ticket.fills.map(row => `<tr><td>${date(row.at)}</td><td>${count(row.shares)}</td><td>${valueText(price, row.price)}</td>
+          <td>${valueText(price, row.commission)}${row.commission_source === "broker" ? "" : "<small>Estimate</small>"}</td>
+          <td><code>${esc(row.ref)}</code></td></tr>`), "Awaiting broker fills.")}` : ""}`;
+  }
+
+  function attachPilot(host) {
+    const button = host.querySelector("[data-rse-pilot-refresh]");
+    const status = host.querySelector("[data-rse-pilot-status]");
+    const dot = host.querySelector("[data-rse-pilot-dot]");
+    const content = host.querySelector("[data-rse-pilot-content]");
+    let timer, abort, snapshot, lastDraw, disposed = false;
+    async function refresh() {
+      clearTimeout(timer);
+      if (disposed || !host.isConnected) return;
+      const panel = host.closest(".portfolio-panel");
+      if (document.hidden || (panel && !panel.classList.contains("active"))) {
+        timer = setTimeout(refresh, 30_000);
+        return;
+      }
+      abort?.abort();
+      const request = new AbortController();
+      abort = request;
+      let error;
+      try {
+        const response = await fetch(pilotFeed, {cache: "no-store", signal: request.signal});
+        if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+          ? "SSI owner access required" : "NY4 report unavailable");
+        const next = await response.json();
+        if (next.mode !== "live_pilot") throw new Error("Unexpected pilot report");
+        if (disposed || abort !== request) return;
+        snapshot = next.snapshot;
+      } catch (failure) {
+        if (disposed || abort !== request || failure.name === "AbortError") return;
+        error = failure.message;
+      }
+      const stale = snapshot && Date.now() - Date.parse(snapshot.observed_at) > 120_000;
+      const stamp = snapshot ? " · checked " + date(snapshot.observed_at) : "";
+      status.textContent = error ? error + stamp : !snapshot ? "Awaiting NY4 report"
+        : stale ? "Last NY4 report" + stamp : (snapshot.armed ? "Live pilot armed" : "Live pilot disarmed") + stamp;
+      dot.dataset.state = error || stale ? "stale" : snapshot && snapshot.armed ? "current" : "idle";
+      const display = snapshot ? renderPilot(snapshot)
+        : '<p class="rse-empty">A dated NY4 report will show the arm, evidence, and live ticket status here.</p>';
+      if (display !== lastDraw) { content.innerHTML = display; lastDraw = display; }
+      content.setAttribute("aria-busy", "false");
+      timer = setTimeout(refresh, 30_000);
+    }
+    button.addEventListener("click", refresh);
+    refresh();
+    return () => { disposed = true; clearTimeout(timer); abort?.abort(); };
   }
 
   function renderSnapshot(snapshot, stale) {
@@ -108,6 +246,8 @@
     const dot = host.querySelector("[data-rse-dot]");
     const content = host.querySelector("[data-rse-content]");
     const button = host.querySelector("[data-rse-refresh]");
+    const paper = host.querySelector("[data-rse-paper]");
+    const disposePilot = attachPilot(host);
     let timer, abort, disposed = false, cached = null, drawn = "", sessionOptions = "";
 
     function setStatus(text, state) {
@@ -148,8 +288,9 @@
       abort?.abort();
       if (!host.isConnected) { dispose(host); return; }
       const panel = host.closest(".portfolio-panel");
-      if (panel && !panel.classList.contains("active")) {
-        timer = setTimeout(refresh, 2_000);
+      if (!paper.open) return;
+      if (document.hidden || (panel && !panel.classList.contains("active"))) {
+        timer = setTimeout(refresh, 30_000);
         return;
       }
       const request = new AbortController();
@@ -166,13 +307,17 @@
       } catch (error) {
         if (!disposed && abort === request && error.name !== "AbortError") paint(error.message);
       } finally {
-        if (!disposed && abort === request) timer = setTimeout(refresh, document.hidden ? 15_000 : 2_000);
+        if (!disposed && abort === request && paper.open) {
+          const active = cached?.snapshot && !cached.snapshot.ended;
+          timer = setTimeout(refresh, active ? 5_000 : 60_000);
+        }
       }
     }
     button.addEventListener("click", refresh);
     select.addEventListener("change", refresh);
-    controllers.set(host, () => { disposed = true; clearTimeout(timer); abort?.abort(); });
-    refresh();
+    paper.addEventListener("toggle", refresh);
+    controllers.set(host, () => { disposed = true; clearTimeout(timer); abort?.abort(); disposePilot(); });
+    if (paper.open) refresh();
   }
 
   function dispose(container) {
