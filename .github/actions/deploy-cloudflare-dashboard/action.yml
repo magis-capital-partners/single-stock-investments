@@ -229,13 +229,14 @@ runs:
             compatibility_flags: ["nodejs_compat"],
             pages_build_output_dir: "./site",
             services: [{ binding: "REVERSE_SPLITS", service: "single-stock-reverse-split-live" }],
+            r2_buckets: [{ binding: "RS_PILOT_EVIDENCE", bucket_name: "single-stock-reverse-splits-evidence" }],
             d1_databases: [{
               binding: "DB",
               database_name: $database_name,
               database_id: $database_id,
               migrations_dir: "../dashboard/cloudflare/migrations"
             }]
-          } + (if $archive == 1 then { r2_buckets: [{ binding: "PRIVATE_ARTIFACTS", bucket_name: $private_bucket }] } else {} end)' \
+          } | .r2_buckets += (if $archive == 1 then [{ binding: "PRIVATE_ARTIFACTS", bucket_name: $private_bucket }] else [] end)' \
           > _cf_project/wrangler.jsonc
         jq -n \
           --arg name "$INGEST_WORKER_NAME" \

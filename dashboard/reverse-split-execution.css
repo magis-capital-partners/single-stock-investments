@@ -27,5 +27,27 @@
 .rse-positive{color:var(--rse-accent)}
 .rse-negative{color:var(--rse-red)}
 .rse :focus-visible{outline:2px solid var(--rse-accent);outline-offset:2px}
+.rse-pilot,.rse-paper{min-width:0}
+.rse-pilot [data-rse-pilot-content]{padding-top:1rem}
+.rse-gates{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.55rem;list-style:none;margin:1rem 0;padding:0}
+.rse-gates li{display:grid;align-content:start;gap:.25rem;padding:.7rem;border:1px solid var(--rse-line);border-top:3px solid var(--rse-line);background:var(--rse-paper)}
+.rse-gates li>span{font-size:.77rem;color:var(--rse-muted)}
+.rse-gates li>strong{font-size:1.02rem}
+.rse-gates [data-gate=Blocked],.rse-gates [data-gate=Disarmed]{border-top-color:var(--rse-red)}
+.rse-gates [data-gate=Evidence],.rse-gates [data-gate=Fresh],.rse-gates [data-gate=Armed]{border-top-color:var(--rse-accent)}
+.rse-pilot-clock>div{padding:.7rem .8rem}
+.rse-clocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:0 0 .7rem}
+.rse-clocks dt{font-size:.77rem;color:var(--rse-muted)}
+.rse-clocks dd{margin:.2rem 0 0;font-size:.9rem;font-variant-numeric:tabular-nums}
+.rse-age-track{display:flex;height:.6rem;width:100%;border-radius:4px;overflow:hidden;background:var(--rse-line)}
+.rse-age-save{background:#688cc0}
+.rse-age-transfer{background:var(--rse-accent)}
+.rse-age-observe{background:#c49640}
+.rse-pilot-clock .rse-note:last-child{margin-bottom:0}
+.rse-paper{border:1px solid var(--rse-line)}
+.rse-paper>summary{padding:.7rem .9rem;font-weight:650;cursor:pointer}
+.rse-paper [data-rse-content]{padding:.8rem}
+@media(max-width:950px){.rse-gates{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:580px){.rse-gates,.rse-clocks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.rse-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.rse-metrics>div:nth-child(2){border-inline-end:0}.rse-metrics>div:nth-child(-n+2){border-bottom:1px solid var(--rse-line)}}
 :root[data-theme="light"] .rse{--rse-line:#d5dde6;--rse-muted:#475b6c;--rse-paper:#f3f6f9;--rse-accent:#23605d;--rse-red:#a42e41}
