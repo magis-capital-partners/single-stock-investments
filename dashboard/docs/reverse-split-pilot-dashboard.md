@@ -17,7 +17,7 @@ The pilot uses the pinned live account ending in 5366 and the registered client 
 
 All displayed timestamps are Eastern. A dated report stays visible when a subsequent read fails or the report ages past 120 seconds. The top bar then says **Last NY4 report** and shows its time. A recent report can contain stale inputs, so each freshness check has its own state. Evidence counts across names show coverage. Qualification requires all checks to agree for the same instrument. A blank position count means a broker position has yet to be reconciled.
 
-The owner-only GET endpoint reads one small report from the private RS evidence bucket. The exporter samples existing files over an explicitly authorized maintenance connection. Its report contains the masked account, bounded rows and only the timestamps and ticket fields used by the view. The first report is a dated snapshot. Recurring publication requires the delivery work below.
+The owner-only GET endpoint reads one small report from the private RS evidence bucket. During trading hours NY4 exports its local state once per minute and sends it to a Box R account restricted to accepting that report. Box R publishes it to the existing private object. The report contains the masked account, bounded rows and only the timestamps and ticket fields used by the view. The relay applies an age check and keeps the newest observation. The telemetry has its own services, identities and filesystem permissions.
 
 ## Next visualization increments
 
@@ -29,7 +29,7 @@ The owner-only GET endpoint reads one small report from the private RS evidence 
 | Execution quality and costs | Compare fills with the saved bid, ask, midpoint and submission limit at decision time. Show slippage in cents, dollars and bps, liquidity, time to fill, commissions, borrow estimate and posted charges. | Partial fills use share-weighted prices. Keep missing marks blank. Estimate and charged fees have different labels. All verified fills reproduce the saved cash ledger. |
 | Coexistence and reconciliation | Show the four protected executors' last read-only heartbeat checks, SPX entry reservation state at the pilot check, RS margin preview and subsequent Flex reconciliation. | Label checks with their timestamps and sources. Publish a closed ticket summary only once the relevant evidence can be reproduced. |
 
-Publish a compact report through a scoped, authenticated upload path at a material change, such as dispatch, refusal, fill, cancel, flat confirmation or fault. Add a one-minute maximum heartbeat during a manually approved observation window if the owner wants real-time idle confirmation. Preserve later publication checksums and session aggregates for history. Scope the publisher to RS telemetry and monitor its upload acknowledgments. The live runner's order and protection logic operates from local evidence and its own journal.
+The minute heartbeat supplies the current view. The next history increment will preserve material changes, such as dispatch, refusal, fill, cancel, flat confirmation or fault, with publication checksums and session aggregates. The live runner's order and protection logic operates from local evidence and its own journal.
 
 ## Cloudflare budget
 

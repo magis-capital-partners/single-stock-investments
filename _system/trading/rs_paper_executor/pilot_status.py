@@ -123,6 +123,11 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
         Path("/etc/systemd/system", name).is_file()
         for name in ("rs-live-watchdog.service", "rs-watchdog.service")
     )
+    watchdog = load_if_present("/var/lib/rs-live/watchdog.json")
+    watch_current = (
+        watchdog.get("schema") == "rs_watchdog_status.v1"
+        and current(watchdog.get("checked_at"), now, 40)
+    )
     day = et_day(now)
     ticket = read_ticket(Path(state_path), day)
     return {
@@ -139,6 +144,9 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
         "evidence": {"approved_current": identities, "borrow_current": borrow,
                      "halt_clear_current": clear_halts, "ssr_clear_current": clear_ssr},
         "claims_directory_present": claims_ready, "watchdog_unit_present": watchdog_installed,
+        "watchdog_state": watchdog.get("state") if watch_current else "no_current_report",
+        "watchdog_checked_at": watchdog.get("checked_at"),
+        "broker_recovery_enabled": watch_current and watchdog.get("broker_recovery_enabled") is True,
         "candidates": candidates, "ticket": ticket,
     }
 

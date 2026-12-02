@@ -1,0 +1,235 @@
+"""NY4 sends a masked report to a write-only receiver on Box R."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+ACCOUNT = "e1cac493b315c8fd7398500dd1bfd687"
+PENDING = Path("/var/lib/rs-pilot-telemetry/inbox/pending.json")
+KEY = "pilot/ny4/status-latest.json"
+COMMAND = "publish-rs-pilot-report"
+READ_COMMAND = "read-rs-pilot-summary"
+MAX_BYTES = 96_000
+MAX_AGE = 180
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def checked(body, *, current=True):
+    if not 0 < len(body) <= MAX_BYTES:
+        raise ValueError("Invalid pilot report length")
+    report = json.loads(body)
+    if (
+        report.get("schema") != "rs_pilot_status.v1"
+        or not re.fullmatch(r"U\*\*\*\d{4}", report.get("account", ""))
+        or report.get("client_id") != 60 or report.get("max_names") != 1
+        or type(report.get("armed")) is not bool
+        or not 0 < report.get("target_notional", 0) <= 2500
+    ):
+        raise ValueError("Invalid masked pilot report identity")
+    clock = datetime.fromisoformat(report["observed_at"])
+    if clock.tzinfo is None:
+        raise ValueError("Missing pilot time zone")
+    if current and not -5 <= (datetime.now(timezone.utc) - clock).total_seconds() <= MAX_AGE:
+        raise ValueError("Pilot report is outside the acceptance window")
+    return report, clock
+
+
+def read_local_report(path):
+    # The upload service reads a fixed file from the receiver's inbox. Reject
+    # unexpected inode types before reading and never follow symlinks.
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as data:
+        meta = os.fstat(data.fileno())
+        if not stat.S_ISREG(meta.st_mode) or meta.st_size > MAX_BYTES:
+            raise ValueError("Invalid pilot inbox file")
+        return data.read(MAX_BYTES + 1)
+
+
+def bot_summary(report, *, now=None):
+    """The agent channel carries operational status and no ticket identifiers."""
+    now = now or datetime.now(timezone.utc)
+    observed = datetime.fromisoformat(report["observed_at"])
+    fresh = -5 <= (now - observed).total_seconds() <= 120
+    feed, evidence, ticket = report.get("feed") or {}, report.get("evidence") or {}, report.get("ticket") or {}
+    def count(value):
+        return value if type(value) is int and value >= 0 else None
+    watcher = report.get("watchdog_state")
+    if watcher not in ("idle", "watching_ticket", "recovery_required", "needs_review", "no_current_report"):
+        watcher = "no_current_report"
+    return {
+        "schema": "rs_pilot_bot_status.v1",
+        "observed_at": report["observed_at"],
+        "session_day": report["session_day"],
+        "current": fresh,
+        "armed_at_observation": report["armed"],
+        "feed_fresh_at_observation": feed.get("fresh") is True,
+        "recent_announcements": count(feed.get("recent_count")),
+        "halt_clear_count": count(evidence.get("halt_clear_current")),
+        "ssr_clear_count": count(evidence.get("ssr_clear_current")),
+        "watchdog_state": watcher,
+        "broker_recovery_enabled": report.get("broker_recovery_enabled") is True,
+        "order_count": len(ticket.get("orders") or []),
+        "broker_confirmed_flat": ticket.get("broker_confirmed_flat") is True,
+    }
+
+
+def receive(body, destination=PENDING):
+    import fcntl
+
+    _, proposed = checked(body)
+    with destination.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            if checked(read_local_report(destination), current=False)[1] >= proposed:
+                return False
+        except FileNotFoundError:
+            pass
+        with NamedTemporaryFile("wb", dir=destination.parent, delete=False) as target:
+            staging = Path(target.name)
+            os.fchmod(target.fileno(), 0o640)
+            target.write(body)
+            target.flush()
+            os.fsync(target.fileno())
+        try:
+            os.replace(staging, destination)
+        finally:
+            staging.unlink(missing_ok=True)
+    return True
+
+
+def alert_state(report):
+    ticket = report.get("ticket") or {}
+    if report.get("watchdog_state") in {"recovery_required", "needs_review"}:
+        return "RS pilot needs attention. The NY4 watchdog flagged the local journal."
+    if ticket.get("broker_confirmed_flat") is True:
+        return "RS pilot completed. IBKR confirmed the ticket flat."
+    if ticket.get("orders"):
+        return "RS pilot has live order activity. Check the SSI Execution tab for the ticket."
+    if report.get("armed") is True:
+        return "RS pilot armed for the approved session. Check SSI for gates and ticket status."
+
+
+def notify_slack(report, webhook, state_path, *, opener=None):
+    if not webhook:
+        return
+    if not re.fullmatch(r"https://hooks\.slack\.com/services/[A-Z0-9]+/[A-Z0-9]+/[A-Za-z0-9]+", webhook):
+        raise ValueError("Invalid RS-specific Slack webhook")
+    message = alert_state(report)
+    if message is None:
+        return
+    fingerprint = report["session_day"] + " " + message
+    try:
+        if state_path.read_text(encoding="utf-8") == fingerprint:
+            return
+    except FileNotFoundError:
+        pass
+    request = Request(webhook, data=json.dumps({"text": message}).encode(),
+                      headers={"Content-Type": "application/json"}, method="POST")
+    opener = opener or build_opener(NoRedirect)
+    try:
+        with opener.open(request, timeout=8) as response:
+            if response.read(32).strip() != b"ok":
+                raise OSError("Slack did not acknowledge delivery")
+    except OSError:
+        # Never show the webhook in an exception or log.
+        print("RS Slack delivery failed", file=sys.stderr)
+        return
+    state_path.write_text(fingerprint, encoding="utf-8")
+    print("RS Slack transition acknowledged")
+
+
+def publish(body, *, token, account, opener=None):
+    report, proposed = checked(body)
+    if not token or account != ACCOUNT:
+        raise ValueError("Pilot report publisher lacks the expected R2 credentials")
+    endpoint = (f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/"
+                f"single-stock-reverse-splits-evidence/objects/{KEY}")
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    opener = opener or build_opener(NoRedirect)
+    try:
+        with opener.open(Request(endpoint, headers=headers), timeout=12) as current:
+            if checked(current.read(MAX_BYTES + 1), current=False)[1] >= proposed:
+                return False
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+    with opener.open(Request(endpoint, data=body, headers=headers, method="PUT"), timeout=12) as result:
+        if not 200 <= result.status < 300:
+            raise OSError("Pilot report was not acknowledged")
+    print(json.dumps({"pilot_report_uploaded": report["observed_at"], "bytes": len(body)}))
+    return True
+
+
+def send(*, force=False):
+    # The receiver and uploader use the stand-alone script and import no RS
+    # broker or market data dependencies.
+    from .pilot_status import snapshot
+    from .policy import Calendar
+
+    now = datetime.now(timezone.utc).isoformat()
+    if not force and Calendar().session(now) is None:
+        return
+    report = snapshot(
+        "/etc/rs-live/config.json", "/var/lib/rs-feed-check/feed/operations.json",
+        "/var/lib/rs-feed-check/evidence.json", "/var/lib/rs-live/state.sqlite", now,
+    )
+    body = json.dumps(report, separators=(",", ":"), allow_nan=False).encode()
+    checked(body)
+    proc = subprocess.run(
+        [
+            "/usr/bin/ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8",
+            "-o", "UserKnownHostsFile=/etc/rs-live/box-r-report.known_hosts",
+            "-i", "/var/lib/rs-live/telemetry/box-r", "-T",
+            "rs-pilot-ingest@100.51.253.151", COMMAND,
+        ],
+        input=body, stdout=subprocess.PIPE, check=True, timeout=16,
+    )
+    if proc.stdout.strip() != b"RS report accepted":
+        raise OSError("Box R did not acknowledge the masked report")
+    print(json.dumps({"pilot_report_sent": now, "bytes": len(body)}))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("send", "receive", "publish", "summary"))
+    parser.add_argument("--once-off-hours", action="store_true")
+    args = parser.parse_args()
+    if args.command == "receive":
+        if os.environ.get("SSH_ORIGINAL_COMMAND") != COMMAND:
+            raise SystemExit("Use the RS report command")
+        receive(sys.stdin.buffer.read(MAX_BYTES + 1))
+        print("RS report accepted")
+    elif args.command == "summary":
+        if os.environ.get("SSH_ORIGINAL_COMMAND") != READ_COMMAND:
+            raise SystemExit("Use the read-only RS summary command")
+        report, _ = checked(read_local_report(PENDING), current=False)
+        print(json.dumps(bot_summary(report), separators=(",", ":"), allow_nan=False))
+    elif args.command == "publish":
+        if PENDING.exists():
+            body = read_local_report(PENDING)
+            publish(body, token=os.environ.get("CLOUDFLARE_API_TOKEN"),
+                    account=os.environ.get("CLOUDFLARE_ACCOUNT_ID"))
+            notify_slack(checked(body)[0], os.environ.get("RS_PILOT_SLACK_WEBHOOK"),
+                         Path("/var/lib/rs-pilot-telemetry/outbox/slack-last"))
+    else:
+        send(force=args.once_off_hours)
+
+
+if __name__ == "__main__":
+    main()

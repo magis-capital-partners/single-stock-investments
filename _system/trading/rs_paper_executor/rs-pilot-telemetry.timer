@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the read-only SSI pilot report in regular hours
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09..15:*:40 America/New_York
+AccuracySec=3s
+Unit=rs-pilot-telemetry.service
+
+[Install]
+WantedBy=timers.target
