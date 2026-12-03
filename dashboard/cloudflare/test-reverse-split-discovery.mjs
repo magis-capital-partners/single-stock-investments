@@ -5,10 +5,12 @@ import {test} from 'node:test';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 import {classifyAnnouncement} from './reverse-split-live/core.mjs';
 import {
-  NASDAQ_ECA_URL, NYSE_ACTION_URL, observeExchangeAlerts, parseNasdaqAlerts, parseNyseAlerts,
+  NASDAQ_ECA_URL, NYSE_ACTION_URL, archiveAutomaticApprovals,observeExchangeAlerts, parseNasdaqAlerts, parseNyseAlerts,
   splitDiscoveryEvidence,
 } from './reverse-split-live/split-discovery.mjs';
-import {issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitTerms} from './reverse-split-live/split-review.mjs';
+import {AUTO_TERMS_POLICY,issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitTerms} from './reverse-split-live/split-review.mjs';
+import {discoveryRaces,recordDiscovery} from './reverse-split-live/discovery-clock.mjs';
+import {ISSUER_NEWSROOMS,observeIssuerNewsrooms,parseIssuerNewsroom} from './reverse-split-live/issuer-newsrooms.mjs';
 import {sha, sourceURL} from './reverse-split-live/worker.mjs';
 
 const published = '2026-11-25T14:30:00Z';
@@ -64,6 +66,40 @@ test('late, conditional, date-only and incomplete proof stays in review', () => 
   assert.equal(nasdaqNoticeTerms(notice,'OTHER'),null);
 });
 
+test('automatic approvals archive one exact, current decision and hold contradictory conversion terms',async () => {
+  const db=new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  try{
+    const env={DB:localAdapter(db)};
+    const contradiction=issuerText+' The shares held immediately before the reverse split will be divided by 15.';
+    const disputed=issuerSplitDisclosure({
+      terms:classifyAnnouncement(issuerText,{published_at:published}),text:contradiction,source:disclosure.source,
+      ticker:'MTEN',cik:'1948099',publishedAt:published,receivedAt:observed,publicationClock:'timestamp',
+    });
+    assert.equal(disputed.contradictory_mechanics,true);
+    const event={id:'sample',ticker:'MTEN',cik:'1948099',ratio:5,status:'scheduled',effective_date:'2026-11-30',
+      first_seen_at:observed,published_at:published,sources:[{sha256:hash}],issuer_disclosure:disclosure};
+    db.prepare('INSERT INTO rs_events(id,first_seen_at,payload) VALUES(?,?,?)').run(event.id,observed,JSON.stringify(event));
+    db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('split_discovery:nasdaq_eca',JSON.stringify({status:'ok',checked_at:checked,alerts:[alert]}),checked);
+    await archiveAutomaticApprovals(env,checked);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM rs_alerts").get().n,0);
+    db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('split_terms_approval_policy',JSON.stringify(AUTO_TERMS_POLICY),checked);
+    await archiveAutomaticApprovals(env,checked);
+    await archiveAutomaticApprovals(env,checked);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM rs_alerts").get().n,1);
+    const candidates=[{id:event.id}];
+    const snapshot=splitDiscoveryEvidence(db,[event],candidates,checked);
+    assert.equal(snapshot.approval_enabled,true);
+    assert.equal(candidates[0].split_review.approval_status,'approved');
+    assert.equal(snapshot.recent_approvals[0].payload.exchange_notice.sha256,alert.sha256);
+    splitDiscoveryEvidence(db,[{...event,issuer_disclosure:disputed}],candidates,checked);
+    assert.equal(candidates[0].split_review.approval_status,'held');
+    assert.ok(candidates[0].split_review.reasons.includes('split_mechanics_disagree'));
+    splitDiscoveryEvidence(db,[event],candidates,late);
+    assert.equal(candidates[0].split_review.approval_status,'held');
+  }finally{db.close();}
+});
+
 const rss = '<rss xmlns:ndaq="http://www.nasdaqtrader.com/"><channel><title>NASDAQTrader.com</title><ndaq:numItems>1</ndaq:numItems><item><title>Reverse Stock Split for Issuer (MTEN)</title><link>http://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-879</link><pubDate>Wed, 25 Nov 2026 14:30:00 GMT</pubDate></item></channel></rss>';
 const nyse = {count: 1, results: [{market_event:'239c860b-98d3-4be7-97a1-33c65ea2ce9c', issue_symbol:'DDC', issuer_name:'Issuer',
   action_type:'Reverse Stock Split',action_date:'2026-11-30',action_status:'Pending before the Open',updated_at:published}]};
@@ -111,4 +147,48 @@ test('direct feeds preserve source clocks, deduplicate unchanged notices and rep
   } finally {
     db.close();
   }
+});
+
+test('issuer headline and body keep the original receipt and rank against separate matching lanes',async () => {
+  const db=new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  const source=ISSUER_NEWSROOMS.find(site=>site.ticker==='YMAT');
+  const link='https://ir.j-starholding.com/pressreleases/detail/sample';
+  const falseLink='<a href="https://example.com/reverse-stock-split">Reverse stock split</a>';
+  const quiet='<a href="/pressreleases/detail/ordinary">Sales results</a>'+falseLink;
+  const headline='<a href="/pressreleases/detail/sample">Announces a 1-for-5 share consolidation</a>';
+  const encoder=new TextEncoder();
+  let content=quiet, at=published, downloads=0, archive=0;
+  const opts={newsrooms:[source],now:()=>at,
+    fetchDocument:async url=>{
+      if (url===link) downloads++;
+      return {url,bytes:encoder.encode(url===link?issuerText:content)};
+    },
+    archiveDocument:async doc=>{
+      archive++;
+      return {hash:await sha(doc.bytes),text:new TextDecoder().decode(doc.bytes)};
+    }};
+  try{
+    assert.equal(parseIssuerNewsroom(source,quiet).link_count,1);
+    const env={DB:localAdapter(db)};
+    await observeIssuerNewsrooms(env,opts);
+    content=quiet+headline;
+    at=observed;
+    await observeIssuerNewsrooms(env,opts);
+    at=checked;
+    await observeIssuerNewsrooms(env,opts);
+    assert.equal(downloads,1);
+    assert.equal(archive,2);
+    const primary='https://www.sec.gov/Archives/edgar/data/1875016/sample.txt';
+    await recordDiscovery(env,{source:'sec',url:primary,ticker:'YMAT',cik:'1875016',received_at:checked,action_day:'2026-11-30',ratio:5});
+    await recordDiscovery(env,{source:'wire:previous',url:'https://www.globenewswire.com/previous',ticker:'YMAT',received_at:published,action_day:'2026-11-30',ratio:5,baseline:true});
+    await recordDiscovery(env,{source:'wire:different_action',url:'https://www.globenewswire.com/other',ticker:'YMAT',received_at:published,action_day:'2026-12-09',ratio:5});
+    const [race]=discoveryRaces(db,[{id:'sample',ticker:'YMAT',cik:'1875016',status:'scheduled',ratio:5,
+      effective_date:'2026-11-30',first_seen_at:checked,sources:[{url:primary}]}],checked,{});
+    assert.equal(race.first_source,'newsroom:YMAT');
+    assert.equal(race.margin_seconds,60);
+    assert.equal(race.observations.find(o=>o.source==='newsroom:YMAT').received_at,observed);
+    assert.equal(race.observations.find(o=>o.source==='newsroom:YMAT').published_at,null);
+    assert.ok(!race.observations.some(o=>o.source==='wire:different_action'));
+  }finally{db.close();}
 });

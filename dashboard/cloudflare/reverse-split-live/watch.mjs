@@ -1,7 +1,7 @@
 import {initializeAnnouncementQuotes,announcementQuoteTick} from './announcement-quotes.mjs';
 // A bounded continuous process: scheduler delays do not set the in-process polling cadence.
 import {openCheckpoint} from './checkpoint.mjs';
-import {scheduled,dispatch,consume,enqueue,sourceURL,recordEvent,pollSplitExchangeAlerts} from './worker.mjs';
+import {scheduled,dispatch,consume,enqueue,sourceURL,recordEvent,pollSplitExchangeAlerts,pollIssuerNewsroomAlerts} from './worker.mjs';
 import {initializeShadow,shadowTick,putState,digest} from './shadow-service.mjs';
 import {classifyAnnouncement,etDay} from './core.mjs';
 import {pollIBKRBorrow} from './borrow-service.mjs';
@@ -20,6 +20,8 @@ import {importMarketStatus} from './market-status-import.mjs';
 import {claimCollectorLease,readReclaimOwner,recordOwner} from './collector-lease.mjs';
 import {operationsRefreshSettings,operationsRefresher} from './operations-publication.mjs';
 import {installRecoveryBundle,installRequestedRecovery,drainRecoveryBodies} from './recovery-bundle.mjs';
+import {AUTO_TERMS_POLICY} from './split-review.mjs';
+import {archiveAutomaticApprovals} from './split-discovery.mjs';
 const now=()=>new Date().toISOString();
 const DASHBOARD_INTERVAL_MS=60000;
 const WORKING_ARCHIVE_INTERVAL_MS=120000;
@@ -30,7 +32,8 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
   let recoveryTimer,recoveryTask=null,runtimeStatus='starting',runtimeHeartbeatAt=null;
-  let exchangeTask = null, lastExchange = 0;
+  let exchangeTask = null, lastExchange = 0, discoveryStartup = true;
+  const approvalPolicy=process.env.RS_AUTO_SPLIT_TERMS==='off'?null:AUTO_TERMS_POLICY;
   const sessionHealth=createSessionHealthSampler(env,()=>({
     status:runtimeStatus,heartbeat_at:runtimeHeartbeatAt,market_data:env.market?.health||null,publication:env.publicationHealth||null,
   }),error=>console.error(JSON.stringify({event:'session_health_sample_deferred',error:error.message})));
@@ -100,6 +103,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     };
     await heartbeat('starting');
     if(env.market?.health?.status!=='not_configured')try{await env.market.quote('AAPL');}catch(e){await putState(env,'shadow_quote_error',{at:now(),message:e.message});}
+    await putState(env,'split_terms_approval_policy',approvalPolicy);
     await evaluation.run();borrowTask=pollIBKRBorrow(env).catch(()=>{}).finally(()=>{borrowTask=null;});await save();
     if(checkpoint.workingFile)await heartbeat('running');
     // The publisher evaluates a committed SQLite view off the collector loop.
@@ -135,7 +139,25 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
         if(!sourceTask&&Date.now()-lastSources>=15000){lastSources=Date.now();sourceTask=scheduled({cron:new Date().getUTCHours()===8?'17 8 * * *':'continuous'},{...env,DEFER_DISPATCH:true,deadline:Date.now()+12000}).catch(error=>console.error(JSON.stringify({event:'source_poll_degraded',error:error.message}))).finally(()=>{sourceTask=null;});}
         if (!exchangeTask && Date.now() - lastExchange >= 60_000) {
           lastExchange = Date.now();
-          exchangeTask = pollSplitExchangeAlerts(env)
+          exchangeTask = Promise.allSettled([
+            pollSplitExchangeAlerts(env).then(async exchange=>{
+              await archiveAutomaticApprovals(env,now());
+              return exchange;
+            }),
+            pollIssuerNewsroomAlerts(env),
+          ]).then(results=>{
+            if (discoveryStartup) {
+              const describe=result=>result.status==='fulfilled'
+                ? result.value.map(row=>({ticker:row.ticker,coverage:row.coverage,
+                  status:Date.parse(row.checked_at)>=started?row.status:'awaiting_post_restart_poll',
+                  checked_at:row.checked_at}))
+                : [{status:'degraded',error:result.reason.message}];
+              console.log(JSON.stringify({event:'rs_discovery_started',pipeline_commit:process.env.RS_PIPELINE_COMMIT||null,
+                automatic_terms_policy:approvalPolicy,exchange:describe(results[0]),newsrooms:describe(results[1])}));
+              discoveryStartup=false;
+            }
+            for (const result of results) if (result.status==='rejected') throw result.reason;
+          })
             .catch(error => console.error(JSON.stringify({event:'split_exchange_poll_degraded',error:error.message})))
             .finally(() => { exchangeTask = null; });
         }
@@ -150,6 +172,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
         }
         let handled=0;const jobsStarted=Date.now();
         while(!stopping&&Date.now()-jobsStarted<Math.max(1000,interval*1000)&&handled<2){if(!env.pending.length)await dispatch(env,{minimumPriority:10});if(!env.pending.length)await dispatch(env,{maximumPriority:9});const body=env.pending.shift();if(!body)break;const row=await env.DB.prepare('SELECT priority FROM rs_jobs WHERE id=?').bind(body.id).first();await consume({messages:[{body,ack(){}}]},{...env,deadline:Date.now()+(row?.priority>=10?15000:25000)});jobs++;handled++;}
+        if (handled) await archiveAutomaticApprovals(env,now());
         if(Date.now()-lastBorrow>60000){if(!borrowTask)borrowTask=pollIBKRBorrow(env).catch(()=>{}).finally(()=>{borrowTask=null;});if(!flexTask)flexTask=pollFlexBorrow(env).catch(()=>{}).finally(()=>{flexTask=null;});lastBorrow=Date.now();}
         ticks++;if(Date.now()-lastHeartbeat>=60000){await archiveDailyHealth(env);}
         if(Date.now()-lastHeartbeat>=60000){await heartbeat('running');await checkpoint.operations.archiveAudit().catch(error=>console.error(JSON.stringify({event:'operations_audit_archive_deferred',error:error.message})));}

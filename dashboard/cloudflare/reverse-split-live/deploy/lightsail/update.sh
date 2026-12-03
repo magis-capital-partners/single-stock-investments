@@ -83,6 +83,7 @@ done
 # try-restart only touches units that are running, so a box an operator has
 # stopped (standby, rollback) stays stopped.
 systemctl try-restart rs-market-status.service
+restarted_at=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
 systemctl try-restart rs-collector.service
 if systemctl is-active --quiet rs-collector.service; then
   # Read the counter after the manual restart, which may reset it.
@@ -91,5 +92,16 @@ if systemctl is-active --quiet rs-collector.service; then
   after=$(systemctl show -p NRestarts --value rs-collector.service)
   systemctl is-active --quiet rs-collector.service || rollback "collector not active 180 s after restart"
   [ "$after" = "$before" ] || rollback "collector restarted itself $((after - before))x within 180 s"
+  # Public sites can have partial outages. Record the exact runtime revision
+  # and first source reads separately from the process restart check.
+  if result=$(as_research "$ROOT/venv/bin/python3" -B "$DEPLOY/verify_discovery.py" \
+    /var/lib/rs-collector/working/research.sqlite "$new" "$restarted_at" "$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"); then
+    log "$result"
+  else
+    log "discovery rollout evidence unavailable"
+  fi
+else
+  log "installed ${new:0:12} with the collector stopped"
+  exit 0
 fi
 log "running ${new:0:12}"
