@@ -14,6 +14,12 @@ The portable Node collector reads SEC 8-K/6-K and financial-report feeds plus PR
 
 403/429 responses trigger SEC-wide backoff. Source failures never appear as a healthy quiet feed. Queue send failures, duplicates, expired leases, process termination and retry exhaustion retain their jobs. Exhausted work stays in D1 even if a queue's retention expires. Content-limited reads reject oversized documents; unsupported content or instruments remain unresolved. An event is stored before financial enrichment. Financial outages produce an explicit unknown result and a bounded retry. No missing financial value becomes a passing gate.
 
+### Direct split alerts and terms review
+
+Recent SEC 8-K and 6-K reports are prioritized ahead of background work under the same EDGAR request budget. Split disclosures from that path retain the accession's publication, first receipt and document capture clocks. The collector also checks the Nasdaq Trader Equity Corporate Actions RSS and the latest 100 rows of the NYSE public corporate-actions list independently on a one-minute target. The NYSE list's update time and market date are discovery evidence. A detailed notice with the exact ratio is needed to corroborate the terms.
+
+The operations report shows the issuer disclosure and any independent Nasdaq notice. It compares the ratio, legal date, market trading date, share class and post-split CUSIP. Missing, conditional, conflicting or late evidence stays in review. The opening timestamp used by the existing strategy is preserved even when a later notice supplies additional details. This automated review has research-only authority. Owner approval and the existing broker, halt and SSR requirements continue to control the pilot.
+
 ## Rules and clocks
 
 `core.mjs` contains the versioned live research policy. The six-component numerical score reproduces `net_edge_evidence.filing_rating`, including annual/matched fiscal YTD/four-quarter construction, weights, currency selection, 200-day freshness, and at least three measured components. Date-only facts wait until the following Eastern day. Unreported current debt remains zero in the inherited numerical formula and is disclosed separately. The inherited score has no industry-specific underwriting adjustment.
