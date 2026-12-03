@@ -5,6 +5,8 @@ export const STATUS_VERSION='nasdaq_public_status.v1';
 const field=(s,name)=>plain(new RegExp('<(?:[A-Za-z_][\\w.-]*:)?'+name+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?'+name+'>','i').exec(s)?.[1]||'');
 const ms=s=>Number.isFinite(Date.parse(s))?Date.parse(s):null;
 const symbol=s=>/^[A-Z][A-Z0-9.-]{0,15}$/.test(s||'');
+// Nasdaq halt rows can carry a trailing '='. Preserve it in the recorded symbol.
+const haltSymbol=s=>symbol(s.endsWith('=')?s.slice(0,-1):s);
 function clock(day,time){const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(day||'');if(!m||!/^\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(time||''))throw new Error('Invalid exchange event clock');return easternTime(m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'),time);}
 export function parseHaltFeed(xml,observedAt){
  if(xml.length>5*1024*1024||!/<rss\b/i.test(xml))throw new Error('Invalid bounded halt feed');
@@ -12,7 +14,7 @@ export function parseHaltFeed(xml,observedAt){
  if(asof===null||observed===null||asof>observed+2000||observed-asof>90000)throw new Error('Halt feed clock missing, future or stale');
  const bodies=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)],countText=field(channel,'numItems'),count=Number(countText);
  if(!/^\d+$/.test(countText)||!Number.isInteger(count)||count<0||count>5000||count!==bodies.length)throw new Error('Halt feed item count mismatch');
- const items=bodies.map(([,body])=>{const ticker=field(body,'IssueSymbol'),halt_at=clock(field(body,'HaltDate'),field(body,'HaltTime')),date=field(body,'ResumptionDate'),time=field(body,'ResumptionTradeTime'),resume_at=date&&time?clock(date,time):null;if(!symbol(ticker)||ms(halt_at)>asof+2000||(resume_at&&ms(resume_at)<ms(halt_at)))throw new Error('Invalid halt event identity or chronology');return {ticker,halt_at,resume_at,market:field(body,'Market'),reason:field(body,'ReasonCode')};});
+ const items=bodies.map(([,body])=>{const ticker=field(body,'IssueSymbol'),halt_at=clock(field(body,'HaltDate'),field(body,'HaltTime')),date=field(body,'ResumptionDate'),time=field(body,'ResumptionTradeTime'),resume_at=date&&time?clock(date,time):null;if(!haltSymbol(ticker)||ms(halt_at)>asof+2000||(resume_at&&ms(resume_at)<ms(halt_at)))throw new Error('Invalid halt event identity or chronology');return {ticker,halt_at,resume_at,market:field(body,'Market'),reason:field(body,'ReasonCode')};});
  return {as_of:new Date(asof).toISOString(),items,complete:true,coverage:'Nasdaq_and_other_exchange_listed_securities',refresh_seconds:60};
 }
 export function parseCarryRestrictions(text,day,observedAt){

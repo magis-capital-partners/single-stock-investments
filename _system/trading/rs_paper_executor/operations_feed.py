@@ -1,9 +1,8 @@
 """Box R's operations snapshot, fetched OUTSIDE the executor process.
 
-The executor's run loop must never wait on the network. ``urllib`` blocks, and a
-read inside the loop stalls ib_insync's event loop, and with it position
-protection, for up to the read timeout. A separate fetcher process
-(``operations-fetch``, unit ``rs-live-operations``) holds the only credential,
+The executor's run loop must never wait on the network. A blocking read
+inside the loop stalls ib_insync's event loop and position protection.
+A separate fetcher process (``operations-fetch``, unit ``rs-live-operations``) holds the only credential,
 polls the one object, and writes into its feed directory:
 
 * ``operations.json``: Box R's bytes, unchanged. The executor still checks the
@@ -30,6 +29,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -96,7 +96,7 @@ class R2Object:
         self.host = urllib.parse.urlsplit(endpoint).hostname
         self.path = urllib.parse.quote("/" + bucket + "/" + key, safe="/-_.~")
         self._key_id, self._secret = key_id, secret
-        self._opener = opener or urllib.request.build_opener(_NoRedirect)
+        self._opener = opener
         self.require_receipt = require_receipt
 
     @classmethod
@@ -138,18 +138,65 @@ class R2Object:
         if etag:
             headers["If-None-Match"] = etag  # unsigned on purpose; S3 permits it
         request = urllib.request.Request("https://" + self.host + path, headers=headers)
-        try:
-            with self._opener.open(request, timeout=timeout) as response:
-                body = response.read(maximum + 1)
-                tag = response.headers.get("ETag")
-        except urllib.error.HTTPError as exc:
-            if exc.code == 304:
-                return 304, None, etag
-            label='operations object' if path==self.path else 'publication evidence'
-            raise SafetyError(label+" GET returned HTTP " + str(exc.code)) from None
-        if len(body) > maximum:
-            raise SafetyError("operations object exceeds the input limit")
-        return 200, body, tag
+        label = "operations object" if path == self.path else "publication evidence"
+        if self._opener is not None:
+            return _read_object(self._opener, request, etag, maximum, timeout, label)
+        return _download_before_deadline(request, etag, maximum, timeout, label)
+
+
+def _read_object(opener, request, etag, maximum, timeout, label):
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            body = response.read(maximum + 1)
+            tag = response.headers.get("ETag")
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        if exc.code == 304:
+            return 304, None, etag
+        raise SafetyError(f"{label} GET returned HTTP {exc.code}") from None
+    if len(body) > maximum:
+        raise SafetyError("operations object exceeds the input limit")
+    return 200, body, tag
+
+
+def _download_before_deadline(request, etag, maximum, timeout, label):
+    """Bound DNS, headers, and the entire body, including slow partial reads."""
+    headers = request.header_items()
+    if any("\r" in value or "\n" in value for _, value in headers):
+        raise SafetyError("invalid operations request header")
+    header_bytes = "".join(f"{name}: {value}\n" for name, value in headers).encode("latin-1")
+    # curl 8.4+ enforces the size cap even when the server omits Content-Length.
+    # Disable user config and pass the signed headers only through stdin.
+    command = [
+        "curl", "--disable", "--silent",
+        "--proto", "=" + request.type, "--max-time", str(timeout),
+        "--max-filesize", str(maximum + 1), "--header", "@-",
+        "--write-out", "\n%{response_code}\n%header{etag}\n", "--url", request.full_url,
+    ]
+    worker_env = {key: value for key, value in os.environ.items() if key not in ENV}
+    deadline_error = f"{label} download deadline exceeded ({timeout}s)"
+    try:
+        result = subprocess.run(command, env=worker_env, input=header_bytes,
+                                capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(deadline_error) from None
+    if result.returncode == 28:
+        raise TimeoutError(deadline_error)
+    if result.returncode == 63:
+        raise SafetyError("operations object exceeds the input limit")
+    if result.returncode:
+        raise SafetyError(f"{label} download failed (curl {result.returncode})")
+    body, code, tag, _ = result.stdout.rsplit(b"\n", 3)
+    status = int(code)
+    if status == 304:
+        return 304, None, etag
+    if 300 <= status < 400:
+        raise SafetyError("operations object redirect forbidden")
+    if status != 200:
+        raise SafetyError(f"{label} GET returned HTTP {status}")
+    if len(body) > maximum:
+        raise SafetyError("operations object exceeds the input limit")
+    return 200, body, tag.decode("latin-1").strip() or None
 
 
 def _atomic_write(path, data):
