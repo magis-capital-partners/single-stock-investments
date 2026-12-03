@@ -32,7 +32,8 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
   let recoveryTimer,recoveryTask=null,runtimeStatus='starting',runtimeHeartbeatAt=null;
-  let exchangeTask = null, lastExchange = 0;
+  let exchangeTask = null, lastExchange = 0, discoveryStartup = true;
+  const approvalPolicy=process.env.RS_AUTO_SPLIT_TERMS==='off'?null:AUTO_TERMS_POLICY;
   const sessionHealth=createSessionHealthSampler(env,()=>({
     status:runtimeStatus,heartbeat_at:runtimeHeartbeatAt,market_data:env.market?.health||null,publication:env.publicationHealth||null,
   }),error=>console.error(JSON.stringify({event:'session_health_sample_deferred',error:error.message})));
@@ -102,7 +103,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     };
     await heartbeat('starting');
     if(env.market?.health?.status!=='not_configured')try{await env.market.quote('AAPL');}catch(e){await putState(env,'shadow_quote_error',{at:now(),message:e.message});}
-    await putState(env,'split_terms_approval_policy',process.env.RS_AUTO_SPLIT_TERMS==='off'?null:AUTO_TERMS_POLICY);
+    await putState(env,'split_terms_approval_policy',approvalPolicy);
     await evaluation.run();borrowTask=pollIBKRBorrow(env).catch(()=>{}).finally(()=>{borrowTask=null;});await save();
     if(checkpoint.workingFile)await heartbeat('running');
     // The publisher evaluates a committed SQLite view off the collector loop.
@@ -139,9 +140,22 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
         if (!exchangeTask && Date.now() - lastExchange >= 60_000) {
           lastExchange = Date.now();
           exchangeTask = Promise.allSettled([
-            pollSplitExchangeAlerts(env).then(()=>archiveAutomaticApprovals(env,now())),
+            pollSplitExchangeAlerts(env).then(async exchange=>{
+              await archiveAutomaticApprovals(env,now());
+              return exchange;
+            }),
             pollIssuerNewsroomAlerts(env),
           ]).then(results=>{
+            if (discoveryStartup) {
+              const describe=result=>result.status==='fulfilled'
+                ? result.value.map(row=>({ticker:row.ticker,coverage:row.coverage,
+                  status:Date.parse(row.checked_at)>=started?row.status:'awaiting_post_restart_poll',
+                  checked_at:row.checked_at}))
+                : [{status:'degraded',error:result.reason.message}];
+              console.log(JSON.stringify({event:'rs_discovery_started',pipeline_commit:process.env.RS_PIPELINE_COMMIT||null,
+                automatic_terms_policy:approvalPolicy,exchange:describe(results[0]),newsrooms:describe(results[1])}));
+              discoveryStartup=false;
+            }
             for (const result of results) if (result.status==='rejected') throw result.reason;
           })
             .catch(error => console.error(JSON.stringify({event:'split_exchange_poll_degraded',error:error.message})))

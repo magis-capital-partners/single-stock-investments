@@ -193,6 +193,7 @@ off-host archive, verify that the final archive has caught up to the feed.
   files, restarts, and rolls back if the collector is not stable 3 minutes later.
   `journalctl -u rs-update` shows each night's decision. The discovery rollout line records the exact running
   collector SHA, its approval policy and which newsrooms and exchange readers polled after the restart.
+  `journalctl -u rs-collector` also records the first discovery checks from the newly started process.
 - **Logs:** `journalctl -u rs-collector -u rs-market-status --since -1h`.
 - **Health:** `sudo bash .../soak-report.sh --since -24h`. It prints the memory limits in effect
   (drop-ins included) and the Node heap flag the running collector actually got.
