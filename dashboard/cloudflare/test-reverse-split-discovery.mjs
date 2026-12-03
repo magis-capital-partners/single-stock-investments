@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
+import {Worker} from 'node:worker_threads';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 import {classifyAnnouncement} from './reverse-split-live/core.mjs';
 import {
@@ -11,6 +12,7 @@ import {
 import {AUTO_TERMS_POLICY,issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitTerms} from './reverse-split-live/split-review.mjs';
 import {discoveryRaces,recordDiscovery} from './reverse-split-live/discovery-clock.mjs';
 import {ISSUER_NEWSROOMS,observeIssuerNewsrooms,parseIssuerNewsroom} from './reverse-split-live/issuer-newsrooms.mjs';
+import {withNewsroomReader} from './reverse-split-live/newsroom-reader.mjs';
 import {sha, sourceURL} from './reverse-split-live/worker.mjs';
 
 const published = '2026-11-25T14:30:00Z';
@@ -30,6 +32,26 @@ const alert = {
   ticker: 'MTEN', source: 'nasdaq_eca', url, sha256: '3'.repeat(64),
   published_at: published, observed_at: observed, notice_received_at: observed, terms: nasdaqNoticeTerms(notice,'MTEN'),
 };
+
+test('isolated newsroom reads preserve the fetch receipt and reject an individual failed site',async()=>{
+  const receipt='2026-11-25T14:31:01.000Z';
+  const program=[
+    "import {parentPort} from 'node:worker_threads';",
+    "parentPort.on('message',({id,url})=>{",
+    " const document={url,received_at:"+JSON.stringify(receipt)+",bytes:new Uint8Array([65,66])};",
+    " if (url.endsWith('/one')) parentPort.postMessage({id,document},[document.bytes.buffer]);",
+    " else parentPort.postMessage({id,error:'Website timeout'});",
+    "});",
+  ].join('\n');
+  const source=new URL('data:text/javascript,'+encodeURIComponent(program));
+  const result=await withNewsroomReader(fetchDocument=>Promise.allSettled([
+    fetchDocument('https://issuer.example/one',{maximum:100}),
+    fetchDocument('https://issuer.example/two',{maximum:100}),
+  ]),{startWorker:()=>new Worker(source,{env:{}})});
+  assert.equal(result[0].value.received_at,receipt);
+  assert.deepEqual([...result[0].value.bytes],[65,66]);
+  assert.equal(result[1].reason.message,'Website timeout');
+});
 
 test('terms match requires the exact issuer and exchange ratio, class, market day and CUSIP', () => {
   assert.equal(disclosure.trading_date, '2026-11-30');
@@ -162,7 +184,8 @@ test('issuer headline and body keep the original receipt and rank against separa
   const opts={newsrooms:[source],now:()=>at,
     fetchDocument:async url=>{
       if (url===link) downloads++;
-      return {url,bytes:encoder.encode(url===link?issuerText:content)};
+      return {url,bytes:encoder.encode(url===link?issuerText:content),
+        received_at:content===quiet ? published : '2026-11-25T14:30:59.000Z'};
     },
     archiveDocument:async doc=>{
       archive++;
@@ -186,8 +209,8 @@ test('issuer headline and body keep the original receipt and rank against separa
     const [race]=discoveryRaces(db,[{id:'sample',ticker:'YMAT',cik:'1875016',status:'scheduled',ratio:5,
       effective_date:'2026-11-30',first_seen_at:checked,sources:[{url:primary}]}],checked,{});
     assert.equal(race.first_source,'newsroom:YMAT');
-    assert.equal(race.margin_seconds,60);
-    assert.equal(race.observations.find(o=>o.source==='newsroom:YMAT').received_at,observed);
+    assert.equal(race.margin_seconds,61);
+    assert.equal(race.observations.find(o=>o.source==='newsroom:YMAT').received_at,'2026-11-25T14:30:59.000Z');
     assert.equal(race.observations.find(o=>o.source==='newsroom:YMAT').published_at,null);
     assert.ok(!race.observations.some(o=>o.source==='wire:different_action'));
   }finally{db.close();}

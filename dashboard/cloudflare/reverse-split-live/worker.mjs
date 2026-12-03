@@ -70,11 +70,10 @@ export function pollSplitExchangeAlerts(env) {
     archiveDocument: doc => archive(scoped, doc),
   });
 }
-export function pollIssuerNewsroomAlerts(env) {
-  const scoped = {...env, deadline: Date.now() + 10_000, SEC_USER_AGENT:'Magis Capital Research/1.0'};
-  return observeIssuerNewsrooms(scoped, {
-    fetchDocument: (url,options) => limitedFetch(scoped,url,options),
-    archiveDocument: doc => archive(scoped,doc),
+export function pollIssuerNewsroomAlerts(env,fetchDocument) {
+  return observeIssuerNewsrooms(env, {
+    fetchDocument,
+    archiveDocument: doc => archive(env,doc),
   });
 }
 export async function enqueue(env,kind,payload,priority=0,id=null){const now=stamp();id ||= await sha(kind+':'+JSON.stringify(payload));await env.DB.prepare('INSERT OR IGNORE INTO rs_jobs(id,kind,payload,priority,created_at,updated_at) VALUES(?,?,?,?,?,?)').bind(id,kind,JSON.stringify(payload),priority,now,now).run();return id;}

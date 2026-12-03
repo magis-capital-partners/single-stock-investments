@@ -56,7 +56,7 @@ export async function observeIssuerNewsrooms(env,{fetchDocument,archiveDocument,
     try {
       const doc = await fetchDocument(source.url,{maximum:1024*1024});
       if (doc.url !== source.url) throw new Error('Issuer newsroom moved');
-      const received = now();
+      const received = doc.received_at ?? now();
       const parsed = parseIssuerNewsroom(source,new TextDecoder().decode(doc.bytes));
       const known = new Set(previous.seen ?? []);
       const newNotices = parsed.notices.filter(item => !known.has(noticeKey(item)));
@@ -87,7 +87,7 @@ export async function observeIssuerNewsrooms(env,{fetchDocument,archiveDocument,
           baseline:!previous.last_success || Boolean(item.published_at && etDay(item.published_at)<etDay(received)),
         });
       }
-      const result = {ticker:source.ticker,url:source.url,status:'ok',checked_at:received,last_success:received,
+      const result = {ticker:source.ticker,url:source.url,status:'ok',checked_at:now(),last_success:received,
         links:parsed.link_count,seen:[...new Set([...parsed.notices.map(noticeKey),...known])].slice(0,80)};
       await write(result);
       return result;

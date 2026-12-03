@@ -22,6 +22,7 @@ import {operationsRefreshSettings,operationsRefresher} from './operations-public
 import {installRecoveryBundle,installRequestedRecovery,drainRecoveryBodies} from './recovery-bundle.mjs';
 import {AUTO_TERMS_POLICY} from './split-review.mjs';
 import {archiveAutomaticApprovals} from './split-discovery.mjs';
+import {withNewsroomReader} from './newsroom-reader.mjs';
 const now=()=>new Date().toISOString();
 const DASHBOARD_INTERVAL_MS=60000;
 const WORKING_ARCHIVE_INTERVAL_MS=120000;
@@ -144,7 +145,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
               await archiveAutomaticApprovals(env,now());
               return exchange;
             }),
-            pollIssuerNewsroomAlerts(env),
+            withNewsroomReader(fetchDocument=>pollIssuerNewsroomAlerts(env,fetchDocument)),
           ]).then(results=>{
             if (discoveryStartup) {
               const describe=result=>result.status==='fulfilled'
