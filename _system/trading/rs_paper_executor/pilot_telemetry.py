@@ -114,6 +114,8 @@ def receive(body, destination=PENDING):
 
 def alert_state(report):
     ticket = report.get("ticket") or {}
+    if report.get("watchdog_state") == "needs_review" and report.get("watchdog_issue") == "flat_confirmation_missing":
+        return "RS journal flat, broker confirmation missing. Operator: reconcile the ticket to independent broker records."
     if report.get("watchdog_state") in {"recovery_required", "needs_review"}:
         return "RS pilot needs attention. The NY4 watchdog flagged the local journal."
     if ticket.get("broker_confirmed_flat") is True:

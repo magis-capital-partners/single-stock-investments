@@ -1,0 +1,379 @@
+"""Exercise the actual live CLI with a simulated broker and local files."""
+
+from datetime import timedelta
+import json
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+from _system.trading.rs_paper_executor import __main__ as cli, pilot, safety
+from _system.trading.rs_paper_executor.ibkr import LiveIBKR
+from _system.trading.rs_paper_executor.pilot_status import read_ticket
+from _system.trading.rs_paper_executor import watchdog
+from _system.trading.rs_paper_executor.journal import Journal
+from _system.trading.rs_paper_executor.pilot_telemetry import alert_state
+from _system.trading.tests.test_rs_live_guards import (
+    LIVE, NOW, LiveBroker, live_config, no_network, run, signal, spx_file, write_arm,
+)
+
+
+class TicketBroker(LiveBroker):
+    connected = False
+    partial = False
+    confirm_cancel = True
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    async def connect(self):
+        self.calls.append("connect")
+        self.connected = True
+
+    def prove(self):
+        assert self.connected
+
+    def watch_orders(self, orders, quotes):
+        self.updates = orders
+
+    async def snapshot(self):
+        self.prove()
+        self.calls.append("snapshot")
+        self.snap["at"] = self.now()
+        return await super().snapshot()
+
+    async def quote(self, conid):
+        self.book.update({key: self.now() for key in self.book if key.endswith("_at")})
+        return await super().quote(conid)
+
+    async def exit_eligibility(self, conid):
+        return {**self.proof, "at": self.now()}
+
+    async def submit(self, intent):
+        ack = await super().submit(intent)
+        if self.partial and intent["side"] == "SELL":
+            self.execute(shares=17)
+            self.clock = (safety.timestamp(NOW) + timedelta(seconds=31)).isoformat()
+        else:
+            self.execute(len(self.sent) - 1, exec_id=f"fill-{len(self.sent)}")
+            self.updates.set()
+        return ack
+
+    async def cancel(self, row):
+        await super().cancel(row)
+        if self.confirm_cancel:
+            next(order for order in self.snap["orders"] if order["ref"] == row["ref"])["state"] = "cancelled"
+            self.updates.set()
+        else:
+            self.clock = (safety.timestamp(self.clock) + timedelta(seconds=31)).isoformat()
+
+    def close(self):
+        if self.connected:
+            self.calls.append("disconnect")
+            self.connected = False
+
+
+@pytest.fixture
+def ticket(tmp_path, monkeypatch):
+    config = live_config(
+        tmp_path, target_notional=2500, max_name_notional=2500,
+        max_gross_notional=2500, max_names=1,
+    )
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    write_arm(tmp_path / "arm_file", cli.Policy(**config["policy"]))
+    approval = tmp_path / "rs-live-approved"
+    approval.touch()
+    monkeypatch.setattr(safety, "LIVE_APPROVAL", approval)
+    broker = TicketBroker()
+    monkeypatch.setattr(cli, "LiveIBKR", lambda *args, **kwargs: broker)
+    monkeypatch.setattr(pilot, "require_local_ib_listener", lambda port: broker.calls.append("listener"))
+
+    root = tmp_path / "book_margin_root"
+    spx_file(root, 1_000_000)
+    hb = {
+        "ts": "2026-11-18T10:00:00", "state": "trading", "fill_state": "verified",
+        "connection_health": {
+            "upstream_down": False, "resubscribe_required": False, "farm_degraded": False,
+        },
+    }
+    for path in [root, *(root / product for product in ("spy", "qqq", "tsla"))]:
+        day = path / "2026-11-18"
+        day.mkdir(parents=True, exist_ok=True)
+        (day / "heartbeat.json").write_text(json.dumps(hb))
+
+    name = signal()
+    operations = {
+        "generated_at": NOW, "state_at": NOW,
+        "candidates": [{
+            **name, "analyzed_at": name["history_known_at"],
+            "checks": {"announcement": {"state": "pass"}, "repeat": {"state": "pass"}},
+            "source_urls": [{"sha256": name["source_sha256"]}],
+            "financials": {key: name[key] for key in ("score", "signal_count", "period")},
+        }],
+    }
+    evidence = {
+        "identities": {"TEST": {
+            "cik": name["cik"], "source_url": "https://example.com", "source_sha256": "b" * 64,
+            "action_source_sha256": name["source_sha256"], "at": name["identity_known_at"],
+            "valid_until": "2026-11-19T00:00:00Z", "conid": 1001, "type": "CS",
+            "verified": True, "conditions_resolved": True, "currency": "USD",
+            "ratio": name["ratio"], "action_day": name["action_day"], "action_id": name["action_id"],
+        }},
+        "eligibility": {"1001": broker.proof}, "borrow": {"1001": broker.loan},
+    }
+    state = tmp_path / "pilot.sqlite"
+    meta = tmp_path / "operations.meta.json"
+    meta.write_text(json.dumps({"publish_receipt": {"publication_id": "test"}}))
+
+    def launch(*, recover_only=False):
+        (tmp_path / "evidence.json").write_text(json.dumps(evidence))
+        args = ["run", "--once", "--connect-live", "--config", str(tmp_path / "config.json"),
+                "--state", str(state), "--evidence", str(tmp_path / "evidence.json"),
+                "--kill-file", str(tmp_path / "kill")]
+        if recover_only:
+            args.append("--recover-only")
+        else:
+            operations_file = tmp_path / "operations.json"
+            operations_file.write_text(json.dumps(operations))
+            args.extend(("--operations-file", str(operations_file)))
+        return cli.main(args)
+
+    return SimpleNamespace(launch=launch, broker=broker, state=state, meta=meta,
+                           evidence=evidence, operations=operations, root=root)
+
+
+@pytest.mark.parametrize("blocked_by", ["no-name", "ssr", "freshness", "receipt", "spx", "tsla", "reservation"])
+def test_armed_pilot_does_not_even_probe_the_listener_without_local_qualification(ticket, blocked_by):
+    if blocked_by == "no-name":
+        ticket.operations["candidates"].clear()
+    elif blocked_by == "ssr":
+        ticket.evidence["eligibility"]["1001"] = {**ticket.broker.proof, "ssr": None}
+    elif blocked_by == "freshness":
+        ticket.operations["state_at"] = "2026-11-18T14:57:00Z"
+    elif blocked_by == "receipt":
+        ticket.meta.unlink()
+    elif blocked_by == "reservation":
+        file = ticket.root / "2026-11-18" / "book_margin_spx.json"
+        file.write_text(json.dumps({**json.loads(file.read_text()), "entry_reservation": {"client": 17}}))
+    else:
+        root = ticket.root / "tsla" if blocked_by == "tsla" else ticket.root
+        (root / "2026-11-18" / "heartbeat.json").unlink()
+    assert ticket.launch() == 0
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_first_live_ticket_uses_one_connection_and_covers_only_confirmed_shares(ticket, partial):
+    broker = ticket.broker
+    broker.partial = partial
+    assert ticket.launch() == 0
+    sell, cover = broker.sent
+    assert sell["side"] == "SELL" and cover["side"] == "BUY"
+    assert sell["shares"] * broker.book["ask"] <= 2500
+    assert cover["shares"] == (17 if partial else sell["shares"])
+    assert broker.snap["positions"][1001] == 0
+    assert len(broker.cancelled) == int(partial)
+    assert broker.calls == [
+        "listener", "connect", *["snapshot"] * (4 if partial else 3), "disconnect",
+    ]
+    with sqlite3.connect(ticket.state) as db:
+        assert db.execute("SELECT shares FROM positions").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM events WHERE kind='live_ticket_flat'").fetchone() == (1,)
+    assert ticket.launch() == 2
+    assert broker.calls.count("connect") == 1
+
+
+def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):
+    async def after_preview(conid, shares, price):
+        ticket.broker.proof = {**ticket.broker.proof, "ssr": None}
+        return ticket.broker.preview
+
+    monkeypatch.setattr(ticket.broker, "margin", after_preview)
+    assert ticket.launch() == 2
+    assert ticket.broker.calls == ["listener", "connect", "snapshot", "disconnect"]
+    assert ticket.broker.sent == []
+
+
+def test_unconfirmed_entry_cancellation_blocks_cover_and_preserves_liability(ticket, capsys):
+    ticket.broker.partial, ticket.broker.confirm_cancel = True, False
+    assert ticket.launch() == 2
+    assert "live cancellation unconfirmed" in capsys.readouterr().out
+    assert [row["side"] for row in ticket.broker.sent] == ["SELL"]
+    assert len(ticket.broker.cancelled) == 1
+    with sqlite3.connect(ticket.state) as db:
+        assert db.execute("SELECT shares FROM positions").fetchone() == (17,)
+        assert db.execute("SELECT value FROM meta WHERE key='entry_halt'").fetchone() == ('"live_ticket_requires_attention"',)
+
+
+def test_recovery_only_refuses_to_start_a_new_ticket_while_armed(ticket, capsys):
+    assert ticket.launch(recover_only=True) == 2
+    assert "existing live ticket journal" in capsys.readouterr().out
+    assert not ticket.state.exists()
+    candidates = ticket.operations["candidates"]
+    ticket.operations["candidates"] = []
+    assert ticket.launch() == 0
+    ticket.operations["candidates"] = candidates
+
+    assert ticket.launch(recover_only=True) == 2
+    assert "no outstanding RS order or position" in capsys.readouterr().out
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
+
+
+def test_recovery_only_covers_confirmed_shares_after_cancel_is_resolved(ticket):
+    broker = ticket.broker
+    broker.partial = True
+    broker.confirm_cancel = False
+    assert ticket.launch() == 2
+    assert broker.snap["positions"][1001] == -17
+
+    # The next broker session confirms the existing sell order was cancelled.
+    order = next(row for row in broker.snap["orders"] if row["ref"] == broker.sent[0]["ref"])
+    order["state"] = "cancelled"
+    ticket.state.with_name("arm_file").unlink()
+
+    assert ticket.launch(recover_only=True) == 0
+    assert [row["side"] for row in broker.sent] == ["SELL", "BUY"]
+    assert broker.sent[1]["shares"] == 17
+    assert broker.snap["positions"][1001] == 0
+    assert broker.calls.count("connect") == broker.calls.count("disconnect") == 2
+
+
+def test_live_adapter_reconciles_current_ticket_from_owned_order_callbacks():
+    own = SimpleNamespace(order=SimpleNamespace(orderRef="owned"))
+    foreign = SimpleNamespace(order=SimpleNamespace(orderRef="foreign"))
+    fills = [object()]
+    ib = SimpleNamespace(trades=lambda: [foreign, own], fills=lambda: fills)
+    broker = LiveIBKR(LIVE, lambda: {}, ib=ib)
+    broker.ticket_transmitted = True
+    broker.known_refs = {"owned"}
+    assert run(broker._order_snapshot()) == ([own], fills, [])
+
+
+def test_late_sell_while_cancel_in_flight_is_included_in_cover(ticket, monkeypatch):
+    broker = ticket.broker
+    broker.partial = True
+    original = broker.cancel
+
+    async def late_fill_before_cancel(row):
+        broker.execute(0, shares=8, exec_id="late-sell")
+        await original(row)
+
+    monkeypatch.setattr(broker, "cancel", late_fill_before_cancel)
+    assert ticket.launch() == 0
+    assert [o["side"] for o in broker.sent] == ["SELL", "BUY"]
+    assert broker.sent[1]["shares"] == 25  # 17 before expiry plus 8 before confirmation.
+    assert broker.snap["positions"][1001] == 0
+    assert len(broker.cancelled) == 1
+
+
+@pytest.mark.parametrize("missing_ack_side", ["SELL", "BUY"])
+def test_recovery_reconciles_broker_fill_after_lost_ack(ticket, monkeypatch, missing_ack_side):
+    broker = ticket.broker
+    original = broker.submit
+
+    async def accept_and_lose_ack(intent):
+        ack = await original(intent)
+        if intent["side"] == missing_ack_side:
+            raise ConnectionError("ack lost after broker fill")
+        return ack
+
+    monkeypatch.setattr(broker, "submit", accept_and_lose_ack)
+    assert ticket.launch() == 2
+    assert not read_ticket(ticket.state, "2026-11-18")["broker_confirmed_flat"]
+    ticket.state.with_name("arm_file").unlink()
+    monkeypatch.setattr(broker, "submit", original)
+    assert ticket.launch(recover_only=True) == 0
+    assert [o["side"] for o in broker.sent] == ["SELL", "BUY"]
+    assert broker.snap["positions"][1001] == 0
+    assert read_ticket(ticket.state, "2026-11-18")["broker_confirmed_flat"]
+    assert ticket.launch(recover_only=True) == 2
+    assert broker.calls.count("connect") == 2
+
+
+def test_prior_same_day_flat_cannot_confirm_another_terminal_ticket(ticket):
+    assert ticket.launch() == 0
+    day = "2026-11-18"
+    assert read_ticket(ticket.state, day)["broker_confirmed_flat"]
+    with sqlite3.connect(ticket.state) as db:
+        db.execute("""INSERT INTO orders(ref,signal_id,issuer,conid,side,shares,limit_price,
+                        state,filled,payload)
+                      SELECT 'RSLIVE|later','another-action',issuer,conid,'SELL',1,limit_price,
+                        'cancelled',0,payload FROM orders LIMIT 1""")
+    assert not read_ticket(ticket.state, day)["broker_confirmed_flat"]
+
+
+def test_disarmed_recovery_covers_only_the_residual_after_late_buy_and_borrow_outage(ticket, monkeypatch):
+    broker = ticket.broker
+    original = broker.submit
+
+    async def partial_buy_then_disconnect(intent):
+        if intent["side"] == "SELL":
+            return await original(intent)
+        await LiveBroker.submit(broker, intent)
+        broker.execute(1, shares=9, exec_id="first-partial-cover")
+        raise ConnectionError("lost acknowledgment on a partially filled BUY")
+
+    monkeypatch.setattr(broker, "submit", partial_buy_then_disconnect)
+    assert ticket.launch() == 2
+    broker.execute(1, shares=4, exec_id="late-partial-cover")
+    broker.clock = (safety.timestamp(NOW) + timedelta(seconds=16)).isoformat()
+    ticket.state.with_name("arm_file").unlink()
+    monkeypatch.setattr(broker, "submit", original)
+
+    async def no_borrow_file(conid):
+        raise FileNotFoundError("local borrow evidence unavailable")
+
+    monkeypatch.setattr(broker, "borrow", no_borrow_file)
+    assert ticket.launch(recover_only=True) == 0
+    sell, first_buy, final_buy = broker.sent
+    assert [order["side"] for order in broker.sent] == ["SELL", "BUY", "BUY"]
+    assert [row["ref"] for row in broker.cancelled] == [first_buy["ref"]]
+    assert final_buy["shares"] == sell["shares"] - 13
+    assert broker.snap["positions"][1001] == 0
+    report = read_ticket(ticket.state, "2026-11-18")
+    assert report["broker_confirmed_flat"] and report["halted"]
+
+
+def test_crash_after_terminal_fill_requires_independent_flat_confirmation_on_later_checks(ticket, monkeypatch):
+    original = Journal.event
+    lost = {}
+
+    def crash_before_flat(self, at, kind, payload):
+        if kind == "live_ticket_flat":
+            lost.update(at=at, payload=payload)
+            raise OSError("process died before durable flat receipt")
+        return original(self, at, kind, payload)
+
+    monkeypatch.setattr(Journal, "event", crash_before_flat)
+    assert ticket.launch() == 2
+    assert ticket.broker.snap["positions"][1001] == 0
+    assert len(ticket.broker.sent) == 2
+    refs = [row["ref"] for row in ticket.broker.sent]
+    config = json.loads(ticket.state.with_name("config.json").read_text())
+    stop = ticket.state.with_name("kill")
+    # A legacy flat receipt or a recent proof for another ticket on this stock is insufficient.
+    with sqlite3.connect(ticket.state) as db:
+        for payload in ({"conid": 1001}, dict(lost["payload"], last_order_ref=refs[0])):
+            db.execute("INSERT INTO events(at,kind,payload) VALUES(?,?,?)",
+                       (lost["at"], "live_ticket_flat", json.dumps(payload)))
+    for day in (NOW, "2026-11-19T15:00:00Z"):
+        result = watchdog.observe(config, ticket.state, stop, owner_present=lambda _: False, now=day)
+        assert result["state"] == "needs_review" and result["issue"] == "flat_confirmation_missing"
+        assert result["orders_unresolved"] == result["shares_open"] == 0
+        assert result["unconfirmed_tickets"] == 1
+        assert result["broker_recovery_enabled"] is False
+        assert "broker confirmation missing" in result["reason"].lower()
+        assert "broker confirmation" in alert_state(
+            {"watchdog_state": result["state"], "watchdog_issue": result["issue"]}).lower()
+    assert not stop.exists()
+    assert ticket.launch(recover_only=True) == 2
+    assert ticket.broker.calls.count("connect") == 1 and len(ticket.broker.sent) == 2
+
+    # Restore the actual missing proof in this fault fixture only.
+    with sqlite3.connect(ticket.state) as db:
+        db.execute("INSERT INTO events(at,kind,payload) VALUES(?,?,?)",
+                   (lost["at"], "live_ticket_flat", json.dumps(lost["payload"])))
+    assert watchdog.observe(config, ticket.state, stop, owner_present=lambda _: False, now=NOW)["state"] == "idle"

@@ -86,7 +86,8 @@ def proposals(operations, evidence, now):
         sources = candidate.get("source_urls", [])
         if not sources:
             continue
-        if identity.get("action_source_sha256") not in {
+        action_source = identity.get("action_source_sha256")
+        if not action_source or action_source not in {
             x.get("sha256") for x in sources
         }:
             continue
@@ -108,7 +109,10 @@ def proposals(operations, evidence, now):
                 "identity_verified": identity.get("verified") is True,
                 "conditions_resolved": identity.get("conditions_resolved") is True,
                 "identity_known_at": identity.get("at"),
-                "source_sha256": sources[0].get("sha256"),
+                "source_sha256": action_source,
+                "first_analysis_at": candidate.get("first_analysis_at"),
+                "first_scored_at": candidate.get("first_scored_at"),
+                "first_scored_decision_id": candidate.get("first_scored_decision_id"),
                 "published_at": candidate.get("published_at"),
                 "first_seen_at": candidate.get("first_seen_at"),
                 "terms_known_at": max(candidate.get("analyzed_at", ""), identity["at"]),

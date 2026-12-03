@@ -54,6 +54,8 @@ def test_paper_projection_preserves_order_history_and_reconnect_execution_identi
             "commission": 2, "commission_final": True, "marked_before_borrow": 2,
         }
         assert final["positions"] == []
+        assert final["execution_quality"]["entry"]["fully_filled_orders"] == 1
+        assert final["execution_quality"]["cover"]["benchmarks"]["submit"]["missing_shares"] == 2
         assert "DU12345" not in repr(final)
     finally:
         journal.close()

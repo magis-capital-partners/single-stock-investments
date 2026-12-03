@@ -12,6 +12,7 @@ import sqlite3
 
 from .arm import arm_state
 from .book import et_day
+from .flat_receipt import matches
 from .inbox import read_json, require_fresh_operations
 from .operations_feed import read_local
 from .policy import Policy
@@ -41,6 +42,7 @@ def read_ticket(path, day):
                 "shares_short": None, "broker_confirmed_flat": False, "halted": False}
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN")  # All status fields must describe the same journal snapshot.
         orders = []
         for row in conn.execute("SELECT * FROM orders ORDER BY rowid"):
             payload = json.loads(row["payload"])
@@ -70,7 +72,23 @@ def read_ticket(path, day):
             for row in conn.execute("SELECT * FROM fills ORDER BY at DESC LIMIT 100")
             if et_day(row["at"]) == day
         ]
-    confirmed = any(e["label"] == watched["live_ticket_flat"] for e in events)
+        last_order = conn.execute(
+            "SELECT ref,signal_id,conid,payload FROM orders ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        last_flat = conn.execute(
+            "SELECT at,payload FROM events WHERE kind='live_ticket_flat' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        confirmed = False
+        if last_order and last_flat and et_day(last_flat["at"]) == day:
+            proof = json.loads(last_flat["payload"])
+            activities = [timestamp(json.loads(last_order["payload"])["at"])]
+            activities.extend(timestamp(row["at"]) for row in conn.execute(
+                "SELECT f.at FROM fills f JOIN orders o ON o.ref=f.ref WHERE o.signal_id=?",
+                (last_order["signal_id"],),
+            ))
+            confirmed = matches(proof, signal_id=last_order["signal_id"], conid=last_order["conid"],
+                                last_ref=last_order["ref"], last_activity=max(activities),
+                                recorded_at=last_flat["at"])
     return {"journal_present": True, "orders": orders, "events": events, "fills": fills,
             "shares_short": positions, "broker_confirmed_flat": confirmed and positions == 0
             and all(o["state"] in TERMINAL for o in orders),
@@ -145,6 +163,8 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
                      "halt_clear_current": clear_halts, "ssr_clear_current": clear_ssr},
         "claims_directory_present": claims_ready, "watchdog_unit_present": watchdog_installed,
         "watchdog_state": watchdog.get("state") if watch_current else "no_current_report",
+        "watchdog_issue": ("flat_confirmation_missing" if watch_current
+                           and watchdog.get("issue") == "flat_confirmation_missing" else None),
         "watchdog_checked_at": watchdog.get("checked_at"),
         "broker_recovery_enabled": watch_current and watchdog.get("broker_recovery_enabled") is True,
         "candidates": candidates, "ticket": ticket,

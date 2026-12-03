@@ -104,8 +104,8 @@ def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clear
             "halted": halted,
             "ssr": ssr,
             # Halt state alone, for a BUY cover that needs no SSR clearance.
-            # The executor does not read these yet (see the design note): its
-            # exit fallback still requires ``complete``.
+            # Covers can use this independently dated halt component. A short
+            # entry still needs the complete halt and SSR decision above.
             "halt_complete": halted is not None,
             "halt_at": halt_at,
             "missing": sorted(set(missing)) if not complete else [],

@@ -20,6 +20,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .execution_quality import execution_quality
+
 API_PATH = "/api/v2/portfolio/ingest"
 DOMAIN = "rs_execution_paper"
 ORDER_REF = re.compile(r"RSPAPER\|[a-f0-9]{20}")
@@ -130,11 +132,13 @@ def paper_snapshot(path, session_id, now=None, *, ended=False):
                            "kind": "cover_fill" if fill["side"] == "BUY" else "short_fill",
                            "ticker": fill["ticker"], "shares": fill["shares"], "price": fill["price"]})
         events.sort(key=lambda row: datetime.fromisoformat(row["at"]))
+        quality = execution_quality(db)
         return {
             "schema": "rs_execution.v1", "mode": "paper", "session_id": session_id,
             "observed_at": utc_text(now), "ended": ended,
             "orders": list(orders.values()), "fills": fills, "events": events, "positions": positions,
             "kill_latched": meta.get("kill") is True,
+            "execution_quality": {key: quality[key] for key in ("schema", "basis", "entry", "cover")},
             "pnl": {
                 "currency": "USD", "realized_gross": money(realized),
                 "unrealized_gross": money(unrealized) if marks_complete else None,

@@ -224,6 +224,7 @@
               · ${date(mark.at)}${current ? "" : " · stale"}</small>` : ""}</td>
             <td class="${tone(current ? row.unrealized_gross : null)}">${valueText(dollars, current ? row.unrealized_gross : null)}</td></tr>`;
         }), "No open short positions.")
+      + paperQualityTable(snapshot.execution_quality)
       + table("Event timeline", ["Time (ET)", "Symbol", "Event", "Action", "Execution", "Order reference"],
         events, "No order events have arrived.")
       + table("Orders", ["Symbol", "Action", "Status", "Filled", "Limit", "Broker order", "Submitted (ET)"], orders.map(row => (
@@ -238,6 +239,29 @@
             ${row.commission_source !== "broker" ? "<small>Estimate / unverified</small>" : ""}</td>
           <td><code>${esc(row.exec_id)}</code></td></tr>`
       )), "No broker-confirmed paper fills have arrived.");
+  }
+
+  function paperQualityTable(quality) {
+    if (quality?.schema !== "rs_execution_quality.v1" || !quality.entry || !quality.cover) return "";
+    const count = new Intl.NumberFormat("en-US", {maximumFractionDigits: 0});
+    const cost = new Intl.NumberFormat("en-US", {maximumFractionDigits: 2, signDisplay: "exceptZero"});
+    function benchmark(stage, filled) {
+      const value = stage?.signed_cost_bps;
+      const measured = stage?.measured_shares;
+      const available = Number.isFinite(value) && measured > 0;
+      const coverage = filled > 0
+        ? `${valueText(count, measured)} of ${valueText(count, filled)} shares priced`
+        : "No fills";
+      return `<td class="${available ? tone(-value) : ""}">${available ? cost.format(value) + " bp" : "—"}<small>${coverage}</small></td>`;
+    }
+    const rows = [["Short entry", quality.entry], ["Buy to cover", quality.cover]].map(([label, side]) => (
+      `<tr><th scope="row">${label}</th><td>${valueText(count, side.filled_shares)} / ${valueText(count, side.requested_shares)}</td>
+        <td>${valueText(count, side.outstanding_shares)}</td>${["decision", "submit", "fill_observed"]
+          .map(stage => benchmark(side.benchmarks?.[stage], side.filled_shares)).join("")}</tr>`
+    ));
+    return table("Paper execution quality", ["Action", "Shares filled / requested", "Outstanding shares",
+      "Decision cost", "Submission cost", "Fill notification cost"], rows, "")
+      + '<p class="rse-note">Costs in basis points compare each fill with the bid for short sales or the ask for covers. Positive values mean a worse price. The last column uses the quote observed when the fill notification arrived.</p>';
   }
 
   function attach(host) {

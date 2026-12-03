@@ -391,6 +391,23 @@ duplicate executions, the cover leaves zero short shares, and the final session
 shows the same fills and commission provenance as the journal. The browser
 checks every two seconds when active.
 
+## Reviewing an opportunity offline
+
+The opportunity report follows one announcement from its original publication and receipt through the checks, any orders, partial fills, outstanding shares and reviewed costs. It reads saved files and writes the report to standard output. Run it in the SSI checkout with the inputs available for that review.
+
+```powershell
+python -m _system.trading.rs_paper_executor.opportunity_report --operations ./saved/operations.json --observation ./saved/session.json --pilot-status ./saved/pilot-status.json --journal ./saved/journal-backup.sqlite
+```
+
+Supply a complete Box R candidate export or its saved wrapper. Repeat `--observation` for distinct, verified session windows. Give the report a consistent SQLite backup of one paper, shadow or pilot journal. The report checks the recorded account type, registered endpoint and order namespace. Use `--ticker` to follow a name or `--format json` for every candidate, refusal, policy and execution. In a ticker view the historical cases, session coverage and whole-journal execution totals retain their original scope.
+
+* The five-session study uses the frozen study summary and its checksum. Each prospective research policy has its own simulated portfolio. The live pilot has one name, a **$2,500 ceiling** and a **same-session cover**. A matching journal and dated pilot attempt identify a ticket from that experiment.
+* Each publisher keeps its original ID and timestamps. The report groups confirmed scheduled records with the same issuer and action day. An unknown action day stays unresolved. A conflicting source, ticker, date or clock is shown as a separate journal version. Synthetic controls retain their own label.
+* Entry costs compare a sale with the bid. Cover costs compare a buyback with the ask. A positive cost means a worse price. The paper Execution tab shows each side's fills and the number of shares with usable quotes. Older journals may lack benchmarks. A broker callback can arrive after execution, so its time and the broker fill time are recorded separately.
+* A closed live trade retains a pending net until its owned fills, broker-flat receipt and posted cash agree. Supply `--settlement-receipt <review.json> --statement <statement.xml>` with its pilot journal to verify it. Keep the underlying statement, account identifiers and unredacted journals in private storage. [Posted cash review and recovery handoff](TICKET_SETTLEMENT.md)
+
+The December 2 status review reports the observed blockers by listing venue and includes a reproducible offline trial covering startup, gaps and recovery. [Status coverage evaluation](../rs_evidence/STATUS_EVALUATION_2026-12-02.md)
+
 ## Safe startup (operator-run; not performed by this change)
 
 Use a dedicated Python 3.12 virtual environment on the operator's machine (never

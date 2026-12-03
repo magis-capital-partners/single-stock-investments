@@ -10,7 +10,9 @@ import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from .safety import SafetyError, fresh, integer, number, owned_order
+from .policy import Policy
+from .execution_quality import quote_observation
+from .safety import SafetyError, fresh, integer, number, owned_order, timestamp
 
 
 def utc_now():
@@ -45,8 +47,7 @@ async def positions_for_account(ib, account, timeout=10):
         if not ended:
             raise SafetyError("position snapshot ended without broker completion proof")
         return {
-            integer(x.contract.conId, minimum=1): integer(abs(x.position))
-            * (1 if x.position >= 0 else -1)
+            integer(x.contract.conId, minimum=1): number(x.position, "position quantity")
             for x in rows
         }
     finally:
@@ -88,15 +89,18 @@ async def account_values(ib, account, timeout=10):
 
 
 class PaperIBKR:
-    def __init__(self, endpoint, evidence, *, ib=None, clock=utc_now, max_data_lines=8):
+    def __init__(self, endpoint, evidence, *, ib=None, clock=utc_now, max_data_lines=8,
+                 max_halt_age=Policy.evidence_age_seconds):
         self.endpoint = endpoint.validate()
         self.evidence = evidence
         self.ib = ib
         self.clock = clock
+        self.max_halt_age = max_halt_age
         self.max_data_lines = integer(max_data_lines, minimum=1)
         if self.max_data_lines > 8:
             raise SafetyError("paper data-line budget exceeds eight")
         self.contracts, self.tickers, self.components = {}, {}, {}
+        self.observed_books, self.submit_quotes, self.fill_quotes = {}, {}, {}
         self.known_refs = set()
         self.position_cache = None
         self.listening = False
@@ -113,11 +117,14 @@ class PaperIBKR:
             self.ib = IB()
         if self.listening:
             self.ib.pendingTickersEvent -= self.receive_ticks
+            if hasattr(self.ib, "execDetailsEvent"):
+                self.ib.execDetailsEvent -= self.observe_fill
             self.listening = False
         # Handles/mappings from a previous connection are never a live book.
         self.contracts.clear()
         self.tickers.clear()
         self.components.clear()
+        self.observed_books.clear()
         self.ib.MaxSyncedSubAccounts = 0
         self.ib.RaiseRequestErrors = True
 
@@ -126,20 +133,25 @@ class PaperIBKR:
 
         self.ib.reqPositionsAsync = empty_positions
         try:
-            await self.ib.connectAsync(
-                self.endpoint.host,
-                self.endpoint.port,
-                clientId=self.endpoint.client_id,
-                account=self.endpoint.account,
-                timeout=10,
-            )
+            await self._connect_socket()
             self.prove()
             self.ib.pendingTickersEvent += self.receive_ticks
+            if hasattr(self.ib, "execDetailsEvent"):
+                self.ib.execDetailsEvent += self.observe_fill
             self.listening = True
             self.ib.reqMarketDataType(1)
         except Exception:
             self.ib.disconnect()
             raise
+
+    async def _connect_socket(self):
+        await self.ib.connectAsync(
+            self.endpoint.host,
+            self.endpoint.port,
+            clientId=self.endpoint.client_id,
+            account=self.endpoint.account,
+            timeout=10,
+        )
 
     def prove(self):
         if self.ib is None or not self.ib.isConnected():
@@ -152,6 +164,7 @@ class PaperIBKR:
             1: "bid_at",
             2: "ask_at",
             3: "ask_size_at",
+            49: "halt_at",
             67: "delayed_ask_at",
             89: "shortable_at",
         }
@@ -161,6 +174,35 @@ class PaperIBKR:
             for tick in ticker.ticks:
                 if tick.tickType in names:
                     clocks[names[tick.tickType]] = tick.time.isoformat()
+
+            if conid in self.tickers:
+                # The mutable ticker can contain a partial packet when execDetails fires.
+                # Retain only completed observations alongside their component clocks.
+                self.observed_books[conid] = self._ticker_book(conid, ticker)
+
+    def _ticker_book(self, conid, ticker):
+        return {
+            "conid": conid, "bid": getattr(ticker, "bid", None), "ask": getattr(ticker, "ask", None),
+            "bid_size": getattr(ticker, "bidSize", None), "ask_size": getattr(ticker, "askSize", None),
+            "market_data_type": getattr(ticker, "marketDataType", None), "size_units": "shares",
+            "source": "ibkr_stream", **self.components.get(conid, {}),
+        }
+
+    def observe_fill(self, trade, fill):
+        e = fill.execution
+        if (e.orderRef not in self.known_refs or e.acctNumber != self.endpoint.account
+                or e.clientId != self.endpoint.client_id or trade.order.orderRef != e.orderRef
+                or not e.execId or e.execId in self.fill_quotes):
+            return
+        self.fill_quotes[e.execId] = quote_observation(
+            self.observed_books.get(fill.contract.conId), self.now(), "ibkr_exec_details_callback"
+        )
+
+    def pop_submit_quote(self, ref):
+        return self.submit_quotes.pop(ref, None)
+
+    def release_fill_quote(self, exec_id):
+        self.fill_quotes.pop(exec_id, None)
 
     async def qualify(self, signal):
         self.prove()
@@ -216,20 +258,14 @@ class PaperIBKR:
             } <= self.components.get(conid, {}).keys():
                 break
             await asyncio.sleep(0.1)
-        return {
-            "conid": conid,
-            "bid": ticker.bid,
-            "ask": ticker.ask,
-            "bid_size": ticker.bidSize,
-            "ask_size": ticker.askSize,
-            "market_data_type": ticker.marketDataType,
-            "size_units": "shares",
-            **self.components.get(conid, {}),
-        }
+        return self._ticker_book(conid, ticker)
 
     async def borrow(self, conid):
         await self.quote(conid)
-        source = dict(self.evidence()["borrow"][str(conid)])
+        try:
+            source = dict(self.evidence()["borrow"][str(conid)])
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise SafetyError("local borrow evidence unavailable") from exc
         if source.get("conid") != conid:
             raise SafetyError("borrow evidence contract mismatch")
         fresh(self.components.get(conid, {}).get("shortable_at"), self.now(), 30)
@@ -252,24 +288,48 @@ class PaperIBKR:
         return row
 
     async def exit_eligibility(self, conid):
-        """A BUY cover does not require SSR clearance from the research host."""
+        """A BUY needs an observed halt state. Any fresh restriction wins."""
         self.prove()
+        now = self.now()
+        observations = []
+
+        def add(halted, at, source):
+            if not isinstance(halted, bool):
+                return
+            try:
+                fresh(at, now, self.max_halt_age)
+            except SafetyError:
+                return
+            observations.append({"conid": conid, "at": at, "complete": True,
+                                 "source_verified": True, "halted": halted,
+                                 "ssr": None, "source": source})
+
         ticker = self.tickers.get(conid)
-        if (
-            ticker is not None
-            and ticker.marketDataType == 1
-            and ticker.halted in (0, 1, 2)
-        ):
-            return {
-                "conid": conid,
-                "at": self.now(),
-                "complete": True,
-                "source_verified": True,
-                "halted": ticker.halted != 0,
-                "ssr": None,
-                "source": "current_paper_broker_halt_state",
-            }
-        return await self.eligibility(conid)
+        if ticker is not None and ticker.marketDataType == 1 and ticker.halted in (0, 1, 2):
+            add(ticker.halted != 0, self.components.get(conid, {}).get("halt_at"), "broker_tick_49")
+        try:
+            row = self.evidence()["eligibility"][str(conid)]
+        except (OSError, KeyError, TypeError, ValueError):
+            row = None  # The ticket's live line can protect it during a producer outage.
+        recall = False
+        if isinstance(row, dict):
+            if row.get("conid") != conid:
+                raise SafetyError("exit eligibility contract mismatch")
+            if row.get("recall") is True and row.get("complete") is True and row.get("source_verified") is True:
+                try:
+                    fresh(row.get("at"), now, self.max_halt_age)
+                    recall = True
+                except SafetyError:
+                    pass
+            sources = row.get("deciding_sources")
+            if row.get("halt_complete") is True and isinstance(sources, dict) and sources.get("halted"):
+                add(row.get("halted"), row.get("halt_at"), "verified_halt_component")
+            elif row.get("complete") is True and row.get("source_verified") is True:
+                add(row.get("halted"), row.get("at"), "verified_eligibility")
+        if not observations:
+            raise SafetyError("no current verified halt observation for the cover")
+        chosen = max(observations, key=lambda proof: (proof["halted"], timestamp(proof["at"])))
+        return dict(chosen, recall=recall)
 
     async def margin(self, conid, shares, price):
         self.prove()
@@ -310,6 +370,7 @@ class PaperIBKR:
             "PendingSubmit": "working",
             "PreSubmitted": "working",
             "Submitted": "working",
+            "PendingCancel": "working",
         }
         return {
             "ref": order.orderRef,
@@ -324,20 +385,17 @@ class PaperIBKR:
             "perm_id": status.permId or order.permId,
         }
 
-    async def snapshot(self):
-        self.prove()
+    async def _order_snapshot(self):
         from ib_insync import ExecutionFilter
 
-        # Snapshot requests use the one existing PAPER connection. Every
-        # subscription created by a bounded request is cancelled in finally.
-        positions = await positions_for_account(self.ib, self.endpoint.account)
-        values = await account_values(self.ib, self.endpoint.account)
         opened = await asyncio.wait_for(self.ib.reqAllOpenOrdersAsync(), 10)
-        completed = await asyncio.wait_for(self.ib.reqCompletedOrdersAsync(False), 10)
-        fills = await asyncio.wait_for(
-            self.ib.reqExecutionsAsync(ExecutionFilter(acctCode=self.endpoint.account)),
-            10,
-        )
+        completed, fills = [], []
+        if self.known_refs:
+            completed = await asyncio.wait_for(self.ib.reqCompletedOrdersAsync(False), 10)
+            fills = await asyncio.wait_for(
+                self.ib.reqExecutionsAsync(ExecutionFilter(acctCode=self.endpoint.account)),
+                10,
+            )
         trades = {
             (
                 x.order.clientId,
@@ -358,6 +416,15 @@ class PaperIBKR:
                 not in ("Filled", "Cancelled", "ApiCancelled", "Inactive")
             }
         )
+        return trades.values(), fills, foreign_open
+
+    async def snapshot(self):
+        self.prove()
+        # Every subscription created by a bounded request is cancelled in finally.
+        values = await account_values(self.ib, self.endpoint.account)
+        trades, fills, foreign_open = await self._order_snapshot()
+        # A fill can appear in executions before positions. Prove positions last.
+        positions = await positions_for_account(self.ib, self.endpoint.account)
         executions = []
         for fill in fills:
             e = fill.execution
@@ -383,6 +450,7 @@ class PaperIBKR:
                     "at": e.time.isoformat(),
                     "commission": fee,
                     "commission_source": "broker" if reported else "estimate",
+                    "quote_observation": self.fill_quotes.get(e.execId),
                 }
             )
         self.prove()
@@ -394,7 +462,7 @@ class PaperIBKR:
             "available_funds": values["AvailableFunds"],
             "excess_liquidity": values["ExcessLiquidity"],
             "positions": positions,
-            "orders": [self.order_row(t) for t in trades.values()],
+            "orders": [self.order_row(t) for t in trades],
             "foreign_open_conids": foreign_open,
             "executions": executions,
         }
@@ -417,6 +485,9 @@ class PaperIBKR:
             tif="DAY",
             outsideRth=False,
             orderRef=intent["ref"],
+        )
+        self.submit_quotes[intent["ref"]] = quote_observation(
+            self.observed_books.get(intent["conid"]), self.now(), "ibkr_place_order"
         )
         trade = self.ib.placeOrder(self.contracts[intent["conid"]], order)
         return {"order_id": trade.order.orderId, "perm_id": trade.order.permId}
@@ -447,6 +518,8 @@ class PaperIBKR:
             finally:
                 if self.listening:
                     self.ib.pendingTickersEvent -= self.receive_ticks
+                    if hasattr(self.ib, "execDetailsEvent"):
+                        self.ib.execDetailsEvent -= self.observe_fill
                     self.listening = False
                 self.ib.disconnect()
 
@@ -456,6 +529,7 @@ class PaperIBKR:
                 self.ib.cancelMktData(self.contracts[conid])
                 self.tickers.pop(conid, None)
                 self.components.pop(conid, None)
+                self.observed_books.pop(conid, None)
 
 
 def math_is_set(value):
@@ -464,3 +538,97 @@ def math_is_set(value):
         return True
     except SafetyError:
         return False
+
+
+class LiveIBKR(PaperIBKR):
+    """Open one socket without ib_insync's automatic account subscriptions."""
+
+    link_interrupted = False
+    order_updates = None
+    quote_updates = None
+    ticket_transmitted = False
+
+    async def _connect_socket(self):
+        # ib_insync's high-level connect also requests account updates and
+        # order history. Start with only the handshake for a bounded check.
+        # Disable its automatic account-summary resubscribe after an outage.
+        self.link_interrupted = False
+        self.ticket_transmitted = False
+        self.ib.errorEvent -= self.ib._onError
+        self.ib.errorEvent += self._link_error
+        self.ib.wrapper.clientId = self.endpoint.client_id
+        await self.ib.client.connectAsync(
+            self.endpoint.host, self.endpoint.port, self.endpoint.client_id, timeout=10
+        )
+
+    def _link_error(self, _req_id, code, _message, _contract):
+        if code in (1100, 1101, 1102, 1300):
+            self._link_lost()
+
+    def _link_lost(self):
+        self.link_interrupted = True
+        if self.order_updates is not None:
+            self.order_updates.set()
+        if self.quote_updates is not None:
+            self.quote_updates.set()
+
+    def prove(self):
+        if self.link_interrupted:
+            raise SafetyError("broker connectivity was interrupted")
+        super().prove()
+
+    def watch_orders(self, updates, quote_updates):
+        self.order_updates, self.quote_updates = updates, quote_updates
+        self.ib.orderStatusEvent += self._notify_owned_order
+        self.ib.execDetailsEvent += self._notify_owned_order
+        self.ib.disconnectedEvent += self._link_lost
+
+    async def submit(self, intent):
+        self.ticket_transmitted = True
+        return await super().submit(intent)
+
+    async def _order_snapshot(self):
+        if not self.ticket_transmitted:
+            return await super()._order_snapshot()
+        # The current ticket receives orderStatus and execDetails on its own
+        # socket. Do not re-request account-wide order and execution history.
+        # A completed-order reply also omits IDs supplied by live callbacks.
+        trades = [t for t in self.ib.trades() if t.order.orderRef in self.known_refs]
+        return trades, self.ib.fills(), []
+
+    def _notify_owned_order(self, trade, *_):
+        if (
+            trade.order.clientId == self.endpoint.client_id
+            and trade.order.account == self.endpoint.account
+            and trade.order.orderRef in self.known_refs
+            and (trade.isDone() or trade.orderStatus.status == "Inactive"
+                 or trade.filled() >= trade.order.totalQuantity)
+        ):
+            self.order_updates.set()
+
+    def receive_ticks(self, tickers):
+        super().receive_ticks(tickers)
+        if self.quote_updates is not None and any(t.contract.conId in self.tickers for t in tickers):
+            self.quote_updates.set()
+
+    def close(self):
+        if self.ib is not None and self.order_updates is not None:
+            self.ib.orderStatusEvent -= self._notify_owned_order
+            self.ib.execDetailsEvent -= self._notify_owned_order
+            self.ib.disconnectedEvent -= self._link_lost
+            self.order_updates = None
+            self.quote_updates = None
+        try:
+            super().close()
+        finally:
+            self.ib = None
+
+
+class ShadowIBKR(LiveIBKR):
+    """Allow read-only evidence and WhatIf previews for a zero-order journal."""
+
+    async def submit(self, intent):
+        raise SafetyError("shadow broker forbids order submission")
+
+    async def cancel(self, row):
+        raise SafetyError("shadow broker forbids order cancellation")

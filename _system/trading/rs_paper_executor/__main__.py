@@ -1,8 +1,8 @@
 """RS executor CLI. No network by default.
 
 Paper connects only with --connect-paper. The live endpoint (the shared NY4
-Gateway, registered reverse-split client) connects only with --connect-live and
-then runs in SHADOW unless the owner arm file is valid (see arm.py).
+Gateway, registered reverse-split client) connects only with --connect-live.
+Use --shadow for a zero-order session. Live entries require a valid owner arm.
 """
 
 from __future__ import annotations
@@ -20,14 +20,16 @@ from .arm import arm_state
 from .book import PREFIX as BOOK_PREFIX, BookMargin
 from .claims import ClaimBook
 from .engine import Executor
-from .ibkr import PaperIBKR
+from .ibkr import LiveIBKR, PaperIBKR, ShadowIBKR
 from .inbox import proposals, read_https, read_json, require_fresh_operations
 from .journal import Journal
 from .notify import deliver_alerts
 from .operations_feed import read_local
+from .pilot import run_pilot
 from .policy import Policy
 from .probe import probe, require_local_ib_listener
 from .safety import LIVE_APPROVAL, RS_SYSTEM, SafetyError, endpoint_from_config
+from .shadow import run_shadow
 
 # Owner decisions a live config must state explicitly (never template defaults).
 LIVE_REQUIRED_POLICY = (
@@ -138,7 +140,12 @@ async def run(args, endpoint, policy, config):
         raise SafetyError("--connect-live is required; no connection was opened")
     if not endpoint.live and not args.connect_paper:
         raise SafetyError("--connect-paper is required; no connection was opened")
-    if not args.evidence or not (args.operations_file or args.operations_url):
+    if args.recover_only:
+        if not Path(args.state).is_file():
+            raise SafetyError("recovery requires the existing live ticket journal")
+        if not args.evidence:
+            raise SafetyError("recovery requires the evidence file")
+    elif not args.evidence or not (args.operations_file or args.operations_url):
         raise SafetyError("evidence and Box R operations source required")
     if endpoint.live and args.operations_url:
         # A blocking HTTPS read inside this loop stalls ib_insync, and position
@@ -150,6 +157,8 @@ async def run(args, endpoint, policy, config):
         raise SafetyError("RS_OPERATIONS_READ_TOKEN is not set for --operations-url")
     if args.shadow and not endpoint.live:
         raise SafetyError("--shadow is a live-endpoint mode")
+    if endpoint.live and args.resume_entries:
+        raise SafetyError("--resume-entries is unavailable for a bounded live session")
     role = ("shadow" if args.shadow else "live") if endpoint.live else "paper"
     with_context = lambda: read_json(args.evidence)
     claims, book = account_guards(config, endpoint, policy)
@@ -159,8 +168,6 @@ async def run(args, endpoint, policy, config):
         # shadow journal never manages positions, so it must not run instead.
         raise SafetyError("RS holds live names (" + ", ".join(sorted(claims.held(start)))
                           + "): run the live journal so their protection continues")
-    if claims is not None:
-        claims.publish_current(start)
     arm_file = (config.get("live") or {}).get("arm_file")
     journal = Journal(args.state, policy.digest, endpoint.prefix)
     if journal.get("journal_role", role) != role:
@@ -171,9 +178,14 @@ async def run(args, endpoint, policy, config):
     journal.set("journal_role", role)
     if role == "shadow":
         transmit = lambda: (False, "shadow journal: entries are never transmitted")
+        broker = ShadowIBKR(endpoint, with_context)
     else:
         transmit = lambda: arm_state(arm_file, endpoint, policy, broker.now())
-    broker = PaperIBKR(endpoint, with_context)
+        if role == "live":
+            broker = LiveIBKR(endpoint, with_context, max_data_lines=1,
+                              max_halt_age=policy.evidence_age_seconds)
+        else:
+            broker = PaperIBKR(endpoint, with_context, max_halt_age=policy.evidence_age_seconds)
     broker.known_refs = {x["ref"] for x in journal.rows("orders")}
 
     async def connect_budgeted():
@@ -194,11 +206,6 @@ async def run(args, endpoint, policy, config):
         await broker.connect()
 
     try:
-        await connect_budgeted()
-        # Qualify saved position identities before recovery/quote subscriptions.
-        for pos in journal.rows("positions"):
-            if pos["shares"]:
-                await broker.qualify(json.loads(pos["payload"]))
         executor = Executor(
             endpoint,
             policy,
@@ -209,6 +216,22 @@ async def run(args, endpoint, policy, config):
             claims=claims,
             book=book,
         )
+        if role == "shadow":
+            await run_shadow(executor, args.operations_file, with_context, once=args.once)
+            return
+        if role == "live":
+            await run_pilot(
+                executor, args.operations_file, with_context, once=args.once,
+                recover_only=args.recover_only,
+            )
+            return
+        if claims is not None:
+            claims.publish_current(start)
+        await connect_budgeted()
+        # Qualify saved position identities before recovery/quote subscriptions.
+        for pos in journal.rows("positions"):
+            if pos["shares"]:
+                await broker.qualify(json.loads(pos["payload"]))
         if args.resume_entries:
             await executor.resume_entries(broker.now())
         while True:
@@ -309,6 +332,10 @@ def main(argv=None):
         "--shadow", action="store_true",
         help="run (live): a dedicated shadow journal that never transmits an entry",
     )
+    parser.add_argument(
+        "--recover-only", action="store_true",
+        help="run (live): reconcile, cancel or cover the existing RS ticket only",
+    )
     parser.add_argument("--feed-dir", help="operations-fetch/-cadence: the fetcher's directory")
     parser.add_argument("--poll-seconds", type=float, default=5, help="operations-fetch")
     parser.add_argument("--day", help="operations-cadence: ET date (default today)")
@@ -332,6 +359,8 @@ def main(argv=None):
     try:
         config = read_json(args.config)
         endpoint = endpoint_from_config(config["endpoint"])
+        if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
+            raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)
         policy = Policy(**config["policy"]).validate()
         if args.publish_paper_dashboard and args.command != "integration-test":
