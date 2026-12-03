@@ -2,18 +2,18 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 9.81 (exceptional) · **Bull case support:** moderate
+**ICS:** 9.76 (exceptional) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
 | Bear | 20% | 20% |
-| Base | 55% | 40% |
-| Bull | 25% | 40% |
+| Base | 55% | 41% |
+| Bull | 25% | 39% |
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| Talbot Siobhan | 2026-11-03 | 2000 | $94.63 | $189260.0 | 2.897 |
-| FEARON RICHARD H | 2026-11-06 | 6000 | $94.95 | $569700.0 | 2.586 |
+| Talbot Siobhan | 2026-11-03 | 2000 | $94.63 | $189260.0 | 2.873 |
+| FEARON RICHARD H | 2026-11-06 | 6000 | $94.95 | $569700.0 | 2.564 |
 | Talbot Siobhan | 2026-03-12 | 2000 | $102.1117 | $204223.4 | 1.755 |
 | FEARON RICHARD H | 2026-03-11 | 3800 | $104.49 | $397062.0 | 1.381 |
 
