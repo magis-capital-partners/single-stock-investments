@@ -1,7 +1,7 @@
 import {initializeAnnouncementQuotes,announcementQuoteTick} from './announcement-quotes.mjs';
 // A bounded continuous process: scheduler delays do not set the in-process polling cadence.
 import {openCheckpoint} from './checkpoint.mjs';
-import {scheduled,dispatch,consume,enqueue,sourceURL,recordEvent} from './worker.mjs';
+import {scheduled,dispatch,consume,enqueue,sourceURL,recordEvent,pollSplitExchangeAlerts} from './worker.mjs';
 import {initializeShadow,shadowTick,putState,digest} from './shadow-service.mjs';
 import {classifyAnnouncement,etDay} from './core.mjs';
 import {pollIBKRBorrow} from './borrow-service.mjs';
@@ -30,6 +30,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
   let recoveryTimer,recoveryTask=null,runtimeStatus='starting',runtimeHeartbeatAt=null;
+  let exchangeTask = null, lastExchange = 0;
   const sessionHealth=createSessionHealthSampler(env,()=>({
     status:runtimeStatus,heartbeat_at:runtimeHeartbeatAt,market_data:env.market?.health||null,publication:env.publicationHealth||null,
   }),error=>console.error(JSON.stringify({event:'session_health_sample_deferred',error:error.message})));
@@ -132,6 +133,12 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
         // Price and exit work precede filing backlogs. Source polling has a bounded deadline.
         await evaluation.run();
         if(!sourceTask&&Date.now()-lastSources>=15000){lastSources=Date.now();sourceTask=scheduled({cron:new Date().getUTCHours()===8?'17 8 * * *':'continuous'},{...env,DEFER_DISPATCH:true,deadline:Date.now()+12000}).catch(error=>console.error(JSON.stringify({event:'source_poll_degraded',error:error.message}))).finally(()=>{sourceTask=null;});}
+        if (!exchangeTask && Date.now() - lastExchange >= 60_000) {
+          lastExchange = Date.now();
+          exchangeTask = pollSplitExchangeAlerts(env)
+            .catch(error => console.error(JSON.stringify({event:'split_exchange_poll_degraded',error:error.message})))
+            .finally(() => { exchangeTask = null; });
+        }
         if(!newsTask&&Date.now()-lastNews>60000&&env.market?.health?.status!=='not_configured'){
           lastNews=Date.now();newsTask=(async()=>{
           try{for(const item of await env.market.news()){
@@ -156,7 +163,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   }finally{
     draining=true;
     try{await finishHandoff({keepQuotes:normalHandoff&&!stopping&&!leaseError,
-      drain:async()=>{if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
+      drain:async()=>{if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(exchangeTask)await exchangeTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
       quiesce:async()=>{stopping=true;clearInterval(evaluationTimer);clearInterval(announcementTimer);clearInterval(operationsTimer);if(operationsTask)await operationsTask;env.onAnnouncementDetection=null;unsubscribe?.();env.onShadowDecision=null;await sessionHealth.flush();await evaluation?.close();},
       persist:async()=>{if(checkpoint){try{await heartbeat(normalHandoff?'handoff':'stopped');}finally{await save({checkpointOnly:true,handoff:true});}}},
       close:async()=>{try{await refresher?.close();}finally{checkpoint?.close();}}});}finally{

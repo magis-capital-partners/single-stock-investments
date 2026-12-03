@@ -1,0 +1,121 @@
+import {etDay, iso, plain} from './core.mjs';
+
+const WINDOW_MS = 15 * 60_000;
+const HASH = /^[a-f0-9]{64}$/;
+const SYMBOL = /^[A-Z][A-Z0-9.-]{0,11}$/;
+const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/gi;
+const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
+const stamp = v => Date.parse(v ?? '');
+const unique = values => [...new Set(values)];
+
+function securityClasses(text) {
+  return unique([...text.matchAll(SECURITY)].map(m => m[0].toLowerCase().replace(/\s+/g, ' ').replace(/(?:stock|shares?)$/, 'shares')));
+}
+
+function datedTradingClauses(text) {
+  const days = [];
+  // Some releases put the date before "will begin trading". Use only sentences
+  // that explicitly describe split-adjusted trading and name exactly one date.
+  for (const sentence of text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
+    if (!/\btrading\b/i.test(sentence) || !/(?:split.adjusted|post[- ](?:share )?(?:split|consolidation))/i.test(sentence)) continue;
+    const dates = unique([...sentence.matchAll(DATE)].map(m => iso(m[0])?.slice(0, 10)).filter(Boolean));
+    if (dates.length === 1) days.push(dates[0]);
+  }
+  return unique(days);
+}
+
+export function issuerSplitDisclosure({terms, text, source, ticker, cik, publishedAt, receivedAt, publicationClock}) {
+  const body = plain(text).replace(/\s+/g, ' ');
+  const marketDates = unique([terms.trading_date, ...datedTradingClauses(body)].filter(Boolean));
+  const cusips = unique([...body.matchAll(/\bnew CUSIP(?: number)?(?: for the Class [A-Z] (?:common|ordinary) shares)?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{8}\d)\b/gi)].map(m => m[1].toUpperCase()));
+  const openConditions = Boolean(terms.implementation_conditions?.length) ||
+    /\bsubject to\b.{0,90}\b(?:approval|consent|clearance)\b|\b(?:if|pending)\b.{0,24}\b(?:exchange|nasdaq|nyse|shareholder|stockholder)\b.{0,48}\bapproval\b/i.test(body);
+  return {
+    status: terms.status, ratio: terms.ratio, ratio_candidates: terms.ratio_candidates ?? [],
+    legal_effective_date: terms.legal_effective_date ?? null,
+    trading_date: marketDates.length === 1 ? marketDates[0] : null,
+    conflicting_trading_dates: marketDates.length > 1,
+    open_conditions: openConditions,
+    selected_terms: terms.terms_version === 'clause_bound_dates.2026-11-11.v1',
+    source, ticker, cik, published_at: publishedAt, received_at: receivedAt,
+    publication_clock: publicationClock,
+    security_classes: securityClasses(body), new_cusip: cusips.length === 1 ? cusips[0] : null,
+  };
+}
+
+export function nasdaqNoticeTerms(html, ticker) {
+  // Restrict the parser to the notice body. The sidebar links to earlier
+  // notices, and can contain dates, ratios or names from a different action.
+  const notice = /<div\b[^>]*\bclass=["']newscontentbox2["'][^>]*>([\s\S]*?)<\/div>/i.exec(html);
+  if (!notice || !SYMBOL.test(ticker)) return null;
+  const text = plain(notice[1]).replace(/\s+/g, ' ');
+  const escaped = ticker.replace(/[.]/g, '\\.');
+  const announcement = new RegExp('\\(' + escaped + '\\) will effect (?:a |an )?[^(]{0,96}\\(1\\s*[-:–]\\s*(\\d+(?:\\.\\d+)?)\\) reverse (?:stock |share )?split of (?:its |the )?([^.!?]{1,90})\\.', 'i').exec(text);
+  const day = /reverse (?:stock |share )?split(?:[^.!?]|\.(?=\d)){0,160}\bwill become effective on (?:[A-Za-z]+, )?([A-Za-z]+ \d{1,2}, 20\d{2})\b/i.exec(text);
+  const cusip = /\bCUSIP number will change to ([A-Z0-9]{9})\b/i.exec(text);
+  if (!announcement || !day || !cusip || /cancel(?:led|ed|lation)|postpon|rescission|subject to|\b(?:ADS|ADR|depositary)\b/i.test(text)) return null;
+  const classes = securityClasses(announcement[2]);
+  const ratio = Number(announcement[1]);
+  const tradingDate = iso(day[1])?.slice(0, 10);
+  if (!Number.isFinite(ratio) || ratio <= 1 || !tradingDate || classes.length !== 1) return null;
+  return {ratio, trading_date: tradingDate, security_class: classes[0], new_cusip: cusip[1].toUpperCase()};
+}
+
+export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublication = disclosure?.published_at) {
+  const now = stamp(at);
+  const published = stamp(disclosure?.published_at);
+  const received = stamp(disclosure?.received_at);
+  const captured = stamp(disclosure?.source?.captured_at);
+  const original = stamp(originalPublication);
+  const cutoff = Math.min(published, original) + WINDOW_MS;
+  const issues = [];
+  let matching = null;
+  if (!disclosure) {
+    issues.push('separate_primary_disclosure_required');
+  } else {
+    if (disclosure.publication_clock !== 'timestamp' || !(original <= published && published <= received && received <= captured && captured <= now)) {
+      issues.push('primary_disclosure_clock_unverified');
+    }
+    if (!HASH.test(disclosure.source?.sha256 ?? '') || !disclosure.source.complete) issues.push('complete_primary_document_required');
+    if (!SYMBOL.test(disclosure.ticker ?? '') || !/^\d{1,10}$/.test(disclosure.cik ?? '')) issues.push('issuer_identity_unresolved');
+    if (disclosure.status !== 'scheduled' || !disclosure.selected_terms ||
+        !(disclosure.ratio > 1) || disclosure.ratio_candidates?.length !== 1 ||
+        disclosure.ratio_candidates[0] !== disclosure.ratio) issues.push('selected_ratio_unresolved');
+    if (!disclosure.legal_effective_date || !disclosure.trading_date || disclosure.conflicting_trading_dates ||
+        disclosure.legal_effective_date > disclosure.trading_date ||
+        disclosure.trading_date < etDay(Number.isFinite(now) ? now : 0)) issues.push('legal_or_trading_date_unresolved');
+    if (disclosure.open_conditions) issues.push('implementation_condition_open');
+
+    const notices = exchangeAlerts.filter(alert => alert.source === 'nasdaq_eca' &&
+      alert.ticker === disclosure.ticker && stamp(alert.observed_at) <= now);
+    if (!notices.length) {
+      issues.push('independent_exact_exchange_notice_required');
+    } else {
+      // Never let a conflicting, cancelled or unreadable later notice fall back
+      // to an older match. Mutated notices retain the receipt of the new bytes.
+      const latest = [...notices].sort((a, b) => stamp(b.observed_at) - stamp(a.observed_at) ||
+        stamp(b.published_at) - stamp(a.published_at))[0];
+      const terms = latest.terms;
+      const noticeTime = stamp(latest.published_at);
+      const observed = stamp(latest.observed_at);
+      const conflict = notices.some(notice => notice !== latest &&
+        notice.terms?.trading_date === terms?.trading_date &&
+        JSON.stringify(notice.terms) !== JSON.stringify(terms));
+      const fetched = stamp(latest.notice_received_at);
+      matching = {url: latest.url, sha256: latest.sha256, published_at: latest.published_at,
+        observed_at: latest.observed_at, notice_received_at: latest.notice_received_at};
+      if (!terms || conflict || terms.ratio !== disclosure.ratio || terms.trading_date !== disclosure.trading_date ||
+          !disclosure.security_classes?.includes(terms.security_class) || terms.new_cusip !== disclosure.new_cusip ||
+          !HASH.test(latest.sha256 ?? '') || !(noticeTime <= observed && observed <= fetched && fetched <= now)) {
+        issues.push('exchange_terms_missing_or_disagree');
+      }
+    }
+    if (!(now <= cutoff)) issues.push('original_window_closed');
+  }
+  return {
+    status: issues.length ? 'review_required' : 'terms_match',
+    reasons: issues, disclosure: disclosure ?? null, exchange_notice: matching,
+    deadline: Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : null,
+    approval_enabled: false,
+  };
+}
