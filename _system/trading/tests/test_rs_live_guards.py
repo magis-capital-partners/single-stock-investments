@@ -7,10 +7,12 @@ import pytest
 
 from _system.trading.rs_paper_executor import __main__ as cli
 from _system.trading.rs_paper_executor import safety
+from _system.trading.rs_paper_executor import shadow
 from _system.trading.rs_paper_executor.arm import SCHEMA as ARM_SCHEMA, arm_state
 from _system.trading.rs_paper_executor.book import BookMargin
 from _system.trading.rs_paper_executor.claims import ClaimBook
 from _system.trading.rs_paper_executor.engine import Executor
+from _system.trading.rs_paper_executor.ibkr import ShadowIBKR
 from _system.trading.rs_paper_executor.journal import Journal
 from _system.trading.rs_paper_executor.policy import Policy
 from _system.trading.rs_paper_executor.safety import (
@@ -438,6 +440,8 @@ def test_shipped_units_split_the_feed_credential_from_the_executor():
     assert "EnvironmentFile=/etc/rs-live/operations.env" in fetch
     assert "operations-fetch" in fetch and "--connect" not in fetch
     assert "PartOf=rs-live-executor.service" in fetch and "ReadWritePaths=/var/lib/rs-live/feed" in fetch
+    start = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
+    assert "--shadow" in start.split()
 
 
 def _run_args(tmp_path, *extra):
@@ -473,6 +477,103 @@ def test_shadow_is_a_live_endpoint_mode(tmp_path, capsys):
                      "--evidence", "e", "--operations-file", "o",
                      "--state", str(tmp_path / "s.sqlite")]) == 2
     assert "--shadow is a live-endpoint mode" in capsys.readouterr().out
+
+
+def test_disarmed_live_cli_with_no_position_refuses_before_connect(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli.LiveIBKR, "now", lambda self: NOW)
+    (tmp_path / "c.json").write_text(json.dumps(live_config(tmp_path)))
+    assert cli.main(_run_args(tmp_path, "--state", str(tmp_path / "live.sqlite"))) == 2
+    assert "no armed live run or position to protect" in capsys.readouterr().out
+
+
+def test_shadow_order_adapter_forbids_transmit_and_cancel():
+    broker = ShadowIBKR(LIVE, lambda: {})
+    with pytest.raises(SafetyError, match="forbids order submission"):
+        run(broker.submit({}))
+    with pytest.raises(SafetyError, match="forbids order cancellation"):
+        run(broker.cancel({}))
+
+
+def test_shadow_uses_handshake_without_automatic_account_sync():
+    handshake = []
+
+    async def connect(host, port, client_id, timeout):
+        handshake.append((host, port, client_id, timeout))
+
+    def automatic_resubscribe(*_):
+        pytest.fail("shadow attempted ib_insync's automatic resubscribe")
+
+    class ErrorEvent(list):
+        def __iadd__(self, f):
+            self.append(f)
+            return self
+
+        def __isub__(self, f):
+            self.remove(f)
+            return self
+
+    broker = ShadowIBKR(LIVE, lambda: {}, ib=SimpleBox(
+        client=SimpleBox(connectAsync=connect), wrapper=SimpleBox(clientId=None),
+        errorEvent=ErrorEvent([automatic_resubscribe]), _onError=automatic_resubscribe,
+    ))
+    run(broker._connect_socket())
+    assert handshake == [("127.0.0.1", 7496, 60, 10)]
+    assert broker.ib.wrapper.clientId == 60
+    callback, = broker.ib.errorEvent
+    callback(-1, 1102, "", None)
+    with pytest.raises(SafetyError, match="connectivity was interrupted"):
+        broker.prove()
+
+
+@pytest.mark.parametrize("clear_ssr", [False, True])
+def test_shadow_checks_each_ready_action_once(live, monkeypatch, clear_ssr):
+    engine, broker, journal = live.engine, live.broker, live.journal
+    engine.transmit = lambda: (False, "shadow journal")
+    proposal = signal(expected_conid=1001)
+    evidence = {
+        "eligibility": {"1001": {**broker.proof, "ssr": False if clear_ssr else None}},
+        "borrow": {"1001": broker.loan},
+    }
+    rows = [proposal]
+    monkeypatch.setattr(shadow, "read_local", lambda _: ({"generated_at": NOW}, {"downloaded_at": NOW}))
+    monkeypatch.setattr(shadow, "proposals", lambda *_: rows)
+    monkeypatch.setattr(shadow, "MAX_BROKER_CHECKS", 1)
+    calls = []
+    broker.ib = None
+
+    async def connect():
+        calls.append("connect")
+        broker.ib = SimpleBox(isConnected=lambda: True)
+
+    async def snapshot():
+        calls.append("snapshot")
+        return broker.snap
+
+    async def preview(*_):
+        calls.append("whatif")
+        return broker.preview
+
+    broker.connect, broker.snapshot, broker.margin = connect, snapshot, preview
+    broker.retain_quotes = lambda wanted: calls.append(("retain", wanted))
+    monkeypatch.setattr(shadow, "require_local_ib_listener", lambda p: calls.append(("listener", p)))
+    for entry in (proposal, {**proposal, "id": "wire:duplicate", "action_id": "wire:other"},
+                  {**proposal, "id": "another:issuer", "cik": "99999"}):
+        rows[:] = [entry]
+        run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True))
+    assert len(events(journal, "heartbeat")) == 3
+    assert len(events(journal, "shadow_entry")) == int(clear_ssr)
+    assert not events(journal, "shadow_entry_conditional")
+    assert not broker.sent and not broker.cancelled
+    assert calls == ([("listener", 7496), "connect", "snapshot", "whatif", ("retain", set())] if clear_ssr else [])
+
+
+def test_shadow_never_reconnects_after_connection_loss(live, monkeypatch):
+    engine, broker, journal = live.engine, live.broker, live.journal
+    engine.transmit = lambda: (False, "shadow journal")
+    broker.ib = SimpleBox(isConnected=lambda: False)
+    monkeypatch.setattr(shadow, "read_local", lambda _: pytest.fail("restart after lost connection"))
+    run(shadow.run_shadow(engine, "ops", lambda: {}, once=True))
+    assert journal.get("entry_halt") == "shadow_connection_lost"
 
 
 def test_shadow_entry_carries_dedup_keys_and_quotes_are_logged_per_name(live):

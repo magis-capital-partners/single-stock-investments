@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { onRequestPost } from "../functions/api/v2/portfolio/ingest.js";
 import { onRequestGet } from "../functions/api/v2/portfolio/rs-execution.js";
 
@@ -61,7 +62,8 @@ test("paper ingestion is domain-separated, replay-safe, paper-scoped and owner-r
   assert.equal((await (await send(request(body))).json()).stored, true);
   assert.equal((await (await send(request(body))).json()).stored, false);
   assert.equal((await (await send(request({...body, events: [], observed_at: at(1)}))).json()).stored, false);
-  const closed = {...body, ended: true, fills: [{ref}], observed_at: at(2)};
+  const quality = {schema: "rs_execution_quality.v1", entry: {filled_shares: 1}, cover: {filled_shares: 0}};
+  const closed = {...body, ended: true, fills: [{ref}], execution_quality: quality, observed_at: at(2)};
   assert.equal((await (await send(request(closed))).json()).stored, true);
   assert.equal((await (await send(request({...closed, ended: false, observed_at: at(3)}))).json()).stored, false);
 
@@ -74,5 +76,46 @@ test("paper ingestion is domain-separated, replay-safe, paper-scoped and owner-r
   assert.equal(payload.mode, "paper");
   assert.equal(payload.snapshot.ended, true);
   assert.equal(payload.snapshot.fills.length, 1);
+  assert.deepEqual(payload.snapshot.execution_quality, quality);
   raw.close();
+});
+
+test("paper panel renders quote coverage, a true zero cost, and older snapshots", async () => {
+  const elements = new Map();
+  const host = {isConnected: true, closest: () => null, matches: () => true, querySelector(selector) {
+    if (!elements.has(selector)) elements.set(selector, {open: true, value: "", dataset: {}, options: [],
+      innerHTML: "", handlers: {}, querySelectorAll: () => [], setAttribute() {},
+      addEventListener(name, callback) { this.handlers[name] = callback; }});
+    return elements.get(selector);
+  }};
+  const entry = {requested_shares: 10, filled_shares: 8, outstanding_shares: 2, benchmarks: {
+    decision: {signed_cost_bps: 0, measured_shares: 8},
+    submit: {signed_cost_bps: 4.75, measured_shares: 6},
+    fill_observed: {signed_cost_bps: null, measured_shares: 0},
+  }};
+  const cover = {requested_shares: 0, filled_shares: 0, outstanding_shares: 0, benchmarks: {}};
+  const snapshot = {mode: "paper", observed_at: new Date().toISOString(), orders: [], positions: [],
+    events: [], fills: [], pnl: {}, execution_quality: {schema: "rs_execution_quality.v1", entry, cover}};
+  const window = {};
+  const fetch = async url => ({ok: true, json: async () => url.includes("rs-execution")
+    ? {mode: "paper", sessions: [], snapshot} : {mode: "live_pilot", snapshot: null}});
+  runInNewContext(readFileSync(new URL("../reverse-split-execution.js", import.meta.url), "utf8"),
+    {window, document: {}, fetch, AbortController, setTimeout: () => 0, clearTimeout() {}});
+  const view = window.ReverseSplitExecutionViz;
+  view.attach(host);
+  await new Promise(resolve => setImmediate(resolve));
+  const panel = host.querySelector("[data-rse-content]");
+  assert.match(panel.innerHTML, /Paper execution quality/);
+  assert.match(panel.innerHTML, /0 bp<small>8 of 8 shares priced/);
+  assert.match(panel.innerHTML, /\+4\.75 bp<small>6 of 8 shares priced/);
+  assert.match(panel.innerHTML, /—<small>0 of 8 shares priced/);
+  assert.match(panel.innerHTML, /Buy to cover/);
+  if (elements.has("[data-rse-pilot-content]")) {
+    assert.doesNotMatch(elements.get("[data-rse-pilot-content]").innerHTML, /Paper execution quality/);
+  }
+  delete snapshot.execution_quality;
+  await host.querySelector("[data-rse-refresh]").handlers.click();
+  assert.doesNotMatch(panel.innerHTML, /Paper execution quality/);
+  assert.match(panel.innerHTML, /Marked paper P&amp;L|Marked paper P&L/);
+  view.dispose(host);
 });

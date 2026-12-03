@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import json
 import math
 from zoneinfo import ZoneInfo
 
+from .execution_quality import quote_observation
 from .policy import Calendar
 from .safety import (
     PROTECTED_SYMBOLS,
@@ -19,6 +21,10 @@ from .safety import (
 )
 
 TERMINAL = {"filled", "cancelled", "rejected"}
+
+
+class BrokerSnapshotMismatch(SafetyError):
+    """Account and execution responses disagree on a quantity."""
 
 
 class Executor:
@@ -80,7 +86,18 @@ class Executor:
         self.alert(now, "operator_resume", {"paper_only": True})
 
     async def reconcile(self, now):
-        snap = await self.broker.snapshot()
+        # IBKR reports fills, orders and positions independently. Re-read a
+        # complete snapshot before acting on a quantity mismatch. A persistent
+        # mismatch or an identity failure still stops the caller.
+        for delay in (0.25, 0.5):
+            try:
+                return self._reconcile_snapshot(await self.broker.snapshot(), now)
+            except BrokerSnapshotMismatch:
+                await asyncio.sleep(delay)
+                now = self.broker.now()
+        return self._reconcile_snapshot(await self.broker.snapshot(), now)
+
+    def _reconcile_snapshot(self, snap, now):
         if (
             snap.get("account") != self.endpoint.account
             or snap.get("complete") is not True
@@ -88,6 +105,11 @@ class Executor:
             raise SafetyError("incomplete/wrong-account broker snapshot")
         fresh(snap.get("at"), now, self.policy.evidence_age_seconds)
         known = {o["ref"]: o for o in self.journal.rows("orders")}
+        expected = {}
+        for pos in self.journal.rows("positions"):
+            if pos["shares"]:
+                expected[pos["conid"]] = expected.get(pos["conid"], 0) - pos["shares"]
+        fills, seen = [], set()
         for fill in snap.get("executions", []):
             if not owned_order(fill, self.endpoint, known):
                 continue
@@ -97,15 +119,36 @@ class Executor:
             if row["order_id"] and fill.get("order_id") != row["order_id"]:
                 raise SafetyError("execution broker order identity conflict")
             fresh(fill.get("at"), now, 366 * 86400)
-            self.journal.fill(
+            exec_id = str(fill["exec_id"])
+            shares = integer(fill["shares"], minimum=1)
+            fills.append((
                 fill["ref"],
-                str(fill["exec_id"]),
-                integer(fill["shares"], minimum=1),
+                exec_id,
+                shares,
                 number(fill["price"], minimum=0.000001),
                 fill["at"],
                 number(fill["commission"], minimum=0),
                 fill.get("commission_source", "unknown"),
-            )
+                fill.get("quote_observation"),
+            ))
+            if exec_id not in seen and not self.journal.db.execute(
+                "SELECT 1 FROM fills WHERE exec_id=?", (exec_id,)
+            ).fetchone():
+                conid = row["conid"]
+                change = shares if row["side"] == "BUY" else -shares
+                expected[conid] = expected.get(conid, 0) + change
+            seen.add(exec_id)
+        # Confirm the resulting position (including a final cover to zero)
+        # before recording the fill. A retry still knows which fills are new.
+        for conid, qty in expected.items():
+            if snap.get("positions", {}).get(conid, 0) != qty:
+                raise BrokerSnapshotMismatch(
+                    "paper position mismatch; automatic entries/covers suspended"
+                )
+        for fill in fills:
+            self.journal.fill(*fill)
+            if fill[-1] is not None and hasattr(self.broker, "release_fill_quote"):
+                self.broker.release_fill_quote(fill[1])
         for row in snap.get("orders", []):
             if not owned_order(row, self.endpoint, known):
                 continue
@@ -121,7 +164,7 @@ class Executor:
             if integer(row["shares"], minimum=1) != local["shares"]:
                 raise SafetyError("broker/local order quantity conflict")
             if integer(row.get("filled", 0)) != local["filled"]:
-                raise SafetyError("broker fill quantity not reconciled to executions")
+                raise BrokerSnapshotMismatch("broker fill quantity not reconciled to executions")
             state = row["state"]
             if state not in TERMINAL | {"working"}:
                 state = "uncertain"
@@ -137,15 +180,6 @@ class Executor:
             for o in self.journal.rows("orders")
         ):
             raise SafetyError("previous order outcome remains uncertain")
-        expected = {}
-        for pos in self.journal.rows("positions"):
-            if pos["shares"]:
-                expected[pos["conid"]] = expected.get(pos["conid"], 0) - pos["shares"]
-        for conid, qty in expected.items():
-            if snap.get("positions", {}).get(conid, 0) != qty:
-                raise SafetyError(
-                    "paper position mismatch; automatic entries/covers suspended"
-                )
         return snap
 
     def cushion(self, snap):
@@ -319,7 +353,7 @@ class Executor:
                 unknown.insert(0, "halted")
         return unknown or ["source_unverified"]
 
-    async def submit(self, signal, side, shares, price, now):
+    async def submit(self, signal, side, shares, price, now, *, decision_quote=None):
         count = sum(
             timestamp(json.loads(o["payload"])["at"])
             .astimezone(ZoneInfo("America/New_York"))
@@ -340,7 +374,13 @@ class Executor:
             raise SafetyError(
                 "bounded cover retries exhausted; operator action required"
             )
-        ref = self.journal.intent(signal, side, shares, price, now)
+        if decision_quote is not None:
+            decision_quote["quote_age_seconds"] = self.policy.quote_age_seconds
+        # The strategy tick used for order expiry can predate a cover decision.
+        # Record the actual intent clock independently without changing that expiry.
+        ref = self.journal.intent(signal, side, shares, price, now, decision_quote, self.broker.now())
+        pop_quote = getattr(self.broker, "pop_submit_quote", None)
+        submit_quote = None
         try:
             ack = await self.broker.submit(
                 {
@@ -353,11 +393,15 @@ class Executor:
                     "account": self.endpoint.account,
                 }
             )
+            submit_quote = pop_quote(ref) if pop_quote else None
             self.journal.acknowledge(
-                ref, integer(ack["order_id"], minimum=1), integer(ack.get("perm_id", 0))
+                ref, integer(ack["order_id"], minimum=1), integer(ack.get("perm_id", 0)),
+                submit_quote=submit_quote,
             )
         except Exception:
-            self.journal.uncertain(ref, now)
+            if submit_quote is None and pop_quote:
+                submit_quote = pop_quote(ref)
+            self.journal.uncertain(ref, now, submit_quote=submit_quote)
             self.halt(now, "submission_uncertain")
             raise
         self.alert(
@@ -405,7 +449,7 @@ class Executor:
             if timestamp(now) - created >= timedelta(seconds=ttl):
                 await self.request_cancel(row, now)
 
-    async def protect(self, snap, now):
+    async def protect(self, snap, now, *, pilot_deadline=None):
         positions = [x for x in self.journal.rows("positions") if x["shares"]]
         cash = sum(
             (1 if o["side"] == "SELL" else -1) * f["shares"] * f["price"]
@@ -429,12 +473,13 @@ class Executor:
             try:
                 await self.broker.qualify(signal)
                 q = await self.broker.quote(pos["conid"])
-                _, ask = self.quote(q, now, pos["conid"])
+                observed_at = self.broker.now() if pilot_deadline is not None else now
+                _, ask = self.quote(q, observed_at, pos["conid"])
                 get_exit_proof = getattr(
                     self.broker, "exit_eligibility", self.broker.eligibility
                 )
                 proof = await get_exit_proof(pos["conid"])
-                self.eligibility(proof, now, pos["conid"], require_ssr_clear=False)
+                self.eligibility(proof, observed_at, pos["conid"], require_ssr_clear=False)
             except (SafetyError, KeyError) as exc:
                 marks_complete = False
                 self.halt(now, "position_not_currently_protectable:" + str(exc))
@@ -446,7 +491,7 @@ class Executor:
                 key, {"price": pos["entry_price"], "apr": signal["entry_borrow_apr"]}
             )
             bound["price"] = max(bound["price"], ask)
-            reason = ""
+            reason = "pilot_cover" if pilot_deadline is not None else ""
             if timestamp(now) >= timestamp(pos["exit_at"]):
                 reason = "time_exit"
             if ask >= pos["entry_price"] * (1 + self.policy.stop_fraction):
@@ -460,7 +505,7 @@ class Executor:
                 bound["apr"] = max(bound["apr"], current_apr)
                 if current_apr > self.policy.max_borrow_apr:
                     reason = "borrow_rate_exit"
-            except (SafetyError, KeyError):
+            except (SafetyError, KeyError, FileNotFoundError, PermissionError):
                 bound["apr"] = max(bound["apr"], self.policy.max_borrow_apr)
                 self.halt(now, "current_borrow_rate_unknown")
             self.journal.set(key, bound)
@@ -468,7 +513,7 @@ class Executor:
                 reason = ladder
             if self.killed():
                 reason = "operator_flatten"
-            details.append((pos, signal, ask, reason))
+            details.append((pos, signal, ask, reason, q))
         # Upper-bound paper cost estimate, retained after a cover. It is not a
         # settled loan ledger, a broker rate guarantee or an actual charged fee.
         borrow_reserve = 0
@@ -504,12 +549,14 @@ class Executor:
             self.journal.set("daily_loss_day", day)
             self.halt(now, "daily_loss_limit")
             details = [
-                (pos, signal, ask, "daily_loss_limit")
-                for pos, signal, ask, _ in details
+                (pos, signal, ask, "daily_loss_limit", q)
+                for pos, signal, ask, _, q in details
             ]
-        for pos, signal, ask, reason in details:
+        for pos, signal, ask, reason, decision_book in details:
             if not reason:
                 continue
+            decision = quote_observation(decision_book, self.broker.now(), "cover_decision")
+            decision["reason"] = reason
             # An entry cancellation is not a cancellation confirmation.
             if any(
                 x["conid"] == pos["conid"] and x["state"] not in TERMINAL
@@ -517,15 +564,48 @@ class Executor:
             ):
                 await self.cancel_entries(now)
                 continue
+            if pilot_deadline is not None:
+                now = self.broker.now()
+                if timestamp(now) >= pilot_deadline:
+                    raise SafetyError("same-day cover deadline reached")
+                if (timestamp(now) - timestamp(snap["at"])).total_seconds() >= p.evidence_age_seconds:
+                    # Refresh account position proof only for an actionable
+                    # cover. Quote changes alone do not request a snapshot.
+                    snap = await self.reconcile(now)
+                    q = await self.broker.quote(pos["conid"])
+                    now = self.broker.now()
+                    try:
+                        _, ask = self.quote(q, now, pos["conid"])
+                        proof = await get_exit_proof(pos["conid"])
+                        self.eligibility(proof, now, pos["conid"], require_ssr_clear=False)
+                    except (SafetyError, KeyError) as exc:
+                        self.halt(now, "position_not_currently_protectable:" + str(exc))
+                        continue
+                    if timestamp(now) >= pilot_deadline:
+                        raise SafetyError("same-day cover deadline reached")
             if snap.get("positions", {}).get(pos["conid"], 0) != -pos["shares"]:
                 raise SafetyError("cover position proof failed")
             self.alert(
                 now, "cover_trigger", {"signal_id": signal["id"], "reason": reason}
             )
             # A marketable LIMIT protects against an unbounded market submission.
-            await self.submit(signal, "BUY", pos["shares"], ask, now)
+            await self.submit(signal, "BUY", pos["shares"], ask, now, decision_quote=decision)
 
-    async def enter(self, proposal, snap, now):
+    def validate_local_entry(self, proposal, evidence, now):
+        if proposal.get("synthetic_control") or str(proposal.get("id")).startswith("synthetic-control:"):
+            raise SafetyError("synthetic control cannot open a broker check")
+        self.validate_signal(proposal, now)
+        conid = integer(proposal.get("expected_conid"), "reviewed contract", minimum=1)
+        self.eligibility(evidence.get("eligibility", {}).get(str(conid), {}), now, conid)
+        borrow = evidence.get("borrow", {}).get(str(conid), {})
+        if borrow.get("conid") != conid:
+            raise SafetyError("borrow evidence contract mismatch")
+        fresh(borrow.get("at"), now, self.policy.borrow_age_seconds)
+        integer(borrow.get("available_shares"), "borrow quantity", minimum=1)
+        if number(borrow.get("apr"), "borrow APR", minimum=0) > self.policy.max_borrow_apr:
+            raise SafetyError("borrow APR exceeds policy")
+
+    async def enter(self, proposal, snap, now, *, allow_conditional_shadow=True, pilot_guard=None):
         if (
             snap.get("account") != self.endpoint.account
             or snap.get("complete") is not True
@@ -571,7 +651,7 @@ class Executor:
             self.eligibility(proof, now, signal["conid"])
         except SafetyError:
             # Shadow only: an armed executor refuses exactly as before.
-            if self.transmit()[0]:
+            if not allow_conditional_shadow or self.transmit()[0]:
                 raise
             unknown = self.shadow_eligibility(proof, now, signal["conid"])
             if self.journal.get(self._conditional_key(signal)):
@@ -621,7 +701,7 @@ class Executor:
             p.target_notional, p.max_name_notional, nav * p.nav_name_fraction, remaining
         )
         shares = min(
-            math.floor(notional / bid),
+            math.floor(notional / (ask if pilot_guard is not None else bid)),
             math.floor(quote["bid_size"] * p.depth_fraction),
             integer(borrow.get("available_shares"), minimum=0),
             p.max_shares_per_order,
@@ -690,7 +770,7 @@ class Executor:
             },
         }
         signal["entry_borrow_apr"] = apr
-        signal["planned_exit_at"] = self.calendar.exit_at(now, p.hold_sessions)
+        signal["planned_exit_at"] = self.calendar.exit_at(now, 1 if pilot_guard is not None else p.hold_sessions)
         if p.pre_action_exit:
             signal["planned_exit_at"] = min(
                 signal["planned_exit_at"],
@@ -699,7 +779,13 @@ class Executor:
         if timestamp(signal["planned_exit_at"]) <= timestamp(now):
             raise SafetyError("pre-action exit already due")
         # Expiry is rechecked after all asynchronous data/margin work.
+        if pilot_guard is not None:
+            proof = await self.broker.eligibility(signal["conid"])
+            signal["entry_evidence"]["eligibility"] = proof
         current = self.broker.now()
+        if pilot_guard is not None:
+            pilot_guard(current)
+            fresh(signal["first_seen_at"], current, p.entry_window_seconds)
         fresh(signal["published_at"], current, p.entry_window_seconds)
         fresh(margin["at"], current, p.evidence_age_seconds)
         fresh(snap["at"], current, p.evidence_age_seconds)
@@ -726,6 +812,7 @@ class Executor:
                 # The same deduplication keys as shadow_entry (issuer/action).
                 "cik": signal["cik"], "action_id": signal.get("action_id"),
                 "conid": signal["conid"], "action_day": signal.get("action_day"),
+                "source_sha256": signal.get("source_sha256"),
                 "published_at": signal["published_at"],
                 "first_seen_at": signal["first_seen_at"],
                 "synthetic_control": bool(
@@ -751,6 +838,7 @@ class Executor:
                     # Deduplication keys for shadow acceptance (issuer/action).
                     "cik": signal.get("cik"), "action_id": signal.get("action_id"),
                     "conid": signal["conid"], "published_at": signal.get("published_at"),
+                    "action_day": signal.get("action_day"), "source_sha256": signal.get("source_sha256"),
                     "first_seen_at": signal.get("first_seen_at"),
                     "synthetic_control": bool(
                         signal.get("synthetic_control")
@@ -760,7 +848,8 @@ class Executor:
         if self.claims is not None:
             # Durable claim BEFORE the first order in the name.
             self.claims.claim(signal["ticker"], signal["conid"], current)
-        return await self.submit(signal, "SELL", shares, bid, current)
+        return await self.submit(signal, "SELL", shares, bid, current,
+                                 decision_quote=quote_observation(quote, current, "entry_decision"))
 
     async def tick(self, proposals, now):
         try:
@@ -788,14 +877,7 @@ class Executor:
                     proposal, await self.reconcile(self.broker.now()), self.broker.now()
                 )
             except (SafetyError, KeyError, TypeError) as exc:
-                key = "blocked:" + str(proposal.get("id"))
-                if self.journal.get(key) != str(exc):
-                    self.alert(
-                        now,
-                        "proposal_blocked",
-                        {"id": proposal.get("id"), "reason": str(exc)},
-                    )
-                    self.journal.set(key, str(exc))
+                self.note_blocked(now, proposal, exc)
         if self.book is not None and proposals:
             try:
                 self.book.publish(self, snap, self.broker.now())  # new reservations
@@ -808,6 +890,19 @@ class Executor:
              "live_orders_allowed": self.endpoint.live and self.transmit()[0],
              **self.source_status},
         )
+
+    def note_blocked(self, now, proposal, error):
+        key = "blocked:" + str(proposal.get("id"))
+        # Persist a revised source even if its refusal reason stayed the same.
+        # A pre-upgrade journal stored only the reason and is enriched once.
+        detail = {name: proposal[name] for name in (
+            "id", "cik", "ticker", "action_id", "action_day", "expected_conid",
+            "published_at", "first_seen_at", "source_sha256", "synthetic_control",
+        ) if name in proposal}
+        detail["reason"] = str(error)
+        if self.journal.get(key) != detail:
+            self.alert(now, "proposal_blocked", detail)
+            self.journal.set(key, detail)
 
     def quote_observed(self, now, signal, ok, reason):
         """Security-level quote availability, journalled only when it changes

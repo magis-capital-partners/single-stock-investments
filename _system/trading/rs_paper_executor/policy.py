@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .safety import SafetyError, integer, number, timestamp
 
+CANCEL_CONFIRM_SECONDS = 30
+
 
 @dataclass(frozen=True)
 class Policy:

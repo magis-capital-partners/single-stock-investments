@@ -50,6 +50,9 @@ class Journal:
           CREATE TABLE IF NOT EXISTS positions(signal_id TEXT PRIMARY KEY,issuer TEXT,
             conid INTEGER,shares INTEGER,entry_price REAL,entry_at TEXT,exit_at TEXT,payload TEXT);
           CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,at TEXT,kind TEXT,payload TEXT);
+          CREATE TABLE IF NOT EXISTS execution_quotes(
+            ref TEXT NOT NULL, stage TEXT NOT NULL, exec_id TEXT NOT NULL,
+            observation TEXT NOT NULL, PRIMARY KEY(ref,stage,exec_id));
         """)
         if "commission_source" not in {r["name"] for r in self.db.execute("PRAGMA table_info(fills)")}:
             self.db.execute("ALTER TABLE fills ADD COLUMN commission_source TEXT NOT NULL DEFAULT 'unknown'")
@@ -98,7 +101,14 @@ class Journal:
             raise SafetyError("invalid journal table")
         return [dict(x) for x in self.db.execute("SELECT *FROM " + table)]
 
-    def intent(self, signal, side, shares, limit_price, at):
+    def _execution_quote(self, ref, stage, observation, exec_id=""):
+        if observation is not None:
+            self.db.execute(
+                "INSERT OR IGNORE INTO execution_quotes VALUES(?,?,?,?)",
+                (ref, stage, exec_id, json.dumps(observation, allow_nan=False)),
+            )
+
+    def intent(self, signal, side, shares, limit_price, at, decision_quote=None, recorded_at=None):
         # One entry and at most one unresolved cover per signal. A new cover gets
         # an explicit sequence only after the prior one is proven terminal.
         previous = [
@@ -117,6 +127,8 @@ class Journal:
             ).hexdigest()[:20]
         )
         payload = {"at": at, "signal": signal, "paper_only": self.prefix == PREFIX}
+        if recorded_at is not None:
+            payload["intent_recorded_at"] = recorded_at
         with self.db:
             self.db.execute(
                 "INSERT OR IGNORE INTO signals VALUES(?,?,?)",
@@ -140,21 +152,25 @@ class Journal:
                     "INSERT INTO execution_order_states(at,ref,state,filled) VALUES(?,?,'submitting',0)",
                     (at, ref),
                 )
+            self._execution_quote(ref, "decision", decision_quote)
         return ref
 
-    def acknowledge(self, ref, order_id, perm_id=0):
+    def acknowledge(self, ref, order_id, perm_id=0, *, submit_quote=None):
         with self.db:
+            self._execution_quote(ref, "submit", submit_quote)
             self.db.execute(
                 "UPDATE orders SET state='working',order_id=?,perm_id=? WHERE ref=?",
                 (order_id, perm_id, ref),
             )
 
-    def uncertain(self, ref, at):
+    def uncertain(self, ref, at, *, submit_quote=None):
         with self.db:
+            self._execution_quote(ref, "submit", submit_quote)
             self.db.execute("UPDATE orders SET state='uncertain'WHERE ref=?", (ref,))
         self.event(at, "submission_uncertain", {"ref": ref})
 
-    def fill(self, ref, exec_id, shares, price, at, commission, commission_source="unknown"):
+    def fill(self, ref, exec_id, shares, price, at, commission, commission_source="unknown",
+             quote_observation=None):
         order = self.db.execute("SELECT *FROM orders WHERE ref=?", (ref,)).fetchone()
         if not order:
             raise SafetyError("foreign fill")
@@ -168,14 +184,16 @@ class Journal:
                 price,
             ):
                 raise SafetyError("conflicting execution identity")
-            if commission_source == "broker" and (
-                duplicate["commission_source"] != "broker" or duplicate["commission"] != commission
-            ):
+            update_fee = commission_source == "broker" and (
+                duplicate["commission_source"] != "broker" or duplicate["commission"] != commission)
+            if quote_observation is not None or update_fee:
                 with self.db:
-                    self.db.execute(
-                        "UPDATE fills SET commission=?,commission_source=? WHERE exec_id=?",
-                        (commission, commission_source, exec_id),
-                    )
+                    self._execution_quote(ref, "fill_observed", quote_observation, exec_id)
+                    if update_fee:
+                        self.db.execute(
+                            "UPDATE fills SET commission=?,commission_source=? WHERE exec_id=?",
+                            (commission, commission_source, exec_id),
+                        )
             return False
         if shares <= 0 or order["filled"] + shares > order["shares"]:
             raise SafetyError("execution exceeds order quantity")
@@ -196,6 +214,7 @@ class Journal:
             else pos["entry_price"]
         )
         with self.db:
+            self._execution_quote(ref, "fill_observed", quote_observation, exec_id)
             self.db.execute(
                 "INSERT INTO fills(exec_id,ref,shares,price,at,commission,commission_source) VALUES(?,?,?,?,?,?,?)",
                 (exec_id, ref, shares, price, at, commission, commission_source),

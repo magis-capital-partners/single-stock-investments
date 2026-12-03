@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -13,7 +13,9 @@ from tempfile import NamedTemporaryFile
 import time
 
 from .inbox import read_json
-from .policy import Policy
+from .flat_receipt import matches
+from .policy import CANCEL_CONFIRM_SECONDS, Policy
+from .safety import timestamp
 
 LIVE_PREFIX = "RSLIVE|"
 
@@ -49,9 +51,35 @@ def journal_owner_present(path):
     return False
 
 
-def exposure(path, config):
+def missing_flat_receipts(db, checked):
+    """Run only when the journal has no open orders or shares. Retain older missing tickets."""
+    filled_tickets = {}
+    for signal_id, conid, ref, payload in db.execute(
+        """SELECT o.signal_id,o.conid,o.ref,o.payload FROM orders o JOIN
+           (SELECT signal_id,max(rowid) AS last_row FROM orders GROUP BY signal_id
+            HAVING sum(filled)>0) t ON t.last_row=o.rowid"""
+    ):
+        filled_tickets[signal_id] = [conid, ref, timestamp(json.loads(payload)["at"])]
+    if not filled_tickets:
+        return []
+    for signal_id, at in db.execute("SELECT o.signal_id,f.at FROM fills f JOIN orders o ON o.ref=f.ref"):
+        if signal_id in filled_tickets:
+            filled_tickets[signal_id][2] = max(filled_tickets[signal_id][2], timestamp(at))
+    for at, payload in db.execute("SELECT at,payload FROM events WHERE kind='live_ticket_flat'"):
+        proof = json.loads(payload)
+        signal_id = proof.get("signal_id")
+        if signal_id in filled_tickets:
+            conid, ref, last_activity = filled_tickets[signal_id]
+            if matches(proof, signal_id=signal_id, conid=conid, last_ref=ref, last_activity=last_activity,
+                       recorded_at=at, as_of=checked):
+                del filled_tickets[signal_id]
+    return [activity for _, _, activity in filled_tickets.values()]
+
+
+def exposure(path, config, checked):
     pinned = config["endpoint"]
     expected = {key: pinned[key] for key in ("account", "client_id", "port")}
+    policy = Policy(**config["policy"])
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
         db.execute("BEGIN")
         keys = ("endpoint", "journal_role", "order_prefix", "policy_hash")
@@ -60,23 +88,46 @@ def exposure(path, config):
         if (
             meta.get("endpoint") != expected or meta.get("journal_role") != "live"
             or meta.get("order_prefix") != LIVE_PREFIX
-            or meta.get("policy_hash") != Policy(**config["policy"]).digest
+            or meta.get("policy_hash") != policy.digest
         ):
             raise ValueError("Live journal identity could not be verified")
         if db.execute("SELECT 1 FROM orders WHERE ref NOT LIKE ? LIMIT 1",
                       (LIVE_PREFIX + "%",)).fetchone():
             raise ValueError("Live journal contains another order namespace")
         orders = db.execute(
-            "SELECT COUNT(*) FROM orders WHERE state NOT IN ('filled','cancelled','rejected')"
-        ).fetchone()[0]
+            """SELECT o.signal_id,o.side,o.payload,m.value FROM orders o
+               LEFT JOIN meta m ON m.key = 'cancel_requested:' || o.ref
+               WHERE o.state NOT IN ('filled','cancelled','rejected')"""
+        ).fetchall()
+        deadlines = []
+        active = {row[0] for row in orders}
+        for _, side, payload, cancel in orders:
+            if cancel:
+                start, seconds = json.loads(cancel), CANCEL_CONFIRM_SECONDS
+            else:
+                start = json.loads(payload)["at"]
+                ttl = policy.entry_order_ttl_seconds if side == "SELL" else policy.cover_order_ttl_seconds
+                # Allow the normal cancel-confirmation window before paging a held writer.
+                seconds = ttl + CANCEL_CONFIRM_SECONDS
+            deadlines.append(timestamp(start) + timedelta(seconds=seconds))
         shares = db.execute("SELECT COALESCE(SUM(ABS(shares)),0) FROM positions").fetchone()[0]
-    return orders, shares
+        if shares:
+            active.update(row[0] for row in db.execute("SELECT signal_id FROM positions WHERE shares!=0"))
+        finish = db.execute("SELECT value FROM meta WHERE key='live_ticket_deadline'").fetchone()
+        position_deadline_known = not shares
+        if finish:
+            ticket = json.loads(finish[0])
+            if ticket["signal_id"] in active:
+                deadlines.append(timestamp(ticket["finish_by"]))
+                position_deadline_known = True
+        missing = missing_flat_receipts(db, checked) if not orders and not shares else []
+    return len(orders), shares, min(deadlines) if deadlines else None, position_deadline_known, missing
 
 
-def observe(config, journal, stop_file, *, owner_present=journal_owner_present):
+def observe(config, journal, stop_file, *, owner_present=journal_owner_present, now=None):
     result = {
         "schema": "rs_watchdog_status.v1",
-        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "checked_at": now or datetime.now(timezone.utc).isoformat(),
         "mode": "local_containment",
         "broker_recovery_enabled": False,
         "journal_present": journal.is_file(),
@@ -89,14 +140,27 @@ def observe(config, journal, stop_file, *, owner_present=journal_owner_present):
         return result
     try:
         before = owner_present(journal)
-        orders, shares = exposure(journal, config)
+        checked = timestamp(result["checked_at"])
+        orders, shares, deadline, position_deadline_known, missing = exposure(journal, config, checked)
         writer = owner_present(journal) or before
-    except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+    except (OSError, sqlite3.Error, KeyError, TypeError, ValueError) as error:
         return dict(result, state="needs_review", reason="Journal proof failed (" + type(error).__name__ + ")")
     result.update(orders_unresolved=orders, shares_open=shares)
     if not orders and not shares:
+        if missing and (not writer or min(missing) + timedelta(seconds=CANCEL_CONFIRM_SECONDS) < checked):
+            return dict(result, state="needs_review", issue="flat_confirmation_missing",
+                        unconfirmed_tickets=len(missing), oldest_activity_at=min(missing).isoformat(),
+                        reason="Journal flat, broker confirmation missing. "
+                        "Operator: reconcile the final owned fills and position to independent broker records.")
+        if missing:
+            return dict(result, state="watching_ticket", reason="Awaiting the writer's final broker receipt")
         return dict(result, state="idle", reason="Journal has no open RS liability")
     if writer:
+        if not position_deadline_known:
+            return dict(result, state="needs_review", reason="Open RS position has no matching progress deadline")
+        if deadline and timestamp(result["checked_at"]) > deadline:
+            return dict(result, state="needs_review", reason="RS writer present past the ticket deadline",
+                        deadline_at=deadline.isoformat())
         return dict(result, state="watching_ticket", reason="RS journal writer is present")
     # The live runner treats this file as a durable stop on new SELLs. Its
     # existing supervised recovery can still cancel and cover owned orders.

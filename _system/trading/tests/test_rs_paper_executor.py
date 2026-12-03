@@ -249,6 +249,18 @@ def test_successful_margin_checked_entry_and_dedup(setup):
     assert len(b.sent) == 1
 
 
+def test_revised_source_with_same_refusal_is_recorded_once(setup):
+    executor, journal, broker = setup
+    proposal = signal()
+    journal.set("blocked:" + proposal["id"], "SSR unknown")
+    for source in ("a" * 64, "a" * 64, "b" * 64, "b" * 64):
+        executor.note_blocked(NOW, {**proposal, "source_sha256": source}, "SSR unknown")
+    rows = [json.loads(row["payload"]) for row in journal.rows("events") if row["kind"] == "proposal_blocked"]
+    assert [row["source_sha256"] for row in rows] == ["a" * 64, "b" * 64]
+    assert all(row["first_seen_at"] == proposal["first_seen_at"] for row in rows)
+    assert not broker.sent
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -355,6 +367,68 @@ def test_partial_fills_duplicate_callbacks_and_scoped_cover(setup):
     b.execute(index=2, exec_id="cover1")
     run(e.reconcile(NOW))
     assert j.rows("positions")[0]["shares"] == 0
+
+
+@pytest.mark.parametrize("side", ["SELL", "BUY"])
+@pytest.mark.parametrize("recovers", [True, False])
+def test_reconcile_waits_for_the_position_to_match_broker_fills(
+    setup, monkeypatch, side, recovers
+):
+    engine, journal, broker = setup
+    run(engine.enter(signal(), broker.snap, NOW))
+    if side == "BUY":
+        broker.execute()
+        run(engine.reconcile(NOW))
+        journal.set("kill", True)
+        run(engine.protect(broker.snap, NOW))
+    stale_positions = deepcopy(broker.snap["positions"])
+    broker.execute(index=len(broker.sent) - 1, exec_id="new-fill")
+    before = len(journal.rows("fills"))
+    snapshots = 0
+
+    async def snapshot():
+        nonlocal snapshots
+        snapshots += 1
+        result = deepcopy(broker.snap)
+        if snapshots == 1 or not recovers:
+            result["positions"] = stale_positions
+        return result
+
+    monkeypatch.setattr(broker, "snapshot", snapshot)
+    if recovers:
+        run(engine.reconcile(NOW))
+        assert snapshots == 2
+        assert len(journal.rows("fills")) == before + 1
+        assert journal.rows("positions")[0]["shares"] == (
+            0 if side == "BUY" else broker.sent[0]["shares"]
+        )
+    else:
+        with pytest.raises(SafetyError, match="position mismatch"):
+            run(engine.reconcile(NOW))
+        assert snapshots == 3
+        assert len(journal.rows("fills")) == before
+    assert len(broker.sent) == (2 if side == "BUY" else 1)
+
+
+def test_reconcile_retries_a_lagging_order_status_without_duplicating_fills(
+    setup, monkeypatch
+):
+    engine, journal, broker = setup
+    run(engine.enter(signal(), broker.snap, NOW))
+    stale = deepcopy(broker.snap["orders"])
+    broker.execute()
+    snapshots = 0
+
+    async def snapshot():
+        nonlocal snapshots
+        snapshots += 1
+        return {**deepcopy(broker.snap), "orders": stale} if snapshots == 1 else deepcopy(broker.snap)
+
+    monkeypatch.setattr(broker, "snapshot", snapshot)
+    run(engine.reconcile(NOW))
+    assert snapshots == 2
+    assert len(journal.rows("fills")) == len(broker.sent) == 1
+    assert journal.rows("orders")[0]["state"] == "filled"
 
 
 def test_lost_ack_is_durable_and_not_retried(setup):
@@ -709,6 +783,8 @@ def test_complete_positions_cancel_subscription_on_success():
 
         def request(req, account, model):
             w.positionMulti(req, account, model, SimpleNamespace(conId=1001), -73, 2)
+            w.positionMulti(req, account, model, SimpleNamespace(conId=2001), 1.25, 3)
+            w.positionMulti(req, account, model, SimpleNamespace(conId=2002), -0.5, 3)
             w.positionMultiEnd(req)
 
         ib = SimpleNamespace(
@@ -719,7 +795,9 @@ def test_complete_positions_cancel_subscription_on_success():
                 cancelPositionsMulti=cancelled.append,
             ),
         )
-        assert await positions_for_account(ib, "DU000000") == {1001: -73}
+        assert await positions_for_account(ib, "DU000000") == {
+            1001: -73, 2001: 1.25, 2002: -0.5,
+        }
         assert cancelled == [1] and not w._futures
 
     run(scenario())
@@ -926,7 +1004,7 @@ def test_reconnect_discards_old_quotes_and_uses_one_listener():
     assert not ib.pendingTickersEvent.listeners
 
 
-def test_cover_uses_broker_halt_state_without_box_r_ssr_file():
+def test_cover_halt_clock_survives_quote_updates_and_uses_verified_halt_only_fallback():
     class IB:
         client = SimpleNamespace(clientId=171)
 
@@ -936,16 +1014,50 @@ def test_cover_uses_broker_halt_state_without_box_r_ssr_file():
         def managedAccounts(self):
             return ["DU000000"]
 
-    def unavailable():
-        raise OSError("Box R unavailable")
+    evidence = {}
+    def read_evidence():
+        if not evidence:
+            raise OSError("Box R unavailable")
+        return evidence
 
     b = PaperIBKR(
-        PaperEndpoint("DU000000", 171, 4002), unavailable, ib=IB(), clock=lambda: NOW
+        PaperEndpoint("DU000000", 171, 4002), read_evidence, ib=IB(), clock=lambda: NOW
     )
-    b.tickers[1001] = SimpleNamespace(marketDataType=1, halted=0)
-    assert run(b.exit_eligibility(1001))["halted"] is False
-    b.tickers[1001].halted = 1
+    ticker = SimpleNamespace(marketDataType=1, halted=0, contract=SimpleNamespace(conId=1001))
+    b.tickers[1001] = ticker
+    def tick(kind, at):
+        ticker.ticks = [SimpleNamespace(tickType=kind, time=datetime.fromisoformat(at))]
+        b.receive_ticks([ticker])
+
+    at = "2026-11-18T14:59:55+00:00"
+    tick(49, at)
+    tick(1, NOW)
+    assert run(b.exit_eligibility(1001))["at"] == at
+    ticker.halted = 1
+    tick(49, NOW)
     assert run(b.exit_eligibility(1001))["halted"] is True
+    b.clock = lambda: "2026-11-18T15:00:35+00:00"
+    tick(1, b.now())
+    with pytest.raises(SafetyError):
+        run(b.exit_eligibility(1001))
+    evidence["eligibility"] = {"1001": dict(
+        conid=1001, halted=False, ssr=None, complete=False, source_verified=False,
+        halt_complete=True, halt_at=b.now(), deciding_sources={"halted": ["approved_feed"]},
+    )}
+    assert run(b.exit_eligibility(1001))["halted"] is False
+    assert not run(b.eligibility(1001))["complete"]
+    tick(49, b.now())  # A current broker halt prevails over a local clear.
+    assert run(b.exit_eligibility(1001))["halted"] is True
+    b.components[1001].pop("halt_at")
+    evidence["eligibility"]["1001"].update(complete=True, source_verified=True, at=b.now(), recall=True)
+    local = run(b.exit_eligibility(1001))
+    assert local["recall"] and not local["halted"]
+    def corrupt():
+        raise ValueError("invalid local evidence JSON")
+    b.evidence = corrupt
+    ticker.halted = 0
+    tick(49, b.now())
+    assert run(b.exit_eligibility(1001))["halted"] is False
 
 
 def test_fresh_completed_order_beats_stale_working_cache(monkeypatch):
