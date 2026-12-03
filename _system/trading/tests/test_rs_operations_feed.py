@@ -98,6 +98,15 @@ def test_slow_r2_response_hits_total_deadline_and_next_get_succeeds(monkeypatch)
 
     class SlowFirstGet(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/redirect":
+                self.send_response(302)
+                self.send_header("Location", "/next")
+                self.end_headers()
+                return
+            if self.headers.get("If-None-Match") == '"test"':
+                self.send_response(304)
+                self.end_headers()
+                return
             slow = self.path == "/slow"
             payload = b"x" * 160 if slow else b"next report"
             self.send_response(200)
@@ -136,6 +145,12 @@ def test_slow_r2_response_hits_total_deadline_and_next_get_succeeds(monkeypatch)
             assert slow_body_started.is_set()
             target = "/next"
             assert source._get(source.path, now, timeout=3) == (200, b"next report", '"test"')
+            assert source._get(source.path, now, etag='"test"', timeout=3) == (304, None, '"test"')
+            with pytest.raises(SafetyError, match="input limit"):
+                source._get(source.path, now, maximum=2, timeout=3)
+            target = "/redirect"
+            with pytest.raises(SafetyError, match="redirect forbidden"):
+                source._get(source.path, now, timeout=3)
         finally:
             server.shutdown()
             thread.join()

@@ -1,9 +1,8 @@
 """Box R's operations snapshot, fetched OUTSIDE the executor process.
 
-The executor's run loop must never wait on the network. ``urllib`` blocks, and a
-read inside the loop stalls ib_insync's event loop, and with it position
-protection, for up to the read timeout. A separate fetcher process
-(``operations-fetch``, unit ``rs-live-operations``) holds the only credential,
+The executor's run loop must never wait on the network. A blocking read
+inside the loop stalls ib_insync's event loop and position protection.
+A separate fetcher process (``operations-fetch``, unit ``rs-live-operations``) holds the only credential,
 polls the one object, and writes into its feed directory:
 
 * ``operations.json``: Box R's bytes, unchanged. The executor still checks the
@@ -31,7 +30,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -163,45 +161,42 @@ def _read_object(opener, request, etag, maximum, timeout, label):
 
 def _download_before_deadline(request, etag, maximum, timeout, label):
     """Bound DNS, headers, and the entire body, including slow partial reads."""
-    payload = json.dumps([request.full_url, dict(request.header_items()),
-                          etag, maximum, timeout, label]).encode("utf-8")
-    command = [sys.executable, "-B", "-c",
-               "from _system.trading.rs_paper_executor.operations_feed "
-               "import _download_worker; _download_worker()"]
-    # The worker only needs the signed request. Keep the credential and
-    # Authorization header out of its environment and process arguments.
+    headers = request.header_items()
+    if any("\r" in value or "\n" in value for _, value in headers):
+        raise SafetyError("invalid operations request header")
+    header_bytes = "".join(f"{name}: {value}\n" for name, value in headers).encode("latin-1")
+    # curl 8.4+ enforces the size cap even when the server omits Content-Length.
+    # Disable user config and pass the signed headers only through stdin.
+    command = [
+        "curl", "--disable", "--silent",
+        "--proto", "=" + request.type, "--max-time", str(timeout),
+        "--max-filesize", str(maximum + 1), "--header", "@-",
+        "--write-out", "\n%{response_code}\n%header{etag}\n", "--url", request.full_url,
+    ]
     worker_env = {key: value for key, value in os.environ.items() if key not in ENV}
+    deadline_error = f"{label} download deadline exceeded ({timeout}s)"
     try:
-        result = subprocess.run(command, env=worker_env, input=payload,
+        result = subprocess.run(command, env=worker_env, input=header_bytes,
                                 capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise TimeoutError(f"{label} download deadline exceeded ({timeout}s)") from None
+        raise TimeoutError(deadline_error) from None
+    if result.returncode == 28:
+        raise TimeoutError(deadline_error)
+    if result.returncode == 63:
+        raise SafetyError("operations object exceeds the input limit")
     if result.returncode:
-        raise SafetyError(f"{label} download worker failed")
-    header, _, body = result.stdout.partition(b"\n")
-    outcome = json.loads(header)
-    if "error" in outcome:
-        raise SafetyError(outcome["error"])
-    return outcome["status"], body if outcome["status"] == 200 else None, outcome["etag"]
-
-
-def _download_worker():
-    url, headers, etag, maximum, timeout, label = json.load(sys.stdin)
-    request = urllib.request.Request(url, headers=headers)
-    try:
-        status, body, tag = _read_object(urllib.request.build_opener(_NoRedirect),
-                                         request, etag, maximum, timeout, label)
-    except SafetyError as exc:
-        print(json.dumps({"error": str(exc)}))
-    except TimeoutError:
-        print(json.dumps({"error": f"{label} socket timed out"}))
-    except OSError as exc:
-        print(json.dumps({"error": f"{label} download failed ({type(exc).__name__})"}))
-    else:
-        sys.stdout.buffer.write(json.dumps({"status": status, "etag": tag}).encode("utf-8"))
-        sys.stdout.buffer.write(b"\n")
-        if body is not None:
-            sys.stdout.buffer.write(body)
+        raise SafetyError(f"{label} download failed (curl {result.returncode})")
+    body, code, tag, _ = result.stdout.rsplit(b"\n", 3)
+    status = int(code)
+    if status == 304:
+        return 304, None, etag
+    if 300 <= status < 400:
+        raise SafetyError("operations object redirect forbidden")
+    if status != 200:
+        raise SafetyError(f"{label} GET returned HTTP {status}")
+    if len(body) > maximum:
+        raise SafetyError("operations object exceeds the input limit")
+    return 200, body, tag.decode("latin-1").strip() or None
 
 
 def _atomic_write(path, data):
