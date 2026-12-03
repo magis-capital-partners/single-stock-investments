@@ -2,18 +2,18 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 4.63 (moderate) · **Bull case support:** moderate
+**ICS:** 4.6 (moderate) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
 | Bear | 20% | 20% |
-| Base | 55% | 53% |
-| Bull | 25% | 27% |
+| Base | 55% | 54% |
+| Bull | 25% | 26% |
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| Parrish Lewis | 2026-11-17 | 1000 | $6.47 | $6470.0 | 1.814 |
-| Reiman William L | 2026-11-18 | 500 | $6.369 | $3184.5 | 1.813 |
+| Parrish Lewis | 2026-11-17 | 1000 | $6.47 | $6470.0 | 1.799 |
+| Reiman William L | 2026-11-18 | 500 | $6.369 | $3184.5 | 1.798 |
 
 **Narrative hooks:**
 
