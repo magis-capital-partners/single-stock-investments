@@ -1,7 +1,10 @@
 """Box R operations feed: pinned R2 S3 read, out-of-process fetcher, cadence."""
 
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
+from threading import Event, Thread
+import time
 import urllib.error
 
 import pytest
@@ -88,6 +91,54 @@ class Opener:
         if isinstance(answer, int):
             raise urllib.error.HTTPError(request.full_url, answer, "x", {}, None)
         return Response(answer)
+
+
+def test_slow_r2_response_hits_total_deadline_and_next_get_succeeds(monkeypatch):
+    slow_body_started = Event()
+
+    class SlowFirstGet(BaseHTTPRequestHandler):
+        def do_GET(self):
+            slow = self.path == "/slow"
+            payload = b"x" * 160 if slow else b"next report"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("ETag", '"test"')
+            self.end_headers()
+            self.wfile.flush()
+            try:
+                if slow:
+                    slow_body_started.set()
+                    for byte in payload:
+                        self.wfile.write(bytes([byte]))
+                        self.wfile.flush()
+                        time.sleep(0.02)
+                else:
+                    self.wfile.write(payload)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    request_type = feed.urllib.request.Request
+    now = "2026-12-03T20:50:57Z"
+    source = feed.R2Object(ENDPOINT, "test-id", "test-secret")
+    with HTTPServer(("127.0.0.1", 0), SlowFirstGet) as server:
+        local_url = f"http://127.0.0.1:{server.server_port}"
+        target = "/slow"
+        monkeypatch.setattr(feed.urllib.request, "Request",
+                            lambda _, **kwargs: request_type(local_url + target, **kwargs))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with pytest.raises(TimeoutError, match="download deadline"):
+                source._get(source.path, now, timeout=2)
+            assert slow_body_started.is_set()
+            target = "/next"
+            assert source._get(source.path, now, timeout=3) == (200, b"next report", '"test"')
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def test_receipt_time_is_after_download_and_bound_to_publisher_ack(tmp_path):

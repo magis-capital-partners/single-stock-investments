@@ -30,6 +30,8 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -96,7 +98,7 @@ class R2Object:
         self.host = urllib.parse.urlsplit(endpoint).hostname
         self.path = urllib.parse.quote("/" + bucket + "/" + key, safe="/-_.~")
         self._key_id, self._secret = key_id, secret
-        self._opener = opener or urllib.request.build_opener(_NoRedirect)
+        self._opener = opener
         self.require_receipt = require_receipt
 
     @classmethod
@@ -138,18 +140,68 @@ class R2Object:
         if etag:
             headers["If-None-Match"] = etag  # unsigned on purpose; S3 permits it
         request = urllib.request.Request("https://" + self.host + path, headers=headers)
-        try:
-            with self._opener.open(request, timeout=timeout) as response:
-                body = response.read(maximum + 1)
-                tag = response.headers.get("ETag")
-        except urllib.error.HTTPError as exc:
-            if exc.code == 304:
-                return 304, None, etag
-            label='operations object' if path==self.path else 'publication evidence'
-            raise SafetyError(label+" GET returned HTTP " + str(exc.code)) from None
-        if len(body) > maximum:
-            raise SafetyError("operations object exceeds the input limit")
-        return 200, body, tag
+        label = "operations object" if path == self.path else "publication evidence"
+        if self._opener is not None:
+            return _read_object(self._opener, request, etag, maximum, timeout, label)
+        return _download_before_deadline(request, etag, maximum, timeout, label)
+
+
+def _read_object(opener, request, etag, maximum, timeout, label):
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            body = response.read(maximum + 1)
+            tag = response.headers.get("ETag")
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        if exc.code == 304:
+            return 304, None, etag
+        raise SafetyError(f"{label} GET returned HTTP {exc.code}") from None
+    if len(body) > maximum:
+        raise SafetyError("operations object exceeds the input limit")
+    return 200, body, tag
+
+
+def _download_before_deadline(request, etag, maximum, timeout, label):
+    """Bound DNS, headers, and the entire body, including slow partial reads."""
+    payload = json.dumps([request.full_url, dict(request.header_items()),
+                          etag, maximum, timeout, label]).encode("utf-8")
+    command = [sys.executable, "-B", "-c",
+               "from _system.trading.rs_paper_executor.operations_feed "
+               "import _download_worker; _download_worker()"]
+    # The worker only needs the signed request. Keep the credential and
+    # Authorization header out of its environment and process arguments.
+    worker_env = {key: value for key, value in os.environ.items() if key not in ENV}
+    try:
+        result = subprocess.run(command, env=worker_env, input=payload,
+                                capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f"{label} download deadline exceeded ({timeout}s)") from None
+    if result.returncode:
+        raise SafetyError(f"{label} download worker failed")
+    header, _, body = result.stdout.partition(b"\n")
+    outcome = json.loads(header)
+    if "error" in outcome:
+        raise SafetyError(outcome["error"])
+    return outcome["status"], body if outcome["status"] == 200 else None, outcome["etag"]
+
+
+def _download_worker():
+    url, headers, etag, maximum, timeout, label = json.load(sys.stdin)
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        status, body, tag = _read_object(urllib.request.build_opener(_NoRedirect),
+                                         request, etag, maximum, timeout, label)
+    except SafetyError as exc:
+        print(json.dumps({"error": str(exc)}))
+    except TimeoutError:
+        print(json.dumps({"error": f"{label} socket timed out"}))
+    except OSError as exc:
+        print(json.dumps({"error": f"{label} download failed ({type(exc).__name__})"}))
+    else:
+        sys.stdout.buffer.write(json.dumps({"status": status, "etag": tag}).encode("utf-8"))
+        sys.stdout.buffer.write(b"\n")
+        if body is not None:
+            sys.stdout.buffer.write(body)
 
 
 def _atomic_write(path, data):
