@@ -1,5 +1,7 @@
 import {decode, iso, parseFeed} from './core.mjs';
-import {nasdaqNoticeTerms, reviewSplitTerms} from './split-review.mjs';
+import {AUTO_TERMS_POLICY, nasdaqNoticeTerms, reviewSplitTerms} from './split-review.mjs';
+import {ISSUER_NEWSROOMS} from './issuer-newsrooms.mjs';
+import {discoveryRaces, recordDiscovery} from './discovery-clock.mjs';
 
 const NASDAQ_HOST = 'www.nasdaqtrader.com';
 export const NASDAQ_ECA_URL = 'https://www.nasdaqtrader.com/rss.aspx?feed=currentheadlines&categorylist=105';
@@ -53,28 +55,64 @@ const sources = [
   {key: 'nyse_corporate_actions', url: NYSE_ACTION_URL, read: text => parseNyseAlerts(JSON.parse(text))},
 ];
 
+function freshNasdaqAlerts(nasdaq,now) {
+  const age=Date.parse(now)-Date.parse(nasdaq?.checked_at);
+  return nasdaq?.status==='ok'&&age>=0&&age<=150_000 ? nasdaq.alerts : [];
+}
+
+function reviewCandidate(event,alerts,now,approvalPolicy) {
+  const disclosure=event.issuer_disclosure;
+  const bound=disclosure && event.status==='scheduled' && !event.multiple_securities &&
+    event.cik===disclosure.cik && event.ticker===disclosure.ticker && event.ratio===disclosure.ratio &&
+    event.sources?.some(source=>source.sha256===disclosure.source?.sha256);
+  return reviewSplitTerms(bound?disclosure:null,alerts,now,event.published_at,{approvalPolicy});
+}
+
+export async function archiveAutomaticApprovals(env,now) {
+  const state=async key=>JSON.parse((await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first())?.value||'null');
+  const policy=await state('split_terms_approval_policy');
+  if (policy!==AUTO_TERMS_POLICY) return;
+  const alerts=freshNasdaqAlerts(await state('split_discovery:nasdaq_eca'),now);
+  if (!alerts.length) return;
+  const cutoff=new Date(Date.parse(now)-15*60_000).toISOString();
+  const rows=(await env.DB.prepare("SELECT payload FROM rs_events WHERE first_seen_at>=? ORDER BY first_seen_at DESC LIMIT 30").bind(cutoff).all()).results;
+  for (const row of rows) {
+    const event=JSON.parse(row.payload), review=reviewCandidate(event,alerts,now,policy);
+    if (review.approval_status!=='approved') continue;
+    const id=['automatic-split-approval',event.id,review.disclosure.source.sha256,review.exchange_notice.sha256].join(':');
+    await env.DB.prepare('INSERT OR IGNORE INTO rs_alerts(id,event_id,created_at,kind,payload) VALUES(?,?,?,?,?)')
+      .bind(id,event.id,now,'automatic_split_terms_approval',JSON.stringify(review)).run();
+  }
+}
+
 export function splitDiscoveryEvidence(db, events, candidates, now) {
+  const state = key => {
+    const row = db.prepare('SELECT value FROM rs_state WHERE key=?').get(key);
+    return row ? JSON.parse(row.value) : null;
+  };
   const exchange = Object.fromEntries(sources.map(({key}) => {
-    const row = db.prepare('SELECT value FROM rs_state WHERE key=?').get('split_discovery:' + key);
-    return [key, row ? JSON.parse(row.value) : null];
+    return [key,state('split_discovery:' + key)];
   }));
-  const nasdaq = exchange.nasdaq_eca;
-  const age = Date.parse(now) - Date.parse(nasdaq?.checked_at);
-  const current = nasdaq?.status === 'ok' && age >= 0 && age <= 150_000;
+  const approvalPolicy=state('split_terms_approval_policy');
+  const approvalEnabled=approvalPolicy===AUTO_TERMS_POLICY;
+  const alerts=freshNasdaqAlerts(exchange.nasdaq_eca,now);
   const byId = new Map(candidates.map(candidate => [candidate.id, candidate]));
   for (const event of events) {
     const receivedAge = Date.parse(now) - Date.parse(event.first_seen_at);
-    const disclosure = event.issuer_disclosure;
     if (!['scheduled','needs_review'].includes(event.status) || !(receivedAge >= 0 && receivedAge <= 3_600_000)) continue;
-    const bound = disclosure && event.status === 'scheduled' && !event.multiple_securities &&
-      event.cik === disclosure.cik && event.ticker === disclosure.ticker && event.ratio === disclosure.ratio &&
-      event.sources?.some(source => source.sha256 === disclosure.source.sha256);
-    const report = reviewSplitTerms(bound ? disclosure : null, current ? nasdaq.alerts : [], now, event.published_at);
-    byId.get(event.id).split_review = report;
+    byId.get(event.id).split_review=reviewCandidate(event,alerts,now,approvalPolicy);
   }
   const sec = db.prepare("SELECT payload FROM rs_alerts WHERE kind='sec_split_discovery' AND created_at>=? ORDER BY created_at DESC LIMIT 20")
     .all(new Date(Date.parse(now) - 3_600_000).toISOString()).map(row => JSON.parse(row.payload));
-  return {mode: 'review_only', sec_alerts: sec, exchange};
+  const newsrooms=ISSUER_NEWSROOMS.map(site=>state('split_newsroom:' + site.ticker) ??
+    {ticker:site.ticker,url:site.url,status:'awaiting_first_check'});
+  const latest=new Date(Date.parse(now)-86_400_000).toISOString();
+  const newsroomAlerts=db.prepare("SELECT payload FROM rs_alerts WHERE kind='split_source_receipt' AND created_at>=? AND json_extract(payload,'$.source') LIKE 'newsroom:%' ORDER BY created_at DESC LIMIT 20")
+    .all(latest).map(row=>JSON.parse(row.payload));
+  const approvals=db.prepare("SELECT event_id,created_at,payload FROM rs_alerts WHERE kind='automatic_split_terms_approval' AND created_at>=? ORDER BY created_at DESC LIMIT 20")
+    .all(latest).map(row=>({...row,payload:JSON.parse(row.payload)}));
+  return {mode:approvalEnabled?'automatic_terms_approval':'review_only',approval_enabled:approvalEnabled,
+    sec_alerts:sec,exchange,newsrooms,newsroom_alerts:newsroomAlerts,races:discoveryRaces(db,events,now,exchange),recent_approvals:approvals};
 }
 
 export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument, now = () => new Date().toISOString()}) {
@@ -102,7 +140,9 @@ export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument
           existing.source_updated_at === item.source_updated_at && existing.listing_status === item.listing_status &&
           existing.action_day === item.action_day && existing.ticker === item.ticker && existing.issuer === item.issuer;
         if (source.key === 'nyse_corporate_actions') {
-          alerts.push(unchanged ? existing : {...item, observed_at: feedReceived});
+          const observation=unchanged ? existing : {...item,observed_at:feedReceived,baseline:!previous.last_success};
+          if (!unchanged) await recordDiscovery(env,{...observation,received_at:observation.observed_at,notice_id:item.id});
+          alerts.push(observation);
           continue;
         }
         // Capture the actual notice as well as its RSS clock. Store checked
@@ -111,7 +151,8 @@ export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument
           alerts.push(existing);
           continue;
         }
-        const observation = {...item, observed_at: unchanged ? existing.observed_at : feedReceived, terms: null};
+        const observation = {...item, observed_at: unchanged ? existing.observed_at : feedReceived, terms: null,
+          baseline:unchanged ? existing.baseline : !previous.last_success};
         if (remaining > 0 && item.ticker) {
           remaining--;
           try {
@@ -122,13 +163,16 @@ export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument
             observation.sha256 = archive.hash;
             observation.notice_received_at = receivedAt;
             observation.terms = nasdaqNoticeTerms(archive.text, item.ticker);
+            if (observation.terms) await recordDiscovery(env,{...observation,received_at:observation.observed_at,
+              ratio:observation.terms.ratio,action_day:observation.terms.trading_date,notice_id:item.id});
           } catch {
             observation.notice_pending = true;
           }
         }
         alerts.push(observation);
       }
-      const result = {checked_at: now(), status: 'ok', coverage: source.key === 'nasdaq_eca' ? 'current_rss_items' : 'latest_100_public_listing_rows', alerts};
+      const checked_at=now();
+      const result = {checked_at,last_success:checked_at,status:'ok',coverage:source.key === 'nasdaq_eca' ? 'current_rss_items' : 'latest_100_public_listing_rows',alerts};
       await write(key, result);
       return result;
     } catch (error) {

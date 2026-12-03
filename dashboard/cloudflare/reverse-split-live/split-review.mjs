@@ -1,8 +1,10 @@
 import {etDay, iso, plain} from './core.mjs';
 
+export const AUTO_TERMS_POLICY = 'rs_exact_issuer_exchange_terms.v1';
 const WINDOW_MS = 15 * 60_000;
 const HASH = /^[a-f0-9]{64}$/;
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,11}$/;
+const CUSIP = /^[A-Z0-9]{8}\d$/;
 const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/gi;
 const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
 const stamp = v => Date.parse(v ?? '');
@@ -30,12 +32,15 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
   const cusips = unique([...body.matchAll(/\bnew CUSIP(?: number)?(?: for the Class [A-Z] (?:common|ordinary) shares)?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{8}\d)\b/gi)].map(m => m[1].toUpperCase()));
   const openConditions = Boolean(terms.implementation_conditions?.length) ||
     /\bsubject to\b.{0,90}\b(?:approval|consent|clearance)\b|\b(?:if|pending)\b.{0,24}\b(?:exchange|nasdaq|nyse|shareholder|stockholder)\b.{0,48}\bapproval\b/i.test(body);
+  const mechanics = [...body.matchAll(/\b(?:shares|common stock|ordinary stock)\b[^.!?]{0,160}\bdivided by (\d+(?:\.\d+)?)\b/gi)]
+    .map(match=>Number(match[1]));
   return {
     status: terms.status, ratio: terms.ratio, ratio_candidates: terms.ratio_candidates ?? [],
     legal_effective_date: terms.legal_effective_date ?? null,
     trading_date: marketDates.length === 1 ? marketDates[0] : null,
     conflicting_trading_dates: marketDates.length > 1,
     open_conditions: openConditions,
+    contradictory_mechanics: mechanics.some(value=>value!==terms.ratio),
     selected_terms: terms.terms_version === 'clause_bound_dates.2026-11-11.v1',
     source, ticker, cik, published_at: publishedAt, received_at: receivedAt,
     publication_clock: publicationClock,
@@ -61,7 +66,8 @@ export function nasdaqNoticeTerms(html, ticker) {
   return {ratio, trading_date: tradingDate, security_class: classes[0], new_cusip: cusip[1].toUpperCase()};
 }
 
-export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublication = disclosure?.published_at) {
+export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublication = disclosure?.published_at,
+                                {approvalPolicy=null}={}) {
   const now = stamp(at);
   const published = stamp(disclosure?.published_at);
   const received = stamp(disclosure?.received_at);
@@ -79,8 +85,9 @@ export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublica
     if (!HASH.test(disclosure.source?.sha256 ?? '') || !disclosure.source.complete) issues.push('complete_primary_document_required');
     if (!SYMBOL.test(disclosure.ticker ?? '') || !/^\d{1,10}$/.test(disclosure.cik ?? '')) issues.push('issuer_identity_unresolved');
     if (disclosure.status !== 'scheduled' || !disclosure.selected_terms ||
-        !(disclosure.ratio > 1) || disclosure.ratio_candidates?.length !== 1 ||
+        !Number.isFinite(disclosure.ratio) || !(disclosure.ratio > 1) || disclosure.ratio_candidates?.length !== 1 ||
         disclosure.ratio_candidates[0] !== disclosure.ratio) issues.push('selected_ratio_unresolved');
+    if (disclosure.contradictory_mechanics) issues.push('split_mechanics_disagree');
     if (!disclosure.legal_effective_date || !disclosure.trading_date || disclosure.conflicting_trading_dates ||
         disclosure.legal_effective_date > disclosure.trading_date ||
         disclosure.trading_date < etDay(Number.isFinite(now) ? now : 0)) issues.push('legal_or_trading_date_unresolved');
@@ -106,16 +113,20 @@ export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublica
         observed_at: latest.observed_at, notice_received_at: latest.notice_received_at};
       if (!terms || conflict || terms.ratio !== disclosure.ratio || terms.trading_date !== disclosure.trading_date ||
           !disclosure.security_classes?.includes(terms.security_class) || terms.new_cusip !== disclosure.new_cusip ||
+          !CUSIP.test(terms.new_cusip ?? '') ||
           !HASH.test(latest.sha256 ?? '') || !(noticeTime <= observed && observed <= fetched && fetched <= now)) {
         issues.push('exchange_terms_missing_or_disagree');
       }
     }
     if (!(now <= cutoff)) issues.push('original_window_closed');
   }
+  const approval_enabled=approvalPolicy===AUTO_TERMS_POLICY;
   return {
     status: issues.length ? 'review_required' : 'terms_match',
     reasons: issues, disclosure: disclosure ?? null, exchange_notice: matching,
     deadline: Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : null,
-    approval_enabled: false,
+    approval_enabled, approval_policy:approval_enabled?approvalPolicy:null,
+    approval_status:approval_enabled&&!issues.length?'approved':'held',
+    reviewed_at:at,
   };
 }
