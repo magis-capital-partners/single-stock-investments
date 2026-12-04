@@ -2,7 +2,7 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 1.83 (negligible) · **Bull case support:** none
+**ICS:** 1.96 (negligible) · **Bull case support:** none
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
@@ -13,10 +13,6 @@
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
 | WARE WILLIAM JAMES | 2026-08-11 | 300 | $167.5945 | $50278.35 | 1.701 |
-
-**Routine / planned sales (context):**
-
-- DONOHUE SEAN: 450 @ $171.15 on 2025-12-03
 
 Source: `_system/reference/market-data/insider/ATO_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
