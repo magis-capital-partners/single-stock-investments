@@ -2,9 +2,14 @@
 // Original history rows are never edited. Reviews apply to new decisions only.
 export const HISTORY_REVIEW_VERSION='completed_split_history.2026-11-10.v1';
 const MONTH='(?:January|February|March|April|May|June|July|August|September|October|November|December)',DATE=MONTH+'\\s+\\d{1,2},?\\s+20\\d{2}',SPLIT='(?:reverse(?:[ -]+(?:stock|share))?[ -]+split|share[ -]+consolidation)';
-export function completedSplitEvidence(text,{published_at,now=new Date().toISOString()}={}){
+export function completedSplitEvidence(text,{published_at,filed_on,now=new Date().toISOString()}={}){
  const s=String(text).replace(/\s+/g,' '),found=[];
+ // Use the SEC filing's own calendar date. Date-only availability can be the next day.
+ const charterSplit=String.raw`\bfiled (?:an amendment to|a certificate of amendment to) (?:its|the Company's|the Company’s|the) (?:Amended and Restated )?(?:Certificate|Articles) of Incorporation(?:, as amended,)?(?: with the (?:[A-Za-z]+ )?Secretary of State(?: of the State of [A-Za-z]+(?: [A-Za-z]+){0,4})?)?,? to effect (?:a|the) (?:[\w.-]+-(?:for|to)-[\w.-]+ )?`+
+  SPLIT+String.raw`(?: of (?:its|the Company['’]s) (?:issued and outstanding )?common stock(?: and treasury stock)?)?, effective (?:as of|on) (?:\d{1,2}:\d{2} (?:[ap]\.m\.|[AP]M)(?: Eastern Time)? on )?(`+DATE+String.raw`)(?=\s*(?:\([^()]{0,100}\))?\s*(?:[.;]|$))`;
  const patterns=[
+  [charterSplit,1],
+  ['(?:^|[.;] )On ('+DATE+'), the '+SPLIT+' became effective and (?:that )?trading in its common stock[^.;]{0,100}?on a split-adjusted basis began',1],
   // The completion verb must describe the split, not a shareholder meeting.
   [SPLIT+'(?:\\s+(?:that|which))?\\s+(?:was\\s+(?:effected|implemented|completed|effective)|effected|implemented|completed|became effective|took effect)[^.;]{0,75}?('+DATE+')',1],
   ['(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:[0-9]+(?:-for-|:)[0-9]+\\s+)?'+SPLIT+'[^.;]{0,100}?('+DATE+')',1],
@@ -14,7 +19,8 @@ export function completedSplitEvidence(text,{published_at,now=new Date().toISOSt
  for(const [pattern,group]of patterns)for(const m of s.matchAll(new RegExp(pattern,'gi'))){
   const ms=Date.parse(m[group]);if(Number.isFinite(ms)&&new Date(ms).getUTCDate()!==Number(/\s(\d{1,2})/.exec(m[group])?.[1]))continue;const day=Number.isFinite(ms)?new Date(ms).toISOString().slice(0,10):null;
   if(!day||!published_at||day>published_at.slice(0,10)||day>=now.slice(0,10))continue;
-  const prefix=s.slice(Math.max(0,m.index-45),m.index);if(/(?:not|never|may|might|will|would|could|should|plans? to|intends? to|expects? to|expected to)\s*(?:(?:have|be|have been)\s+)?$/i.test(prefix))continue;
+  if(pattern===charterSplit&&(!/^\d{4}-\d{2}-\d{2}$/.test(filed_on||'')||day>=filed_on))continue;
+  const prefix=s.slice(Math.max(0,m.index-45),m.index);if(/(?:not|never|may|might|will|would|could|should|plans? to|planned to|intends? to|expects? to|expected to)\s*(?:(?:have|be|have been)\s+)?$/i.test(prefix))continue;
   if(!found.some(r=>r.date===day&&r.clause===m[0]))found.push({date:day,clause:m[0],basis:'completed_split_bound_clause'});
  }
  return found;
@@ -48,4 +54,30 @@ export async function queueReviewedHistoryRepair(env,{hash,enqueue}){
  await enqueue('history_filing',payload,14,'history-filing-review:'+HISTORY_REVIEW_VERSION+':'+accession);
  for(const r of (await env.DB.prepare('SELECT id FROM rs_events WHERE cik=?').bind(REVIEWED_SPLIT_HISTORY.cik).all()).results)await enqueue('rescore',{id:r.id},14,'history-review-rescore:'+HISTORY_REVIEW_VERSION+':'+r.id);
  await env.DB.prepare('INSERT OR IGNORE INTO rs_state VALUES(?,?,?)').bind(marker,JSON.stringify({at:new Date().toISOString(),original_object_key:key,target_cik:'1876766',history_view_cik:REVIEWED_SPLIT_HISTORY.cik,historical_decisions_unchanged:true}),new Date().toISOString()).run();
+}
+
+export const WATCHLIST_HISTORY_VERSION='watchlist_completed_history.2026-12-04.v1';
+const WATCHLIST_CIKS=['1781983','2001794','1104038','1875016','1872529','1435064'];
+export const WATCHLIST_HISTORY_FILINGS=Object.freeze([
+ {ticker:'APRE',cik:'1781983',accession:'0001104659-23-019906',filed_on:'2023-02-13',effective_date:'2023-02-10',ratio:20,expected_sha256:'2a9e826fc15eac3c69a88561217d553d033c2baaa363acf361460f9b2175a303'},
+ {ticker:'OPNW',cik:'1104038',accession:'0001214659-22-003917',filed_on:'2022-03-14',effective_date:'2020-06-18',ratio:50,expected_sha256:'7319d9a13921409ec79d5a018778bce3a173d157aaa60161c910da50cdf88a58'},
+ {ticker:'CETX',cik:'1435064',accession:'0001493152-19-013047',filed_on:'2019-08-19',effective_date:'2019-06-13',ratio:8,expected_sha256:'de81d5f566506d3dc270eac916635f38161a40f986939d4d4b1c0af19b1a0b40'},
+]);
+
+export async function queueWatchlistHistoryBackfill(env,{hash,enqueue,dateOnlyAvailable}){
+ const marker='repair:'+WATCHLIST_HISTORY_VERSION;
+ if(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(marker).first())return;
+ const placeholders=WATCHLIST_CIKS.map(()=>'?').join(',');
+ const originals=(await env.DB.prepare('SELECT * FROM rs_history WHERE cik IN ('+placeholders+') ORDER BY cik,effective_date').bind(...WATCHLIST_CIKS).all()).results;
+ const at=new Date().toISOString();
+ const raw=JSON.stringify({version:WATCHLIST_HISTORY_VERSION,recorded_at:at,watchlist_ciks:WATCHLIST_CIKS,original_history_rows:originals,planned_filings:WATCHLIST_HISTORY_FILINGS,complete_history:false});
+ const key='review/repairs/'+await hash(raw)+'.json';
+ await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
+ for(const {ticker,cik,accession,filed_on,effective_date,ratio,expected_sha256} of WATCHLIST_HISTORY_FILINGS){
+  const url='https://www.sec.gov/Archives/edgar/data/'+cik+'/'+accession.replaceAll('-','')+'/'+accession+'.txt';
+  const payload={cik,accession,filed_on,published_at:dateOnlyAvailable(filed_on),url,expected_sha256,expected_effective_date:effective_date,reviewed_ratio:ratio,repair_version:WATCHLIST_HISTORY_VERSION};
+  await enqueue('history_filing',payload,ticker==='APRE'?14:5,'history-filing-review:'+WATCHLIST_HISTORY_VERSION+':'+accession);
+ }
+ const receipt=JSON.stringify({at,original_object_key:key,queued:WATCHLIST_HISTORY_FILINGS.length,complete_history:false});
+ await env.DB.prepare('INSERT OR IGNORE INTO rs_state VALUES(?,?,?)').bind(marker,receipt,at).run();
 }

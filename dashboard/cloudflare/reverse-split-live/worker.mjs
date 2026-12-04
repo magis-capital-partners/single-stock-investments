@@ -1,4 +1,4 @@
-import {completedSplitEvidence,queueReviewedHistoryRepair} from './split-history.mjs';
+import {completedSplitEvidence,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill} from './split-history.mjs';
 import {POLICY,DAY,etDay,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,scoreFundamentals,screen} from './core.mjs';
 import {shadowAPI} from './shadow-api.mjs';
 import {financialAPI} from './financials-api.mjs';
@@ -347,16 +347,20 @@ async function historyJob(env,p){
   const doc=await limitedFetch(env,historySearchURL(p.cik,{offset,start,end}),{maximum:5*1024*1024}),source=await archive(env,doc),page=historySearchPage(JSON.parse(source.text),p.cik,{offset,end});
   await env.DB.prepare('UPDATE rs_issuers SET history_status=? WHERE cik=?').bind(page.complete?'search_complete':'partial',p.cik).run();
   await state(env,'history_search:'+p.cik,JSON.stringify({version:HISTORY_SEARCH_VERSION,observed_at:stamp(),offset,total:page.total,complete:page.complete,source_sha256:source.hash,object_key:source.key,verified_prior_actions_are_separate:true}));
-  for(const row of page.filings){const payload={cik:p.cik,accession:row.accession,published_at:dateOnlyAvailable(row.filed),url:`https://www.sec.gov/Archives/edgar/data/${p.cik}/${row.accession.replaceAll('-','')}/${row.accession}.txt`};const id='history-filing:'+row.accession;await enqueue(env,'history_filing',payload,p.urgent?11:2,id);if(p.urgent)await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,11) WHERE id=? AND state='pending'").bind(id).run();}
+  for(const row of page.filings){const payload={cik:p.cik,accession:row.accession,filed_on:row.filed,published_at:dateOnlyAvailable(row.filed),url:`https://www.sec.gov/Archives/edgar/data/${p.cik}/${row.accession.replaceAll('-','')}/${row.accession}.txt`};const id='history-filing:'+row.accession;await enqueue(env,'history_filing',payload,p.urgent?11:2,id);if(p.urgent)await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,11) WHERE id=? AND state='pending'").bind(id).run();}
   if(page.next!==null)await enqueue(env,'history',{cik:p.cik,start,end,offset:page.next,urgent:!!p.urgent},p.urgent?12:3,'history:v2:'+p.cik+':'+end+':'+page.next);
 }
 async function historyFiling(env,p){
   const downloaded=await loadFilingDocuments(env,p,(url,options)=>limitedFetch(env,url,options)),captured=[];for(const doc of downloaded.documents)captured.push({...await archive(env,doc),url:doc.url});const source=captured[0],text=plain(filingText(downloaded.raw));
   // Only an explicit completed action, with a single bound date, establishes a prior split.
   if(p.expected_sha256&&source.hash!==p.expected_sha256)throw new Error('Reviewed historical source hash mismatch');
-  const completion=completedSplitEvidence(text,{published_at:p.published_at}),dates=completion.map(r=>r.date);
-  if(new Set(dates).size===1){const d=dates[0],record={cik:p.cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(p.cik+':'+d,p.cik,d,p.published_at,JSON.stringify(record)).run();
-    for(const r of (await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? AND effective_date>=?').bind(p.cik,etDay(Date.now())).all()).results)await enqueue(env,'rescore',{id:r.id},7,'history-rescore:'+p.accession+':'+r.id);
+  const header=downloaded.representation==='complete_submission'?downloaded.raw.slice(0,8192).split('<DOCUMENT>',1)[0]:'';
+  const filedOn=p.filed_on||/^FILED AS OF DATE:[ \t]*(\d{4})(\d{2})(\d{2})[ \t]*\r?$/m.exec(header)?.slice(1).join('-');
+  const completion=completedSplitEvidence(text,{published_at:p.published_at,filed_on:filedOn}),dates=completion.map(r=>r.date);
+  const uniqueDates=new Set(dates);
+  if(p.expected_effective_date&&(uniqueDates.size!==1||!uniqueDates.has(p.expected_effective_date)))throw new Error('Reviewed split date was not confirmed by the primary filing');
+  if(uniqueDates.size===1){const d=dates[0],record={cik:p.cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',ratio:p.reviewed_ratio,repair_version:p.repair_version,observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(p.cik+':'+d,p.cik,d,p.published_at,JSON.stringify(record)).run();
+    for(const r of (await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? AND effective_date>=?').bind(p.cik,etDay(Date.now())).all()).results)await enqueue(env,'rescore',{id:r.id},7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
   }
 }
 export async function reconcile(env){
@@ -403,6 +407,7 @@ export async function scheduled(event,env){
   if(env.COLLECTOR_MODE==='external_collector')await recoverReaderFailures(env,{hash:sha});
   if(env.COLLECTOR_MODE==='external_collector'){
     await queueAnnouncementRepairs(env);
+    await queueWatchlistHistoryBackfill(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),dateOnlyAvailable});
     await queueReviewedHistoryRepair(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'extended_primary_pdf.2026-11-10.v1',eligible:(error,row)=>['history-filing:0001015820-24-000069','history-filing:0001193125-22-108042'].includes(row.id)&&/Announcement PDF (?:exceeds byte limit|requires verified readable text)/.test(error||'')});
     await repairReviewedLargePdf(env);
