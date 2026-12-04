@@ -9,7 +9,9 @@ import pytest
 
 from _system.trading.rs_paper_executor import __main__ as cli, pilot, safety
 from _system.trading.rs_paper_executor.ibkr import LiveIBKR
-from _system.trading.rs_paper_executor.pilot_status import read_ticket
+from _system.trading.rs_paper_executor.pilot_status import candidate_status, read_ticket
+from _system.trading.rs_paper_executor.pilot_timing import entry_window
+from _system.trading.rs_paper_executor.policy import Calendar, Policy
 from _system.trading.rs_paper_executor import watchdog
 from _system.trading.rs_paper_executor.journal import Journal
 from _system.trading.rs_paper_executor.pilot_telemetry import alert_state
@@ -194,6 +196,105 @@ def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):
     assert ticket.launch() == 2
     assert ticket.broker.calls == ["listener", "connect", "snapshot", "disconnect"]
     assert ticket.broker.sent == []
+
+
+def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
+    candidate = ticket.operations["candidates"][0]
+    published = "2026-11-18T13:00:00Z"
+    received = "2026-11-18T13:01:31.670Z"
+    analyzed = "2026-11-18T13:01:58.385Z"
+    candidate.update(published_at=published, first_seen_at=received, publication_clock="timestamp",
+                     analyzed_at=analyzed, effective_date=candidate["action_day"],
+                     trading_date=candidate["action_day"], result="passes_screen")
+    candidate["checks"].update(fundamentals={"state": "pass"}, timing={"state": "pass"})
+    candidate["financials"]["score"] = 65
+    candidate["opening_research"] = {
+        "decision_id": "c" * 64, "completed_at": analyzed,
+        "source_sha256s": [candidate["source_sha256"]],
+    }
+    ticket.evidence["identities"]["TEST"]["at"] = analyzed
+    ticket.operations.update(generated_at=now, state_at=now)
+    ticket.broker.clock = now
+    for row in (ticket.broker.proof, ticket.broker.loan, ticket.broker.preview):
+        row["at"] = now
+    for path in (*ticket.root.rglob("heartbeat.json"), *ticket.root.rglob("book_margin_spx.json")):
+        path.write_text(json.dumps({**json.loads(path.read_text()), "ts": now}))
+    return candidate
+
+
+def test_preopen_research_reaches_the_supervised_ticket_once(ticket):
+    candidate = set_opening_case(ticket)
+    assert ticket.launch() == 0
+    assert [row["side"] for row in ticket.broker.sent] == ["SELL", "BUY"]
+    candidate.update(id="later:headline", published_at="2026-11-18T14:30:00Z",
+                     first_seen_at="2026-11-18T14:30:01Z")
+    assert ticket.launch() == 2  # Restarting with a duplicate cannot open another ticket.
+    assert ticket.broker.calls.count("connect") == 1
+
+
+@pytest.mark.parametrize("blocker", ["no_screen", "cutoff", "post_split", "unknown_status"])
+def test_opening_does_not_relax_any_entry_gate(ticket, blocker):
+    now = "2026-11-18T14:45:00Z" if blocker == "cutoff" else "2026-11-18T14:30:05Z"
+    candidate = set_opening_case(ticket, now=now)
+    if blocker == "no_screen":
+        candidate["opening_research"]["completed_at"] = "2026-11-18T14:30:00Z"
+    elif blocker == "post_split":
+        candidate["trading_date"] = "2026-11-18"
+    elif blocker == "unknown_status":
+        ticket.broker.proof["ssr"] = None
+    assert ticket.launch() == 0
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
+
+
+def test_pretrade_work_cannot_extend_the_opening_cutoff(ticket, monkeypatch, capsys):
+    set_opening_case(ticket, now="2026-11-18T14:44:55Z")
+
+    async def margin(conid, shares, price):
+        ticket.broker.clock = "2026-11-18T14:45:00Z"
+        return ticket.broker.preview
+
+    monkeypatch.setattr(ticket.broker, "margin", margin)
+    assert ticket.launch() == 2
+    assert "Pilot entry window expired" in capsys.readouterr().out
+    assert ticket.broker.calls.count("connect") == 1
+    assert ticket.broker.sent == []
+
+
+def test_later_headline_cannot_reset_an_unattempted_window_after_restart(ticket):
+    first = set_opening_case(ticket, now="2026-11-18T14:46:00Z")
+    ticket.operations["candidates"].append({**first, "id": "wire:duplicate",
+        "published_at": "2026-11-18T14:45:55Z", "first_seen_at": "2026-11-18T14:45:59Z"})
+    for _ in range(2):
+        assert ticket.launch() == 0
+    assert ticket.broker.calls == []
+
+
+@pytest.mark.parametrize("day", ["2026-12-04", "2026-12-05", "2026-11-26"])
+def test_friday_weekend_and_holiday_premarket_releases_have_no_window(day):
+    candidate = {"published_at": f"{day}T13:00:00Z", "first_seen_at": f"{day}T13:01:00Z",
+                 "publication_clock": "timestamp"}
+    with pytest.raises(safety.SafetyError):
+        entry_window(candidate, Calendar(), Policy())
+
+
+def test_opnw_observed_financial_conflict_blocks_its_thursday_open():
+    opnw = {
+        "id": "sec:0001214659-26-015043", "cik": "1104038", "ticker": "OPNW", "status": "scheduled",
+        "published_at": "2026-12-03T13:00:00Z", "first_seen_at": "2026-12-03T13:01:31.670Z",
+        "publication_clock": "timestamp", "first_analysis_at": "2026-12-03T13:01:58.385Z",
+        "effective_date": "2026-12-07", "trading_date": "2026-12-07", "ratio": 10,
+        "result": "needs_review", "financials": {"score": None, "status": "financial_source_conflict"},
+        "checks": {"announcement": {"state": "pass"}, "repeat": {"state": "pass"},
+                   "fundamentals": {"state": "unknown", "reason": "financial_source_conflict"}},
+    }
+    calendar, policy = Calendar(), Policy()
+    at_open = candidate_status(opnw, {}, {}, policy, calendar, "2026-12-03T14:30:00Z")
+    assert at_open["outcome"] == "blocked"
+    assert at_open["reason"] == "Filed financial sources conflict"
+    assert at_open["entry_deadline"] == "2026-12-03T14:45:00+00:00"
+    late = candidate_status(opnw, {}, {}, policy, calendar, "2026-12-03T14:45:00Z")
+    assert late["outcome"] == "expired" and late["reason"] == at_open["reason"]
 
 
 def test_unconfirmed_entry_cancellation_blocks_cover_and_preserves_liability(ticket, capsys):

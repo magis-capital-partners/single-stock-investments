@@ -25,10 +25,17 @@ export function publicPilotStatus(report) {
   ) return null;
   const ticket = report.ticket;
   return {
-    ...pick(report, "schema observed_at session_day account client_id target_notional max_names armed host_approved arm_reason policy_hash entry_window_seconds claims_directory_present watchdog_unit_present watchdog_state watchdog_checked_at broker_recovery_enabled"),
+    ...pick(report, "schema observed_at session_day account client_id target_notional max_names armed host_approved arm_reason policy_hash entry_window_seconds claims_directory_present watchdog_unit_present watchdog_state watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
     feed: pick(report.feed, "fresh receipt_verified generated_at state_at upload_completed_at received_at catalog_count recent_count"),
     evidence: pick(report.evidence, "approved_current borrow_current halt_clear_current ssr_clear_current"),
-    candidates: safeRows(report.candidates, "ticker company published_at first_seen_at effective_date score result", 40),
+    candidates: safeRows(report.candidates, "ticker company published_at first_seen_at first_analysis_at analyzed_at effective_date score result window opens_at entry_deadline outcome reason review_due_at qualified_at", 80),
+    ...(Array.isArray(report.sources_behind) ? {sources_behind: safeRows(report.sources_behind, "source last_success reason", 30)} : {}),
+    ...(Array.isArray(report.watchlist) ? {watchlist: safeRows(report.watchlist, "ticker financial_status financial_period financial_checked_at verified_prior_splits identity_ready", 20)} : {}),
+    ...(Array.isArray(report.reconciliation) ? {reconciliation: report.reconciliation.slice(0, 3).map(row => ({
+      ...pick(row, "day matched_candidates sec_index_status receipt_scope_truncated unmatched_count"),
+      seen_by: pick(row.seen_by, "issuer sec exchange"),
+      unmatched: safeRows(row.unmatched, "ticker source title received_at action_day reason", 20),
+    }))} : {}),
     ticket: {
       ...pick(ticket, "journal_present shares_short broker_confirmed_flat halted"),
       orders: safeRows(ticket?.orders, "ref conid ticker at side shares limit_price state filled", 60)
@@ -47,7 +54,9 @@ export async function onRequestGet(context) {
   }
   const bucket = context.env.RS_PILOT_EVIDENCE;
   if (!bucket) return privateJson({ error: "The NY4 report store is unavailable." }, 503);
-  const object = await bucket.get(PILOT_STATUS_KEY);
+  const day = new URL(context.request.url).searchParams.get("day");
+  if (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return privateJson({error: "Use a session date."}, 400);
+  const object = await bucket.get(day ? `pilot/ny4/daily/${day}.json` : PILOT_STATUS_KEY);
   if (!object) return privateJson({ mode: "live_pilot", snapshot: null });
   if (object.size > MAX_BYTES) return privateJson({ error: "The NY4 report exceeds its size limit." }, 503);
   let snapshot;
@@ -56,6 +65,8 @@ export async function onRequestGet(context) {
   } catch {
     return privateJson({ error: "The NY4 report is unreadable." }, 503);
   }
-  if (!snapshot) return privateJson({ error: "The NY4 report has an invalid identity." }, 503);
+  if (!snapshot || day && (snapshot.session_day !== day || snapshot.post_close_review !== true)) {
+    return privateJson({ error: "The NY4 report has an invalid identity." }, 503);
+  }
   return privateJson({ mode: "live_pilot", snapshot });
 }

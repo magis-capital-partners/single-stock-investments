@@ -7,7 +7,7 @@ from pathlib import Path
 import urllib.request
 import urllib.parse
 
-from .safety import SafetyError, fresh, timestamp
+from .safety import SafetyError, fresh, integer, number, timestamp
 
 
 def read_json(path):
@@ -56,72 +56,89 @@ def require_fresh_operations(operations, now):
         fresh(operations["state_at"], now, 120)
 
 
+def candidate_proposal(candidate, evidence, generated_at, now):
+    ticker = candidate.get("ticker")
+    checks = candidate.get("checks") or {}
+    financials = candidate.get("financials") or {}
+    if (candidate.get("status") != "scheduled" or candidate.get("implementation_conditions")
+            or checks.get("announcement", {}).get("state") != "pass"):
+        raise SafetyError("Selected, verified split terms required")
+    if checks.get("repeat", {}).get("state") != "pass":
+        raise SafetyError("Prior split is unverified")
+    if "financial_source_conflict" in (checks.get("fundamentals", {}).get("reason"), financials.get("status")):
+        raise SafetyError("Filed financial sources conflict")
+    identity = evidence.get("identities", {}).get(ticker)
+    if (not identity or candidate.get("cik") != identity.get("cik")
+            or not identity.get("source_sha256") or not identity.get("source_url")):
+        raise SafetyError("Verified stock contract mapping is missing")
+    fresh(identity.get("at"), now, 86400)
+    if timestamp(identity.get("valid_until")) < timestamp(now):
+        raise SafetyError("Stock contract mapping expired")
+    action_source = identity.get("action_source_sha256")
+    if not action_source or action_source not in {row.get("sha256") for row in candidate.get("source_urls", [])}:
+        raise SafetyError("Stock contract mapping lacks a verified announcement binding")
+    return {
+        "id": candidate["id"],
+        "action_id": identity.get("action_id", candidate["id"]),
+        "cik": candidate["cik"],
+        "ticker": ticker,
+        "expected_conid": identity.get("conid"),
+        "primary_exchange": identity.get("primary_exchange", ""),
+        "status": candidate["status"],
+        "ratio": identity.get("ratio"),
+        "action_day": identity.get("action_day"),
+        "instrument_type": identity.get("type"),
+        "currency": identity.get("currency"),
+        "identity_verified": identity.get("verified") is True,
+        "conditions_resolved": identity.get("conditions_resolved") is True,
+        "identity_known_at": identity.get("at"),
+        "terms_basis": identity.get("terms_basis"),
+        "terms_reviewed_at": (identity.get("proof", {}).get("review") or {}).get("reviewed_at"),
+        "source_sha256": action_source,
+        "first_analysis_at": candidate.get("first_analysis_at"),
+        "first_scored_at": candidate.get("first_scored_at"),
+        "first_scored_decision_id": candidate.get("first_scored_decision_id"),
+        "published_at": candidate.get("published_at"),
+        "publication_clock": candidate.get("publication_clock"),
+        "first_seen_at": candidate.get("first_seen_at"),
+        "terms_known_at": max(candidate.get("analyzed_at") or "", identity["at"]),
+        "history_known_at": candidate.get("analyzed_at"),
+        "financial_known_at": generated_at,
+        "ordinal_min": candidate.get("ordinal_min"),
+        "score": financials.get("score"),
+        "signal_count": financials.get("signal_count"),
+        "period": financials.get("period"),
+    }
+
+
 def proposals(operations, evidence, now):
     require_fresh_operations(operations, now)
     result = []
     for candidate in operations.get("candidates", []):
-        ticker = candidate.get("ticker")
-        identity = evidence.get("identities", {}).get(ticker)
-        if not identity or candidate.get("cik") != identity.get("cik"):
-            continue
-        if not identity.get("source_sha256") or not identity.get("source_url"):
-            continue
         try:
-            fresh(identity.get("at"), now, 86400)
-            if timestamp(identity.get("valid_until")) < timestamp(now):
-                continue
-        except SafetyError:
+            result.append(candidate_proposal(candidate, evidence, operations["generated_at"], now))
+        except (AttributeError, KeyError, TypeError, ValueError):
             continue
-        checks = candidate.get("checks", {})
-        financials = candidate.get("financials", {})
-        if (
-            checks.get("announcement", {}).get("state") != "pass"
-            or checks.get("repeat", {}).get("state") != "pass"
-        ):
-            continue
-        if candidate.get("status") != "scheduled" or candidate.get(
-            "implementation_conditions"
-        ):
-            continue
-        sources = candidate.get("source_urls", [])
-        if not sources:
-            continue
-        action_source = identity.get("action_source_sha256")
-        if not action_source or action_source not in {
-            x.get("sha256") for x in sources
-        }:
-            continue
-        # Reviewed mapping is a new dated input; it never upgrades an old quote
-        # or rewrites the saved candidate/decision in Box R's immutable ledger.
-        result.append(
-            {
-                "id": candidate["id"],
-                "action_id": identity.get("action_id", candidate["id"]),
-                "cik": candidate["cik"],
-                "ticker": ticker,
-                "expected_conid": identity.get("conid"),
-                "primary_exchange": identity.get("primary_exchange", ""),
-                "status": candidate["status"],
-                "ratio": identity.get("ratio"),
-                "action_day": identity.get("action_day"),
-                "instrument_type": identity.get("type"),
-                "currency": identity.get("currency"),
-                "identity_verified": identity.get("verified") is True,
-                "conditions_resolved": identity.get("conditions_resolved") is True,
-                "identity_known_at": identity.get("at"),
-                "source_sha256": action_source,
-                "first_analysis_at": candidate.get("first_analysis_at"),
-                "first_scored_at": candidate.get("first_scored_at"),
-                "first_scored_decision_id": candidate.get("first_scored_decision_id"),
-                "published_at": candidate.get("published_at"),
-                "first_seen_at": candidate.get("first_seen_at"),
-                "terms_known_at": max(candidate.get("analyzed_at", ""), identity["at"]),
-                "history_known_at": candidate.get("analyzed_at"),
-                "financial_known_at": operations["generated_at"],
-                "ordinal_min": candidate.get("ordinal_min"),
-                "score": financials.get("score"),
-                "signal_count": financials.get("signal_count"),
-                "period": financials.get("period"),
-            }
-        )
     return result
+
+
+def require_eligibility(proof, now, conid, max_age, *, require_ssr_clear=True):
+    if proof.get("conid") != conid:
+        raise SafetyError("Halt and SSR evidence for the verified contract is missing")
+    if proof.get("complete") is not True or proof.get("source_verified") is not True:
+        raise SafetyError("fresh eligibility source required")
+    fresh(proof.get("at"), now, max_age)
+    if proof.get("halted") is not False or require_ssr_clear and proof.get("ssr") is not False:
+        raise SafetyError("halt/SSR unknown or restricted")
+
+
+def require_local_market_evidence(proposal, evidence, now, policy):
+    conid = integer(proposal.get("expected_conid"), "reviewed contract", minimum=1)
+    require_eligibility(evidence.get("eligibility", {}).get(str(conid), {}), now, conid, policy.evidence_age_seconds)
+    borrow = evidence.get("borrow", {}).get(str(conid), {})
+    if borrow.get("conid") != conid:
+        raise SafetyError("Borrow evidence for the verified contract is missing")
+    fresh(borrow.get("at"), now, policy.borrow_age_seconds)
+    integer(borrow.get("available_shares"), "borrow quantity", minimum=1)
+    if number(borrow.get("apr"), "borrow APR", minimum=0) > policy.max_borrow_apr:
+        raise SafetyError("borrow APR exceeds policy")

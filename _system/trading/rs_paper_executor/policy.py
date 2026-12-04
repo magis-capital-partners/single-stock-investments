@@ -125,6 +125,10 @@ class Calendar:
             / "dashboard/cloudflare/reverse-split-live/sessions.json"
         )
         self.rows = json.loads(Path(path).read_text(encoding="utf-8"))["sessions"]
+        self.by_day = {row["day"]: row for row in self.rows}
+
+    def for_day(self, day):
+        return self.by_day.get(day)
 
     def session(self, now):
         at = timestamp(now)

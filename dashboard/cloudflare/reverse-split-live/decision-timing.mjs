@@ -1,3 +1,48 @@
+import {easternTime, etDay, POLICY} from './core.mjs';
+import {sessions} from './shadow-core.mjs';
+
+const sessionsByDay = new Map(sessions.map(session => [session.day, session]));
+const clock = value => Date.parse(value ?? '');
+const terms = row => [row.cik, row.ticker, row.ratio, row.effective_date, row.legal_effective_date, row.trading_date];
+const primary = new Set(['complete_submission', 'official_primary_report_and_exhibits', 'original_release']);
+
+function passed(row) {
+  return row.status === 'scheduled' && row.result === 'passes_screen' && !row.metadata_error &&
+    !row.implementation_conditions?.length && !row.multiple_securities &&
+    row.financials?.status !== 'financial_source_conflict' &&
+    row.checks?.fundamentals?.reason !== 'financial_source_conflict' &&
+    Number.isFinite(row.financials?.score) && row.financials.score >= POLICY.minimum_score &&
+    Number.isInteger(row.financials?.signal_count) && row.financials.signal_count >= POLICY.minimum_signals &&
+    ['announcement', 'repeat', 'fundamentals', 'timing'].every(key => row.checks?.[key]?.state === 'pass');
+}
+
+export function openingResearch(db, event, now) {
+  if (event.publication_clock !== 'timestamp' || !Number.isFinite(clock(event.published_at)) || !passed(event)) return null;
+  const day = etDay(event.published_at), session = sessionsByDay.get(day), received = clock(event.first_seen_at);
+  if (!session || new Date(day + 'T12:00:00Z').getUTCDay() === 5 ||
+      !(clock(event.published_at) >= clock(easternTime(day, '04:00:00')) &&
+        clock(event.published_at) < clock(session.open) && received < clock(session.open))) return null;
+
+  // The last decision at the cutoff wins, including a conflict that followed a pass.
+  const row = db.prepare(`SELECT id,recorded_at,payload FROM rs_decisions WHERE event_id=? AND policy=?
+    AND julianday(recorded_at)>=julianday(?) AND julianday(recorded_at)<julianday(?) AND julianday(recorded_at)<=julianday(?)
+    ORDER BY julianday(recorded_at) DESC,id DESC LIMIT 1`)
+    .get(event.id, POLICY.id, event.first_seen_at, session.open, now);
+  if (!row) return null;
+  const prior = JSON.parse(row.payload);
+  if (!passed(prior) || JSON.stringify(terms(prior)) !== JSON.stringify(terms(event))) return null;
+  const currentHashes = new Set((event.sources ?? []).map(source => source.sha256));
+  const source_sha256s = [...new Set((prior.sources ?? []).filter(source =>
+    primary.has(source.representation) && currentHashes.has(source.sha256) && /^[a-f0-9]{64}$/.test(source.sha256)
+  ).map(source => source.sha256))];
+  return source_sha256s.length ? {decision_id: row.id, completed_at: row.recorded_at, source_sha256s} : null;
+}
+
+export function observedEntryDeadline(event) {
+  const earliest = Math.min(clock(event.first_seen_at), clock(event.published_at));
+  return event.publication_clock === 'timestamp' && Number.isFinite(earliest) ? new Date(earliest + 900_000).toISOString() : null;
+}
+
 // Initial score timing comes from immutable decisions, never a later rescore.
 export function decisionTiming(db,event,now=new Date().toISOString()){
  const received=Date.parse(event.first_seen_at);if(!Number.isFinite(received))return {first_analysis_at:null,first_scored_at:null,receipt_to_analysis_seconds:null,receipt_to_filters_seconds:null,first_scored_decision_id:null};

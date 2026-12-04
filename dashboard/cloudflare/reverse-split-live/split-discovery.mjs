@@ -1,7 +1,8 @@
-import {decode, iso, parseFeed} from './core.mjs';
+import {decode, etDay, iso, parseFeed} from './core.mjs';
 import {AUTO_TERMS_POLICY, nasdaqNoticeTerms, reviewSplitTerms} from './split-review.mjs';
 import {ISSUER_NEWSROOMS} from './issuer-newsrooms.mjs';
-import {discoveryRaces, recordDiscovery} from './discovery-clock.mjs';
+import {discoveryRaces, reconcileDiscovery, recordDiscovery} from './discovery-clock.mjs';
+import {sessions} from './shadow-core.mjs';
 
 const NASDAQ_HOST = 'www.nasdaqtrader.com';
 export const NASDAQ_ECA_URL = 'https://www.nasdaqtrader.com/rss.aspx?feed=currentheadlines&categorylist=105';
@@ -111,8 +112,10 @@ export function splitDiscoveryEvidence(db, events, candidates, now) {
     .all(latest).map(row=>JSON.parse(row.payload));
   const approvals=db.prepare("SELECT event_id,created_at,payload FROM rs_alerts WHERE kind='automatic_split_terms_approval' AND created_at>=? ORDER BY created_at DESC LIMIT 20")
     .all(latest).map(row=>({...row,payload:JSON.parse(row.payload)}));
+  const days=sessions.filter(session=>session.day<=etDay(now)).slice(-2).map(session=>session.day);
   return {mode:approvalEnabled?'automatic_terms_approval':'review_only',approval_enabled:approvalEnabled,
-    sec_alerts:sec,exchange,newsrooms,newsroom_alerts:newsroomAlerts,races:discoveryRaces(db,events,now,exchange),recent_approvals:approvals};
+    sec_alerts:sec,exchange,newsrooms,newsroom_alerts:newsroomAlerts,races:discoveryRaces(db,events,now,exchange),
+    recent_approvals:approvals,reconciliation:reconcileDiscovery(db,events,days,now)};
 }
 
 export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument, now = () => new Date().toISOString()}) {

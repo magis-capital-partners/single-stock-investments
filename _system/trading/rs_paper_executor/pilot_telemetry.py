@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -122,6 +122,17 @@ def alert_state(report):
         return "RS pilot completed. IBKR confirmed the ticket flat."
     if ticket.get("orders"):
         return "RS pilot has live order activity. Check the SSI Execution tab for the ticket."
+    due = [row for row in report.get("candidates", []) if row.get("review_due_at")]
+    if due:
+        names = ", ".join(sorted({row.get("ticker") or "Unmapped issuer" for row in due})[:8])
+        return f"RS review due within five minutes for {names}. Check SSI Execution for the remaining checks."
+    if not report.get("post_close_review") and (report.get("feed") or {}).get("fresh") is False:
+        return "RS announcement feed is overdue. Check SSI Execution for the saved and received times."
+    if not report.get("post_close_review") and report.get("sources_behind"):
+        names = ", ".join(sorted({row["source"] for row in report["sources_behind"]})[:8])
+        return f"RS sources need attention. Check SSI Execution for {names}."
+    if (report.get("post_close_review") and any(row.get("unmatched_count", 0) for row in report.get("reconciliation", []))):
+        return "RS daily reconciliation found unmatched source notices. Review SSI Execution."
     if report.get("armed") is True:
         return "RS pilot armed for the approved session. Check SSI for gates and ticket status."
 
@@ -160,19 +171,26 @@ def publish(body, *, token, account, opener=None):
     if not token or account != ACCOUNT:
         raise ValueError("Pilot report publisher lacks the expected R2 credentials")
     endpoint = (f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/"
-                f"single-stock-reverse-splits-evidence/objects/{KEY}")
+                "single-stock-reverse-splits-evidence/objects/")
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
     opener = opener or build_opener(NoRedirect)
-    try:
-        with opener.open(Request(endpoint, headers=headers), timeout=12) as current:
-            if checked(current.read(MAX_BYTES + 1), current=False)[1] >= proposed:
-                return False
-    except HTTPError as error:
-        if error.code != 404:
-            raise
-    with opener.open(Request(endpoint, data=body, headers=headers, method="PUT"), timeout=12) as result:
-        if not 200 <= result.status < 300:
-            raise OSError("Pilot report was not acknowledged")
+    def put(key, *, once=False):
+        try:
+            with opener.open(Request(endpoint + key, headers=headers), timeout=12) as current:
+                if checked(current.read(MAX_BYTES + 1), current=False)[1] >= proposed or once:
+                    return False
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+        with opener.open(Request(endpoint + key, data=body, headers=headers, method="PUT"), timeout=12) as result:
+            if not 200 <= result.status < 300:
+                raise OSError("Pilot report was not acknowledged")
+        return True
+
+    if report.get("post_close_review") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", report.get("session_day", "")):
+        put(f"pilot/ny4/daily/{report['session_day']}.json", once=True)
+    if not put(KEY):
+        return False
     print(json.dumps({"pilot_report_uploaded": report["observed_at"], "bytes": len(body)}))
     return True
 
@@ -181,11 +199,16 @@ def send(*, force=False):
     # The receiver and uploader use the stand-alone script and import no RS
     # broker or market data dependencies.
     from .pilot_status import snapshot
+    from .pilot_timing import ET
     from .policy import Calendar
+    from .safety import timestamp
 
-    now = datetime.now(timezone.utc).isoformat()
-    if not force and Calendar().session(now) is None:
-        return
+    at = datetime.now(timezone.utc)
+    now = at.isoformat()
+    if not force:
+        session = Calendar().for_day(at.astimezone(ET).date().isoformat())
+        if not session or not timestamp(session["open"]) - timedelta(minutes=25) <= at < timestamp(session["close"]) + timedelta(minutes=12):
+            return
     report = snapshot(
         "/etc/rs-live/config.json", "/var/lib/rs-feed-check/feed/operations.json",
         "/var/lib/rs-feed-check/evidence.json", "/var/lib/rs-live/state.sqlite", now,

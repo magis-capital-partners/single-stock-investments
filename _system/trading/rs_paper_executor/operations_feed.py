@@ -439,3 +439,22 @@ def cadence_report(directory, day):
         "note": "Intervals are between the producer's own generated_at clocks; the fetcher "
                 "polls every few seconds, so a publication shorter than the poll can be missed.",
     }
+
+
+def main():
+    """Run the read-only feed during the pilot observation session."""
+    import argparse
+
+    from .pilot_timing import observation_deadline
+    from .policy import Calendar
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--feed-dir", required=True)
+    args = parser.parse_args()
+    end = observation_deadline(Calendar(), utc_now())
+    if end:
+        run_fetcher(R2Object.from_env(), args.feed_dir, stop=lambda: timestamp(utc_now()) >= end)
+
+
+if __name__ == "__main__":
+    main()

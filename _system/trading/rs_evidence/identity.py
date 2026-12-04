@@ -25,9 +25,7 @@ What stays a decision (``terms_mode``, owner's call; default ``owner_review``):
   shadow refusal histogram names the missing review.
 * ``box_r_auto`` accepts Box R's own extraction: ``status: scheduled``, both
   announcement and repeat checks pass, no implementation conditions, and a
-  single-valued ``ratio`` in the candidate. Box R computes that ratio but does
-  not yet export it in ``operations.json``; until it does, auto rows have no
-  ratio and the executor refuses them.
+  single-valued ``ratio`` in the candidate.
 
 Every row the producer writes is new dated evidence. A row whose content is
 unchanged keeps its first ``at``, so ``at`` truthfully says when the mapping
@@ -53,6 +51,8 @@ from __future__ import annotations
 from datetime import timedelta
 import re
 
+from _system.trading.rs_paper_executor.pilot_timing import entry_window
+from _system.trading.rs_paper_executor.policy import Policy
 from _system.trading.rs_paper_executor.safety import (
     PROTECTED_SYMBOLS,
     SafetyError,
@@ -200,8 +200,16 @@ def _instrument(candidate, refs):
     return fields, refusals, used
 
 
+def watchlist_identity_status(operations, refs):
+    status = []
+    for candidate in operations.get("watchlist") or []:
+        _, refusals, _ = _instrument(candidate, refs)
+        status.append({"ticker": candidate["ticker"], "identity_ready": not refusals, "refusals": refusals})
+    return status
+
+
 def build_identities(operations, refs, reviews, now, *, terms_mode, previous=None,
-                     lookback_seconds=3600):
+                     lookback_seconds=3600, opening_calendar=None):
     """Return ``(rows, report)``: rows keyed by ticker for the evidence file."""
     if terms_mode not in TERMS_MODES:
         raise SafetyError("unknown terms mode")
@@ -214,6 +222,7 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         reverse=True,  # one row per ticker: the newest candidate wins
     )
     duplicates = duplicate_records(candidates)
+    opening_policy = Policy()
     for candidate in candidates:
         ticker = candidate.get("ticker")
         if not isinstance(ticker, str) or not SYMBOL.fullmatch(ticker):
@@ -222,7 +231,11 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
             continue
         try:
             if timestamp(candidate.get("first_seen_at")) < horizon:
-                continue
+                if opening_calendar is None:
+                    continue
+                window = entry_window(candidate, opening_calendar, opening_policy)
+                if window.kind != "premarket" or window.expired(now):
+                    continue
         except SafetyError:
             continue
         sources = [
@@ -263,6 +276,8 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
             "conditions_resolved": box_ok,
         }
         review = reviews.match(candidate) if reviews is not None else None
+        opening_sources = (candidate.get("opening_research") or {}).get("source_sha256s") or []
+        primary_source = next((digest for digest in opening_sources if digest in sources), sources[0])
         if review is not None:
             terms, basis = (
                 {
@@ -313,7 +328,7 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
             "publication_clock": clock,
             "ratio": terms["ratio"],
             "action_day": terms["action_day"],
-            "action_source_sha256": sources[0],
+            "action_source_sha256": review["action_source_sha256"] if review else primary_source,
             "conditions_resolved": terms["conditions_resolved"] is True and verified,
             "terms_basis": basis,
             "proposed_terms": proposed,

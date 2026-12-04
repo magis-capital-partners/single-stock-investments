@@ -1,5 +1,5 @@
-import {completedSplitEvidence,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill} from './split-history.mjs';
-import {POLICY,DAY,etDay,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,scoreFundamentals,screen} from './core.mjs';
+import {completedSplitEvidence,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
+import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,scoreFundamentals,screen} from './core.mjs';
 import {shadowAPI} from './shadow-api.mjs';
 import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
@@ -190,6 +190,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
   previous ||= await env.DB.prepare('SELECT * FROM rs_events WHERE id=?').bind(event.id).first();
   if(previous){
     const old=JSON.parse(previous.payload),latest=old.latest_publication_at||old.published_at;
+    const original=[old,event].filter(row=>row.published_at).sort((a,b)=>Date.parse(a.published_at)-Date.parse(b.published_at))[0];
     const older=event.published_at&&latest&&(event.published_at<latest||(old.status==='cancelled'&&event.published_at<=latest));
     event={
       ...old,...event,
@@ -197,7 +198,8 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
         legal_effective_date:old.legal_effective_date??null,trading_date:old.trading_date??null,
         implementation_conditions:old.implementation_conditions||[],primary_content_complete:old.primary_content_complete??null,
         issuer_disclosure:old.issuer_disclosure??null}:{}),
-      id:previous.id,first_seen_at:old.first_seen_at,published_at:[old.published_at,event.published_at].filter(Boolean).sort()[0]||null,
+      id:previous.id,first_seen_at:[old.first_seen_at,event.first_seen_at].filter(Boolean).sort()[0],
+      published_at:original?.published_at??null,publication_clock:original?.publication_clock??'unknown',
       latest_publication_at:[latest,event.published_at].filter(Boolean).sort().at(-1)||null,
       sources:[...(old.sources||[]),...(event.sources||[])].filter((r,i,a)=>a.findIndex(x=>x.url===r.url&&x.sha256===r.sha256)===i),
     };
@@ -205,7 +207,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
   const now=stamp();
   if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
   // Persist detection before external enrichment: even an outage cannot hide a company.
-  const {revision}=await env.DB.prepare("INSERT INTO rs_events(id,cik,ticker,company,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET effective_date=excluded.effective_date,payload=excluded.payload,revision=rs_events.revision+1 RETURNING revision").bind(event.id,event.cik||null,event.ticker||null,event.company||null,event.effective_date,event.published_at,event.first_seen_at,JSON.stringify(event)).first();
+  const {revision}=await env.DB.prepare("INSERT INTO rs_events(id,cik,ticker,company,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET effective_date=excluded.effective_date,published_at=excluded.published_at,first_seen_at=excluded.first_seen_at,payload=excluded.payload,revision=rs_events.revision+1 RETURNING revision").bind(event.id,event.cik||null,event.ticker||null,event.company||null,event.effective_date,event.published_at,event.first_seen_at,JSON.stringify(event)).first();
   if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
   let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null;
   if(event.cik){try{const {row,submissions}=await issuer(env,event.cik);event.company ||= row.company;event.ticker ||= row.ticker;if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);event.multiple_securities=(submissions.tickers||[]).length>1;f=await financials(env,event.cik,now,refresh);prior=(await env.DB.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?').bind(event.cik,etDay(now)).all()).results.map(r=>JSON.parse(r.payload));await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);}catch(e){metadataError=e.message;f={...f,status:'financial_source_unavailable',error:e.message};}}
@@ -408,6 +410,20 @@ export async function scheduled(event,env){
   if(env.COLLECTOR_MODE==='external_collector'){
     await queueAnnouncementRepairs(env);
     await queueWatchlistHistoryBackfill(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),dateOnlyAvailable});
+    const now=stamp(),day=etDay(now);
+    if(await state(env,'watchlist_preparation_day')!==day){
+      for(const {cik} of WATCHLIST){
+        const history=JSON.parse(await state(env,'history_search:'+cik)||'null');
+        if(!history?.complete||Date.parse(now)-Date.parse(history.observed_at)>7*DAY){
+          await queueHistorySearch(env,{cik},(kind,p,priority,id)=>enqueue(env,kind,p,priority,id),now);
+        }
+      }
+      await state(env,'watchlist_preparation_day',day);
+    }
+    if(Date.parse(now)>=Date.parse(easternTime(day,'04:00:00'))&&await state(env,'daily_source_reconcile')!==day){
+      await enqueue(env,'reconcile',{day},2,'daily-reconcile:'+day);
+      await state(env,'daily_source_reconcile',day);
+    }
     await queueReviewedHistoryRepair(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'extended_primary_pdf.2026-11-10.v1',eligible:(error,row)=>['history-filing:0001015820-24-000069','history-filing:0001193125-22-108042'].includes(row.id)&&/Announcement PDF (?:exceeds byte limit|requires verified readable text)/.test(error||'')});
     await repairReviewedLargePdf(env);
