@@ -19,15 +19,61 @@ export function checkpointObjectKey(receipt){
  if(!match||match[1]!==digest||match[2]!==receipt.generation||Boolean(match[3])!==Boolean(receipt.compression))throw new Error('Invalid checkpoint object identity');
  return key;
 }
+const SINGLE_PUT_LIMIT=256*1024*1024;
+const CHECKPOINT_PART_BYTES=96*1024*1024;
+const MAX_STORED_BYTES=2*1024*1024*1024+16*1024*1024;
+const MAX_PARTS=64;
+const checkpointPartKey=(key,index)=>key+'.part-'+String(index).padStart(4,'0');
+function checkpointObjectKeys(receipt){
+ const key=checkpointObjectKey(receipt),partBytes=receipt.part_bytes;
+ if(partBytes===undefined)return [key];
+ const stored=receipt.stored_bytes,count=Math.ceil(stored/partBytes);
+ if(!GENERATION_KEY.test(key)||receipt.compression!=='gzip'||!Number.isSafeInteger(stored)||
+    stored>MAX_STORED_BYTES||!Number.isSafeInteger(partBytes)||partBytes<1||
+    partBytes>CHECKPOINT_PART_BYTES||count<2||count>MAX_PARTS)throw new Error('Invalid checkpoint parts');
+ return Array.from({length:count},(_,index)=>checkpointPartKey(key,index));
+}
+
+function checkpointDigestKey(receipt){
+ const key=checkpointObjectKey(receipt);
+ if(!GENERATION_KEY.test(key)||receipt.compression!=='gzip'||receipt.format||
+    !/^[a-f0-9]{64}$/.test(receipt.block_digests_sha256||''))throw new Error('Invalid full checkpoint digest index');
+ return key+'.blocks';
+}
+async function readCheckpointDigests(storage,receipt){
+ const object=await storage.get(checkpointDigestKey(receipt),{signal:AbortSignal.timeout(12000)});
+ if(!object)throw new Error('Full checkpoint digest index is unavailable');
+ const encoded=Buffer.from(await object.arrayBuffer()),count=Math.ceil(receipt.bytes/COMPACT_BLOCK_BYTES);
+ if(!Number.isSafeInteger(count)||count<1||count>32768||encoded.length!==count*32||
+    createHash('sha256').update(encoded).digest('hex')!==receipt.block_digests_sha256)throw new Error('Full checkpoint digest index checksum mismatch');
+ return Array.from({length:count},(_,index)=>encoded.toString('hex',index*32,(index+1)*32));
+}
+
 const previousReceipt=receipt=>receipt?Object.fromEntries(Object.entries(receipt).filter(([key])=>key!=='previous')):null;
-const receiptKeys=receipt=>new Set([receipt?.key,receipt?.base?.key,receipt?.previous?.key,receipt?.previous?.base?.key].filter(Boolean));
+const receiptKeys=receipt=>new Set([receipt,receipt?.base,receipt?.previous,receipt?.previous?.base]
+  .filter(value=>value?.key).flatMap(value=>[
+    ...checkpointObjectKeys(value),
+    ...(value.block_digests_sha256?[checkpointDigestKey(value)]:[]),
+  ]));
 function cleanup(dir){const target=realpathSync(dir),parent=realpathSync(tmpdir()),equal=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;if(!equal(dirname(target),parent)||!basename(target).startsWith('reverse-split-'))throw new Error('Unsafe collector temporary directory');rmSync(target,{recursive:true,force:true});}
 
-async function readCheckpoint(storage,receipt){
+export async function readCheckpoint(storage,receipt){
   async function get(value){
-    const object=await storage.get(checkpointObjectKey(value));
-    if(!object)throw new Error('Committed collector checkpoint is unavailable');
-    return new Uint8Array(await object.arrayBuffer());
+    const keys=checkpointObjectKeys(value);
+    if(keys.length===1){
+      const object=await storage.get(keys[0]);
+      if(!object)throw new Error('Committed collector checkpoint is unavailable');
+      return new Uint8Array(await object.arrayBuffer());
+    }
+    const stored=Buffer.allocUnsafe(value.stored_bytes);
+    for(const [index,key] of keys.entries()){
+      const object=await storage.get(key);
+      if(!object)throw new Error('Committed collector checkpoint part is unavailable');
+      const bytes=new Uint8Array(await object.arrayBuffer()),offset=index*value.part_bytes;
+      if(bytes.length!==Math.min(value.part_bytes,stored.length-offset))throw new Error('Checkpoint part length mismatch');
+      stored.set(bytes,offset);
+    }
+    return stored;
   }
   if(!receipt.format)return restoreCheckpoint(await get(receipt),receipt);
   const base=receipt.base;
@@ -57,7 +103,9 @@ async function confirmTimedOutUpload(env,key,body,delta){
 export function localAdapter(db){const make=(sql,args=[])=>({bind:(...values)=>make(sql,values),first:async()=>db.prepare(sql).get(...args)||null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {prepare:sql=>make(sql),batch:async statements=>{db.exec('BEGIN');try{const rows=[];for(const s of statements)rows.push(await s.run());db.exec('COMMIT');return rows;}catch(e){db.exec('ROLLBACK');throw e;}}};}
 
 // Keep one committed local image for refreshes, which evaluate only already-durable state.
-export async function openCheckpoint(env,{retainDurableBytes=false,operationsOptions={},publishOperationsFromFull=true,prepareOperations=null,writeDeltas=false,workingDirectory=null}={}){
+export async function openCheckpoint(env,{retainDurableBytes=false,operationsOptions={},publishOperationsFromFull=true,prepareOperations=null,writeDeltas=false,workingDirectory=null,maxCheckpointPutBytes=SINGLE_PUT_LIMIT}={}){
+  if(!Number.isSafeInteger(maxCheckpointPutBytes)||maxCheckpointPutBytes<1||maxCheckpointPutBytes>SINGLE_PUT_LIMIT)
+    throw new Error('Invalid checkpoint PUT size limit');
   const remote=env.controlDB,dir=mkdtempSync(join(tmpdir(),'reverse-split-'));
   let file=join(dir,'research.sqlite'),workingCopy=null,db,receipt,receiptValue,publicationTask=null,latestSnapshot=null,deferDerived=false,saving=Promise.resolve(),durable=null,refreshPointer=false,pruneTask=null,fullBase=null;
   const pruneQueue=new Set(),pruneStop=new AbortController();
@@ -148,6 +196,15 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     }
     const preparationStarted=Date.now(),parent=receipt,encoded=image?await compressCheckpoint(image):null;
     const compressionCompleted=Date.now(),digest=encoded?.sha256??rawDigest,length=image?.length??bytes.length;
+    const base=parent?.format?parent.base:parent;
+    if(writeDeltas&&encoded&&base?.block_digests_sha256&&fullBase?.receipt.key!==base.key){
+      try{
+        const digests=await readCheckpointDigests(env.EVIDENCE,base);
+        fullBase={receipt:previousReceipt(base),digests};
+      }catch(error){
+        console.error(JSON.stringify({event:'checkpoint_base_recovery_failed',error:error.message}));
+      }
+    }
     const compatibleBase=fullBase&&(parent?.key===fullBase.receipt.key||parent?.base?.key===fullBase.receipt.key);
     const delta=writeDeltas&&encoded&&compatibleBase?encodeCheckpointDelta(encoded,fullBase.digests):null;
     const payload=delta||(encoded&&assembleCheckpoint(encoded));
@@ -159,6 +216,10 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     if(parent)next.previous=previousReceipt(parent);
     env.assertCollectorLease?.();
     const body=payload?.stored||bytes;
+    if(encoded&&body.length>maxCheckpointPutBytes)next.part_bytes=Math.min(CHECKPOINT_PART_BYTES,maxCheckpointPutBytes);
+    const indexBytes=!delta&&writeDeltas&&encoded?Buffer.from(encoded.blocks.map(block=>block.digest).join(''),'hex'):null;
+    if(indexBytes)next.block_digests_sha256=createHash('sha256').update(indexBytes).digest('hex');
+    const uploadKeys=checkpointObjectKeys(next),uploaded=[];
     // A small delta should not occupy the save path for a full archive's
     // timeout. Allow ten seconds of overhead plus transfer at 8 MB/s.
     const transferTimeoutMs=delta?Math.min(uploadTimeoutMs,10000+Math.ceil(body.length/8000000)*1000):uploadTimeoutMs;
@@ -166,16 +227,26 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     let uploadCompleted,uploadTimeoutAt=null;
     const uploadStarted=Date.now();
     try{
-      try{
-        await env.EVIDENCE.put(key,body,{httpMetadata:{contentType:encoded?'application/gzip':'application/vnd.sqlite3'},urgent:true,signal:AbortSignal.timeout(transferTimeoutMs)});
-      }catch(error){
-        if(!['TimeoutError','AbortError'].includes(error.name)||!env.EVIDENCE.stat)throw error;
-        uploadTimeoutAt=Date.now();
-        if(!await confirmTimedOutUpload(env,key,body,Boolean(delta)))throw error;
+      const upload=async(objectKey,part,contentType)=>{
+        env.assertCollectorLease?.();
+        try{
+          await env.EVIDENCE.put(objectKey,part,{httpMetadata:{contentType},urgent:true,signal:AbortSignal.timeout(transferTimeoutMs)});
+        }catch(error){
+          if(!['TimeoutError','AbortError'].includes(error.name)||!env.EVIDENCE.stat)throw error;
+          uploadTimeoutAt??=Date.now();
+          if(!await confirmTimedOutUpload(env,objectKey,part,Boolean(delta)))throw error;
+        }
+        uploaded.push(objectKey);
+      };
+      for(const [index,objectKey] of uploadKeys.entries()){
+        const part=next.part_bytes?body.subarray(index*next.part_bytes,(index+1)*next.part_bytes):body;
+        await upload(objectKey,part,next.part_bytes?'application/octet-stream':encoded?'application/gzip':'application/vnd.sqlite3');
       }
+      if(indexBytes)await upload(checkpointDigestKey(next),indexBytes,'application/octet-stream');
       uploadCompleted=Date.now();
       await commitPointer(next,at);
     }catch(error){
+      if((next.part_bytes||indexBytes)&&!uploadCompleted&&env.EVIDENCE.delete)for(const uploadedKey of uploaded)pruneCheckpoint(uploadedKey);
       operations.record({event:'checkpoint_failed',at:new Date().toISOString(),state_at:at,generation,phase:uploadCompleted?'pointer':'upload',error_type:error.name,upload_started_at:new Date(uploadStarted).toISOString(),upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),transfer_timeout_ms:transferTimeoutMs,stored_bytes:body.length,storage_format:storageFormat});
       throw error;
     }
@@ -185,7 +256,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     // Keep both restorable generations and any full image either depends on.
     const retained=receiptKeys(next);
     if(env.EVIDENCE.delete)for(const obsolete of receiptKeys(parent)){
-      if(GENERATION_KEY.test(obsolete)&&!retained.has(obsolete))pruneCheckpoint(obsolete);
+      if(GENERATION_KEY.test(obsolete.replace(/(?:\.part-\d{4}|\.blocks)$/,''))&&!retained.has(obsolete))pruneCheckpoint(obsolete);
     }
     return next;
   }

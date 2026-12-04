@@ -20,7 +20,7 @@ test('changed-block checkpoints restore the exact newer SQLite state from one re
   const signal=timeout(ms);budgets.set(signal,ms);return signal;
  });
  env.EVIDENCE.put=async(key,body,{signal}={})=>{
-  transfers.push({bytes:body.length,timeout:budgets.get(signal)});
+  if(!key.endsWith('.blocks'))transfers.push({bytes:body.length,timeout:budgets.get(signal)});
   return put(key,body);
  };
  const cp=await openCheckpoint(env,{writeDeltas:true});t.after(()=>cp.close());
@@ -77,6 +77,7 @@ test('checkpoint pruning keeps a full base while either retained generation depe
  await update.bind(randomBytes(1024*1024),2).run();
  const prior=await save(cp);
  assert.equal(prior.base.key,base.key);
+ assert.ok(objects.has(base.key+'.blocks'));
  assert.ok(objects.has(base.key));
  for(let id=1;id<=8;id++)await update.bind(randomBytes(1024*1024),id).run();
  const next=await save(cp);
@@ -89,6 +90,7 @@ test('checkpoint pruning keeps a full base while either retained generation depe
  assert.equal(latest.base.key,next.key);
  await new Promise(setImmediate);
  assert.equal(objects.has(base.key),false);
+ assert.equal(objects.has(base.key+'.blocks'),false);
  assert.equal(objects.has(prior.key),false);
  assert.ok(objects.has(next.key));
  assert.ok(objects.has(latest.key));
@@ -200,4 +202,70 @@ test('committed operations bytes become available before slow obsolete-object cl
  let arrived,release;const entered=new Promise(r=>{arrived=r;}),blocked=new Promise(r=>{release=r;});env.EVIDENCE.delete=async()=>{arrived();await blocked;};
  const pending=save(cp);await entered;
  try{const receipt=JSON.parse((await env.controlDB.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").first()).value);assert.notEqual(cp.durable().generation,old);assert.equal(cp.durable().generation,receipt.generation);}finally{release();await pending;}
+});
+
+test('a large full checkpoint crosses a request size limit using bounded objects and survives a clean restore',async t=>{
+ const {env,objects,remote}=fixture(t),limit=1100*1024;
+ const put=env.EVIDENCE.put;
+ env.EVIDENCE.delete=async key=>objects.delete(key);
+ env.EVIDENCE.put=async(key,body)=>{
+  if(body.length>limit)throw new Error('HTTP 413 Payload Too Large');
+  return put(key,body);
+ };
+ const cp=await openCheckpoint(env,{writeDeltas:true,maxCheckpointPutBytes:limit});
+ t.after(()=>cp.close());
+ const source=randomBytes(3*1024*1024);
+ await env.DB.prepare('CREATE TABLE checkpoint_large(id INTEGER PRIMARY KEY,payload BLOB)').run();
+ await env.DB.prepare('INSERT INTO checkpoint_large VALUES(?,?)').bind(1,source).run();
+ const full=await save(cp);
+ assert.ok(full.stored_bytes>limit);
+ const parts=[...objects.keys()].filter(key=>key.startsWith(full.key+'.part-'));
+ assert.ok(parts.length>=3);
+ const verify=await openCheckpoint({...env});
+ verify.close();
+ const originalPointer=remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").get().value;
+ const snapshotKeys=new Set(objects.keys());
+ await env.DB.prepare('UPDATE checkpoint_large SET payload=? WHERE id=1').bind(randomBytes(3*1024*1024)).run();
+ let writes=0;
+ env.EVIDENCE.put=async(key,body)=>{
+  if(++writes===2)throw new Error('Injected part upload failure');
+  return put(key,body);
+ };
+ await assert.rejects(save(cp),/Injected part upload failure/);
+ assert.equal(remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").get().value,originalPointer);
+ assert.deepEqual(new Set(objects.keys()),snapshotKeys);
+ const missing=parts.at(-1),lost=objects.get(missing);
+ objects.delete(missing);
+ await assert.rejects(openCheckpoint({...env}),/unavailable/);
+ objects.set(missing,lost);
+ const damaged=Buffer.from(lost);
+ damaged[0]^=1;
+ objects.set(missing,damaged);
+ await assert.rejects(openCheckpoint({...env}),/checksum/);
+});
+
+test('a restarted checkpoint writer uses the previously committed full base for its next delta',async t=>{
+ const {env,objects}=fixture(t);
+ const first=await openCheckpoint(env,{writeDeltas:true});
+ let full;
+ try{
+  await env.DB.prepare('CREATE TABLE resumed_checkpoint(id INTEGER PRIMARY KEY,data BLOB NOT NULL)').run();
+  for(let id=1;id<=6;id++)await env.DB.prepare('INSERT INTO resumed_checkpoint VALUES(?,?)').bind(id,randomBytes(256*1024)).run();
+  full=await save(first);
+ }finally{first.close();}
+ const nextEnv={...env};
+ const next=await openCheckpoint(nextEnv,{writeDeltas:true});
+ t.after(()=>next.close());
+ const changed=randomBytes(256*1024);
+ await nextEnv.DB.prepare('UPDATE resumed_checkpoint SET data=? WHERE id=2').bind(changed).run();
+ const delta=await save(next);
+ assert.equal(delta.format,'sqlite_block_delta.v2');
+ assert.equal(delta.base.key,full.key);
+ assert.ok(delta.stored_bytes<full.stored_bytes*.6);
+ assert.ok(objects.has(full.key));
+ const restoredEnv={...env},restored=await openCheckpoint(restoredEnv);
+ try{
+  const row=await restoredEnv.DB.prepare('SELECT data FROM resumed_checkpoint WHERE id=2').first();
+  assert.deepEqual(Buffer.from(row.data),changed);
+ }finally{restored.close();}
 });

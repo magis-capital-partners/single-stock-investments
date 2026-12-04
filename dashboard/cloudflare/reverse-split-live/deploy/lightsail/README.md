@@ -149,16 +149,23 @@ The publication audit identifies this path as `render_mode: prepared_during_uplo
 
 The checkpoint reader supports a full gzip image or a full image with one
 changed-block overlay. It supports older 1 MiB overlays and the 64 KiB overlays
-Box R now writes. It validates both objects and the SHA-256 of the entire
-reconstructed SQLite file. The collector retains every full image needed by
-either of its two retained generations. The writer starts with a full image,
-then uses an overlay only when its gzip payload is under 60% of a new full
-image. Changed-block uploads get ten seconds of overhead plus time to send
-the size at 8 MB/s, capped by the full-image timeout. Box R enables them
-through `run.sh`. Other collectors continue to
-write full images by default. Before rolling back to a reader that predates
-64 KiB overlay support, set `RS_CHECKPOINT_DELTA=0` on the running compatible
-revision and verify that a full checkpoint has committed.
+Box R writes. Compressed payloads over 256 MiB are uploaded as immutable
+objects of up to 96 MiB per part to fit the REST request limit. The receipt
+binds the ordered parts to the compressed and restored checksums. The
+collector advances its archive pointer only after every part is acknowledged.
+
+Full images written with deltas enabled have a checksummed block digest index.
+A restarted writer reads the retained full image's index before comparing
+blocks, including when the latest checkpoint is an overlay. A legacy base
+without an index needs one new full image. An overlay is used when its gzip
+payload is under 60% of a new full image. Its upload budget allows ten seconds
+of overhead plus time to send the size at 8 MB/s, capped by the full-image
+timeout for each request. Retention keeps both published generations and every
+full image, part, and index they depend on.
+
+Use a reader with support for checkpoint parts when restoring a sharded
+archive. Preserve such archives when returning to an older collector that can
+resume the same local working database.
 
 ## 5. Day to day
 
@@ -176,7 +183,7 @@ Full SQLite recovery archives remain checksummed and committed using the
 existing R2 pointer. A separate online backup captures a pinned read snapshot
 with a minimum two-minute interval between background attempts. Slow archive
 encoding or storage does not hold the operations publisher or quote loop.
-The archive retains the existing full/delta format and recovery tools.
+The archive reader also accepts existing single-object full images and deltas.
 
 A process restart resumes the same local database, including committed
 decisions newer than its latest R2 archive. The database identity must match
