@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {completedSplitEvidence,reviewedPriorHistory,REVIEWED_SPLIT_HISTORY} from './reverse-split-live/split-history.mjs';
-import {screen} from './reverse-split-live/core.mjs';
+import {dateOnlyAvailable,screen} from './reverse-split-live/core.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
-import {queueReviewedHistoryRepair} from './reverse-split-live/split-history.mjs';
+import {queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST_HISTORY_VERSION} from './reverse-split-live/split-history.mjs';
 import {sha} from './reverse-split-live/worker.mjs';
 const clock={published_at:'2026-04-29T04:00:00Z',now:'2026-11-10T17:00:00Z'};
 test('completed split-adjusted trading is positive prior evidence, not merely approval',()=>{
@@ -30,4 +30,53 @@ test('reviewed legal and trading dates count as one action without editing sourc
  const decision=screen(event,{score:56.5,status:'scored'},rows,'2026-11-10T17:30:00Z');assert.equal(decision.ordinal_min,4);assert.equal(screen(event,{score:56.5,status:'scored'},rows,'2026-11-09T20:00:00Z').ordinal_min,7);assert.equal(decision.checks.repeat.state,'pass');assert.equal(decision.checks.fundamentals.state,'fail');
  const foreign=rows.map(x=>({...x,cik:'123'}));assert.deepEqual(reviewedPriorHistory(foreign),foreign);
  const wrong=rows.map(x=>({...x,source_sha256:'f'.repeat(64)}));assert.deepEqual(reviewedPriorHistory(wrong),wrong);
+});
+
+test('an already-effective dated charter amendment proves the APRE split',()=>{
+ const text='Aprea Therapeutics, Inc. (the “Company”) filed an amendment to its Certificate of Incorporation with the Secretary of State of the State of Delaware, to effect a one-for-twenty reverse stock split, effective as of 5:00 p.m. on February 10, 2023 (the “Reverse Split”). At 7:50 p.m. on February 10, 2023, Nasdaq halted trading.';
+ const filed={published_at:'2023-02-14T05:00:00Z',filed_on:'2023-02-13',now:clock.now};
+ assert.deepEqual(completedSplitEvidence(text,filed).map(r=>r.date),['2023-02-10']);
+ for(const changed of [
+  text.replace('filed an amendment','intends to file an amendment'),
+  text.replace('filed an amendment','never filed an amendment'),
+  text.replace('February 10, 2023 (','February 13, 2023 ('),
+  text.replace('February 10, 2023 (','February 15, 2023 ('),
+  text.replace('February 10, 2023 (','February 10, 2023 if approved ('),
+  text.replace('February 10, 2023 (','February 30, 2023 ('),
+ ])assert.deepEqual(completedSplitEvidence(changed,filed),[],changed);
+ assert.deepEqual(completedSplitEvidence(text,{...filed,filed_on:undefined}),[]);
+});
+
+test('watchlist backfill archives the original view and queues APRE before older history',async t=>{
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ db.exec('CREATE TABLE rs_state(key TEXT PRIMARY KEY,value TEXT,updated_at TEXT); CREATE TABLE rs_history(id TEXT PRIMARY KEY,cik TEXT,effective_date TEXT)');
+ db.prepare('INSERT INTO rs_history VALUES(?,?,?)').run('keep','1435064','2024-10-03');
+ db.prepare('INSERT INTO rs_history VALUES(?,?,?)').run('other','123','2024-10-03');
+ const jobs=[],receipts=[];
+ const env={DB:localAdapter(db),EVIDENCE:{put:async()=>{throw new Error('archive unavailable');}}};
+ const helpers={hash:sha,enqueue:async(...args)=>jobs.push(args),dateOnlyAvailable};
+ await assert.rejects(queueWatchlistHistoryBackfill(env,helpers),/archive unavailable/);
+ assert.equal(jobs.length,0);
+ env.EVIDENCE.put=async(key,bytes)=>receipts.push(JSON.parse(new TextDecoder().decode(bytes)));
+ await queueWatchlistHistoryBackfill(env,helpers);
+ await queueWatchlistHistoryBackfill(env,helpers);
+ assert.equal(receipts.length,1);
+ assert.equal(receipts[0].watchlist_ciks.length,6);
+ assert.deepEqual(receipts[0].original_history_rows.map(r=>r.id),['keep']);
+ assert.equal(db.prepare('SELECT COUNT(*) AS count FROM rs_history').get().count,2);
+ assert.deepEqual(jobs.map(([kind,payload])=>[kind,payload.cik,payload.expected_effective_date]),[
+  ['history_filing','1781983','2023-02-10'],['history_filing','1104038','2020-06-18'],['history_filing','1435064','2019-06-13']
+ ]);
+ assert.ok(jobs.slice(1).every(job=>jobs[0][2]>job[2]));
+ assert.ok(jobs.every(([,payload,,id])=>id.includes(WATCHLIST_HISTORY_VERSION)&&/^[a-f0-9]{64}$/.test(payload.expected_sha256)));
+});
+
+test('retrospective history recognizes common stock charter language and a dated completed trading transition',()=>{
+ const verified={published_at:'2022-03-15T04:00:00Z',filed_on:'2022-03-14',now:clock.now};
+ const charter='The Company filed a Certificate of Amendment to the Company’s Amended and Restated Articles of Incorporation, as amended, with the Nevada Secretary of State to effect a 50-to-1 reverse stock split of the Company’s issued and outstanding common stock and treasury stock, effective on June 18, 2020 (the “Reverse Stock Split”).';
+ assert.deepEqual(completedSplitEvidence(charter,verified).map(r=>r.date),['2020-06-18']);
+ const trading='On June 13, 2019, the Reverse Stock Split became effective and that trading in its common stock on the NASDAQ Capital Markets Exchange on a split-adjusted basis began on the morning of June 13, 2019.';
+ assert.deepEqual(completedSplitEvidence(trading,verified).map(r=>r.date),['2019-06-13']);
+ assert.deepEqual(completedSplitEvidence(trading.replace('became effective','was approved'),verified),[]);
 });
