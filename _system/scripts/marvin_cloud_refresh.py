@@ -277,7 +277,7 @@ def main() -> int:
         )
         run(
             "thematic indicator panels",
-            [PY, str(SCRIPTS / "fetch_theme_panel.py")],
+            [PY, str(SCRIPTS / "fetch_theme_panel.py"), "--offline"],
             optional=True,
         )
         run(
