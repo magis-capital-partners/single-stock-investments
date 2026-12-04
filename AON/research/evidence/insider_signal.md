@@ -1,8 +1,8 @@
-# AON — Insider conviction (2026-11-30)
+# AON — Insider conviction (2026-12-03)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 6.32 (strong) · **Bull case support:** moderate
+**ICS:** 6.31 (strong) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
@@ -20,9 +20,9 @@
 
 **Routine / planned sales (context):**
 
+- Marcell Andy: 3230 @ $340.33 on 2026-12-01
 - Stevens Lisa: 9015 @ $346.07 on 2026-11-25
 - Zeidel Darren: 700 @ $376.0 on 2026-07-28
-- Zeidel Darren: 725 @ $378.0 on 2026-07-28
 
 Source: `_system/reference/market-data/insider/AON_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).

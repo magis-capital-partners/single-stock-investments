@@ -1,17 +1,18 @@
-# APLD — Insider conviction (2026-11-30)
+# APLD — Insider conviction (2026-12-01)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 5.59 (moderate) · **Bull case support:** moderate
+**ICS:** 8.89 (exceptional) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
 | Bear | 20% | 20% |
-| Base | 55% | 51% |
-| Bull | 25% | 29% |
+| Base | 55% | 43% |
+| Bull | 25% | 37% |
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
+| MILLER DOUGLAS S | 2026-11-30 | 20000 | $13.79 | $275800.0 | 2.876 |
 | Zhang Jason Gechen | 2026-11-27 | 75000 | $12.91 | $968250.0 | 2.209 |
 | Zhang Jason Gechen | 2026-10-16 | 300000 | $18.86 | $5658000.0 | 1.835 |
 | Cummins Wes | 2026-10-16 | 55803 | $18.04 | $1006686.12 | 1.814 |
