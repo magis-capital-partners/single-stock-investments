@@ -3,12 +3,44 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from _system.scripts import build_cloudflare_pages_site as builder
+from _system.scripts import validate_dashboard_data as validator
 
 
 def _write_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_pages_uses_compact_ticker_size_without_changing_the_source(tmp_path, monkeypatch):
+    source = tmp_path / "dashboard"
+    output = tmp_path / "site"
+    ticker = Path("data/tickers/TEST.json")
+    payload = {"ticker": "TEST", "detail": [[0]] * 120_000, "note": "Keep \n  this text"}
+    _write_json(source / "data/core.json", {"tickers": ["TEST"]})
+    _write_json(source / "data/insights/manifest.json", {})
+    _write_json(source / ticker, payload)
+    (source / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    pretty = json.dumps(payload, indent=2).encode()
+    (source / ticker).write_bytes(pretty)
+    assert len(pretty) > 2_000_000
+    monkeypatch.setattr(builder, "ROOT", tmp_path)
+    monkeypatch.setattr(builder, "DEFAULT_SOURCE", source)
+
+    builder.build(source, output)
+
+    assert (source / ticker).read_bytes() == pretty
+    assert (output / ticker).stat().st_size <= 2_000_000
+    assert json.loads((output / ticker).read_bytes()) == payload
+    assert not validator.ticker_shard_exceeds_budget(source / ticker, deploy_only=True)
+    assert validator.ticker_shard_exceeds_budget(source / ticker, deploy_only=False)
+
+    _write_json(source / ticker, {"ticker": "TEST", "detail": "a" * 2_000_000})
+    assert validator.ticker_shard_exceeds_budget(source / ticker, deploy_only=True)
+    with pytest.raises(RuntimeError, match="Ticker shard exceeds 2.0 MB"):
+        builder.build(source, output)
 
 
 def test_private_sleeve_snapshots_are_never_deployed(tmp_path: Path, monkeypatch) -> None:

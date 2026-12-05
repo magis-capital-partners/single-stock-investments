@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 from vault_paths import letters_root  # noqa: E402
 from activist_common import classify_publisher_page  # noqa: E402
+from build_dashboard_shards import TICKER_SHARD_MAX_BYTES, compact_ticker_shard  # noqa: E402
 import check_media_analysis_freshness  # noqa: E402
 DATA_PATH = ROOT / "dashboard" / "data" / "dashboard_data.json"
 CORE_PATH = ROOT / "dashboard" / "data" / "core.json"
@@ -96,8 +97,13 @@ GITHUB_HARD_LIMIT_BYTES = 100 * 1024 * 1024
 GITHUB_WARN_LIMIT_BYTES = 50 * 1024 * 1024
 # Sharded payload budgets: keep first paint fast as the universe grows.
 CORE_MAX_MB = 6.0
-TICKER_SHARD_MAX_MB = 2.0
 EXTREME_PUBLISHED_IRR_PCT = 25.0
+
+
+def ticker_shard_exceeds_budget(path: Path, *, deploy_only: bool) -> bool:
+    if path.stat().st_size <= TICKER_SHARD_MAX_BYTES:
+        return False
+    return not deploy_only or len(compact_ticker_shard(path)) > TICKER_SHARD_MAX_BYTES
 
 
 # Standalone files. Embedding them is what pushed the gitignored monolith
@@ -1109,11 +1115,11 @@ def main() -> int:
                     f"only {len(shard_files)} ticker shards for {len(rows)} rows - rerun build"
                 )
             oversize = [
-                f.name for f in shard_files if f.stat().st_size / 1e6 > TICKER_SHARD_MAX_MB
+                f.name for f in shard_files if ticker_shard_exceeds_budget(f, deploy_only=deploy_only)
             ]
             if oversize:
                 errors.append(
-                    f"ticker shards over {TICKER_SHARD_MAX_MB} MB: {', '.join(sorted(oversize)[:5])}"
+                    f"ticker shards over {TICKER_SHARD_MAX_BYTES / 1e6:.1f} MB: {', '.join(sorted(oversize)[:5])}"
                 )
         else:
             errors.append("core.json exists but dashboard/data/tickers/ missing")
