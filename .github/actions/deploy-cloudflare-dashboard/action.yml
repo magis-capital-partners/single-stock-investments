@@ -26,7 +26,7 @@ outputs:
     description: URL reported by the Cloudflare Pages deployment
     value: ${{ steps.deploy.outputs.page_url }}
   d1_deferred:
-    description: true when a D1 stage was deferred by the daily budget guard or the quota
+    description: true when a D1 stage was deferred by a usage or storage limit
     value: ${{ steps.d1.outputs.d1_deferred }}
   d1_deferred_stages:
     description: Comma-separated names of the deferred D1 stages
@@ -262,10 +262,10 @@ runs:
     # (skipped when its content hash is unchanged). See d1_sync.py.
     #
     # A stage stopped by the daily budget guard (>70k rows written or >3.5M
-    # read today) or by the free-tier quota (code 7500) is DEFERRED: this step
-    # still succeeds so the static Pages deploy below ships, and the workflow
-    # fails the job afterwards with a Slack alert. Any other D1 failure exits
-    # 1 here. Rows read/written per stage go to the job summary.
+    # read today) or by the daily quota is deferred. A retention write rejected
+    # at the database storage limit is also deferred. Pages can publish with the
+    # last synchronized data and the workflow reports the deferral afterwards.
+    # Other D1 errors fail this step. The summary reports per-stage usage.
     - name: Apply D1 schema and synchronize current dashboard state
       id: d1
       shell: bash

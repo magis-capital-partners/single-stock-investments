@@ -2,7 +2,7 @@
 """Tell Slack that a dashboard deploy shipped the site but deferred D1 work.
 
 Called by the deploy workflow after the static Pages deploy, when a D1 stage
-was deferred by the daily budget guard or the free-tier quota. The workflow
+was deferred by a usage or storage limit. The workflow
 fails the job right after this runs; this script only reports. A Slack outage
 or a missing webhook must never hide the failure, so posting problems become
 warnings and the exit code is always 0.
@@ -34,9 +34,8 @@ def build_message(
         f":warning: *Dashboard deploy deferred D1 work* ({repository}, {utc_date} UTC)",
         f"Deferred: {stage_list}",
         f"Why: {reason or 'not reported'}",
-        "The static site deployed. The deferred stages retry on the first deploy after "
-        "00:00 UTC (the daily schedule guarantees one); dashboard API data stays at the "
-        "last successful sync until then.",
+        "The static site deployed. Deferred stages can retry on a later deploy. Dashboard API data "
+        "continues to use the last successful sync for those stages.",
     ]
     if rows_read or rows_written:
         lines.append(f"This deploy used {rows_read or '?'} rows read / {rows_written or '?'} rows written.")

@@ -18,7 +18,9 @@ D1's free tier daily row ... limit"; D1 labels every SQL error code 7500, so
 the code alone means nothing). Deferral is not a failure here: the static
 Pages deploy still has to ship, so this step exits 0 and the workflow fails
 the job afterwards, with a Slack alert. Anything else that goes wrong is a
-real failure and exits 1.
+real failure and exits 1. The retention stage can also defer on Cloudflare's
+explicit database storage limit. Subsequent deploys can retry once storage is
+available.
 
 Every stage reports rows_read / rows_written (from D1's own counters) to the
 job summary; the retention stage reports them per statement in its log.
@@ -54,6 +56,8 @@ QUOTA_EXIT_CODE = 75
 # ("no such table: ...: SQLITE_ERROR [code: 7500]"); treating the code as the
 # quota would defer a real SQL bug every day instead of failing it.
 QUOTA_PATTERN = re.compile(r"exceeded D1's free tier daily row (read|write) limit", re.IGNORECASE)
+DATABASE_SIZE_PATTERN = re.compile(r"\bexceeded maximum DB size\b", re.IGNORECASE)
+DATABASE_SIZE_REASON = "Cloudflare reported that the D1 database reached its storage limit"
 EXECUTED_PATTERN = re.compile(
     r"Executed\s+(\d+)\s+quer(?:y|ies)\s+in\s+[^(]*\((\d+)\s+rows?\s+read,\s*(\d+)\s+rows?\s+written\)",
     re.IGNORECASE,
@@ -126,6 +130,7 @@ class D1Sync:
         self.full_resync = full_resync
         self.stages: list[Stage] = []
         self.quota_hit = False
+        self.retention_size_limit_hit = False
         self.pruned_today = False
         self.ops_state: dict[str, str] | None = None
 
@@ -151,6 +156,8 @@ class D1Sync:
         return stage
 
     def _write_blocked(self) -> str | None:
+        if self.retention_size_limit_hit:
+            return DATABASE_SIZE_REASON
         if self.budget is not None and self.budget.over:
             return f"daily budget guard: {self.budget.describe()}"
         if self.quota_hit:
@@ -314,6 +321,9 @@ class D1Sync:
             self.quota_hit = True
             self._record(Stage("retention", "deferred", "daily quota (7500); retried after 00:00 UTC",
                                rows_read, rows_written), started)
+        elif DATABASE_SIZE_PATTERN.search((proc.stdout or "") + "\n" + (proc.stderr or "")):
+            self.retention_size_limit_hit = True
+            self._record(Stage("retention", "deferred", DATABASE_SIZE_REASON, rows_read, rows_written), started)
         else:
             self._record(Stage("retention", "failed", _tail(proc), rows_read, rows_written), started)
 
@@ -378,6 +388,8 @@ class D1Sync:
         return [s for s in self.stages if s.status == "failed"]
 
     def deferred_reason(self) -> str:
+        if self.retention_size_limit_hit:
+            return DATABASE_SIZE_REASON
         if self.budget is not None and self.budget.over:
             return self.budget.describe()
         if self.quota_hit:
@@ -424,7 +436,7 @@ class D1Sync:
         if self.deferred():
             lines.append(
                 f"\n**Deferred:** {out['d1_deferred_stages']} -- {out['d1_deferred_reason']}. "
-                "The static site deployed; the first deploy after 00:00 UTC retries."
+                "The Pages publish can proceed with the last synchronized data."
             )
         return "\n".join(lines) + "\n"
 
@@ -462,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
             for key, value in sync.outputs().items():
                 handle.write(f"{key}={value}\n")
     if sync.failed():
-        log("::error::A D1 stage failed for a reason other than the daily quota.")
+        log("::error::A D1 stage failed outside the supported deferral conditions.")
         return 1
     return 0
 

@@ -508,5 +508,5 @@ jobs:
           python .github/actions/deploy-cloudflare-dashboard/d1_alert.py \
             --stages "$STAGES" --reason "$REASON" --utc-date "$UTC_DATE" \
             --rows-read "$ROWS_READ" --rows-written "$ROWS_WRITTEN"
-          echo "::error::The static site deployed, but D1 stage(s) were deferred: ${STAGES}. ${REASON}. The first deploy after 00:00 UTC retries them."
+          echo "::error::The static site deployed with deferred D1 stages: ${STAGES}. ${REASON}. A later deployment can retry those stages."
           exit 1
