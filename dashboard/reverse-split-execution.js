@@ -92,6 +92,27 @@
     return `<li data-gate="${state}"><span>${title}</span><strong>${state}</strong><small>${detail}</small></li>`;
   }
 
+  function pilotReview(snapshot) {
+    const lag = snapshot.sources_behind || [];
+    const due = snapshot.candidates.filter(row => row.review_due_at);
+    const review = snapshot.reconciliation || [];
+    const watchlist = snapshot.watchlist || [];
+    return `${snapshot.feed.fresh === false || lag.length || due.length ? `<ul class="rse-note" role="status">
+      ${snapshot.feed.fresh === false ? "<li>Verified Box R feed is overdue.</li>" : ""}
+      ${lag.map(row => `<li>${esc(row.source)} needs attention. Last successful check ${date(row.last_success)}.</li>`).join("")}
+      ${due.map(row => `<li>${esc(row.ticker || "Unmapped issuer")} needs review by ${date(row.review_due_at)}. ${esc(row.reason)}</li>`).join("")}
+    </ul>` : ""}
+    ${watchlist.length ? table("Watchlist preparation", ["Symbol", "Filed financials", "Prior splits", "Stock references"],
+      watchlist.map(row => `<tr><td>${esc(row.ticker)}</td><td>${esc(String(row.financial_status || "Awaiting review").replaceAll("_", " "))}
+      <small>${esc(row.financial_period || "Period unavailable")}</small></td><td>${count(row.verified_prior_splits)}</td>
+      <td>${row.identity_ready === true ? "Matched" : "Review required"}</td></tr>`), "") : ""}
+    ${review.length ? table("Daily announcement reconciliation", ["Session", "Issuer notices", "SEC notices", "Exchange notices", "Missing or ambiguous"],
+      review.map(row => `<tr><td>${esc(row.day)}<small>SEC index ${esc(String(row.sec_index_status).replaceAll("_", " "))}</small></td>
+      <td>${count(row.seen_by.issuer)}</td><td>${count(row.seen_by.sec)}</td><td>${count(row.seen_by.exchange)}</td>
+      <td>${count(row.unmatched_count)}${row.receipt_scope_truncated ? " · partial receipt coverage" : ""}
+      ${row.unmatched.map(notice => `<small>${esc(notice.ticker || notice.title || "Unmapped notice")} · ${esc(notice.source)} · ${esc(String(notice.reason).replaceAll("_", " "))}</small>`).join("")}</td></tr>`), "") : ""}`;
+  }
+
   function renderPilot(snapshot) {
     const {feed, evidence, ticket} = snapshot;
     const working = ticket.orders.filter(row => !terminal.has(row.state));
@@ -100,13 +121,13 @@
     const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
     return `<dl class="rse-metrics">
       ${metric("Pilot size", valueText(price, snapshot.target_notional), "One name · same-day round trip")}
-      ${metric("New in entry window", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
+      ${metric("Ready or waiting", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
       ${metric("Live orders", count(ticket.orders.length), `${count(working.length)} pending · ${count(ticket.fills.length)} recorded fills`)}
       ${metric("Shares short", count(ticket.shares_short), ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
     </dl>
     <p class="rse-note">NY4 · ${esc(snapshot.account)} · Client ${count(snapshot.client_id)} · Session ${esc(snapshot.session_day)}</p>
     <ol class="rse-gates" aria-label="Entry checks at the time of the NY4 report">
-      ${gate("Announcement", feed.fresh === true ? "Fresh" : "Waiting", `${count(feed.recent_count)} new within ${count(snapshot.entry_window_seconds / 60)} min`)}
+      ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting", "Opening window 9:30–9:45 AM ET for qualifying Monday–Thursday premarket releases")}
       ${gate("Approved identity", evidence.approved_current > 0 ? "Evidence" : "Waiting", `${count(evidence.approved_current)} current mappings`)}
       ${gate("Borrow", evidence.borrow_current > 0 ? "Evidence" : "Waiting", `${count(evidence.borrow_current)} current rows`)}
       ${gate("Halt and SSR", evidence.halt_clear_current > 0 && evidence.ssr_clear_current > 0 ? "Evidence" : "Blocked",
@@ -118,11 +139,15 @@
         ticket.halted ? "Entry halt in journal" : esc(snapshot.arm_reason || "Awaiting validated arm"))}
     </ol>
     ${feedClock(feed, snapshot.observed_at)}
-    ${table("Announcements in the entry window", ["Company", "Announcement (ET)", "First seen (ET)", "Split effective", "Score", "Research result"],
+    ${table("Detected announcements", ["Company", "Publication (ET)", "First receipt (ET)", "First analysis (ET)", "Entry deadline (ET)", "Score", "Pilot outcome"],
       snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
-        <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${esc(row.effective_date || "—")}</td>
-        <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}</td><td>${esc(String(row.result || "Pending").replaceAll("_", " "))}</td></tr>`),
-      "Awaiting an announcement inside the pilot entry window.")}
+        <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}</td>
+        <td>${date(row.entry_deadline)}<small>${row.window === "premarket" ? "Opening window" : ""}</small></td>
+        <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}</td>
+        <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small></td></tr>`),
+      "No announcements in this session report.")}
+    ${snapshot.candidates_omitted ? `<p class="rse-note">${count(snapshot.candidates_omitted)} additional records in the full research audit.</p>` : ""}
+    ${pilotReview(snapshot)}
     <p class="rse-note"><a href="#/strategies/reverse-split/shadow">Open the full research and evidence audit</a></p>
     ${table("Live ticket timeline", ["Time (ET)", "Event", "Detail"],
       ticket.events.map(e => `<tr><td>${date(e.at)}</td><td>${esc(e.label)}</td><td>${esc(e.detail || "—")}</td></tr>`),

@@ -28,12 +28,13 @@ import time
 
 from _system.trading.rs_paper_executor.inbox import read_https
 from _system.trading.rs_paper_executor.operations_feed import read_local
+from _system.trading.rs_paper_executor.policy import Calendar
 from _system.trading.rs_paper_executor.safety import SafetyError, timestamp
 
 from . import sources
 from .borrow import build_borrow
 from .eligibility import build_eligibility
-from .identity import TERMS_MODES, build_identities
+from .identity import TERMS_MODES, build_identities, watchlist_identity_status
 from .reviews import Reviews
 from .store import EvidenceStore, atomic_write
 
@@ -123,8 +124,6 @@ SESSION_TASKS = ("halt_feed", "restriction_file", "eligibility")
 
 def regular_session(now, calendar=None):
     """Within a frozen-calendar session, or in the five minutes before one."""
-    from _system.trading.rs_paper_executor.policy import Calendar
-
     calendar = calendar or Calendar()
     soon = (timestamp(now) + timedelta(minutes=5)).isoformat()
     return bool(calendar.session(now) or calendar.session(soon))
@@ -142,6 +141,7 @@ class Producers:
             self.fetchers.operations = self._operations
         self.store = EvidenceStore(config["evidence"], config.get("archive_dir"))
         self.state = State()
+        self.calendar = Calendar()
 
     # ----------------------------------------------------------- references
     def _operations(self):
@@ -227,12 +227,13 @@ class Producers:
                 terms_mode=self.config["terms_mode"],
                 previous=evidence.get("identities"),
                 lookback_seconds=self.config["identity_lookback_seconds"],
+                opening_calendar=self.calendar,
             )
             for row in rows.values():
                 self.store.archive(row["proof"])
             meta.update(status="ok", operations_generated_at=operations.get("generated_at"),
                         operations_downloaded_at=self.state.operations_meta.get("downloaded_at"),
-                        report=report)
+                        report=report, watchlist=watchlist_identity_status(operations, self.state.refs))
         except Exception as exc:
             rows = evidence.get("identities", {})
             meta.update(status="degraded_kept_previous", error=type(exc).__name__)

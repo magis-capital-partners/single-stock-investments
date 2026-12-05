@@ -57,7 +57,11 @@ export async function queueReviewedHistoryRepair(env,{hash,enqueue}){
 }
 
 export const WATCHLIST_HISTORY_VERSION='watchlist_completed_history.2026-12-04.v1';
-const WATCHLIST_CIKS=['1781983','2001794','1104038','1875016','1872529','1435064'];
+export const WATCHLIST=Object.freeze([
+ {ticker:'APRE',cik:'1781983'}, {ticker:'CIGL',cik:'2001794'}, {ticker:'OPNW',cik:'1104038'},
+ {ticker:'MDXH',cik:'1875016'}, {ticker:'YMAT',cik:'1872529'}, {ticker:'CETX',cik:'1435064'},
+]);
+const WATCHLIST_CIKS=WATCHLIST.map(row=>row.cik);
 export const WATCHLIST_HISTORY_FILINGS=Object.freeze([
  {ticker:'APRE',cik:'1781983',accession:'0001104659-23-019906',filed_on:'2023-02-13',effective_date:'2023-02-10',ratio:20,expected_sha256:'2a9e826fc15eac3c69a88561217d553d033c2baaa363acf361460f9b2175a303'},
  {ticker:'OPNW',cik:'1104038',accession:'0001214659-22-003917',filed_on:'2022-03-14',effective_date:'2020-06-18',ratio:50,expected_sha256:'7319d9a13921409ec79d5a018778bce3a173d157aaa60161c910da50cdf88a58'},

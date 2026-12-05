@@ -11,7 +11,7 @@ const report = {
   ticket: {orders: [], fills: [], events: [], shares_short: null, broker_confirmed_flat: false},
 };
 
-function setup(body = report) {
+function setup(body = report, query = "") {
   const calls = [];
   const env = {
     get DB() { throw new Error("Pilot report must bypass D1"); },
@@ -21,7 +21,7 @@ function setup(body = report) {
     }},
   };
   const request = role => onRequestGet({
-    env, request: new Request("https://ssi.invalid/api/v2/portfolio/rs-pilot"),
+    env, request: new Request("https://ssi.invalid/api/v2/portfolio/rs-pilot" + query),
     data: role ? {humanViewer: {role}} : {},
   });
   return {calls, request};
@@ -59,4 +59,15 @@ test("publisher credentials, broker account numbers and paper refs are omitted",
   assert.deepEqual(result.snapshot.ticket.orders, []);
   assert.equal(result.snapshot.ticket.events[0].detail, "Account [account]");
   assert.doesNotMatch(JSON.stringify(result), /secret|U1234567/);
+});
+
+test("the owner can retrieve a dated review with candidate clocks and blockers", async () => {
+  const review = {...report, post_close_review: true, candidates: [{ticker:"OPNW",outcome:"blocked",
+    first_analysis_at:"2026-12-02T13:01:58Z",entry_deadline:"2026-12-02T14:45:00Z",reason:"Filed financial sources conflict"}]};
+  const {calls,request} = setup(review,"?day=2026-12-02");
+  assert.equal((await request("reader")).status,403);
+  const result = await (await request("owner")).json();
+  assert.deepEqual(result.snapshot.candidates,review.candidates);
+  assert.deepEqual(calls,["pilot/ny4/daily/2026-12-02.json"]);
+  assert.equal((await setup(review,"?day=2026-12-03").request("owner")).status,503);
 });

@@ -5,19 +5,19 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 import json
-from zoneinfo import ZoneInfo
+
+from _system.trading.rs_evidence.identity import duplicate_records
 
 from .book import et_day
 from .engine import TERMINAL
-from .inbox import proposals, read_json
+from .inbox import candidate_proposal, proposals, read_json, require_fresh_operations
 from .operations_feed import read_local
+from .pilot_timing import ET, PRETRADE_SECONDS, latest_start, require_entry_window, require_opening_research
 from .policy import CANCEL_CONFIRM_SECONDS
 from .probe import require_local_ib_listener
 from .safety import SafetyError, fresh, owned_order, timestamp
 
 PILOT_NOTIONAL = 2500
-PRETRADE_SECONDS = 60
-ET = ZoneInfo("America/New_York")
 
 
 def require_protected_health(root, now):
@@ -172,20 +172,15 @@ async def run_pilot(executor, operations_file, read_evidence, *, once=False, rec
     broker, journal, policy = executor.broker, executor.journal, executor.policy
     now = broker.now()
     day = et_day(now)
-    session = next((row for row in executor.calendar.rows if row["day"] == day), None)
+    session = executor.calendar.for_day(day)
     if session is None or timestamp(now) >= timestamp(session["close"]):
         raise SafetyError("no remaining regular session today for a live ticket")
     open_at, close_at = timestamp(session["open"]), timestamp(session["close"])
     finish_by = close_at - timedelta(minutes=1)
-    cover_budget = policy.max_cover_attempts * (
-        policy.cover_order_ttl_seconds + CANCEL_CONFIRM_SECONDS
-    )
-    latest_start = finish_by - timedelta(
-        seconds=policy.entry_order_ttl_seconds + CANCEL_CONFIRM_SECONDS + cover_budget + PRETRADE_SECONDS
-    )
+    last_entry = latest_start(session, policy)
 
     def entry_guard(current):
-        if not open_at <= timestamp(current) < latest_start:
+        if not open_at <= timestamp(current) < last_entry:
             raise SafetyError("no longer enough time for a same-day round trip")
         if executor.killed() or journal.get("entry_halt"):
             raise SafetyError("live entries halted")
@@ -238,16 +233,19 @@ async def run_pilot(executor, operations_file, read_evidence, *, once=False, rec
         for row in journal.rows("orders")
     ):
         raise SafetyError("today's live journal already contains a short ticket")
-    while timestamp(broker.now()) < latest_start:
+    while timestamp(broker.now()) < last_entry:
         now = broker.now()
         if executor.killed() or journal.get("entry_halt") or not executor.transmit()[0]:
             return
         try:
             evidence = read_evidence()
             operations, meta = read_local(operations_file)
-            ready = proposals(operations, evidence, now)
             if not meta.get("publish_receipt"):
                 raise SafetyError("verified operations publication receipt absent")
+            ready = proposals(operations, evidence, now)
+            rows = operations.get("candidates", [])
+            by_id = {row["id"]: row for row in rows}
+            duplicates = duplicate_records(rows)
         except (OSError, AttributeError, KeyError, TypeError, ValueError) as exc:
             journal.event(now, "inbox_unavailable", {"reason": str(exc)})
             ready = []
@@ -255,12 +253,37 @@ async def run_pilot(executor, operations_file, read_evidence, *, once=False, rec
             now = broker.now()
             try:
                 entry_guard(now)
-                executor.validate_local_entry(candidate, evidence, now)
+                window = require_entry_window(candidate, executor.calendar, policy, now)
+                if candidate["id"] in duplicates:
+                    raise SafetyError("A prior detection owns this issuer's entry window")
+                if window.kind == "premarket":
+                    require_opening_research(by_id[candidate["id"]], candidate, window, now)
+                executor.validate_local_entry(candidate, evidence, now, live_pilot=True)
                 if candidate["ticker"] in executor.claims.foreign(now):
                     raise SafetyError("symbol already claimed by another system")
             except (OSError, AttributeError, KeyError, TypeError, ValueError) as exc:
                 executor.note_blocked(now, candidate, exc)
                 continue
+
+            def ticket_guard(current):
+                entry_guard(current)
+                if window.kind == "premarket":
+                    refreshed, receipt = read_local(operations_file)
+                    require_fresh_operations(refreshed, current)
+                    if not receipt.get("publish_receipt"):
+                        raise SafetyError("verified operations publication receipt absent")
+                    current_rows = refreshed.get("candidates", [])
+                    row = next((item for item in current_rows if item["id"] == candidate["id"]), {})
+                    if candidate["id"] in duplicate_records(current_rows):
+                        raise SafetyError("An earlier detection was found before submission")
+                    reviewed = candidate_proposal(row, read_evidence(), refreshed["generated_at"], current)
+                    for key in ("expected_conid", "source_sha256", "ratio", "action_day", "identity_verified",
+                                "conditions_resolved", "identity_known_at", "terms_reviewed_at", "terms_basis",
+                                "published_at", "first_seen_at", "publication_clock"):
+                        if reviewed[key] != candidate[key]:
+                            raise SafetyError("Verified stock contract or terms changed before submission")
+                    require_opening_research(row, reviewed, window, current)
+
             journal.set(attempt_key, {"id": candidate["id"], "at": now})
             try:
                 async with asyncio.timeout(PRETRADE_SECONDS):
@@ -269,7 +292,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, once=False, rec
                     publish_book(executor, snapshot, broker.now())
                     ref = await executor.enter(
                         candidate, snapshot, broker.now(),
-                        allow_conditional_shadow=False, pilot_guard=entry_guard,
+                        allow_conditional_shadow=False, pilot_guard=ticket_guard,
                     )
                 publish_book(executor, snapshot, broker.now())
                 if ref is not None:
@@ -285,4 +308,4 @@ async def run_pilot(executor, operations_file, read_evidence, *, once=False, rec
             return
         if once:
             break
-        await asyncio.sleep(min(5, max(0, (latest_start - timestamp(broker.now())).total_seconds())))
+        await asyncio.sleep(min(5, max(0, (last_entry - timestamp(broker.now())).total_seconds())))

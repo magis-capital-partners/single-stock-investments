@@ -4,6 +4,7 @@ import {etDay,DAY} from './core.mjs';
 import {enqueue,sha} from './worker.mjs';
 import {loadPreparedFinancial} from './prepared-universe.mjs';
 import {financialDisclosureGap} from './disclosure-gaps.mjs';
+import {WATCHLIST} from './split-history.mjs';
 const read=async(env,key,signal,urgent=false)=>{const o=await env.EVIDENCE.get(key,{signal,urgent});return o?o.json():null;};
 const validCik=cik=>/^\d{1,10}$/.test(String(cik));
 const cacheKey=cik=>'financial_score_cache:'+cik;
@@ -70,7 +71,9 @@ export function installFinancialImport(env){
 }
 export async function importFinancialProfiles(env,{maximum=12}={}){
   const manifest=await read(env,'financials/manifest-latest.json');if(!manifest||manifest.schema!==FINANCIAL_VERSION)return;
-  let count=0;for(const item of manifest.profiles){
+  const watch=new Set(WATCHLIST.map(row=>row.cik));
+  const profiles=[...manifest.profiles].sort((a,b)=>Number(watch.has(b.cik))-Number(watch.has(a.cik)));
+  let count=0;for(const item of profiles){
     if(count>=maximum)break;if(!validCik(item.cik)||!/^[a-f0-9]{64}$/.test(item.version))continue;
     if(env.financialProfileVersions.get(item.cik)===item.version&&usableCache(env.financialScoreCache.get(item.cik),new Date().toISOString())||env.financialLoads.has(item.cik))continue;count++;
     const task=loadEnhanced(env,item.cik,{version:item.version,rescore:true}).finally(()=>env.financialLoads.delete(item.cik));env.financialLoads.set(item.cik,task);await task;

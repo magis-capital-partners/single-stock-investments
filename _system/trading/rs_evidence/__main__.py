@@ -18,6 +18,8 @@ import json
 import sys
 
 from _system.trading.rs_paper_executor.safety import SafetyError, timestamp
+from _system.trading.rs_paper_executor.pilot_timing import observation_deadline
+from _system.trading.rs_paper_executor.policy import Calendar
 
 from . import reviews
 from .gaps import entry_gaps
@@ -58,6 +60,7 @@ def _review(config, args, now):
     if len(match) != 1:
         raise SafetyError("candidate is not in the current operations snapshot")
     candidate = match[0]
+    primary = (candidate.get("opening_research") or {}).get("source_sha256s") or []
     hashes = [s.get("sha256") for s in candidate.get("source_urls", []) if s.get("sha256")]
     if not hashes:
         raise SafetyError("candidate has no primary-source hash to bind")
@@ -66,7 +69,7 @@ def _review(config, args, now):
         "candidate_id": candidate["id"],
         "cik": str(candidate["cik"]),
         "ticker": candidate["ticker"],
-        "action_source_sha256": hashes[0],
+        "action_source_sha256": next((digest for digest in primary if digest in hashes), hashes[0]),
         "ratio": float(args.ratio) if "." in args.ratio else int(args.ratio),
         "action_day": args.action_day,
         "conditions_resolved": True,
@@ -90,6 +93,7 @@ def main(argv=None):
             p.add_argument("--only", help="comma list of steps")
         if name == "run":
             p.add_argument("--max-seconds", type=int, default=7 * 3600)
+            p.add_argument("--pilot-session", action="store_true", help="limit reads to the pilot observation session")
         if name == "review":
             p.add_argument("--candidate", required=True)
             p.add_argument("--ratio", required=True)
@@ -105,7 +109,13 @@ def main(argv=None):
             producers = Producers(config)
             print(json.dumps({"ran": producers.step(now, only=only)}))
         elif args.command == "run":
-            run_forever(Producers(config), max_seconds=args.max_seconds)
+            budget = args.max_seconds
+            if args.pilot_session:
+                end = observation_deadline(Calendar(), now)
+                if end is None:
+                    return 0
+                budget = min(budget, (end - timestamp(now)).total_seconds())
+            run_forever(Producers(config), max_seconds=budget)
         elif args.command == "status":
             print(json.dumps(_status(config, now), indent=1, sort_keys=True, default=str))
         else:

@@ -1,8 +1,9 @@
 [Unit]
-Description=Refresh the read-only SSI pilot report in regular hours
+Description=Refresh the read-only SSI pilot report around regular hours
 
 [Timer]
 OnCalendar=Mon..Fri *-*-* 09..15:*:40 America/New_York
+OnCalendar=Mon..Fri *-*-* 16:00..11:40 America/New_York
 AccuracySec=3s
 Unit=rs-pilot-telemetry.service
 

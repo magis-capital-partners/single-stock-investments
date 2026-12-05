@@ -9,6 +9,8 @@ import math
 from zoneinfo import ZoneInfo
 
 from .execution_quality import quote_observation
+from .inbox import require_eligibility, require_local_market_evidence
+from .pilot_timing import require_entry_window
 from .policy import Calendar
 from .safety import (
     PROTECTED_SYMBOLS,
@@ -200,7 +202,7 @@ class Executor:
             if row.get("release_after") is None and row["conid"] not in open_conids:
                 self.claims.release(symbol, self.calendar.next_close_after(now), now)
 
-    def validate_signal(self, signal, now):
+    def validate_signal(self, signal, now, *, live_pilot=False):
         p = self.policy
         if not self.calendar.session(now):
             raise SafetyError("outside regular trading session")
@@ -244,8 +246,11 @@ class Executor:
         age = (timestamp(now) - period).total_seconds() / 86400
         if not 0 <= age <= p.max_financial_age_days:
             raise SafetyError("financial period stale or future")
-        fresh(signal["published_at"], now, p.entry_window_seconds)
-        fresh(signal["first_seen_at"], now, p.entry_window_seconds)
+        if live_pilot:
+            require_entry_window(signal, self.calendar, p, now)
+        else:
+            fresh(signal["published_at"], now, p.entry_window_seconds)
+            fresh(signal["first_seen_at"], now, p.entry_window_seconds)
         for field in (
             "identity_known_at",
             "financial_known_at",
@@ -307,20 +312,7 @@ class Executor:
         return bid, ask
 
     def eligibility(self, proof, now, conid, *, require_ssr_clear=True):
-        if proof.get("conid") != conid:
-            raise SafetyError("eligibility contract mismatch")
-        if (
-            proof.get("complete") is not True
-            or proof.get("source_verified") is not True
-        ):
-            raise SafetyError("fresh eligibility source required")
-        fresh(proof.get("at"), now, self.policy.evidence_age_seconds)
-        if (
-            proof.get("halted") is not False
-            or require_ssr_clear
-            and proof.get("ssr") is not False
-        ):
-            raise SafetyError("halt/SSR unknown or restricted")
+        require_eligibility(proof, now, conid, self.policy.evidence_age_seconds, require_ssr_clear=require_ssr_clear)
 
     @staticmethod
     def _conditional_key(signal):
@@ -591,19 +583,11 @@ class Executor:
             # A marketable LIMIT protects against an unbounded market submission.
             await self.submit(signal, "BUY", pos["shares"], ask, now, decision_quote=decision)
 
-    def validate_local_entry(self, proposal, evidence, now):
+    def validate_local_entry(self, proposal, evidence, now, *, live_pilot=False):
         if proposal.get("synthetic_control") or str(proposal.get("id")).startswith("synthetic-control:"):
             raise SafetyError("synthetic control cannot open a broker check")
-        self.validate_signal(proposal, now)
-        conid = integer(proposal.get("expected_conid"), "reviewed contract", minimum=1)
-        self.eligibility(evidence.get("eligibility", {}).get(str(conid), {}), now, conid)
-        borrow = evidence.get("borrow", {}).get(str(conid), {})
-        if borrow.get("conid") != conid:
-            raise SafetyError("borrow evidence contract mismatch")
-        fresh(borrow.get("at"), now, self.policy.borrow_age_seconds)
-        integer(borrow.get("available_shares"), "borrow quantity", minimum=1)
-        if number(borrow.get("apr"), "borrow APR", minimum=0) > self.policy.max_borrow_apr:
-            raise SafetyError("borrow APR exceeds policy")
+        self.validate_signal(proposal, now, live_pilot=live_pilot)
+        require_local_market_evidence(proposal, evidence, now, self.policy)
 
     async def enter(self, proposal, snap, now, *, allow_conditional_shadow=True, pilot_guard=None):
         if (
@@ -620,7 +604,7 @@ class Executor:
         ):
             raise SafetyError("unresolved submission blocks entries")
         signal = dict(proposal)
-        self.validate_signal(signal, now)
+        self.validate_signal(signal, now, live_pilot=pilot_guard is not None)
         contract = await self.broker.qualify(signal)
         if (
             contract.get("ticker"),
@@ -785,8 +769,9 @@ class Executor:
         current = self.broker.now()
         if pilot_guard is not None:
             pilot_guard(current)
-            fresh(signal["first_seen_at"], current, p.entry_window_seconds)
-        fresh(signal["published_at"], current, p.entry_window_seconds)
+            require_entry_window(signal, self.calendar, p, current)
+        else:
+            fresh(signal["published_at"], current, p.entry_window_seconds)
         fresh(margin["at"], current, p.evidence_age_seconds)
         fresh(snap["at"], current, p.evidence_age_seconds)
         fresh(borrow["at"], current, p.borrow_age_seconds)

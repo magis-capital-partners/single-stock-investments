@@ -10,7 +10,7 @@ import {
   splitDiscoveryEvidence,
 } from './reverse-split-live/split-discovery.mjs';
 import {AUTO_TERMS_POLICY,issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitTerms} from './reverse-split-live/split-review.mjs';
-import {discoveryRaces,recordDiscovery} from './reverse-split-live/discovery-clock.mjs';
+import {discoveryRaces,reconcileDiscovery,recordDiscovery} from './reverse-split-live/discovery-clock.mjs';
 import {ISSUER_NEWSROOMS,observeIssuerNewsrooms,parseIssuerNewsroom} from './reverse-split-live/issuer-newsrooms.mjs';
 import {withNewsroomReader} from './reverse-split-live/newsroom-reader.mjs';
 import {sha, sourceURL} from './reverse-split-live/worker.mjs';
@@ -22,6 +22,24 @@ const late = '2026-11-25T14:46:00Z';
 const url = 'https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-879';
 const hash = '2'.repeat(64);
 const notice = '<div class="newscontentbox2"><p>Issuer (MTEN) will effect a one-for-five (1-5) reverse split of its Class A Ordinary Shares. The reverse stock split and change in par value from $0.00005 to $0.00025 will become effective on Monday, November 30, 2026. The CUSIP number will change to G6S85D125.</p></div>';
+
+test('daily reconciliation reports the source notice missing from the candidate ledger', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  const env = {DB:localAdapter(db)};
+  const event = {id:'one', ticker:'MTEN', cik:'123', trading_date:'2026-11-30', ratio:5, sources:[{url}]};
+  await recordDiscovery(env,{source:'nasdaq_eca',ticker:'MTEN',ratio:5,action_day:event.trading_date,url,received_at:observed});
+  await recordDiscovery(env,{source:'newsroom:TEST',ticker:'TEST',url:'https://issuer.invalid/split',received_at:observed});
+  db.prepare('INSERT INTO rs_alerts(id,event_id,created_at,kind,payload) VALUES(?,?,?,?,?)')
+    .run('sec','one',observed,'sec_split_discovery', JSON.stringify({ticker:'MTEN',cik:'123',ratio:5,
+      trading_date:event.trading_date,source:{url:'https://www.sec.gov/Archives/example'},received_at:observed}));
+  const [day] = reconcileDiscovery(db,[event],['2026-11-25'],checked);
+  assert.deepEqual(day.seen_by,{issuer:1,sec:1,exchange:1});
+  assert.equal(day.matched_candidates,1);
+  assert.equal(day.unmatched[0].ticker,'TEST');
+  assert.equal(day.unmatched[0].reason,'candidate_missing');
+});
 const issuerText = 'Issuer has approved a 1-for-5 reverse split of its Class A ordinary shares. The reverse split will become effective on November 30, 2026. Beginning with the opening of trading on November 30, 2026, the Class A ordinary shares will begin trading on a post-split basis under MTEN. The new CUSIP number for the Class A ordinary shares will be G6S85D125.';
 const disclosure = issuerSplitDisclosure({
   terms: classifyAnnouncement(issuerText, {published_at: published}),

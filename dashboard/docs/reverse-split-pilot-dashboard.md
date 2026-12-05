@@ -11,7 +11,7 @@ The pilot uses the pinned live account ending in 5366 and the registered client 
 | Pilot status | Dated report, arm state, notional cap, count of recent announcements, live order count and short shares | Masked NY4 configuration and read-only SQLite journal |
 | Entry checks | Feed freshness, current reviewed identities and borrow rows, verified halt and short-sale restriction clearance, shared-account safeguards and arm status | NY4's local operations receipt, evidence file, configuration and guard paths |
 | Feed timing | Saved state, upload completion, NY4 receipt and observation. The stacked bar divides age between those steps and shows the 120-second limit | Box R publication receipt and NY4 downloader metadata |
-| Announcements | Names still inside the entry window, announcement time, first receipt, effective date, score and research outcome | Box R's saved operations proposals, measured at the NY4 report time |
+| Announcements | Detected names, publication, first receipt, first analysis, deadline, score and pilot outcome | Box R's saved research and NY4's local gates at the report time |
 | Live ticket | Refusals, submission, cancellation request, cover trigger and final broker position. Open orders and fills carry the RS ticket reference | Owned ticket journal on NY4 |
 | Paper sessions | The existing paper order, fill, position and P&L view, expandable on demand | Existing authorized paper snapshot feed |
 
@@ -40,3 +40,10 @@ The minute heartbeat supplies the current view. The next history increment will 
 - Check database byte sizes and the guard's defer messages alongside Cloudflare's row metrics. SQL execution counters measure rows scanned and changed. Database size measures tables, indexes and storage overhead. One meter can reach its limit while the other has headroom. [D1 metrics and analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
 
 Use the existing SSI tab as the shared workspace. A standalone, file-based preview gives the owner a dated capture while Pages is deploying. A separate Cloudflare app on the same account would still share D1 allowances and require its own private access and deployment checks.
+## Premarket review
+
+On Monday through Thursday exchange sessions, a verified release published from 4:00 AM up to 9:30 AM ET can reach the pilot from 9:30 AM up to 9:45 AM ET. The qualifying research decision and any required owner terms review must be recorded before the open. The stock's earliest split date must be later than the session date. The regular-session window still expires 15 minutes after the earlier of publication and first receipt, subject to the same-day cover cutoff.
+
+The Execution tab shows the publication, first receipt, initial analysis, entry deadline and outcome. It also shows watchlist preparation, overdue sources, reviews due within five minutes, and notices that could not be matched across the watched issuer, SEC and exchange sources. The daily review is saved after each exchange close and is available to the owner through `/api/v2/portfolio/rs-pilot?day=YYYY-MM-DD`. Source receipts and archival coverage are shown separately from entry qualification.
+
+NY4's `rs-feed-check` and `rs-evidence-check` use the release's `deploy/ny4-observation` drop-ins. Their timers start at 8:56 and 8:57 AM ET. The exchange calendar limits reads to a session and handles early closes. The units retain the read-only user, an explicit loopback deny, and the existing resource limits. Telemetry extends through the post-close review. Production cutover uses the off-hours pinned release procedure in the [NY4 installation guide](../../_system/trading/rs_paper_executor/NY4_SHADOW_INSTALL.md).
