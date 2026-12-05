@@ -374,6 +374,25 @@ def test_retention_quota_exit_code_defers_the_pending_seed(tmp_path):
     assert sync.outputs()["d1_pruned_today"] == "false"
 
 
+def test_retention_database_size_limit_defers_pending_data_and_allows_pages(tmp_path):
+    capacity_error = WRANGLER_SQL_ERROR.replace(
+        "no such table: portfolio_strategy_snapshots: SQLITE_ERROR",
+        "Exceeded maximum DB size",
+    )
+    cloud = FakeCloud(
+        ops_state={d1_sync.SLEEVE_KEY: SLEEVE_HASH}, seed_report=PENDING_SEED,
+        prune=done(1, 'D1_METRICS {"status": "failed", "rows_read": 1096, "rows_written": 0}\n', capacity_error),
+    )
+    sync = sync_with(cloud, tmp_path)
+    sync.run()
+    outputs = sync.outputs()
+    assert outputs["d1_failed"] == "false"
+    assert outputs["d1_deferred_stages"] == "retention,dashboard seed"
+    assert "storage limit" in outputs["d1_deferred_reason"]
+    assert outputs["d1_pruned_today"] == "false"
+    assert "file:dashboard_seed.sql" not in cloud.kinds()
+
+
 def test_a_sql_error_labelled_7500_fails_instead_of_deferring(tmp_path):
     # D1 labels every SQL error code 7500; only the quota's own words defer.
     cloud = FakeCloud(seed_report=PENDING_SEED, executes={"sleeve_book.sql": SQL_ERROR})
