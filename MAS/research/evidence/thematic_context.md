@@ -1,14 +1,14 @@
-# MAS - Thematic context (2026-12-04)
+# MAS - Thematic context (2026-12-05)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
 | High-yield OAS credit spread (%) | -0.3 | 2026-12-04 | -161.2% | down | no (context) |
-| US Treasury 10Y yield (%) | 5.022000312805176 | 2026-12-04 | +22.2% | up | no (context) |
+| US Treasury 10Y yield (%) | 5.021999835968018 | 2026-12-04 | +22.2% | up | no (context) |
 | US Treasury 2Y yield (%) | 4.859000205993652 | 2026-12-04 | +32.0% | up | no (context) |
-| Trade-weighted USD index (broad) | 104.93599700927734 | 2026-12-04 | +6.0% | up | no (context) |
-| VIX index level | 21.780000686645508 | 2026-12-04 | +38.0% | up | no (context) |
+| Trade-weighted USD index (broad) | 104.9000015258789 | 2026-12-04 | +6.0% | up | no (context) |
+| VIX index level | 21.670000076293945 | 2026-12-04 | +37.3% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | 0.02 | 2026-12-04 | -99.1% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 26.96 | 2026-12-04 | +92.0% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
@@ -32,7 +32,7 @@
 | US manufacturing construction spending (USD m, SAAR) | 168637.0 | 2026-10-01 | -16.8% | down | no (context) |
 | US power construction spending (USD m, SAAR) | 194397.0 | 2026-10-01 | +12.6% | up | no (context) |
 | US 30-year fixed mortgage rate (%) | 7.21 | 2026-12-03 | +16.5% | up | no (context) |
-| US Treasury 10Y yield (%) | 5.022000312805176 | 2026-12-04 | +22.2% | up | no (context) |
+| US Treasury 10Y yield (%) | 5.021999835968018 | 2026-12-04 | +22.2% | up | no (context) |
 | US construction employment (thousands) | 8372.0 | 2026-11-01 | +1.1% | up | no (context) |
 | US heavy and civil engineering construction employment (thousands) | 1213.2 | 2026-11-01 | +1.9% | up | no (context) |
 | US retail diesel price (USD/gal) | 5.474 | 2026-11-30 | +45.7% | up | no (context) |

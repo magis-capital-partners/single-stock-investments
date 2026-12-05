@@ -21,8 +21,8 @@
 **Routine / planned sales (context):**
 
 - Laroyia Varun: 5000 @ $80.05 on 2025-12-12
-- Laroyia Varun: 14500 @ $77.88 on 2025-12-04
 - Louissaint Obed D.: 3000 @ $69.6 on 2026-06-15
+- Ramundo Katherine H: 2000 @ $78.3 on 2026-06-03
 
 Source: `_system/reference/market-data/insider/APTV_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
