@@ -166,8 +166,8 @@ Documents in folder: **9** (all listed below; Tier 1–3 extracted or keyword-sc
 - deep_dive: ASML/research/deep_dive_2026-11-06.md (sha256 sha256:dd60e7b033cb9b42...)
 - filing_digest: ASML/research/evidence/filing_digest.md (sha256 sha256:e2494a1304738098...)
 - adversarial: ASML/research/adversarial_2026-11-06.md (sha256 sha256:7b7c7186e50b0a3d...)
-- valuation: ASML/research/valuation.json (sha256 sha256:b2bcb20a3c1c2aae...)
-- thesis_card: ASML/research/thesis_card.json (sha256 sha256:ba7a11130bba13ca...)
+- valuation: ASML/research/valuation.json (sha256 sha256:69254e5a73b292ec...)
+- thesis_card: ASML/research/thesis_card.json (sha256 sha256:3144fb5bc76b6224...)
 - cross_check: ASML/research/cross_check_third_party_2026-11-06.md (sha256 sha256:b5cb4dae51bce6f7...)
 
 ## Excluded from this pack
