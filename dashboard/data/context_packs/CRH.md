@@ -106,11 +106,11 @@ Documents in folder: **51** (all listed below; Tier 1–3 extracted or keyword-s
 | inventory | other | 2025-03-14 | `investor-documents/sec-edgar/PRE 14A_20250314_rpt20241231_acc0001628280_25_012727.htm` | 0
 
 ## Canonical pointers (open only when needed)
-- deep_dive: CRH/research/deep_dive_2026-11-06.md (sha256 sha256:1bd363a51f115a35...)
+- deep_dive: CRH/research/deep_dive_2026-11-06.md (sha256 sha256:ba2c12a786a39638...)
 - filing_digest: CRH/research/evidence/filing_digest.md (sha256 sha256:e16c69d7b16ae434...)
 - adversarial: CRH/research/adversarial_2026-11-06.md (sha256 sha256:2ed2cb88db46d8cf...)
-- valuation: CRH/research/valuation.json (sha256 sha256:f1a6be464f8619b6...)
-- thesis_card: CRH/research/thesis_card.json (sha256 sha256:196b681d8d9d3c32...)
+- valuation: CRH/research/valuation.json (sha256 sha256:ed97ca9d1f36f615...)
+- thesis_card: CRH/research/thesis_card.json (sha256 sha256:8db443817ba2ca68...)
 - cross_check: CRH/research/cross_check_third_party_2026-11-06.md (sha256 sha256:414e5cb738087f06...)
 
 ## Excluded from this pack
