@@ -83,6 +83,7 @@ class FakeCloud:
         ops_result: subprocess.CompletedProcess | None = None,
         migrations: subprocess.CompletedProcess | None = None,
         seed_report: dict | None = None,
+        seed_readback: dict | None = None,
         executes: dict[str, subprocess.CompletedProcess] | None = None,
         prune: subprocess.CompletedProcess | None = None,
     ):
@@ -90,6 +91,7 @@ class FakeCloud:
         self.ops_result = ops_result
         self.migrations = migrations or done(0, "No migrations to apply!")
         self.seed_report = seed_report or {"skip": True, "content_sha256": "c" * 64}
+        self.seed_readback = seed_readback or {}
         self.executes = executes or {}
         self.prune = prune or done(0, 'D1_METRICS {"status": "ran", "deleted": 12, "statements": 4, '
                                       '"rows_read": 30, "rows_written": 24}\n')
@@ -116,7 +118,9 @@ class FakeCloud:
         if kind == "query":
             if self.ops_result is not None:
                 return self.ops_result
-            rows = [{"key": k, "value": v} for k, v in self.ops_state.items()]
+            sql = command[command.index("--command") + 1]
+            state = self.seed_readback if "seed:state:" in sql else self.ops_state
+            rows = [{"key": k, "value": v} for k, v in state.items()]
             return done(0, json.dumps([{"results": rows, "success": True,
                                         "meta": {"rows_read": len(rows), "rows_written": 0}}]))
         if kind.startswith("file:"):
@@ -277,11 +281,23 @@ def test_nothing_new_writes_nothing(tmp_path):
     )
 
 
+def seed_result():
+    tickers = {"ABC": "a" * 16, "XYZ": "b" * 16}
+    globals_hash = "c" * 16
+    content = hashlib.sha256(f"format:2\nglobals:{globals_hash}\nABC:{tickers['ABC']}\nXYZ:{tickers['XYZ']}\n".encode()).hexdigest()
+    state = {"format": 2, "run_id": "dashboard:test", "content_sha256": content,
+             "globals": globals_hash, "tickers": tickers}
+    report = {**PENDING_SEED, "run_id": state["run_id"], "content_sha256": content,
+              "ticker_count": len(tickers), "changed_ticker_count": len(tickers)}
+    return report, state
+
+
 def test_changes_are_applied_and_measured(tmp_path):
+    report, state = seed_result()
     cloud = FakeCloud(
         ops_state={"sleeve:sql_sha256": "stale"},
-        seed_report={"skip": False, "mode": "incremental", "changed_ticker_count": 115,
-                     "removed_ticker_count": 0, "statement_count": 1270},
+        seed_report={**report, "statement_count": 1270},
+        seed_readback={"seed:state:000": json.dumps(state)},
         executes={"dashboard_seed.sql": done(
             0, "\U0001F6A3 Executed 1270 queries in 812.40ms (1269 rows read, 577 rows written)\n")},
     )
@@ -289,15 +305,28 @@ def test_changes_are_applied_and_measured(tmp_path):
     sync.run()
     stages = {stage.name: stage for stage in sync.stages}
     assert stages["dashboard seed"].status == "ok"
-    assert (stages["dashboard seed"].rows_read, stages["dashboard seed"].rows_written) == (1269, 577)
+    assert (stages["dashboard seed"].rows_read, stages["dashboard seed"].rows_written) == (1270, 577)
     assert (stages["retention"].rows_read, stages["retention"].rows_written) == (30, 24)
     assert stages["sleeve book"].status == "ok"
     sleeve_sql = (tmp_path / "sleeve_book.sql").read_text(encoding="utf-8")
     assert f"VALUES ('sleeve:sql_sha256', '{SLEEVE_HASH}'" in sleeve_sql  # recorded atomically
     assert sync.outputs()["d1_rows_written"] == str(577 + 24 + 4)
     summary = sync.summary_markdown()
-    assert "| dashboard seed | ok | 1,269 | 577 |" in summary
-    assert "115 tickers changed" in summary
+    assert "| dashboard seed | ok | 1,270 | 577 |" in summary
+    assert "2 tickers changed" in summary
+    assert "Verified 2 ticker receipts" in summary
+
+
+def test_a_successful_seed_import_requires_matching_ticker_receipts(tmp_path):
+    report, state = seed_result()
+    state["tickers"]["XYZ"] = "d" * 16
+    cloud = FakeCloud(seed_report=report, seed_readback={"seed:state:000": json.dumps(state)})
+    sync = sync_with(cloud, tmp_path)
+
+    sync.run()
+
+    assert statuses(sync)["dashboard seed"] == "failed"
+    assert sync.outputs()["d1_failed"] == "true"
 
 
 def test_over_budget_defers_pending_writes_but_still_migrates(tmp_path):
@@ -395,7 +424,9 @@ def test_retention_database_size_limit_defers_pending_data_and_allows_pages(tmp_
 
 def test_a_sql_error_labelled_7500_fails_instead_of_deferring(tmp_path):
     # D1 labels every SQL error code 7500; only the quota's own words defer.
-    cloud = FakeCloud(seed_report=PENDING_SEED, executes={"sleeve_book.sql": SQL_ERROR})
+    report, state = seed_result()
+    cloud = FakeCloud(seed_report=report, seed_readback={"seed:state:000": json.dumps(state)},
+                      executes={"sleeve_book.sql": SQL_ERROR})
     sync = sync_with(cloud, tmp_path)
     sync.run()
     assert statuses(sync)["sleeve book"] == "failed"
@@ -407,7 +438,9 @@ def test_a_sql_error_labelled_7500_fails_instead_of_deferring(tmp_path):
 
 def test_a_retention_sql_error_fails_instead_of_deferring(tmp_path):
     # prune_cloudflare_d1.py exits 1 for it (see test_prune_cloudflare_d1.py).
-    cloud = FakeCloud(seed_report=PENDING_SEED, prune=done(1, 'D1_METRICS {"status": "failed"}\n', WRANGLER_SQL_ERROR))
+    report, state = seed_result()
+    cloud = FakeCloud(seed_report=report, seed_readback={"seed:state:000": json.dumps(state)},
+                      prune=done(1, 'D1_METRICS {"status": "failed"}\n', WRANGLER_SQL_ERROR))
     sync = sync_with(cloud, tmp_path)
     sync.run()
     assert statuses(sync)["retention"] == "failed"

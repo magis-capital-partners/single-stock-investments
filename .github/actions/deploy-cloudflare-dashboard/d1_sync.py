@@ -43,7 +43,11 @@ from typing import Any, Callable
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 import d1_budget  # noqa: E402
+from export_dashboard_d1_seed import (  # noqa: E402
+    STATE_PREFIX, STATE_RANGE_END, load_previous_state, seed_content_hash,
+)
 
 SEED_EXPORTER = ROOT / "_system" / "scripts" / "export_dashboard_d1_seed.py"
 SLEEVE_EXPORTER = ROOT / "_system" / "scripts" / "export_sleeve_d1.py"
@@ -91,6 +95,14 @@ def _decode_json(output: str) -> Any:
 
 def _tail(proc: subprocess.CompletedProcess, limit: int = 600) -> str:
     return ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-limit:]
+
+
+def _read_ops_state(stdout: str) -> tuple[dict[str, str], int]:
+    statements = _decode_json(stdout)
+    statements = statements if isinstance(statements, list) else [statements]
+    rows = [row for statement in statements for row in (statement.get("results") or [])]
+    reads = sum(int((statement.get("meta") or {}).get("rows_read") or 0) for statement in statements)
+    return {str(row.get("key")): str(row.get("value")) for row in rows if row.get("key")}, reads
 
 
 @dataclass
@@ -241,14 +253,10 @@ class D1Sync:
                 self._record(Stage("ops state", "skipped", "unreadable: " + _tail(proc, 200)), started)
             return
         try:
-            statements = _decode_json(proc.stdout)
-            statements = statements if isinstance(statements, list) else [statements]
-            rows = [row for statement in statements for row in (statement.get("results") or [])]
-            rows_read = sum(int((statement.get("meta") or {}).get("rows_read") or 0) for statement in statements)
+            self.ops_state, rows_read = _read_ops_state(proc.stdout)
         except (ValueError, AttributeError, TypeError):
             self._record(Stage("ops state", "skipped", "unparseable wrangler output"), started)
             return
-        self.ops_state = {str(row.get("key")): str(row.get("value")) for row in rows if row.get("key")}
         self._record(Stage("ops state", "ok", f"{len(self.ops_state)} keys", rows_read, 0), started)
 
     # Every write stage first works out whether it has anything to write --
@@ -329,6 +337,29 @@ class D1Sync:
         else:
             self._record(Stage("retention", "failed", _tail(proc), rows_read, rows_written), started)
 
+    def verify_seed(self, report: dict) -> tuple[bool, int]:
+        proc = self._wrangler(
+            "execute", self.database, "--remote", "--yes", "--command",
+            f"SELECT key, value FROM ops_state WHERE key >= '{STATE_PREFIX}' AND key < '{STATE_RANGE_END}'",
+            "--config", self.config, "--json",
+        )
+        if proc.returncode:
+            return False, 0
+        try:
+            ops_state, reads = _read_ops_state(proc.stdout)
+        except (ValueError, AttributeError, TypeError):
+            return False, 0
+        state = load_previous_state(ops_state)
+        if state is None or not isinstance(state.get("globals"), str):
+            return False, reads
+        tickers = state["tickers"]
+        return (
+            state.get("run_id") == report["run_id"]
+            and len(tickers) == report["ticker_count"]
+            and seed_content_hash(tickers, state["globals"]) == state["content_sha256"] == report["content_sha256"],
+            reads,
+        )
+
     def stage_seed(self) -> None:
         started = time.monotonic()
         seed_path = self.workdir / "dashboard_seed.sql"
@@ -363,7 +394,14 @@ class D1Sync:
         proc = self.execute_file(seed_path)
         rows_read, rows_written = self.executed_rows(proc)
         if proc.returncode == 0:
-            self._record(Stage("dashboard seed", "ok", detail, rows_read, rows_written), started)
+            verified, verify_reads = self.verify_seed(report)
+            reads = rows_read + verify_reads if rows_read is not None else None
+            if verified:
+                detail += f". Verified {report['ticker_count']} ticker receipts ({report['content_sha256']})"
+                self._record(Stage("dashboard seed", "ok", detail, reads, rows_written), started)
+            else:
+                self._record(Stage("dashboard seed", "failed", "D1 ticker receipts differ from the generated seed",
+                                   reads, rows_written), started)
         elif self._is_quota(proc):
             self.quota_hit = True
             self._record(Stage("dashboard seed", "deferred", "daily quota (7500); " + detail,
