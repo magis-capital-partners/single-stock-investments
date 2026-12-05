@@ -28,6 +28,7 @@ from reconcile_insights_event_summary import (
 )
 
 CORE_VERSION = 1
+TICKER_SHARD_MAX_BYTES = 2_000_000
 
 # Row fields only needed once a ticker is opened in the detail pane.
 DETAIL_ONLY_FIELDS = (
@@ -100,6 +101,11 @@ def shard_filename(ticker: str) -> str:
 
 def _dump(obj) -> str:
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+
+def compact_ticker_shard(path: Path) -> bytes:
+    """Encode a verified ticker snapshot in the normal shard format."""
+    return _dump(json.loads(path.read_bytes())).encode("utf-8")
 
 
 def _compact_insight_item(item) -> dict | None:
@@ -758,7 +764,8 @@ def refresh_buyback_projection(folder=None):
         if doc.get("_envelope"):
             env=doc["_envelope"]
             doc=attach_envelope(doc,feed_id=env.get("feed_id","ticker-shard"),as_of=env.get("as_of"),row_count=env.get("row_count"))
-        if write_json_if_changed(path,doc):updated+=1
+        if write_json_if_changed(path, doc, indent=None):
+            updated += 1
     return updated
 
 

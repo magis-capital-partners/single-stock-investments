@@ -9,6 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
+from build_dashboard_shards import TICKER_SHARD_MAX_BYTES, compact_ticker_shard
 from private_dashboard_assets import overlay_manifest, private_source, restore_managed_input
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -201,12 +202,21 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
             continue
         copy_source = restored.get(rel_posix, path)
         size = copy_source.stat().st_size
+        compact = None
+        if size > TICKER_SHARD_MAX_BYTES and rel.parts[:-1] == ("data", "tickers") and rel.suffix == ".json":
+            compact = compact_ticker_shard(copy_source)
+            size = len(compact)
+            if size > TICKER_SHARD_MAX_BYTES:
+                raise RuntimeError(f"Ticker shard exceeds {TICKER_SHARD_MAX_BYTES / 1e6:.1f} MB after compaction: {rel_posix}")
         if size >= max_file_bytes:
             excluded.append({"path": rel.as_posix(), "reason": f"{size} bytes exceeds artifact limit"})
             continue
         target = output / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(copy_source, target)
+        if compact is None:
+            shutil.copy2(copy_source, target)
+        else:
+            target.write_bytes(compact)
         included.append(rel_posix)
 
     # Build status from the actual restored/shipped files, after every source
