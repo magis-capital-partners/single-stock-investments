@@ -1,4 +1,4 @@
-# CDZI - Thematic context (2026-12-05)
+# CDZI - Thematic context (2026-12-06)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -16,6 +16,6 @@
 | TPL water segment revenue (USD m, FY) | 307.5 | 2026-06-01 | n/a | flat | no (context) |
 | WTI crude (USD/bbl) | 83.1500015258789 | 2026-12-04 | +39.3% | up | no (context) |
 | Permian crude / oil-gas activity proxy | 111.4112 (stale) | 2026-10-01 | +8.5% | up | no (context) |
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-05 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-06 | n/a | flat | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.

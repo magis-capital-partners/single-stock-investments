@@ -1,10 +1,10 @@
-# APLD - Thematic context (2026-12-05)
+# APLD - Thematic context (2026-12-06)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-05 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-06 | n/a | flat | no (context) |
 | Natural gas (USD/MMBtu; spot or futures fallback) | 3.5840001106262207 | 2026-12-04 | -29.2% | down | no (context) |
 | US urban residential electricity price (USD/kWh) | 0.19 (stale) | 2026-10-01 | +1.1% | up | no (context) |
 | WTI crude (USD/bbl) | 83.1500015258789 | 2026-12-04 | +39.3% | up | no (context) |
@@ -22,9 +22,9 @@
 | SPY 20-day realized vol (annualized %) | 26.96 | 2026-12-04 | +92.0% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
-| Bitcoin spot (USD) | 43216.4296875 | 2026-12-05 | -51.7% | down | no (context) |
+| Bitcoin spot (USD) | 46145.7109375 | 2026-12-06 | -48.3% | down | no (context) |
 | Natural gas (USD/MMBtu; spot or futures fallback) | 3.5840001106262207 | 2026-12-04 | -29.2% | down | no (context) |
 | US urban residential electricity price (USD/kWh) | 0.19 (stale) | 2026-10-01 | +1.1% | up | no (context) |
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-05 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-06 | n/a | flat | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.

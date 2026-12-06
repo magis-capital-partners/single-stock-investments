@@ -1,4 +1,4 @@
-# DNN - Thematic context (2026-12-05)
+# DNN - Thematic context (2026-12-06)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -14,7 +14,7 @@
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | URA uranium miners ETF (USD) | 30.1299991607666 | 2026-12-04 | -38.8% | down | no (context) |
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-05 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-06 | n/a | flat | no (context) |
 | US urban residential electricity price (USD/kWh) | 0.19 (stale) | 2026-10-01 | +1.1% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 
