@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-05T22:03:18Z",
-  "as_of": "2026-12-05",
+  "generated_at": "2026-12-06T22:04:59Z",
+  "as_of": "2026-12-06",
   "staleness_max_days": 10,
   "disclaimer": "Context only. Tailwinds inform stance and overlay sizing; never auto-inflate Lawrence base IRR (human review promotes to base).",
   "themes": {
@@ -16,7 +16,7 @@
           "yoy_pct": 37.3,
           "direction": "up",
           "good_for": "vol_regime",
-          "source": "yahoo:^VIX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -30,7 +30,7 @@
           "yoy_pct": 92.0,
           "direction": "up",
           "good_for": "equity_vol",
-          "source": "realized_vol:SPY:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -44,7 +44,7 @@
           "yoy_pct": 67.7,
           "direction": "up",
           "good_for": "equity_vol_jp",
-          "source": "realized_vol:^N225:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -58,7 +58,7 @@
           "yoy_pct": 2.6,
           "direction": "up",
           "good_for": "equity_vol_hk",
-          "source": "realized_vol:^HSI:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -72,7 +72,7 @@
           "yoy_pct": 12.0,
           "direction": "up",
           "good_for": "equity_vol_au",
-          "source": "realized_vol:^AXJO:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -86,7 +86,7 @@
           "yoy_pct": 40.0,
           "direction": "up",
           "good_for": "equity_vol_uk",
-          "source": "realized_vol:^FTSE:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -100,7 +100,7 @@
           "yoy_pct": 50.8,
           "direction": "up",
           "good_for": "equity_vol_eu",
-          "source": "realized_vol:^STOXX50E:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -114,7 +114,7 @@
           "yoy_pct": null,
           "direction": "flat",
           "good_for": "options_market_health",
-          "source": "etf_dashboard:vrp_health.json:derived_health_score",
+          "source": "etf_dashboard_snapshot",
           "optional": true,
           "stale": true,
           "error": null,
@@ -128,7 +128,7 @@
           "yoy_pct": -76.5,
           "direction": "down",
           "good_for": "vol_term_structure",
-          "source": "vix_term:VIX3M-VIX",
+          "source": "computed_vix_term_slope",
           "optional": true,
           "stale": false,
           "error": null,
@@ -143,7 +143,7 @@
         "hyperscaler_capex_ttm_usd_bn": {
           "label": "Hyperscaler capex guide (USD bn, latest)",
           "latest": 467.3,
-          "as_of": "2026-12-05",
+          "as_of": "2026-12-06",
           "prior_year": null,
           "yoy_pct": null,
           "direction": "flat",
@@ -152,12 +152,7 @@
           "optional": false,
           "stale": false,
           "error": null,
-          "note": "Derived from ai_overlay in GOOGL/AMZN/META/MSFT valuation.json; filing-cited",
-          "contributors": [
-            "GOOGL:185",
-            "AMZN:147",
-            "META:135"
-          ]
+          "note": "Derived from ai_overlay in GOOGL/AMZN/META/MSFT valuation.json; filing-cited"
         },
         "henry_hub_gas": {
           "label": "Natural gas (USD/MMBtu; spot or futures fallback)",
@@ -167,7 +162,7 @@
           "yoy_pct": -29.2,
           "direction": "down",
           "good_for": "power_cost",
-          "source": "yahoo:NG=F",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -184,7 +179,7 @@
           "source": "fred:APU000072610",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "wti_crude": {
@@ -195,7 +190,7 @@
           "yoy_pct": 39.3,
           "direction": "up",
           "good_for": "permian_cashflow",
-          "source": "yahoo:CL=F",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -209,10 +204,10 @@
           "yoy_pct": 7.8,
           "direction": "up",
           "good_for": "permian_volume",
-          "source": "fred:IPN213111S (US oil and gas extraction industrial production index (not kbbl/d))",
+          "source": "eia:petroleum/crd/crpdn",
           "optional": true,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": "EIA Permian when EIA_API_KEY set; else FRED oil/gas extraction IP proxy"
         },
         "tpl_water_revenue_m": {
@@ -223,7 +218,7 @@
           "yoy_pct": null,
           "direction": "flat",
           "good_for": "water_infra_proof",
-          "source": "filing_panel:tpl_operating_panel.csv:water_revenue_m",
+          "source": "filing_panel",
           "optional": true,
           "stale": false,
           "error": null,
@@ -237,7 +232,7 @@
           "yoy_pct": 22.2,
           "direction": "up",
           "good_for": "discount_rate",
-          "source": "yahoo:^TNX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -251,7 +246,7 @@
           "yoy_pct": 32.0,
           "direction": "up",
           "good_for": "discount_rate",
-          "source": "yahoo:^FVX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -265,7 +260,7 @@
           "yoy_pct": -161.2,
           "direction": "down",
           "good_for": "risk_regime",
-          "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -285,7 +280,7 @@
           "yoy_pct": -161.2,
           "direction": "down",
           "good_for": "risk_regime",
-          "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -299,7 +294,7 @@
           "yoy_pct": 22.2,
           "direction": "up",
           "good_for": "rates_regime",
-          "source": "yahoo:^TNX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -313,7 +308,7 @@
           "yoy_pct": 32.0,
           "direction": "up",
           "good_for": "rates_regime",
-          "source": "yahoo:^FVX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -327,7 +322,7 @@
           "yoy_pct": 6.0,
           "direction": "up",
           "good_for": "dollar_regime",
-          "source": "yahoo:DX-Y.NYB",
+          "source": "fred",
           "optional": true,
           "stale": false,
           "error": null,
@@ -341,7 +336,7 @@
           "yoy_pct": 37.3,
           "direction": "up",
           "good_for": "vol_regime",
-          "source": "yahoo:^VIX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -355,7 +350,7 @@
           "yoy_pct": -99.1,
           "direction": "down",
           "good_for": "credit_impulse",
-          "source": "spread:HYG-TLT:21d",
+          "source": "computed_spread",
           "optional": false,
           "stale": false,
           "error": null,
@@ -369,7 +364,7 @@
           "yoy_pct": 92.0,
           "direction": "up",
           "good_for": "equity_vol",
-          "source": "realized_vol:SPY:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -383,7 +378,7 @@
           "yoy_pct": 0.0,
           "direction": "flat",
           "good_for": "horizon_orientation",
-          "source": "expert_horizon:agi",
+          "source": "expert_horizon",
           "optional": true,
           "stale": true,
           "error": null,
@@ -397,7 +392,7 @@
           "yoy_pct": 0.0,
           "direction": "flat",
           "good_for": "horizon_orientation",
-          "source": "expert_horizon:robotaxi",
+          "source": "expert_horizon",
           "optional": true,
           "stale": true,
           "error": null,
@@ -417,7 +412,7 @@
           "yoy_pct": -10.8,
           "direction": "down",
           "good_for": "gold_price",
-          "source": "yahoo:GC=F",
+          "source": "yahoo_daily",
           "optional": false,
           "stale": false,
           "error": null,
@@ -431,7 +426,7 @@
           "yoy_pct": 1.8,
           "direction": "up",
           "good_for": "royalty_sentiment",
-          "source": "yahoo:GDX",
+          "source": "yahoo_daily",
           "optional": false,
           "stale": false,
           "error": null,
@@ -445,7 +440,7 @@
           "yoy_pct": 13.7,
           "direction": "up",
           "good_for": "royalty_multiple_sentiment",
-          "source": "ratio:GDX/GLD",
+          "source": "computed_ratio",
           "optional": false,
           "stale": false,
           "error": null,
@@ -465,7 +460,7 @@
           "yoy_pct": null,
           "direction": "flat",
           "good_for": "water_infra_proof",
-          "source": "filing_panel:tpl_operating_panel.csv:water_revenue_m",
+          "source": "filing_panel",
           "optional": false,
           "stale": false,
           "error": null,
@@ -479,7 +474,7 @@
           "yoy_pct": 39.3,
           "direction": "up",
           "good_for": "permian_cashflow",
-          "source": "yahoo:CL=F",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -493,16 +488,16 @@
           "yoy_pct": 7.8,
           "direction": "up",
           "good_for": "permian_volume",
-          "source": "fred:IPN213111S (US oil and gas extraction IP proxy)",
+          "source": "eia:petroleum/crd/crpdn",
           "optional": true,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "hyperscaler_capex_ttm_usd_bn": {
           "label": "Hyperscaler capex guide (USD bn, latest)",
           "latest": 467.3,
-          "as_of": "2026-12-05",
+          "as_of": "2026-12-06",
           "prior_year": null,
           "yoy_pct": null,
           "direction": "flat",
@@ -511,12 +506,7 @@
           "optional": false,
           "stale": false,
           "error": null,
-          "note": null,
-          "contributors": [
-            "GOOGL:185",
-            "AMZN:147",
-            "META:135"
-          ]
+          "note": null
         }
       }
     },
@@ -535,7 +525,7 @@
           "source": "fred:HOUST",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "building_permits": {
@@ -549,7 +539,7 @@
           "source": "fred:PERMIT",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "ust_10y": {
@@ -560,7 +550,7 @@
           "yoy_pct": 22.2,
           "direction": "up",
           "good_for": "mortgage_discount",
-          "source": "yahoo:^TNX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -574,13 +564,13 @@
       "series": {
         "btc_usd": {
           "label": "Bitcoin spot (USD)",
-          "latest": 43701.75,
-          "as_of": "2026-12-05",
-          "prior_year": 89387.7578125,
-          "yoy_pct": -51.1,
+          "latest": 46356.390625,
+          "as_of": "2026-12-06",
+          "prior_year": 89272.375,
+          "yoy_pct": -48.1,
           "direction": "down",
           "good_for": "miner_revenue",
-          "source": "yahoo:BTC-USD",
+          "source": "yahoo_daily",
           "optional": false,
           "stale": false,
           "error": null,
@@ -594,7 +584,7 @@
           "yoy_pct": -29.2,
           "direction": "down",
           "good_for": "power_cost",
-          "source": "yahoo:NG=F",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -611,13 +601,13 @@
           "source": "fred:APU000072610",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "hyperscaler_capex_ttm_usd_bn": {
           "label": "Hyperscaler capex guide (USD bn, latest)",
           "latest": 467.3,
-          "as_of": "2026-12-05",
+          "as_of": "2026-12-06",
           "prior_year": null,
           "yoy_pct": null,
           "direction": "flat",
@@ -626,12 +616,7 @@
           "optional": false,
           "stale": false,
           "error": null,
-          "note": null,
-          "contributors": [
-            "GOOGL:185",
-            "AMZN:147",
-            "META:135"
-          ]
+          "note": null
         }
       }
     },
@@ -647,7 +632,7 @@
           "yoy_pct": 39.3,
           "direction": "up",
           "good_for": "royalty_price",
-          "source": "yahoo:CL=F",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -661,7 +646,7 @@
           "yoy_pct": -29.2,
           "direction": "down",
           "good_for": "gas_royalty_price",
-          "source": "yahoo:NG=F",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -675,10 +660,10 @@
           "yoy_pct": 7.8,
           "direction": "up",
           "good_for": "royalty_volume",
-          "source": "fred:IPN213111S (US oil and gas extraction IP proxy)",
+          "source": "eia:petroleum/crd/crpdn",
           "optional": true,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         }
       }
@@ -695,7 +680,7 @@
           "yoy_pct": 20.5,
           "direction": "up",
           "good_for": "pharma_sentiment",
-          "source": "yahoo:XLV",
+          "source": "yahoo_daily",
           "optional": false,
           "stale": false,
           "error": null,
@@ -709,7 +694,7 @@
           "yoy_pct": 33.5,
           "direction": "up",
           "good_for": "biotech_sentiment",
-          "source": "yahoo:XBI",
+          "source": "yahoo_daily",
           "optional": false,
           "stale": false,
           "error": null,
@@ -723,7 +708,7 @@
           "yoy_pct": 22.2,
           "direction": "up",
           "good_for": "duration_discount",
-          "source": "yahoo:^TNX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -743,7 +728,7 @@
           "yoy_pct": -38.8,
           "direction": "down",
           "good_for": "uranium_sentiment",
-          "source": "yahoo:URA",
+          "source": "yahoo_daily",
           "optional": false,
           "stale": false,
           "error": null,
@@ -752,7 +737,7 @@
         "hyperscaler_capex_ttm_usd_bn": {
           "label": "Hyperscaler capex guide (USD bn, latest)",
           "latest": 467.3,
-          "as_of": "2026-12-05",
+          "as_of": "2026-12-06",
           "prior_year": null,
           "yoy_pct": null,
           "direction": "flat",
@@ -761,12 +746,7 @@
           "optional": false,
           "stale": false,
           "error": null,
-          "note": null,
-          "contributors": [
-            "GOOGL:185",
-            "AMZN:147",
-            "META:135"
-          ]
+          "note": null
         },
         "electricity_price_us": {
           "label": "US urban residential electricity price (USD/kWh)",
@@ -779,7 +759,7 @@
           "source": "fred:APU000072610",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "agi_years_ahead": {
@@ -790,7 +770,7 @@
           "yoy_pct": 0.0,
           "direction": "flat",
           "good_for": "horizon_orientation",
-          "source": "expert_horizon:agi",
+          "source": "expert_horizon",
           "optional": true,
           "stale": true,
           "error": null,
@@ -810,7 +790,7 @@
           "yoy_pct": 37.3,
           "direction": "up",
           "good_for": "vol_regime",
-          "source": "yahoo:^VIX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -824,7 +804,7 @@
           "yoy_pct": 92.0,
           "direction": "up",
           "good_for": "equity_vol",
-          "source": "realized_vol:SPY:20d",
+          "source": "computed_realized_vol",
           "optional": false,
           "stale": false,
           "error": null,
@@ -838,7 +818,7 @@
           "yoy_pct": 22.2,
           "direction": "up",
           "good_for": "discount_rate",
-          "source": "yahoo:^TNX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -861,7 +841,7 @@
           "source": "fred:PCU212312212312",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "Independent read on crushed-stone pricing; cross-check against company freight-adjusted ASP"
         },
         "ppi_sand_gravel_mining": {
@@ -875,7 +855,7 @@
           "source": "fred:PCU212321212321",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "ppi_sand_gravel_stone": {
@@ -889,7 +869,7 @@
           "source": "fred:WPU1321",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "Longer history than the industry PPIs; use for cycle work"
         },
         "ppi_cement": {
@@ -903,7 +883,7 @@
           "source": "fred:WPU1322",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "ppi_ready_mix_concrete": {
@@ -917,7 +897,7 @@
           "source": "fred:PCU327320327320",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "ppi_asphalt_paving": {
@@ -931,7 +911,7 @@
           "source": "fred:PCU324121324121",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "housing_starts": {
@@ -945,7 +925,7 @@
           "source": "fred:HOUST",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "housing_starts_sf": {
@@ -959,7 +939,7 @@
           "source": "fred:HOUST1F",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": "Single-family consumes far more aggregate per unit than multi-family"
         },
         "building_permits": {
@@ -973,7 +953,7 @@
           "source": "fred:PERMIT",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "building_permits_sf": {
@@ -987,7 +967,7 @@
           "source": "fred:PERMIT1",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "construction_spend_total": {
@@ -1001,7 +981,7 @@
           "source": "fred:TTLCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "construction_spend_private_res": {
@@ -1015,7 +995,7 @@
           "source": "fred:PRRESCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "construction_spend_private_nonres": {
@@ -1029,7 +1009,7 @@
           "source": "fred:PNRESCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "construction_spend_nonres_total": {
@@ -1043,7 +1023,7 @@
           "source": "fred:TLNRESCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "construction_spend_public": {
@@ -1057,7 +1037,7 @@
           "source": "fred:TLPBLCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "The counter-cyclical leg; sized against residential before assuming it cushions a housing downturn"
         },
         "construction_spend_highway": {
@@ -1071,7 +1051,7 @@
           "source": "fred:TLHWYCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "Single most important public series for aggregates volume"
         },
         "construction_spend_manufacturing": {
@@ -1085,7 +1065,7 @@
           "source": "fred:TLMFGCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "Fab and megaproject build"
         },
         "construction_spend_power": {
@@ -1099,7 +1079,7 @@
           "source": "fred:TLPWRCONS",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "Data centre and grid build"
         },
         "mortgage_30y": {
@@ -1113,7 +1093,7 @@
           "source": "fred:MORTGAGE30US",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "ust_10y": {
@@ -1124,7 +1104,7 @@
           "yoy_pct": 22.2,
           "direction": "up",
           "good_for": "rate_gate",
-          "source": "yahoo:^TNX",
+          "source": "fred",
           "optional": false,
           "stale": false,
           "error": null,
@@ -1141,7 +1121,7 @@
           "source": "fred:USCONS",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": null
         },
         "heavy_civil_employment": {
@@ -1155,7 +1135,7 @@
           "source": "fred:CES2023700001",
           "optional": false,
           "stale": true,
-          "error": "network",
+          "error": null,
           "note": "Labor is what converts funded backlog into shipped tons"
         },
         "diesel_price": {
@@ -1169,7 +1149,7 @@
           "source": "fred:GASDESW",
           "optional": false,
           "stale": false,
-          "error": "network",
+          "error": null,
           "note": "Cost side, and the source of unadjusted-ASP noise"
         },
         "vmc_cash_gross_profit_per_ton": {
@@ -1180,7 +1160,7 @@
           "yoy_pct": 19.8,
           "direction": "up",
           "good_for": "unit_profitability",
-          "source": "filing_panel:aggregates_unit_economics.csv:vmc_cash_gross_profit_per_ton",
+          "source": "filing_panel",
           "optional": false,
           "stale": false,
           "error": null,
@@ -1194,7 +1174,7 @@
           "yoy_pct": null,
           "direction": "flat",
           "good_for": "aggregates_pricing",
-          "source": "filing_panel:aggregates_unit_economics.csv:vmc_freight_adj_asp_per_ton",
+          "source": "filing_panel",
           "optional": true,
           "stale": false,
           "error": null,
@@ -1208,7 +1188,7 @@
           "yoy_pct": null,
           "direction": "flat",
           "good_for": "aggregates_volume",
-          "source": "filing_panel:aggregates_unit_economics.csv:vmc_aggregates_tons_mm",
+          "source": "filing_panel",
           "optional": true,
           "stale": false,
           "error": null,
@@ -1222,7 +1202,7 @@
           "yoy_pct": null,
           "direction": "flat",
           "good_for": "aggregates_volume",
-          "source": "filing_panel:aggregates_unit_economics.csv:crh_aggregates_tons_mm",
+          "source": "filing_panel",
           "optional": true,
           "stale": false,
           "error": null,
