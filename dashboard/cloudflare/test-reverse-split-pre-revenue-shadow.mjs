@@ -149,6 +149,31 @@ test('zero operating cash flow makes runway inapplicable, while zero liquidity i
   assert.equal(runway.pressure,1);
 });
 
+test('cash alone can determine runway pressure while the exact runway stays unknown',()=>{
+  const raw=companyfacts();
+  const gaap=raw.facts['us-gaap'];
+  delete gaap.CashAndCashEquivalentsAtCarryingValue;
+  delete gaap.ShortTermInvestments;
+  gaap.Cash=facts('USD',[balance(15000000)]);
+
+  const p=profile(raw).policy_financials;
+  const shadow=p.pre_revenue_shadow;
+  const runway=shadow.components.reported_liquidity_runway;
+  assert.equal(p.inputs.cash.status,'not_recovered');
+  assert.equal(runway.inputs.cash.tag,'us-gaap:Cash');
+  assert.equal(runway.inputs.cash_only_months,18);
+  assert.equal(runway.inputs.short_term_investments,null);
+  assert.equal(runway.value,null);
+  assert.equal(runway.status,'verified_lower_bound');
+  assert.equal(runway.pressure,0);
+  assert.equal(shadow.score,66.7);
+
+  gaap.Cash=facts('USD',[balance(14999999)]);
+  const below=profile(raw).policy_financials.pre_revenue_shadow;
+  assert.equal(below.components.reported_liquidity_runway.pressure,null);
+  assert.equal(below.score,null);
+});
+
 test('share growth needs a matched comparative period from the same filing',()=>{
   const raw=companyfacts();
   raw.facts['us-gaap'].WeightedAverageNumberOfSharesOutstandingBasic=facts('shares',[basic[0],{...basic[1],accn:newerAccession}]);
