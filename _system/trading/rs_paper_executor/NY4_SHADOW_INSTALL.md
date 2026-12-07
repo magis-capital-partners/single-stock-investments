@@ -1,258 +1,112 @@
-# RS live shadow on NY4: pinned install, verification and rollback
+# Reverse-split operations on NY4
 
-**Status: a plan for the owner's explicit NY4 authorization. Nothing here runs
-without it.** Merging the PRs installs nothing. No NY4 work, Gateway connection,
-timer activation or arm file follows from a merge. Each numbered stage below is
-its own owner word.
+NY4 runs the disarmed reverse-split pilot and its read-only observers. Box R gathers research and publishes signed-off data receipts. The Portfolio Hub runs under the separate `spx` user systemd manager and consumes broker statements through IBKR Flex over HTTPS.
 
-What shadow is: client 60 on the shared NY4 Gateway, with the dedicated shadow
-journal (`run --shadow`). It runs every entry gate on the real account and
-transmits no order. `ARM.json` does not exist, and shadow refuses to start
-while RS holds live names.
+## Operating state
 
-## 0. Preconditions (before any NY4 evening)
+| Component | Location and authority |
+| --- | --- |
+| Reverse-split release | `/srv/rs-live/repo` points to `/srv/rs-live/releases/<commit>`. The Python environment is `/srv/rs-live/venv`. |
+| Feed and evidence observers | `/srv/rs-feed-check/repo` points to the pinned observer release. The `rs-feed-check` and `rs-evidence-check` system units run as `rs-feed-check`, deny loopback, and use the exchange calendar. Their timers start at 08:56 and 08:57 ET. |
+| Pilot status relay | `rs-pilot-telemetry.timer` sends masked status through Box R to private R2. It runs from 09:00 ET through the post-close review. The service can reach only the relay. |
+| Local watchdog | `rs-live-watchdog.service` reads the local trade journal, stops new entries when ownership or recovery is uncertain, and has all network access denied. |
+| Configuration and state | `/etc/rs-live/config.json`, `/etc/rs-feed-check/producers.json`, `/var/lib/rs-feed-check/feed/`, and `/var/lib/rs-live/`. Keep credentials and raw evidence private. |
+| Shared claims | `/var/lib/ib-account-claims/reverse-split.json` is written by RS and readable by Portfolio Hub and ls-algo. The Hub also saves its last validated read beside `/home/spx/portfolio-hub/portfolio.db`. |
 
-1. **CI green** on SSI #1823, ls-algo #70 and spx-0dte #681.
-2. **Registry merges, one after another, never together.** Before each merge,
-   check that the canonical bytes are identical in all three repos:
-   * raw file sha256 `b7d2766708eecb89ad6c9a824786227ec62b4c0f363c6f4bcd60d56549e07c3b`;
-   * canonical hash `2b8e284e47c5372afd2f2af587b03d1941c263b53c169496f44343205250f268`;
-   * version `2026-11-18.1`.
+The old `rs-live-executor.service`, `rs-live-executor.timer`, and
+`rs-live-operations.service` templates are historical. Leave them uninstalled.
+Keep `/etc/rs-live/ARM.json` absent. The NY4 host approval file identifies the
+installed host. Order authorization requires a separate owner action on a
+specific ticket. Client 60 belongs to the reverse-split executor. Client 140
+remains reserved, and the local watchdog has no broker recovery authority.
 
-   Check the pins against them in each repo too: SSI `ib_gateway_registry.py`,
-   spx-0dte `live/ib_client_registry.py`, and ls-algo `config/ib_client_ids.yml`.
-   Order: SSI (canonical) first, then spx-0dte #681, then ls-algo #70. Each merge
-   needs the owner's words.
-3. **No activation while deployed registries disagree.** spx-0dte's NY4 tree
-   must carry #681 through its normal deploy, outside hours, with its own gates
-   and `--approved`. #681 changes pins and docs only, and restarts nothing in
-   SPX's strategy. ls-algo #70 deploys in stage 3 below, after the claims file
-   exists.
-4. **Owner inputs:**
-   * the IBKR account number for `config.json`;
-   * an R2 "Object Read only" token scoped to the
-     `single-stock-reverse-splits-evidence` bucket. Only its S3 Access Key ID
-     and Secret Access Key go on NY4. No Cloudflare administration, no write or
-     delete, no Box R secret, no broker credential;
-   * one reviewed ticker and conid for the probe.
+## Verify the running services
 
-## 1. Build the release on the laptop (pinned; no GitHub token or deploy key on NY4)
+Run the following as an authorized NY4 administrator. These commands read
+files or service state and do not open any broker connection.
 
-```text
-COMMIT=<the approved merged SSI main commit>
-git -C <ssi checkout> archive --format=tar --prefix=rs-live-$COMMIT/ $COMMIT _system/__init__.py _system/trading | gzip -n > rs-live-$COMMIT.tar.gz
-python -m pip download --dest wheelhouse --only-binary=:all: --platform manylinux2014_x86_64 --python-version 3.12 -r _system/trading/rs_paper_executor/requirements.txt
-sha256sum rs-live-$COMMIT.tar.gz wheelhouse/* > rs-live-$COMMIT.sha256
+```bash
+test ! -e /etc/rs-live/ARM.json
+readlink -f /srv/rs-live/repo
+readlink -f /srv/rs-feed-check/repo
+systemctl show rs-live-executor.service rs-live-executor.timer -p LoadState -p ActiveState
+systemctl list-timers --all rs-feed-check.timer rs-evidence-check.timer rs-pilot-telemetry.timer
+systemctl show rs-live-watchdog.service -p ActiveState -p IPAddressDeny
+runuser -u spx -- test -r /var/lib/ib-account-claims/reverse-split.json
+cd /srv/rs-live/repo
+runuser -u rs-live -g rs-live -G rs-feed-check -- /srv/rs-live/venv/bin/python -B -m _system.trading.rs_paper_executor.pilot_status
 ```
 
-Copy the archive, `wheelhouse/` and `rs-live-$COMMIT.sha256` to NY4 with the
-existing SSH access. The R2 credential is never in this transfer; the owner
-types it into `operations.env` on NY4 with `sudoedit`.
+The pilot report should show `armed: false`. Confirm the registered release
+hashes and the watchdog's network deny. While no ticket has run, the live
+journal can be absent and the broker flat status is unknown. If a journal
+exists, preserve it and review its owned orders, fills, and liabilities.
+A weekend or pre-session report can have old inputs. Check the timestamps before
+treating a missing observation as a feed failure. In SSI use **Strategies →
+Reverse-split short → Execution** for candidate outcomes, evidence gaps, and
+the last update time.
 
-## 2. Install on NY4
+## Deploy a read-only release
 
-A weekday evening after 16:20 ET, as root, with the owner's word. Not between
-Sunday 23:05 and Monday 07:10 ET, while the Gateway is closed. Nothing here
-touches the Gateway or ThetaData, and no SPX unit is restarted.
+1. Use a tested commit on SSI `main` and the current Gateway client registry.
+   Compare the registry bytes and source pins with the running NY4 release and
+   the protected systems before a cutover. Stage a checksum-verified archive
+   into each immutable release directory. Keep the existing settings, secrets,
+   journal, and account claims in place.
+2. Before cutover, verify both candidates under the service identities with
+   the read-only pilot status and evidence-status commands. Confirm the
+   observer denies loopback and the watchdog denies all network access.
+3. Outside 07:45–16:20 ET on weekdays, record the previous links and unit
+   drop-ins, and pause the three RS observation/reporting timers. Verify no
+   related one-shots are active. Change the release links atomically, apply the
+   checked-in `deploy/ny4-observation` drop-ins when they changed, and reload
+   systemd. The only persistent RS service to restart is the local watchdog.
+   Verify its working directory and deny rules, then restore the read-only
+   timers. Keep the previously functioning releases for rollback.
+4. Verify the active links, timer schedule, status output, and absent arm file.
+   During the next session, confirm incoming Box R receipts in NY4's
+   observation and the private dashboard update. A report older than 120
+   seconds is a dated observation. Review underlying evidence ages as well.
+5. If a check fails, restore the previous links and drop-ins, then repeat the
+   same read-only checks. Roll back the RS observation/reporting services only.
 
-```text
-sha256sum -c rs-live-$COMMIT.sha256                       # refuse on any mismatch
-groupadd --system ib-claims
-usermod -aG ib-claims spx                                  # ls-algo runs as spx
-useradd --system --home-dir /srv/rs-live --shell /usr/sbin/nologin rs-live
-usermod -aG ib-claims rs-live
-install -d -o root    -g root     -m 0755 /srv/rs-live /srv/rs-live/releases
-install -d -o rs-live -g ib-claims -m 2750 /var/lib/ib-account-claims
-install -d -o rs-live -g rs-live  -m 0750 /var/lib/rs-live /var/lib/rs-live/feed
-install -d -o root    -g rs-live  -m 0750 /etc/rs-live          # the service cannot arm itself
-tar -xzf rs-live-$COMMIT.tar.gz -C /srv/rs-live/releases && mv /srv/rs-live/releases/rs-live-$COMMIT /srv/rs-live/releases/$COMMIT
-ln -sfn /srv/rs-live/releases/$COMMIT /srv/rs-live/repo
-python3.12 -m venv /srv/rs-live/venv
-/srv/rs-live/venv/bin/pip install --no-index --find-links ./wheelhouse -r /srv/rs-live/repo/_system/trading/rs_paper_executor/requirements.txt
-setfacl -m u:rs-live:--x /home/spx /home/spx/spx-0dte /home/spx/spx-0dte/data
-setfacl -R -m u:rs-live:r-X /home/spx/spx-0dte/data/live
-setfacl -R -d -m u:rs-live:r-X /home/spx/spx-0dte/data/live
-```
+Leave the Gateway, SPX, the other trading systems, and ThetaData alone. An
+off-hours connection refusal from an old log is expected when IBKR is closed.
+No connection test, test order, or new broker session is part of this release.
 
-Files:
-* `/etc/rs-live/config.json` (`root:rs-live 0640`): `config.live.example.json`
-  with the account filled in. Its policy values are the owner's pilot settings
-  of 2026-11-19. Do not change them here.
-* `/etc/rs-live/operations.env` (`root:root 0600`): `RS_OPERATIONS_S3_ENDPOINT`,
-  `RS_OPERATIONS_ACCESS_KEY_ID` and `RS_OPERATIONS_SECRET_ACCESS_KEY`.
-* `/var/lib/rs-live/evidence.json` (`rs-live 0640`): from `evidence.example.json`.
-* `/etc/rs-live-approved`: install approval, not an arm.
-* `rs-live-executor.service`, `rs-live-executor.timer` and
-  `rs-live-operations.service` into `/etc/systemd/system/`, then
-  `systemctl daemon-reload`. **Do not enable anything.**
+## Portfolio Hub ownership and protection
 
-`R=/srv/rs-live/venv/bin/python -m _system.trading.rs_paper_executor` below, run
-from `/srv/rs-live/repo`.
+The live Portfolio Hub checkout is the unversioned copy under
+`/home/spx/single-stock-investments`. Deploy its vetted package separately from
+the two reverse-split release links. Keep the Hub's existing paper route, client
+91 allocation, systemd user manager, configuration, and local ledger. The Hub
+waits for human tickets over D1 HTTPS, and Flex supplies broker positions.
+Do not use the obsolete system-services installation under `/opt`.
 
-## 3. Verify (same evening, before anything is enabled)
+Verify the `spx` service account can read the configured RS claims and the
+package rejects a claimed stock, an option on that stock, and any order when a
+configured claims file is unreadable. Use signed read-only queue counts and the
+local ledger before replacing the running package, then compare package hashes
+and check the bridge's startup log for its paper route. Validate allocations
+using a saved Flex statement or fixture. An unavailable D1 write should be
+reported separately from package installation. Follow the existing Hub
+publisher path when verifying the next fresh portfolio statement.
 
-1. **Paths, as the service user:** `sudo -u rs-live $R preflight --config /etc/rs-live/config.json`.
-   It checks that the SPX tree and its newest day are readable, and that the
-   claims and publish directories are writable. It exits 2 and names each
-   failure. It writes nothing.
-2. **SPX's files after atomic replacement.** The default ACL has to reach files
-   that spx-0dte REPLACES, not only the ones present now. Prove the mechanism
-   with spx-0dte's own writer in a scratch folder, never inside SPX's tree:
+## Opening window and live-ticket readiness
 
-   ```text
-   install -d -o spx -g spx -m 0750 /home/spx/.rs-acl-check
-   setfacl -m u:rs-live:r-x /home/spx/.rs-acl-check; setfacl -d -m u:rs-live:r-X /home/spx/.rs-acl-check
-   sudo -u spx bash -c 'cd /home/spx/spx-0dte/live && /home/spx/spx-0dte/.venv/bin/python -c "from pathlib import Path; from heartbeat import _atomic_write_text as w; p=Path(\"/home/spx/.rs-acl-check/x.json\"); w(p, \"1\"); w(p, \"2\")"'
-   sudo -u rs-live cat /home/spx/.rs-acl-check/x.json        # must print 2
-   getfacl /home/spx/.rs-acl-check/x.json                     # user:rs-live:r-- (effective r)
-   rm -r /home/spx/.rs-acl-check
-   ```
+A verified Monday–Thursday announcement published from 04:00 ET until the open
+can enter from 09:30 until 09:45 ET when verified terms and a passing research
+decision were recorded before the open. A regular-session release retains its
+15-minute window and the same-day cover cutoff. A duplicate or rescore keeps
+the original clocks.
 
-   That is SPX's own interpreter (`SPX_PYTHON` in `scripts/linux/spx-env.sh`:
-   `.venv`, else `python3`). `heartbeat.py` imports only the standard library.
-   The next morning, the shadow
-   journal confirms the real tree. A refusal reason `SPX book margin directory
-   unreadable` in `shadow-report` means the grant failed.
-3. **The claims file, readable by spx BEFORE ls-algo's reader is deployed:**
-   ```text
-   sudo -u rs-live $R claims-init --config /etc/rs-live/config.json   # writes reverse-split.json (no claims), no socket
-   sudo -u spx id -nG | grep -w ib-claims                              # sudo opens a fresh login: current groups
-   sudo -u spx ls -l /var/lib/ib-account-claims && sudo -u spx cat /var/lib/ib-account-claims/reverse-split.json
-   ```
-   Running processes do not acquire the new group. None of SPX's long-running
-   units reads the claims, so none is restarted. ls-algo's four units are
-   one-shot jobs as `spx` and pick the group up at their next normal start.
-4. **Deploy ls-algo #70** through ls-algo's normal process, at a time no
-   ls-algo job is running. Then run its reader once as spx; it must report no
-   claims and no error. An unreadable claims directory is a global failure
-   there, which is why steps 3 and 4 come in this order.
-5. **Registry agreement on the box:**
-   ```text
-   sha256sum /srv/rs-live/repo/_system/trading/ib_gateway_client_registry.v1.json /home/spx/spx-0dte/config/ib_gateway_client_registry.v1.json /home/spx/ls-algo/config/ib_gateway_client_registry.v1.json
-   ```
-   All three must print `b7d27667...`. Stop here if any differs.
-6. **Feed, one fetch.** The credential reaches the process only through systemd:
-   ```text
-   sudo systemd-run --wait --pipe -p User=rs-live -p WorkingDirectory=/srv/rs-live/repo -p EnvironmentFile=/etc/rs-live/operations.env $R operations-fetch --once --config /etc/rs-live/config.json --feed-dir /var/lib/rs-live/feed
-   ```
-   Exit 0 means a fresh snapshot. Box R publishes less often when idle, so an
-   evening exit 3 (older than 120 s) is information, not a failure. A 403
-   means the token is wrong.
-7. **The only connection of the evening:**
-   `sudo -u rs-live $R probe --config /etc/rs-live/config.json --connect-live --symbol <TICKER> --conid <CONID> --report /var/lib/rs-live/probe.json`.
-   It opens one session as client 60, makes no journal, runs a 1-share WhatIf
-   and transmits nothing. Its quote checks need regular hours.
-
-## 4. Enable (a separate owner word)
-
-`systemctl enable --now rs-live-executor.timer`. The first shadow session starts at
-09:05 ET on the next weekday. The fetcher starts with the executor and stops with it.
-After each close:
-
-```text
-sudo -u rs-live $R shadow-report --config /etc/rs-live/config.json --state /var/lib/rs-live/shadow.sqlite --report /var/lib/rs-live/shadow-$(date +%F).json
-sudo -u rs-live $R operations-cadence --config /etc/rs-live/config.json --feed-dir /var/lib/rs-live/feed
-```
-
-The stage-P paper report and its journal come from the laptop. Pass them with
-`--mechanics-report/--mechanics-journal` when reviewing (any machine works,
-read-only).
-
-## 5. Rollback
-
-Nothing below touches SPX's services or the Gateway.
-
-* **Pause.** `systemctl disable --now rs-live-executor.timer && systemctl stop rs-live-executor rs-live-operations`.
-  The shadow journal holds no orders or positions. Confirm with
-  `$R status --config /etc/rs-live/config.json --state /var/lib/rs-live/shadow.sqlite`;
-  it should show 0 unresolved and 0 positions. Nothing at IBKR needs unwinding.
-* **Code.** `ln -sfn /srv/rs-live/releases/<previous commit> /srv/rs-live/repo`,
-  reinstall the venv if `requirements.txt` changed, and start at the next session.
-  Keep the two previous releases.
-* **Feed credential.** Delete `/etc/rs-live/operations.env` and revoke the token in
-  Cloudflare.
-* **Full uninstall, after pausing:**
-  1. Archive `/var/lib/rs-live/shadow.sqlite` (it is the evidence).
-  2. Remove the three units, `/etc/rs-live`, `/srv/rs-live` and `/var/lib/rs-live`.
-  3. Remove the ACL:
-     ```text
-     setfacl -R -x u:rs-live /home/spx/spx-0dte/data/live
-     setfacl -R -d -x u:rs-live /home/spx/spx-0dte/data/live
-     setfacl -x u:rs-live /home/spx /home/spx/spx-0dte /home/spx/spx-0dte/data
-     ```
-  4. Leave `/var/lib/ib-account-claims/reverse-split.json` in place while ls-algo #70
-     runs. It holds no claims. A missing directory means "no claims" to ls-algo,
-     but an unreadable one is a global failure there.
-  5. `userdel rs-live`. Keep the `ib-claims` group until ls-algo stops reading claims.
-* **Registry.** Revert only with RS stopped, so client 60 is unused. Revert all
-  three repos, one after another, then deploy them in the same order.
-
-## 6. Not in this plan
-
-* No arm file and no pilot.
-* No Gateway restart, no SPX restart, no ThetaData.
-
-Before any live arming, all of these are needed:
-* ls-algo protection deployed;
-* the hub attribution PR;
-* watchdog 140;
-* off-host monitoring;
-* the daily account reconciliation (`account_ownership.py`).
-
-## 7. Evidence producers (#1825; only once #1825 is merged)
-
-Without them, `/var/lib/rs-live/evidence.json` stays the empty example, and
-every candidate is refused at the evidence step. They are a separate owner
-word from stages 2 to 4.
-
-* **No credential.** They read Box R's snapshot from
-  `/var/lib/rs-live/feed/operations.json`, which `rs-live-operations` writes.
-* **No socket to the Gateway, no client ID, no ThetaData.**
-* **Egress from NY4**, which needs the owner's OK:
-  * `www.nasdaqtrader.com:443` and `www.sec.gov:443`;
-  * `ftp2.interactivebrokers.com:21`. This is anonymous FTP, so passive-mode
-    data ports must be allowed outbound too.
-
-They are part of the same release archive (`_system/trading`), and need no
-extra wheels.
-
-Install, the same evening as stage 2 or later, as root:
-
-```text
-install -d -o rs-live -g rs-live -m 0750 /var/lib/rs-live/evidence-archive
-install -o root -g rs-live -m 0640 /srv/rs-live/repo/_system/trading/rs_evidence/config.example.json /etc/rs-live/producers.json
-sudoedit /etc/rs-live/producers.json   # set user_agent (the owner's SEC contact) and terms_mode; nothing else
-install -m 0644 /srv/rs-live/repo/_system/trading/rs_evidence/rs-evidence-producers.service /srv/rs-live/repo/_system/trading/rs_evidence/rs-evidence-producers.timer /etc/systemd/system/
-systemctl daemon-reload                # do not enable
-```
-
-`/var/lib/rs-live/evidence.json` from stage 2 can stay. The producers rewrite
-it section by section, each under its own lock.
-
-Verify, before enabling anything. Here
-`P=/srv/rs-live/venv/bin/python -m _system.trading.rs_evidence`, run from
-`/srv/rs-live/repo`:
-
-```text
-sudo -u rs-live $P once --config /etc/rs-live/producers.json --only references,ibkr_file,identity,borrow
-sudo -u rs-live $P status --config /etc/rs-live/producers.json
-```
-
-* `once` fetches SymDir and SEC once, plus IBKR's file once. The halt, Rule
-  201 and eligibility tasks are skipped outside the session.
-* `status` prints the row counts, the ages and `entry_gaps`: the exact field
-  that blocks each name.
-* **Today's expected blockers:**
-  * `eligibility.intraday_ssr_clearance_source_absent`, which only an SSR
-    source clears;
-  * `identity.owner_review_required` until reviews exist.
-
-Enable is a separate owner word: `systemctl enable --now rs-evidence-producers.timer`.
-It starts at 09:00 ET, before the executor's 09:05, and ends by
-`RuntimeMaxSec`. The unit runs `Nice=15` and `CPUQuota=10%` (rule 8).
-
-Rollback:
-* `systemctl disable --now rs-evidence-producers.timer && systemctl stop rs-evidence-producers`.
-* The executor then sees the evidence age out and refuses every entry.
-* Archive `/var/lib/rs-live/evidence.json`, `evidence-archive/` and
-  `reviews.jsonl` before an uninstall. They are the evidence history.
+Paper mechanics and the broker-aware shadow report have separate evidence.
+The shadow report requires one complete broker-aware session and three fully
+checked opportunities from distinct issuers. Scheduled observations do not
+count toward that broker-aware qualification. Before any owner-approved live
+attempt, the ticket needs current verified identity, quotes, borrow, halt and
+short-sale status, shared-account guard checks, and an approved recovery plan.
+The pilot ceiling is one name and $2,500 with a same-session cover. Consult
+[the settlement and recovery handoff](TICKET_SETTLEMENT.md) for any outstanding
+owned ticket. Preserve the journal and claims. Never use a periodic executor
+or automatic broker reconnect to recover it.

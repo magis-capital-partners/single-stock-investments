@@ -165,66 +165,13 @@ bound every value.
  "valid_until": "2026-12-31T21:00:00+00:00"}
 ```
 
-**What it adds to the shared Gateway:**
-* one long-lived session: client 60, at most 3 connects a day, no restart loop
-  (`Restart=no`);
-* at most **8 streaming** stock lines, for open names only, cancelled on exit;
-* snapshot-style account and order reads on that one session.
-
-`ibc_guard`'s live-lock veto does not know RS, so a remedial Gateway restart can
-disconnect it. RS then halts entries and reconnects within its budget.
-
-**NY4 layout.** The templates `rs-live-executor.service` / `.timer` and
-`rs-live-operations.service` are not installed by anything.
-
-| What | Where |
-|---|---|
-| User | `rs-live` |
-| Code and venv | `/srv/rs-live/releases/<commit>/` (a checksum-verified release copied from the laptop), `/srv/rs-live/repo` -> the active release, `/srv/rs-live/venv` |
-| Config and arm | `/etc/rs-live/` (`root:rs-live 0750`; `config.json`; `ARM.json` only for the pilot) |
-| Feed credential | `/etc/rs-live/operations.env`, `root:root 0600`, read by systemd for `rs-live-operations` ONLY: `RS_OPERATIONS_S3_ENDPOINT`, `RS_OPERATIONS_ACCESS_KEY_ID`, `RS_OPERATIONS_SECRET_ACCESS_KEY` (an R2 "Object Read only" token scoped to `single-stock-reverse-splits-evidence`). The executor holds no feed credential |
-| Feed copy | `/var/lib/rs-live/feed/`: `operations.json` (Box R's bytes), `operations.meta.json` (producer and download clocks), `cadence/<ET day>.jsonl`, `operations.status.json` |
-| State | `/var/lib/rs-live/shadow.sqlite` (the dedicated shadow journal), later `state.sqlite` for the pilot; `evidence.json`; `book/` |
-| Claims | `/var/lib/ib-account-claims/`: owner `rs-live`, group `ib-claims`, mode `2750` (setgid, so new files inherit the group); `spx` is a member of `ib-claims`. RS writes `reverse-split.json` at startup even with no claims and never deletes released entries |
-| SPX claim files | read from `/home/spx/spx-0dte/data/live/<date>/`, read-only, through an ACL; RS never writes there |
-
-The executor unit sets `CPUWeight=20` and `OOMScoreAdjust=700`; `RuntimeMaxSec`
-ends the session run. The fetcher is weaker still (`CPUWeight=10`,
-`OOMScoreAdjust=800`) and stops with the executor (`PartOf=`).
-
-**Feed.** The executor never reads the network. `operations-fetch` (unit
-`rs-live-operations`) polls Box R's one object every 5 s over R2's S3 API (a
-SigV4 GET, conditional on the ETag). It writes the local copy atomically, and
-records the producer's `generated_at` apart from the download time. The executor
-reads only that file, and still refuses a snapshot whose PRODUCER clock is more
-than 120 s old. Cloudflare's bucket-scoped "Object Read only" tokens work only
-with the S3 API, which is why the reader is not the REST API. That token can
-read every object in the bucket; the code reads exactly one key. `operations-cadence`
-reports the measured publication intervals per ET day.
-
-**Install, verification and rollback:** `NY4_SHADOW_INSTALL.md`, the pinned plan
-for the owner's explicit NY4 authorization. Nothing in it runs without that
-word.
-
-### Live operator commands (on NY4, as `rs-live`)
-
-Install or change anything only outside 07:45-16:20 ET.
-
-```text
-python -m _system.trading.rs_paper_executor preflight --config /etc/rs-live/config.json
-python -m _system.trading.rs_paper_executor status   --config /etc/rs-live/config.json --state /var/lib/rs-live/shadow.sqlite
-systemctl start rs-live-executor        # owner word; the shipped unit runs the shadow journal
-touch /var/lib/rs-live/FLATTEN          # scoped flatten: cancels RS entries, covers RS names only
-systemctl stop rs-live-executor         # stop; working DAY orders stay at IBKR, check status
-rm /etc/rs-live/ARM.json                # disarm: back to shadow on the next cycle; covers continue
-```
-
-Recovery follows the paper procedure below:
-1. Restart, and let reconciliation import fills by execution ID.
-2. Inspect any `RSLIVE|` order it reports as uncertain.
-3. Run `run --resume-entries`.
-
-Never edit or delete the journal or the claims file to clear a position.
+**NY4 operations.** The [NY4 runbook](NY4_SHADOW_INSTALL.md) records the active
+read-only observers, release links, safety checks, and rollback procedure.
+The scheduled services read files or R2 and do not open Gateway connections.
+A supervised pilot ticket uses the reserved client 60 only for that ticket
+and has a same-session cover. An outstanding ticket needs owner-authorized
+recovery. The local watchdog can halt new entries and alert, and has no network
+access. Keep the arm file absent during observation and deployments.
 
 ### Acceptance path (owner, 2026-11-18: no paper host, no second IBKR username)
 
@@ -237,7 +184,7 @@ to start, and its evidence is reviewed before the next.
 | Stage | Where | Proves | Evidence |
 |---|---|---|---|
 | **P: paper mechanics** | Laptop paper, supervised, delayed data | Order mechanics only, on IBKR's simulated market (see the mechanics test above) | `integration-test --mechanics-only` report, `pass: true` |
-| **S: live shadow** | NY4, client 60, the dedicated shadow journal (`run --shadow`; never transmits an entry) | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
+| **S: live shadow** | Individually authorized NY4 checks on client 60 with a dedicated zero-order journal | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
 | **L: live pilot** | NY4, owner arm file | Real fills, cancels, recalls and fees at the smallest size | The owner sets pilot caps (e.g. `max_names: 1`, a small `target_notional`) and widens them only after reviewing the pilot's fills and the account reconciliation |
 
 ```text
