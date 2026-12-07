@@ -22,6 +22,8 @@ COMMAND = "publish-rs-pilot-report"
 READ_COMMAND = "read-rs-pilot-summary"
 MAX_BYTES = 96_000
 MAX_AGE = 180
+SOURCE_ALERT_DELAY = timedelta(minutes=2)
+SOURCE_RECOVERY_DELAY = timedelta(minutes=3)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -122,19 +124,78 @@ def alert_state(report):
         return "RS pilot completed. IBKR confirmed the ticket flat."
     if ticket.get("orders"):
         return "RS pilot has live order activity. Check the SSI Execution tab for the ticket."
-    due = [row for row in report.get("candidates", []) if row.get("review_due_at")]
+    # The relay may receive reports from an older NY4 exporter during rollout.
+    due = {row["ticker"] for row in report.get("candidates", [])
+           if row.get("review_due_at") and row.get("ticker")
+           and row.get("result") == "passes_screen"
+           and type(row.get("score")) in (int, float) and 60 <= row["score"] <= 100
+           and (row.get("effective_date") or "") > report["session_day"]}
     if due:
-        names = ", ".join(sorted({row.get("ticker") or "Unmapped issuer" for row in due})[:8])
+        names = ", ".join(sorted(due)[:8])
         return f"RS review due within five minutes for {names}. Check SSI Execution for the remaining checks."
     if not report.get("post_close_review") and (report.get("feed") or {}).get("fresh") is False:
         return "RS announcement feed is overdue. Check SSI Execution for the saved and received times."
-    if not report.get("post_close_review") and report.get("sources_behind"):
-        names = ", ".join(sorted({row["source"] for row in report["sources_behind"]})[:8])
-        return f"RS sources need attention. Check SSI Execution for {names}."
     if (report.get("post_close_review") and any(row.get("unmatched_count", 0) for row in report.get("reconciliation", []))):
         return "RS daily reconciliation found unmatched source notices. Review SSI Execution."
     if report.get("armed") is True:
         return "RS pilot armed for the approved session. Check SSI for gates and ticket status."
+
+
+def read_alert_state(path, day):
+    state = {"day": day, "last_alert": None, "sources": {}}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return state
+    try:
+        saved = json.loads(raw)
+    except ValueError:
+        if raw.startswith(day + " "):
+            state["last_alert"] = raw[len(day) + 1:]
+        return state
+    return saved if isinstance(saved, dict) and saved.get("day") == day else state
+
+
+def sustained_source_issues(report, state, observed):
+    issues = report.get("sources_behind")
+    if (not isinstance(issues, list) or report.get("post_close_review")
+            or (report.get("feed") or {}).get("fresh") is not True):
+        # An unavailable feed cannot prove that an individual source recovered.
+        state.pop("last_source_observation", None)
+        return []
+    last = state.get("last_source_observation")
+    continuous = last and observed - datetime.fromisoformat(last) <= SOURCE_ALERT_DELAY
+    clock = observed.isoformat()
+    state["last_source_observation"] = clock
+    behind = {row["source"] for row in issues}
+    sources = state["sources"]
+    for name, incident in list(sources.items()):
+        if name in behind:
+            if not continuous or ("clear_since" in incident and not incident["notified"]):
+                incident["first_seen"] = clock
+            incident.pop("clear_since", None)
+        elif not incident["notified"]:
+            del sources[name]
+        else:
+            if not continuous:
+                incident.pop("clear_since", None)
+            clear_since = incident.setdefault("clear_since", clock)
+            if observed - datetime.fromisoformat(clear_since) >= SOURCE_RECOVERY_DELAY:
+                del sources[name]
+    for name in behind:
+        sources.setdefault(name, {"first_seen": clock, "notified": False})
+    return sorted(name for name in behind if not sources[name]["notified"]
+                  and observed - datetime.fromisoformat(sources[name]["first_seen"]) >= SOURCE_ALERT_DELAY)[:8]
+
+
+def write_alert_state(path, state):
+    with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as target:
+        staging = Path(target.name)
+        json.dump(state, target, separators=(",", ":"))
+    try:
+        os.replace(staging, path)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def notify_slack(report, webhook, state_path, *, opener=None):
@@ -142,28 +203,35 @@ def notify_slack(report, webhook, state_path, *, opener=None):
         return
     if not re.fullmatch(r"https://hooks\.slack\.com/services/[A-Z0-9]+/[A-Z0-9]+/[A-Za-z0-9]+", webhook):
         raise ValueError("Invalid RS-specific Slack webhook")
-    message = alert_state(report)
-    if message is None:
+    state = read_alert_state(state_path, report["session_day"])
+    observed = datetime.fromisoformat(report["observed_at"])
+    last_observed = state.get("observed_at")
+    if last_observed and observed <= datetime.fromisoformat(last_observed):
         return
-    fingerprint = report["session_day"] + " " + message
-    try:
-        if state_path.read_text(encoding="utf-8") == fingerprint:
-            return
-    except FileNotFoundError:
-        pass
-    request = Request(webhook, data=json.dumps({"text": message}).encode(),
-                      headers={"Content-Type": "application/json"}, method="POST")
-    opener = opener or build_opener(NoRedirect)
-    try:
-        with opener.open(request, timeout=8) as response:
-            if response.read(32).strip() != b"ok":
-                raise OSError("Slack did not acknowledge delivery")
-    except OSError:
-        # Never show the webhook in an exception or log.
-        print("RS Slack delivery failed", file=sys.stderr)
-        return
-    state_path.write_text(fingerprint, encoding="utf-8")
-    print("RS Slack transition acknowledged")
+    state["observed_at"] = observed.isoformat()
+    names = sustained_source_issues(report, state, observed)
+    primary = alert_state(report)
+    source_alert = (not primary or primary == state["last_alert"]) and bool(names)
+    message = f"RS sources need attention. Check SSI Execution for {', '.join(names)}." if source_alert else primary
+    if message and (source_alert or message != state["last_alert"]):
+        request = Request(webhook, data=json.dumps({"text": message}).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        opener = opener or build_opener(NoRedirect)
+        try:
+            with opener.open(request, timeout=8) as response:
+                if response.read(32).strip() != b"ok":
+                    raise OSError("Slack did not acknowledge delivery")
+        except OSError:
+            # A failed delivery remains pending for the next report.
+            print("RS Slack delivery failed", file=sys.stderr)
+        else:
+            if source_alert:
+                for name in names:
+                    state["sources"][name]["notified"] = True
+            else:
+                state["last_alert"] = message
+            print("RS Slack transition acknowledged")
+    write_alert_state(state_path, state)
 
 
 def publish(body, *, token, account, opener=None):

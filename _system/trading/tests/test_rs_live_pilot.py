@@ -293,6 +293,8 @@ def test_opnw_observed_financial_conflict_blocks_its_thursday_open():
     assert at_open["outcome"] == "blocked"
     assert at_open["reason"] == "Filed financial sources conflict"
     assert at_open["entry_deadline"] == "2026-12-03T14:45:00+00:00"
+    before_open = candidate_status(opnw, {}, {}, policy, calendar, "2026-12-03T14:25:00Z")
+    assert before_open["review_due_at"] is None
     late = candidate_status(opnw, {}, {}, policy, calendar, "2026-12-03T14:45:00Z")
     assert late["outcome"] == "expired" and late["reason"] == at_open["reason"]
 

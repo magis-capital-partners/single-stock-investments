@@ -46,6 +46,20 @@ treating a missing observation as a feed failure. In SSI use **Strategies →
 Reverse-split short → Execution** for candidate outcomes, evidence gaps, and
 the last update time.
 
+Box R's Slack relay waits for two minutes of degraded source observations
+before alerting. Each source alerts again after three minutes of observed
+recovery followed by a new issue. A stale overall feed is reported immediately
+and provides no evidence of source recovery. Check each source's last
+successful read in SSI. A reachable publisher can still have an unresolved
+gap in earlier announcements. Leave the gap open until the original release
+inventory and documents establish coverage.
+
+An urgent candidate review requires a mapped ticker, a future effective date,
+verified split terms and prior split history, and a passing financial screen.
+At the open it also requires completed pre-open research. Other detections
+and their reasons remain in SSI Execution. Watchdog and order alerts retain
+immediate priority.
+
 ## Deploy a read-only release
 
 1. Use a tested commit on SSI `main` and the current Gateway client registry.
