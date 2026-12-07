@@ -40,6 +40,34 @@ test('a spent collector deadline does not extend publisher backoff', async t => 
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+for (const phase of ['request', 'body']) {
+  test('a collector deadline during the feed ' + phase + ' preserves the last successful scan', async t => {
+    const {env, db} = setup(t);
+    const source = {id: 'businesswire', kind: 'news', url: 'https://feed.businesswire.com/rss/home/'};
+    db.prepare("INSERT INTO rs_sources(id,kind,url,status,last_attempt,last_success,watermark) VALUES(?,?,?,'healthy',?,?,?)")
+      .run(source.id, source.kind, source.url, at, at, at);
+    const row = () => db.prepare('SELECT * FROM rs_sources WHERE id=?').get(source.id);
+    const before = row();
+    const fetch = t.mock.method(globalThis, 'fetch', async (_url, {signal}) => {
+      const untilAbort = new Promise((_, reject) => {
+        const keepAlive = setTimeout(() => reject(new Error('Expected collector timeout')), 2000);
+        signal.addEventListener('abort', () => {
+          clearTimeout(keepAlive);
+          reject(phase === 'body' ? new DOMException('Response body aborted', 'AbortError') : signal.reason);
+        }, {once: true});
+      });
+      if (phase === 'request') return untilAbort;
+      return new Response(new ReadableStream({pull: () => untilAbort}));
+    });
+
+    await poll({...env, deadline: Date.now() + 50}, source);
+
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.deepEqual(row(), before);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM rs_source_gaps').get().n, 0);
+  });
+}
+
 test('priority feeds retry transient timeouts within five minutes and honor an HTTP denial', async t => {
   const {env, db} = setup(t);
   const source = {id: 'businesswire', kind: 'news', url: 'https://feed.businesswire.com/rss/home/'};

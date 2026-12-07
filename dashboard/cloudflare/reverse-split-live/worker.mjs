@@ -26,6 +26,9 @@ export const SOURCES=[
   {id:'businesswire',kind:'news',url:'https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJcFVJYWQ==',maximum_bytes:8*1024*1024},
 ];
 const PRIORITY_RETRY_MS = 5 * 60_000;
+const FETCH_TIMEOUT_MS = 18_000;
+// Leave room for SEC fair-access spacing before the full request timeout.
+const FAST_SOURCE_POLL_BUDGET_MS = 30_000;
 const SOURCE_DEADLINE = 'Collector source deadline reached; work will retry';
 const transientSourceTimeout = message => /^(?:The operation (?:was aborted )?due to timeout|The operation timed out|Source request timed out)\.?$/i.test(message || '');
 const SEC_HOSTS=new Set(['www.sec.gov','data.sec.gov','efts.sec.gov']);
@@ -50,15 +53,31 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}=
     if(Number(await state(env,'sec_cooldown'))>Date.now())throw new Error('SEC access is in backoff');
     await env.DB.prepare("INSERT OR IGNORE INTO rs_state(key,value,updated_at) VALUES('sec_slot','0',?)").bind(stamp()).run();
     let slot=false;
-    for(let i=0;i<40&&!slot;i++){const now=Date.now();slot=await env.DB.prepare("UPDATE rs_state SET value=?,updated_at=? WHERE key='sec_slot' AND CAST(value AS INTEGER)<=? RETURNING value").bind(String(now+650),stamp(),now).first();if(!slot)await sleep(250);}
+    for(let i=0;i<40&&!slot;i++){
+      const now=Date.now();
+      if(env.deadline&&now>=env.deadline)throw new Error(SOURCE_DEADLINE);
+      slot=await env.DB.prepare("UPDATE rs_state SET value=?,updated_at=? WHERE key='sec_slot' AND CAST(value AS INTEGER)<=? RETURNING value").bind(String(now+650),stamp(),now).first();
+      if(!slot)await sleep(250);
+    }
+    if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
     if(!slot)throw new Error('SEC request budget occupied');
   }
-  const remaining=env.deadline?env.deadline-Date.now():18000;
+  const remaining=env.deadline?env.deadline-Date.now():Infinity;
   if(remaining<=0)throw new Error(SOURCE_DEADLINE);
-  const response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal:AbortSignal.timeout(Math.min(18000,remaining))});
+  const signal=AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS,remaining));
+  let response,bytes;
+  try{
+    response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal});
+    if(response.ok)bytes=await boundedBody(response,maximum);
+  }catch(error){
+    if(remaining<FETCH_TIMEOUT_MS&&signal.aborted&&(error===signal.reason||['AbortError','TimeoutError'].includes(error.name))){
+      throw new Error(SOURCE_DEADLINE,{cause:error});
+    }
+    throw error;
+  }
   if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1});}
   if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1});}if(sec&&[403,429].includes(response.status))await state(env,'sec_cooldown',Date.now()+Math.min(3600000,Math.max(300000,Number(response.headers.get('retry-after')||0)*1000)));throw new Error(`Source returned HTTP ${response.status}`);}
-  return {bytes:await boundedBody(response,maximum),content_type:response.headers.get('content-type')||'',url:url.href};
+  return {bytes,content_type:response.headers.get('content-type')||'',url:url.href};
 }
 async function archive(env,doc){
   const url=sourceURL(doc.url).href,hash=await sha(doc.bytes),capturedAt=stamp();
@@ -505,7 +524,8 @@ export async function scheduled(event,env){
   }
   const financialDue=!env.FAST_MONITOR||Date.now()-Number(await state(env,'financial_poll_at')||0)>300000;
   const selected=SOURCES.filter(s=>financialDue||['sec-8-K','sec-6-K'].includes(s.id)||s.kind==='news');
-  const results=await Promise.allSettled(selected.map(source=>poll({...env,deadline:env.FAST_MONITOR?Date.now()+12000:env.deadline},source)));for(const result of results)if(result.status==='rejected')throw result.reason;
+  const sourceEnv={...env,deadline:env.FAST_MONITOR?Date.now()+FAST_SOURCE_POLL_BUDGET_MS:env.deadline};
+  const results=await Promise.allSettled(selected.map(source=>poll(sourceEnv,source)));for(const result of results)if(result.status==='rejected')throw result.reason;
   if(financialDue)await state(env,'financial_poll_at',Date.now());
   if(await state(env,'daily_rescore')!==etDay(Date.now())){for(const e of (await env.DB.prepare("SELECT id FROM rs_events WHERE first_seen_at>=? AND result IN ('passes_screen','needs_review') ORDER BY first_seen_at DESC LIMIT 300").bind(new Date(Date.now()-30*DAY).toISOString()).all()).results)await enqueue(env,'rescore',{id:e.id},6,'daily-rescore:'+etDay(Date.now())+':'+e.id);await state(env,'daily_rescore',etDay(Date.now()));}
   if(env.COLLECTOR_MODE==='external_collector')await schedulePublisherRecovery(env,(k,p,priority,id)=>enqueue(env,k,p,priority,id));
