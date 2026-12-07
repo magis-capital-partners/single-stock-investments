@@ -1,5 +1,6 @@
 import {reviewedPriorHistory} from './split-history.mjs';
 import {selectedAnnouncementTerms} from './announcement-terms.mjs';
+import {financialInputCoverage} from './financial-inputs.mjs';
 // Pure, replayable research rules. No brokerage, market-data seat, or order dependencies.
 export const POLICY = Object.freeze({id:'reverse_split_live.v1',score_method:'as_filed_annual_or_matched_fiscal_ytd.v3',minimum_ordinal:2,minimum_score:60,minimum_signals:3,max_period_age_days:200,holding_sessions:5,timing:'observed_announcement_time',research_only:true,authority:'none'});
 export const DAY=86400000;
@@ -97,7 +98,7 @@ export function scoreFundamentals(raw,cutoff,expectedCik,{maxAgeDays=200}={}){
   if(rev>0&&oldrev>0&&finite(oi)&&finite(oldoi))add('margin_trend',oi/rev-oldoi/oldrev,0,-.08,1);
   const values=Object.values(signals),weight=values.reduce((a,r)=>a+r.weight,0),score=values.length>=3&&weight?Math.round(1000*values.reduce((a,r)=>a+r.weight*r.score,0)/weight)/10:null;
   const unique=new Map(evidence.map(r=>[[r.accn,r.tag,r.start,r.end,r.val].join('/'),r]));
-  return {status:score===null?'fewer_than_three_independent_signals':'scored',score,period:anchor,currency,currency_candidates,signals,signal_count:values.length,flows,balances,evidence:[...unique.values()],current_debt_reported:finite(balances.current_debt),method:POLICY.score_method,cutoff,limitations:['Date-only financial facts become available on the next Eastern day.','Inherited score has no industry-specific underwriting adjustment.','Unreported current debt is zero in the inherited score and is separately disclosed.']};
+  return {status:score===null?'fewer_than_three_independent_signals':'scored',score,period:anchor,currency,currency_candidates,signals,signal_count:values.length,flows,balances,prior,...financialInputCoverage({flows,balances,prior,signals}),evidence:[...unique.values()],current_debt_reported:finite(balances.current_debt),method:POLICY.score_method,cutoff,limitations:['Date-only financial facts become available on the next Eastern day.','Inherited score has no industry-specific underwriting adjustment.','Unreported current debt is zero in the inherited score and is separately disclosed.']};
 }
 export function screen(event,financials,prior,now){
   const history=reviewedPriorHistory(prior,now).filter(p=>p.cik===event.cik&&p.effective_date<etDay(event.published_at||event.first_seen_at)&&p.known_at<=event.first_seen_at&&p.verified),ordinal=1+new Set(history.map(p=>p.effective_date)).size;

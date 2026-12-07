@@ -1,5 +1,8 @@
 // Financial evidence and coverage only. Registered numerical strategy rules stay fixed.
 import {ALIASES,monetaryFacts,scoreFundamentals,trailingYear,etDay,DAY} from './core.mjs';
+import {currentPreRevenueDisclosure} from './financial-context.mjs';
+import {financialInputCoverage} from './financial-inputs.mjs';
+import {preRevenueShadow} from './pre-revenue-shadow.mjs';
 export const FINANCIAL_VERSION='reverse_split_financials.v1';
 export const METRICS=Object.freeze(Object.keys(ALIASES));
 const flows=new Set(['revenues','net_income','operating_income','cfo']);
@@ -30,7 +33,7 @@ export function reconcileFacts(rows){
   }
   return {facts,conflicts};
 }
-export function buildFinancialProfile({cik,ticker=null,company=null,companyfacts,facts=[],sources=[],as_of,instrument=null,errors=[]}={}){
+export function buildFinancialProfile({cik,ticker=null,company=null,companyfacts,facts=[],sources=[],as_of,instrument=null,errors=[],financial_context=[]}={}){
   if(!/^\d{1,10}$/.test(String(cik))||time(as_of)===null)throw new Error('Financial profile identity and clock required');
   const baseline=monetaryFacts({...companyfacts,verified_metric_facts:[]},as_of).metrics;
   const accepted=facts.filter(r=>eligibleFact(r,cik,as_of)).filter(r=>r.owner_reviewed||r.kind==='inline_xbrl'||primaryTotal(r)||!(baseline[r.metric]||[]).some(x=>x.unit===r.currency&&(x.start||null)===(r.start||null)&&x.end===r.end&&x.filed>=r.filed)),reconciled=reconcileFacts(accepted),conceptResolutions=[];
@@ -53,27 +56,32 @@ export function buildFinancialProfile({cik,ticker=null,company=null,companyfacts
   const raw={...(companyfacts||{cik,facts:{}}),verified_metric_facts:reconciled.facts};
   let policy=scoreFundamentals(raw,as_of,cik),available=scoreFundamentals(raw,as_of,cik,{maxAgeDays:Infinity});
   const {metrics}=monetaryFacts(raw,as_of),anchor=available.period||policy.period;
+  const revenueDisclosure=currentPreRevenueDisclosure(financial_context,cik,anchor,as_of,sources);
+  const preRevenue=!!revenueDisclosure&&!(available.flows?.revenues>0)&&!(available.prior?.revenues>0);
+  const applicability=financialInputCoverage(available,{preRevenue});
   const metricRows={};
   for(const metric of METRICS){
-    const value=flows.has(metric)?available.flows?.[metric]:available.balances?.[metric];
     const sourceRows=(available.evidence||[]).filter(r=>r.metric===metric||ALIASES[metric].includes(String(r.tag||'').split(':').at(-1)));
-    metricRows[metric]={status:finite(value)?(value===0?'reported_zero':'verified'):'not_recovered',value:finite(value)?value:null,currency:available.currency||policy.currency||null,period:anchor,inputs:sourceRows.map(r=>({value:r.val,start:r.start||null,end:r.end,tag:r.tag,filed:r.filed,accession:r.accn||null,source_url:r.source_url||`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10,'0')}.json`,source_sha256:r.source_sha256||null,locator:r.locator||r.tag}))};
+    metricRows[metric]={status:applicability.inputs[metric].status,value:applicability.inputs[metric].value,currency:available.currency||policy.currency||null,period:anchor,inputs:sourceRows.map(r=>({value:r.val,start:r.start||null,end:r.end,tag:r.tag,filed:r.filed,accession:r.accn||null,source_url:r.source_url||`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10,'0')}.json`,source_sha256:r.source_sha256||null,locator:r.locator||r.tag}))};
   }
   const prior={};for(const metric of ['revenues','operating_income']){
     const ends=[...new Set((metrics[metric]||[]).filter(r=>anchor&&(Date.parse(anchor)-Date.parse(r.end))/DAY>=350&&(Date.parse(anchor)-Date.parse(r.end))/DAY<=380).map(r=>r.end))].sort().reverse();
     for(const end of ends){const value=trailingYear(metrics[metric],end);if(value){prior[metric]=value.value;break;}}
     const end=ends.find(end=>trailingYear(metrics[metric],end)),priorFlow=end?trailingYear(metrics[metric],end):null;
-    metricRows[metric+'_prior_ttm']={status:finite(prior[metric])?(prior[metric]===0?'reported_zero':'verified'):'insufficient_history',value:prior[metric]??null,currency:available.currency||null,period:end||null,inputs:(priorFlow?.evidence||[]).map(r=>({value:r.val,start:r.start||null,end:r.end,tag:r.tag,filed:r.filed,accession:r.accn||null,source_url:r.source_url||`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10,'0')}.json`,source_sha256:r.source_sha256||sources.find(s=>s.form==='SEC_COMPANYFACTS')?.sha256||null,locator:r.locator||r.tag}))};
+    metricRows[metric+'_prior_ttm']={status:finite(prior[metric])?(prior[metric]===0?'reported_zero':'verified'):applicability.inputs[metric+'_prior_ttm'].status,value:prior[metric]??null,currency:available.currency||null,period:end||null,inputs:(priorFlow?.evidence||[]).map(r=>({value:r.val,start:r.start||null,end:r.end,tag:r.tag,filed:r.filed,accession:r.accn||null,source_url:r.source_url||`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10,'0')}.json`,source_sha256:r.source_sha256||sources.find(s=>s.form==='SEC_COMPANYFACTS')?.sha256||null,locator:r.locator||r.tag}))};
   }
-  const dependencies={accrual_ratio:['net_income','cfo','total_assets'],profit_without_cash:['net_income','cfo'],cash_burn:['cfo','cash'],leverage:['long_term_debt','total_assets'],revenue_turn:['revenues','revenues_prior_ttm'],margin_trend:['revenues','operating_income','revenues_prior_ttm','operating_income_prior_ttm']};
-  const components=Object.fromEntries(Object.entries(dependencies).map(([key,needed])=>{const missing=needed.filter(k=>!finite(metricRows[k]?.value));const notApplicable=!missing.length&&((key==='profit_without_cash'&&metricRows.net_income.value<=0)||(key==='cash_burn'&&metricRows.cfo.value>=0)||(key==='revenue_turn'&&metricRows.revenues_prior_ttm.value<=0)||(key==='margin_trend'&&(metricRows.revenues.value<=0||metricRows.revenues_prior_ttm.value<=0)));return [key,{status:available.signals?.[key]?'calculated':missing.length?'missing_inputs':notApplicable?'not_applicable':'invalid_denominator',missing,needed}];}));
+  const components=applicability.components;
+  const shadow=reconciled.conflicts.length
+    ? {status:'financial_source_conflict',score:null,research_only:true,authority:'none'}
+    : preRevenueShadow(companyfacts||{cik},available,revenueDisclosure,as_of);
+  policy={...policy,...applicability,pre_revenue_shadow:shadow};
   let status=policy.score!==null?'current':policy.status==='stale_or_missing_period'?(policy.period?'stale':'missing_data'):'insufficient_components';
   const type=instrument?.type,excluded=type&&type!=='CS';
   if(excluded){status='not_applicable';policy={...policy,score:null,status:'instrument_not_in_operating_company_strategy'};}
   if(reconciled.conflicts.length&&!excluded){status='needs_review';policy={...policy,score:null,status:'financial_source_conflict'};}
   const issuer=scoreFundamentals(raw,as_of,cik),issuerFinancials={score:reconciled.conflicts.length?null:issuer.score,status:reconciled.conflicts.length?'financial_source_conflict':issuer.status,signal_count:issuer.signal_count||0,period:issuer.period,currency:issuer.currency,signals:issuer.signals,method:issuer.method,cutoff:as_of};
   const coverage={status,reason:policy.status,period:anchor||null,age_days:anchor?Math.floor((Date.parse(etDay(as_of))-Date.parse(anchor))/DAY):null,available_score:available.score,policy_score:policy.score,signal_count:available.signal_count||0,issuer_financial_status:issuerFinancials.status,metrics:metricRows,components,conflicts:reconciled.conflicts,concept_resolutions:conceptResolutions,required_inputs:METRICS.length+2,verified_inputs:Object.values(metricRows).filter(r=>finite(r.value)).length,instrument,missing_does_not_mean_zero:true};
-  return {schema:FINANCIAL_VERSION,cik:String(Number(cik)),ticker,company,observed_at:as_of,policy_financials:{...policy,coverage:undefined,evidence_layer:FINANCIAL_VERSION},issuer_financials:issuerFinancials,coverage,facts:reconciled.facts,sources,errors};
+  return {schema:FINANCIAL_VERSION,cik:String(Number(cik)),ticker,company,observed_at:as_of,policy_financials:{...policy,coverage:undefined,evidence_layer:FINANCIAL_VERSION},issuer_financials:issuerFinancials,coverage,facts:reconciled.facts,sources,financial_context,errors};
 }
 export function validateReviewedFacts(input,sources,now){
   if(!input||!/^\d{1,10}$/.test(String(input.cik))||!Array.isArray(input.facts)||input.facts.length<1||input.facts.length>30||typeof input.reason!=='string'||input.reason.trim().length<3)throw new Error('Review identity, facts and reason required');

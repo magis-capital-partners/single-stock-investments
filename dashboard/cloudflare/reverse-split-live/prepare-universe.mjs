@@ -15,7 +15,7 @@ const now=()=>new Date().toISOString();
 export function prepareCompany(row,source,at){
   const cik=row.issuer.cik,raw=row.raw||{cik,facts:{}},p=buildFinancialProfile({cik,company:row.issuer.company,companyfacts:raw,as_of:at});
   const {evidence,...financials}=p.policy_financials;
-  const profile={schema:PREPARED_SCHEMA,cik,company:row.issuer.company,tickers:row.issuer.tickers,exchanges:row.issuer.exchanges,security_type:row.issuer.security_type,prepared_at:at,as_of_day:etDay(at),financials:{...financials,source_url:source.url,source_sha256:source.sha256},coverage:p.coverage,source:{url:source.url,archive_sha256:source.sha256,member_sha256:row.member_sha256||null,storage_basis:'Normalized relevant financial inputs; original complete archive is not retained'},error:row.error||null};
+  const profile={schema:PREPARED_SCHEMA,cik,company:row.issuer.company,tickers:row.issuer.tickers,exchanges:row.issuer.exchanges,security_type:row.issuer.security_type,prepared_at:at,as_of_day:etDay(at),financials:{...financials,financial_input_accessions:[...new Set(evidence.map(row=>row.accn||row.accession).filter(Boolean))],source_url:source.url,source_sha256:source.sha256},coverage:p.coverage,source:{url:source.url,archive_sha256:source.sha256,member_sha256:row.member_sha256||null,storage_basis:'Normalized relevant financial inputs; original complete archive is not retained'},error:row.error||null};
   profile.version=hash(JSON.stringify(profile));return profile;
 }
 export async function publishPreparedUniverse(env,rows,source,at){

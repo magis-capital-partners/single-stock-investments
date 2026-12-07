@@ -1,5 +1,5 @@
 import {completedSplitEvidence,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
-import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,scoreFundamentals,screen} from './core.mjs';
+import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,screen} from './core.mjs';
 import {shadowAPI} from './shadow-api.mjs';
 import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
@@ -13,6 +13,8 @@ import {permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs
 import {issuerSplitDisclosure} from './split-review.mjs';
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
+import {buildFinancialProfile} from './financials-core.mjs';
+import {changesFinancialStatements,transactionContext} from './financial-context.mjs';
 
 const stamp=()=>new Date().toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const json=(value,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store, private','x-content-type-options':'nosniff'}});
@@ -185,12 +187,30 @@ async function issuer(env,cik,{refresh=false}={}){
   row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();return {row,submissions};
 }
 async function financials(env,cik,cutoff,refresh=false){
-  let recovered=env.scoreFinancialProfile?.(cik,cutoff);if(recovered)return recovered;
-  if(env.ensureFinancialProfile)try{await env.ensureFinancialProfile(cik);recovered=env.scoreFinancialProfile?.(cik,stamp());if(recovered)return recovered;}catch(e){log('urgent_financial_lookup_deferred',{cik,error:e.message});}
-  const row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();let raw,hash;
-  if(!refresh&&row?.cache_key&&Date.now()-Date.parse(row.facts_captured_at)<6*3600000){const object=await env.EVIDENCE.get(row.cache_key);if(object){raw=await object.json();hash=row.cache_key.split('/').at(-1);}}
-  if(!raw){const doc=await archive(env,await limitedFetch(env,`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik.padStart(10,'0')}.json`));raw=JSON.parse(doc.text);if(String(Number(raw.cik))!==cik)throw new Error('Companyfacts issuer identity mismatch');hash=doc.hash;await env.DB.prepare('UPDATE rs_issuers SET cache_key=?,facts_captured_at=? WHERE cik=?').bind(doc.key,stamp(),cik).run();}
-  return {...scoreFundamentals(raw,cutoff,cik),source_sha256:hash,source_url:`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik.padStart(10,'0')}.json`};
+  let recovered=env.scoreFinancialProfile?.(cik,cutoff);
+  if(recovered)return recovered;
+  if(env.ensureFinancialProfile)try{
+    await env.ensureFinancialProfile(cik);
+    recovered=env.scoreFinancialProfile?.(cik,stamp());
+    if(recovered)return recovered;
+  }catch(e){log('urgent_financial_lookup_deferred',{cik,error:e.message});}
+  const row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();
+  const url='https://data.sec.gov/api/xbrl/companyfacts/CIK'+cik.padStart(10,'0')+'.json';
+  let raw,hash,capturedAt;
+  if(!refresh&&row?.cache_key&&Date.now()-Date.parse(row.facts_captured_at)<6*3600000){
+    const object=await env.EVIDENCE.get(row.cache_key);
+    if(object){raw=await object.json();hash=row.cache_key.split('/').at(-1);capturedAt=row.facts_captured_at;}
+  }
+  if(!raw){
+    const doc=await archive(env,await limitedFetch(env,url));
+    raw=JSON.parse(doc.text);
+    if(String(Number(raw.cik))!==cik)throw new Error('Companyfacts issuer identity mismatch');
+    hash=doc.hash;capturedAt=doc.captured_at;
+    await env.DB.prepare('UPDATE rs_issuers SET cache_key=?,facts_captured_at=? WHERE cik=?').bind(doc.key,capturedAt,cik).run();
+  }
+  const at=stamp(),profile=buildFinancialProfile({cik,companyfacts:raw,as_of:at});
+  const score={...profile.policy_financials,source_sha256:hash,source_url:url,issuer_financials:profile.issuer_financials};
+  return env.cacheFinancialFallback ? env.cacheFinancialFallback(cik,score,at,capturedAt) : score;
 }
 export async function recordEvent(env,event,{refresh=false,preserveEventId=false}={}){
   env.eventSerial ||= new Map();const key=event.cik||event.id,previous=env.eventSerial.get(key)||Promise.resolve();let release;const completed=new Promise(resolve=>{release=resolve;});env.eventSerial.set(key,completed);
@@ -228,9 +248,32 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
   // Persist detection before external enrichment: even an outage cannot hide a company.
   const {revision}=await env.DB.prepare("INSERT INTO rs_events(id,cik,ticker,company,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET effective_date=excluded.effective_date,published_at=excluded.published_at,first_seen_at=excluded.first_seen_at,payload=excluded.payload,revision=rs_events.revision+1 RETURNING revision").bind(event.id,event.cik||null,event.ticker||null,event.company||null,event.effective_date,event.published_at,event.first_seen_at,JSON.stringify(event)).first();
   if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
-  let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null;
-  if(event.cik){try{const {row,submissions}=await issuer(env,event.cik);event.company ||= row.company;event.ticker ||= row.ticker;if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);event.multiple_securities=(submissions.tickers||[]).length>1;f=await financials(env,event.cik,now,refresh);prior=(await env.DB.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?').bind(event.cik,etDay(now)).all()).results.map(r=>JSON.parse(r.payload));await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);}catch(e){metadataError=e.message;f={...f,status:'financial_source_unavailable',error:e.message};}}
-  const completed=stamp(),decision=screen(event,f,prior,completed);if(event.multiple_securities){decision.result='needs_review';decision.checks.security={state:'unknown',reason:'Multiple issuer securities require instrument reconciliation'};}
+  let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null,identityUnavailable=false;
+  if(event.cik){
+    try{
+      const {row,submissions}=await issuer(env,event.cik);
+      event.company ||= row.company;event.ticker ||= row.ticker;
+      if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
+      if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
+      event.multiple_securities=(submissions.tickers||[]).length>1;
+    }catch(e){metadataError=e.message;identityUnavailable=true;}
+    try{
+      f=await financials(env,event.cik,now,refresh);
+    }catch(e){
+      metadataError ||= e.message;
+      const pending=env.pendingFinancialDisclosure?.(event.cik,stamp());
+      f={...f,status:pending?'financial_disclosure_pending':'financial_source_unavailable',
+        pending_financial_filing:pending||null,error:e.message};
+    }
+    prior=(await env.DB.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?')
+      .bind(event.cik,etDay(now)).all()).results.map(r=>JSON.parse(r.payload));
+    await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);
+  }
+  const completed=stamp(),decision=screen(event,f,prior,completed);
+  if(event.multiple_securities||identityUnavailable){
+    decision.result='needs_review';
+    decision.checks.security={state:'unknown',reason:identityUnavailable?'Issuer identity source unavailable':'Multiple issuer securities require instrument reconciliation'};
+  }
   if (event.issuer_disclosure && !event.issuer_disclosure.ticker && !metadataError && !event.multiple_securities) {
     event.issuer_disclosure = {...event.issuer_disclosure, ticker: event.ticker||null};
   }
@@ -261,7 +304,7 @@ export async function replayAnnouncement(env,id){
   const text=[];
   for(const source of sources){sourceURL(source.url);if(!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(source.representation))throw new Error('Announcement replay source is not an original primary document');const object=await env.EVIDENCE.get('documents/'+source.sha256);if(!object)throw new Error('Archived primary announcement is missing');const bytes=new Uint8Array(await object.arrayBuffer());if(bytes.length>96*1024*1024||await sha(bytes)!==source.sha256)throw new Error('Archived announcement integrity check failed');text.push(new TextDecoder().decode(bytes.slice(0,5))==='%PDF-'?await env.extractAnnouncementText(bytes,{pdfProfile:env.COLLECTOR_MODE==='external_collector'?'external_primary_report':'standard'}):filingText(new TextDecoder().decode(bytes),{includeCertificates:true}));}
   const parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
-  if(original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256});}
+  if(original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256,changes_financial_statements:changesFinancialStatements(source.form,text.join(' '))});}
   if(!parsed||['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k]))return {changed:false};
   const at=stamp(),raw=JSON.stringify({schema:'reverse_split_announcement_repair.v1',version:ANNOUNCEMENT_TERMS_VERSION,recorded_at:at,original_event:original,corrected_terms:parsed,not_original_clock_fill:true}),key='review/repairs/'+await sha(raw)+'.json';
   await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
@@ -306,10 +349,16 @@ async function filingJob(env,p){
         .bind('sec-split-discovery:'+p.accession+':'+source.hash,'sec:'+p.accession,at,'sec_split_discovery',JSON.stringify(alert)).run();
     }
   }
-  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),source_sha256:source.hash});
+  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),published_at:publishedAt,source_sha256:source.hash,changes_financial_statements:changesFinancialStatements(p.form,text)});
   let event=null;
   if(parsed){
-    event=await recordEvent(env,{...parsed,issuer_disclosure:disclosure,id:'sec:'+p.accession,cik:p.cik,ticker:ticker||null,company:/COMPANY CONFORMED NAME:\s*([^\r\n]+)/i.exec(raw)?.[1]?.trim()||null,published_at:publishedAt,first_seen_at:receivedAt,discovery_path:p.discovery_path||'sec_current_feed',publication_clock:p.publication_clock||'timestamp',sources:captured.map(d=>({url:d.url,sha256:d.hash,accession:p.accession,form:d.form,filed:p.filed||etDay(publishedAt||receivedAt),representation:downloaded.representation,index_url:downloaded.index_url})),clock_basis:p.publication_clock==='date_only_next_day'?'SEC daily index: conservative next-day availability; first public release time is unknown':'SEC feed publication; separately recorded first observation'});
+    const financial_transaction=downloaded.texts.map((body,i)=>transactionContext(filingText(body),{
+      url:captured[i].url,sha256:captured[i].hash,published_at:publishedAt
+    })).filter(Boolean).sort((a,b)=>
+      Number(b.merger_linked)+Number(b.cash_distribution_disclosed)-
+      Number(a.merger_linked)-Number(a.cash_distribution_disclosed)
+    )[0];
+    event=await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'sec:'+p.accession,cik:p.cik,ticker:ticker||null,company:/COMPANY CONFORMED NAME:\s*([^\r\n]+)/i.exec(raw)?.[1]?.trim()||null,published_at:publishedAt,first_seen_at:receivedAt,discovery_path:p.discovery_path||'sec_current_feed',publication_clock:p.publication_clock||'timestamp',sources:captured.map(d=>({url:d.url,sha256:d.hash,accession:p.accession,form:d.form,filed:p.filed||etDay(publishedAt||receivedAt),representation:downloaded.representation,index_url:downloaded.index_url})),clock_basis:p.publication_clock==='date_only_next_day'?'SEC daily index: conservative next-day availability; first public release time is unknown':'SEC feed publication; separately recorded first observation'});
   }
   if(/^10-[KQ]|20-F|40-F/.test(p.form||'')){
     const active=(await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? AND effective_date>=?').bind(p.cik,etDay(Date.now())).all()).results;
@@ -361,7 +410,9 @@ async function newsJob(env,p){
       action_day:parsed.trading_date||parsed.effective_date,source_sha256:source.hash,baseline:false,
     });
   }
-  await recordEvent(env,{...parsed,issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
+  const financial_transaction=representation==='original_release'
+    ? transactionContext(source.text,{url:source.url||p.url,sha256:source.hash,published_at:capturedPublication}) : null;
+  await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
 }
 async function historyJob(env,p){
   const end=p.end||etDay(Date.now()),start=p.start||new Date(Date.now()-10*365*DAY).toISOString().slice(0,10),offset=p.offset||0;
