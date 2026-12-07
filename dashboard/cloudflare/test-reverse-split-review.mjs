@@ -7,6 +7,8 @@ import {REVIEW_PLAN,initializeReview,gradeReview} from './reverse-split-live/rev
 import {monitorReport,monitor} from './reverse-split-live/review-monitor.mjs';
 import {readinessSnapshot} from './reverse-split-live/readiness.mjs';
 import {consume,dispatch,enqueue,poll,reconcile} from './reverse-split-live/worker.mjs';
+import {WATCHLIST} from './reverse-split-live/split-history.mjs';
+import {ISSUER_NEWSROOMS} from './reverse-split-live/issuer-newsrooms.mjs';
 import {remoteEnvironment} from './reverse-split-live/collector.mjs';
 const at='2026-11-06T12:00:00Z',registration={plan:REVIEW_PLAN,registered_at:at,registered_before_start:true},history=REVIEW_PLAN.observation_days.slice(0,5).map(day=>({id:'rs_live_path_'+day+'.v3',day,status:'passed_market_data_checks'}));
 function setup(t){const db=new DatabaseSync(':memory:');for(const name of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+name,import.meta.url),'utf8'));t.after(()=>db.close());const objects=new Map(),pending=[];return {db,objects,env:{DB:localAdapter(db),MAX_DISPATCH:1,pending,JOBS:{send:async p=>pending.push(p)},EVIDENCE:{put:async(k,v)=>objects.set(k,new TextDecoder().decode(v))}}};}
@@ -25,3 +27,47 @@ test('urgent evidence reads bypass queued background pacing while retaining abor
 test('a publisher feed without overlap records a gap even when its retained list is short',async t=>{const {env,db}=setup(t),source={id:'prnewswire',kind:'news',url:'https://www.prnewswire.com/rss/news-releases-list.rss'},watermark=new Date(Date.now()-4*3600000).toISOString(),published=new Date(Date.now()-60000).toISOString();db.prepare('INSERT INTO rs_sources(id,kind,url,watermark,last_success) VALUES(?,?,?,?,?)').run(source.id,source.kind,source.url,watermark,watermark);t.mock.method(globalThis,'fetch',async()=>new Response('<rss><channel><item><title>Ordinary corporate news</title><link>https://www.prnewswire.com/news-releases/example.html</link><pubDate>'+published+'</pubDate></item></channel></rss>'));await poll(env,source);assert.equal(db.prepare('SELECT count(*) AS n FROM rs_source_gaps WHERE resolved_at IS NULL').get().n,1);assert.equal(db.prepare('SELECT status FROM rs_sources').get().status,'catching_up');});
 test('SEC daily indexes can resolve SEC gaps but never erase publisher-feed gaps',async t=>{const {env,db}=setup(t);for(let ago=1;ago<=7;ago++){const day=new Date(Date.now()-ago*86400000).toISOString().slice(0,10);db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('reconcile:'+day,'complete',at);}const start=new Date(Date.now()-2*86400000).toISOString(),end=new Date(Date.now()-86400000).toISOString();for(const id of ['prnewswire','sec-8-K'])db.prepare('INSERT INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').run(id,id,start,end,at);await reconcile(env);assert.equal(db.prepare("SELECT resolved_at FROM rs_source_gaps WHERE id='prnewswire'").get().resolved_at,null);assert.ok(db.prepare("SELECT resolved_at FROM rs_source_gaps WHERE id='sec-8-K'").get().resolved_at);});
 test('independent checks preserve unchanged faults without repeated failure notifications',async t=>{const {env,objects}=setup(t);env.EVIDENCE.get=async key=>objects.has(key)?{json:async()=>JSON.parse(objects.get(key))}:null;const first=await monitor(env),second=await monitor(env);assert.equal(first.status,'needs_attention');assert.equal(first.changed,true);assert.equal(second.status,'needs_attention');assert.equal(second.changed,false);const now=new Date().toISOString();objects.set('collector-dashboard/runtime.json',JSON.stringify({heartbeat_at:now,status:'running'}));objects.set('collector-dashboard/shadow.json',JSON.stringify({readiness:{generated_at:now,sources:[],jobs:[],unresolved_source_gaps:[]}}));const recovered=await monitor(env);assert.equal(recovered.status,'tracking');assert.equal(recovered.changed,true);});
+
+test('a spent collector deadline does not extend publisher backoff', async t => {
+  const {env, db} = setup(t);
+  const source = {id: 'businesswire', kind: 'news', url: 'https://feed.businesswire.com/rss/home/'};
+  db.prepare("INSERT INTO rs_sources(id,kind,url,status,failures) VALUES(?,?,?,'degraded',2)")
+    .run(source.id, source.kind, source.url);
+  const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected source request'); });
+  await poll({...env, deadline: Date.now() - 1}, source);
+  const saved = db.prepare('SELECT failures,next_attempt FROM rs_sources WHERE id=?').get(source.id);
+  assert.deepEqual({...saved}, {failures: 2, next_attempt: 0});
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('priority feeds retry transient timeouts within five minutes and honor an HTTP denial', async t => {
+  const {env, db} = setup(t);
+  const source = {id: 'businesswire', kind: 'news', url: 'https://feed.businesswire.com/rss/home/'};
+  const now = Date.now();
+  db.prepare("INSERT INTO rs_sources(id,kind,url,status,error,failures,last_attempt,next_attempt) VALUES(?,?,?,'degraded',?,?,?,?)")
+    .run(source.id, source.kind, source.url, 'The operation was aborted due to timeout', 15,
+      new Date(now - 6 * 60000).toISOString(), now + 50 * 60000);
+  let attempts = 0;
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    if (++attempts === 1) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    return new Response('', {status: 403});
+  });
+
+  await poll(env, source);
+  const row = () => db.prepare('SELECT failures,next_attempt,error FROM rs_sources WHERE id=?').get(source.id);
+  assert.equal(row().failures, 16);
+  assert.ok(row().next_attempt >= now + 299000 && row().next_attempt <= Date.now() + 300000);
+  db.prepare('UPDATE rs_sources SET next_attempt=0 WHERE id=?').run(source.id);
+  await poll(env, source);
+  assert.equal(row().error, 'Source returned HTTP 403');
+  assert.ok(row().next_attempt > now + 300000);
+  await poll(env, source);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('history and newsroom use the same SEC registrants for YMAT and MDXH', () => {
+  for (const [ticker, cik] of [['YMAT', '1875016'], ['MDXH', '1872529']]) {
+    assert.equal(WATCHLIST.find(row => row.ticker === ticker).cik, cik);
+    assert.equal(ISSUER_NEWSROOMS.find(row => row.ticker === ticker).cik, cik);
+  }
+});

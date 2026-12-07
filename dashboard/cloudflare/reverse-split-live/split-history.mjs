@@ -59,7 +59,7 @@ export async function queueReviewedHistoryRepair(env,{hash,enqueue}){
 export const WATCHLIST_HISTORY_VERSION='watchlist_completed_history.2026-12-04.v1';
 export const WATCHLIST=Object.freeze([
  {ticker:'APRE',cik:'1781983'}, {ticker:'CIGL',cik:'2001794'}, {ticker:'OPNW',cik:'1104038'},
- {ticker:'MDXH',cik:'1875016'}, {ticker:'YMAT',cik:'1872529'}, {ticker:'CETX',cik:'1435064'},
+ {ticker:'MDXH',cik:'1872529'}, {ticker:'YMAT',cik:'1875016'}, {ticker:'CETX',cik:'1435064'},
 ]);
 const WATCHLIST_CIKS=WATCHLIST.map(row=>row.cik);
 export const WATCHLIST_HISTORY_FILINGS=Object.freeze([

@@ -23,6 +23,9 @@ export const SOURCES=[
   {id:'globenewswire',kind:'news',url:'https://rss.globenewswire.com/RssFeed/subjectcode/13-Change%20in%20Share%20Capital/feedTitle/GlobeNewswire%20-%20Change%20in%20Share%20Capital'},
   {id:'businesswire',kind:'news',url:'https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJcFVJYWQ==',maximum_bytes:8*1024*1024},
 ];
+const PRIORITY_RETRY_MS = 5 * 60_000;
+const SOURCE_DEADLINE = 'Collector source deadline reached; work will retry';
+const transientSourceTimeout = message => /^(?:The operation (?:was aborted )?due to timeout|The operation timed out|Source request timed out)\.?$/i.test(message || '');
 const SEC_HOSTS=new Set(['www.sec.gov','data.sec.gov','efts.sec.gov']);
 const NEWS_HOSTS=new Set(['www.prnewswire.com','www.globenewswire.com','rss.globenewswire.com','www.businesswire.com','businesswire.com','feed.businesswire.com']);
 export function sourceURL(value){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||(!SEC_HOSTS.has(u.hostname)&&!NEWS_HOSTS.has(u.hostname)&&!permittedExchangeURL(u)&&!ISSUER_NEWSROOMS.some(site=>site.url===u.href||site.article.test(u.href))))throw new Error('Unsupported source URL');return u;}
@@ -37,7 +40,7 @@ export async function boundedBody(response,maximum){
 async function state(env,key,value){if(value===undefined)return env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first().then(r=>r?.value);await env.DB.prepare('INSERT INTO rs_state(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,String(value),stamp()).run();}
 export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}={}){
   const url=sourceURL(value),sec=SEC_HOSTS.has(url.hostname);
-  if(env.deadline&&Date.now()>=env.deadline)throw new Error('Collector source deadline reached; work will retry');
+  if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
   // An explicitly pinned local primary-source capture uses the same archival and
   // analysis path. It does not retry or route around an upstream access denial.
   if(env.recoveryDocument&&env.recoveryCapture&&env.recoveryCapture===env.recoveryBundle?.sha256){const captured=await env.recoveryDocument(url.href,{maximum});if(captured)return captured;}
@@ -49,7 +52,7 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}=
     if(!slot)throw new Error('SEC request budget occupied');
   }
   const remaining=env.deadline?env.deadline-Date.now():18000;
-  if(remaining<=0)throw new Error('Collector source deadline reached; work will retry');
+  if(remaining<=0)throw new Error(SOURCE_DEADLINE);
   const response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal:AbortSignal.timeout(Math.min(18000,remaining))});
   if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1});}
   if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1});}if(sec&&[403,429].includes(response.status))await state(env,'sec_cooldown',Date.now()+Math.min(3600000,Math.max(300000,Number(response.headers.get('retry-after')||0)*1000)));throw new Error(`Source returned HTTP ${response.status}`);}
@@ -95,7 +98,10 @@ export async function poll(env,source){
   await env.DB.prepare('INSERT OR IGNORE INTO rs_sources(id,kind,url) VALUES(?,?,?)').bind(source.id,source.kind,source.url).run();
   let saved=await env.DB.prepare('SELECT * FROM rs_sources WHERE id=?').bind(source.id).first();
   if(saved.url!==source.url){await env.DB.prepare("UPDATE rs_sources SET url=?,next_attempt=0,failures=0,status='new',error=NULL WHERE id=?").bind(source.url,source.id).run();saved={...saved,url:source.url,next_attempt:0,failures:0};}
-  if(saved.next_attempt>Date.now())return;
+  const prioritySource = source.kind === 'news' || ['sec-6-K','sec-8-K'].includes(source.id);
+  const legacyTimeout = prioritySource && transientSourceTimeout(saved.error) && Date.parse(saved.last_attempt);
+  const nextAttempt = legacyTimeout ? Math.min(saved.next_attempt, legacyTimeout + PRIORITY_RETRY_MS) : saved.next_attempt;
+  if (nextAttempt > Date.now()) return;
   try{
     let count=0,complete=false,newest=null,oldest=null;const observed=[];
     const cutoff=saved.watermark||new Date(Date.now()-3*DAY).toISOString();
@@ -133,7 +139,20 @@ export async function poll(env,source){
     const feedRaw=JSON.stringify({source_id:source.id,items:observed}),feedHash=await sha(feedRaw),feedKey='source-polls/'+source.id+'/'+feedHash+'.json';if(await state(env,'source_poll_digest:'+source.id)!==feedHash){await env.EVIDENCE.put(feedKey,new TextEncoder().encode(feedRaw),{httpMetadata:{contentType:'application/json'}});await state(env,'source_poll_digest:'+source.id,feedHash);}await state(env,'source_poll_evidence:'+source.id,JSON.stringify({observed_at:stamp(),object_key:feedKey,sha256:feedHash,oldest,newest,complete_to_watermark:complete}));
     const gap=await env.DB.prepare('SELECT id FROM rs_source_gaps WHERE source_id=? AND resolved_at IS NULL LIMIT 1').bind(source.id).first();
     await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,last_success=?,watermark=?,status=?,error=NULL,failures=0,next_attempt=0,coverage_gap=?,items=? WHERE id=?").bind(stamp(),stamp(),[newest,saved.watermark].filter(Boolean).sort().at(-1)||null,gap?'catching_up':'healthy',gap?1:0,count,source.id).run();
-  }catch(e){const failures=saved.failures+1;await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?").bind(stamp(),e.message,failures,Date.now()+Math.min(3600000,30000*2**Math.min(failures,7)),source.id).run();log('source_failure',{source:source.id,error:e.message});}
+  }catch(e){
+    if (e.message === SOURCE_DEADLINE) {
+      log('source_deferred',{source:source.id,error:e.message});
+      return;
+    }
+    const failures = saved.failures + 1;
+    const timedOut = e.name === 'TimeoutError' || transientSourceTimeout(e.message);
+    const cap = prioritySource && timedOut ? PRIORITY_RETRY_MS : 3600000;
+    const message = timedOut ? 'Source request timed out' : e.message;
+    const retryAt = Date.now() + Math.min(cap, 30000 * 2 ** Math.min(failures, 7));
+    await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?")
+      .bind(stamp(),message,failures,retryAt,source.id).run();
+    log('source_failure',{source:source.id,error:message});
+  }
 }
 export async function dispatch(env,{minimumPriority=0,maximumPriority=10000}={}){
   const now=Date.now();
