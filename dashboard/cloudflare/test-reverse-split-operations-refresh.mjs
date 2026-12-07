@@ -294,6 +294,56 @@ test('the operations channel never regresses state, skips unchanged content and 
   assert.equal(db.prepare("SELECT value FROM rs_state WHERE key='snapshot:operations.json'").get().value.length,64);
 });
 
+test('a timed-out final operations upload retries the exact report after its receipt', async t => {
+  const {env, objects, puts} = storage(t);
+  const state = Date.parse('2026-11-24T14:30:00Z');
+  let clock = state + 40000;
+  const put = env.EVIDENCE.put;
+  const attempts = [];
+  env.EVIDENCE.put = async (key, bytes, options) => {
+    if (key === OPERATIONS_KEY) {
+      attempts.push(new Uint8Array(bytes));
+      assert.ok(objects.has(decode(bytes).publication.receipt_key));
+      clock += 15000;
+      if (attempts.length === 1) throw new DOMException('Timed out writing the visible report', 'TimeoutError');
+    }
+    return put(key, bytes, options);
+  };
+  const at = iso(state);
+  const channel = operationsChannel(env, {clock: () => clock});
+
+  const result = await channel.publish({text: JSON.stringify({state_at: at, generated_at: at}), stateAt: at, generatedAt: at});
+
+  assert.equal(result.published, true);
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.deepEqual(puts.map(row => row.key), [OPERATIONS_STAGING_KEY, decode(attempts[0]).publication.receipt_key, OPERATIONS_KEY]);
+  assert.equal(decode(objects.get(OPERATIONS_KEY)).state_at, at);
+});
+
+test('a final operations upload timeout without enough freshness budget is left for the next report', async t => {
+  const {env, objects} = storage(t);
+  const state = Date.parse('2026-11-24T14:30:00Z');
+  let clock = state + 95000;
+  let attempts = 0;
+  const put = env.EVIDENCE.put;
+  env.EVIDENCE.put = async (key, bytes, options) => {
+    if (key === OPERATIONS_KEY) {
+      attempts++;
+      clock += 15000;
+      throw new DOMException('Timed out writing the visible report', 'TimeoutError');
+    }
+    return put(key, bytes, options);
+  };
+  const at = iso(state);
+  const channel = operationsChannel(env, {clock: () => clock});
+
+  await assert.rejects(channel.publish({text: JSON.stringify({state_at: at, generated_at: at}), stateAt: at, generatedAt: at}),
+    {name: 'TimeoutError'});
+  assert.equal(attempts, 1);
+  assert.equal(objects.has(OPERATIONS_KEY), false);
+});
+
 test('channel puts are serialized: a refresh and a checkpoint publication are never in flight together',async t=>{
   let inFlight=0,most=0,release;const gate=new Promise(r=>{release=r;}),order=[];
   const env={EVIDENCE:{put:async(key,bytes)=>{if(key!==OPERATIONS_KEY)return;inFlight++;most=Math.max(most,inFlight);const body=decode(bytes);if(order.length===0)await gate;order.push(body.generated_at);inFlight--;}}};
