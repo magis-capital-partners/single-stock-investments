@@ -2,7 +2,8 @@
 
 Paper connects only with --connect-paper. The live endpoint (the shared NY4
 Gateway, registered reverse-split client) connects only with --connect-live.
-Use --shadow for a zero-order session. Live entries require a valid owner arm.
+Use --shadow to observe local evidence. A live rehearsal additionally needs one
+explicit --shadow-ticket and --connect-live. Live entries require a valid owner arm.
 """
 
 from __future__ import annotations
@@ -137,7 +138,7 @@ def account_guards(config, endpoint, policy):
 
 async def run(args, endpoint, policy, config):
     policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
-    if endpoint.live and not args.connect_live:
+    if endpoint.live and not args.connect_live and (not args.shadow or args.shadow_ticket):
         raise SafetyError("--connect-live is required; no connection was opened")
     if not endpoint.live and not args.connect_paper:
         raise SafetyError("--connect-paper is required; no connection was opened")
@@ -218,7 +219,8 @@ async def run(args, endpoint, policy, config):
             book=book,
         )
         if role == "shadow":
-            await run_shadow(executor, args.operations_file, with_context, once=args.once)
+            await run_shadow(executor, args.operations_file, with_context, once=args.once,
+                             ticket_id=args.shadow_ticket)
             return
         if role == "live":
             await run_pilot(
@@ -331,8 +333,10 @@ def main(argv=None):
     )
     parser.add_argument(
         "--shadow", action="store_true",
-        help="run (live): a dedicated shadow journal that never transmits an entry",
+        help="run (live): record local evidence in the zero-order shadow journal",
     )
+    parser.add_argument("--shadow-ticket", metavar="CANDIDATE_ID",
+                        help="run: one authorized no-order brokerage check")
     parser.add_argument(
         "--recover-only", action="store_true",
         help="run (live): reconcile, cancel or cover the existing RS ticket only",
@@ -367,6 +371,11 @@ def main(argv=None):
             return 0
         config = read_json(args.config)
         endpoint = endpoint_from_config(config["endpoint"])
+        if args.shadow_ticket is not None and (
+            not args.shadow_ticket or args.command != "run" or not endpoint.live
+            or not args.shadow or not args.once or not args.connect_live
+        ):
+            raise SafetyError("--shadow-ticket requires a live run with --shadow --once --connect-live")
         if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
             raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)

@@ -525,19 +525,33 @@ def test_shadow_uses_handshake_without_automatic_account_sync():
         broker.prove()
 
 
-@pytest.mark.parametrize("clear_ssr", [False, True])
-def test_shadow_checks_each_ready_action_once(live, monkeypatch, clear_ssr):
+@pytest.mark.parametrize(("clear_ssr", "premarket"), [(False, False), (True, False), (True, True)])
+def test_shadow_checks_only_the_selected_ticket_and_closes(live, monkeypatch, clear_ssr, premarket):
     engine, broker, journal = live.engine, live.broker, live.journal
     engine.transmit = lambda: (False, "shadow journal")
-    proposal = signal(expected_conid=1001)
+    proposal = signal(expected_conid=1001, score=65, terms_basis="owner_review")
+    if premarket:
+        broker.clock = "2026-11-18T14:34:00Z"
+        for proof in (broker.snap, broker.preview, broker.proof, broker.loan, broker.book):
+            proof.update({key: broker.clock for key in proof if key == "at" or key.endswith("_at")})
+        proposal.update(published_at="2026-11-18T13:00:00Z",
+                        first_seen_at="2026-11-18T13:01:00Z", publication_clock="timestamp")
+        for key in ("identity_known_at", "terms_known_at", "financial_known_at",
+                    "history_known_at", "terms_reviewed_at"):
+            proposal[key] = "2026-11-18T13:02:00Z"
     evidence = {
         "eligibility": {"1001": {**broker.proof, "ssr": False if clear_ssr else None}},
         "borrow": {"1001": broker.loan},
     }
-    rows = [proposal]
-    monkeypatch.setattr(shadow, "read_local", lambda _: ({"generated_at": NOW}, {"downloaded_at": NOW}))
-    monkeypatch.setattr(shadow, "proposals", lambda *_: rows)
-    monkeypatch.setattr(shadow, "MAX_BROKER_CHECKS", 1)
+    row = {**proposal, "result": "passes_screen", "effective_date": proposal["action_day"]}
+    if premarket:
+        row["checks"] = {name: {"state": "pass"} for name in ("announcement", "repeat", "fundamentals")}
+        row["opening_research"] = {"completed_at": "2026-11-18T13:03:00Z", "decision_id": "d" * 64,
+                                   "source_sha256s": [proposal["source_sha256"]]}
+    operations = {"generated_at": broker.now(), "candidates": [row]}
+    monkeypatch.setattr(shadow, "read_local", lambda _: (operations, {"publish_receipt": {"id": "test"}}))
+    monkeypatch.setattr(shadow, "candidate_proposal", lambda *_: proposal)
+    monkeypatch.setattr(shadow, "require_protected_health", lambda *_: None)
     calls = []
     broker.ib = None
 
@@ -553,27 +567,38 @@ def test_shadow_checks_each_ready_action_once(live, monkeypatch, clear_ssr):
         calls.append("whatif")
         return broker.preview
 
-    broker.connect, broker.snapshot, broker.margin = connect, snapshot, preview
-    broker.retain_quotes = lambda wanted: calls.append(("retain", wanted))
+    def close():
+        calls.append("close")
+        broker.ib = None
+
+    broker.connect, broker.snapshot, broker.margin, broker.close = connect, snapshot, preview, close
     monkeypatch.setattr(shadow, "require_local_ib_listener", lambda p: calls.append(("listener", p)))
-    for entry in (proposal, {**proposal, "id": "wire:duplicate", "action_id": "wire:other"},
-                  {**proposal, "id": "another:issuer", "cik": "99999"}):
-        rows[:] = [entry]
-        run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True))
-    assert len(events(journal, "heartbeat")) == 3
+    with pytest.raises(SafetyError, match="selected rehearsal ticket is absent"):
+        run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id="wrong"))
+    if clear_ssr:
+        run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
+        with pytest.raises(SafetyError, match="already had a broker rehearsal"):
+            run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
+    else:
+        with pytest.raises(SafetyError, match="halt/SSR unknown or restricted"):
+            run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
     assert len(events(journal, "shadow_entry")) == int(clear_ssr)
     assert not events(journal, "shadow_entry_conditional")
     assert not broker.sent and not broker.cancelled
-    assert calls == ([("listener", 7496), "connect", "snapshot", "whatif", ("retain", set())] if clear_ssr else [])
+    assert calls == ([("listener", 7496), "connect", "snapshot", "whatif", "close"] if clear_ssr else [])
 
 
-def test_shadow_never_reconnects_after_connection_loss(live, monkeypatch):
+def test_shadow_observation_does_not_read_broker_or_candidates(live, monkeypatch):
     engine, broker, journal = live.engine, live.broker, live.journal
-    engine.transmit = lambda: (False, "shadow journal")
-    broker.ib = SimpleBox(isConnected=lambda: False)
-    monkeypatch.setattr(shadow, "read_local", lambda _: pytest.fail("restart after lost connection"))
-    run(shadow.run_shadow(engine, "ops", lambda: {}, once=True))
-    assert journal.get("entry_halt") == "shadow_connection_lost"
+    monkeypatch.setattr(shadow, "read_local", lambda _: pytest.fail("observation opened the candidate catalog"))
+    monkeypatch.setattr(shadow, "read_local_clocks", lambda _: (
+        {"generated_at": NOW, "state_at": NOW}, {"downloaded_at": NOW, "publish_receipt": {"id": "test"}}
+    ))
+    monkeypatch.setattr(shadow, "require_local_ib_listener", lambda _: pytest.fail("observation probed broker"))
+    broker.connect = lambda: pytest.fail("observation connected to broker")
+    run(shadow.run_shadow(engine, "ops", lambda: pytest.fail("observation read ticket evidence"), once=True))
+    assert events(journal, "heartbeat")[0]["operations_generated_at"] == NOW
+    assert not events(journal, "shadow_entry")
 
 
 def test_shadow_entry_carries_dedup_keys_and_quotes_are_logged_per_name(live):
