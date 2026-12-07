@@ -127,7 +127,8 @@
     </dl>
     <p class="rse-note">NY4 · ${esc(snapshot.account)} · Client ${count(snapshot.client_id)} · Session ${esc(snapshot.session_day)}</p>
     <ol class="rse-gates" aria-label="Entry checks at the time of the NY4 report">
-      ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting", "Opening window 9:30–9:45 AM ET for qualifying Monday–Thursday premarket releases")}
+      ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting",
+        `Qualifying Monday–Thursday premarket releases have ${count((snapshot.premarket_entry_window_seconds ?? 900) / 60)} minutes from the open`)}
       ${gate("Approved identity", evidence.approved_current > 0 ? "Evidence" : "Waiting", `${count(evidence.approved_current)} current mappings`)}
       ${gate("Borrow", evidence.borrow_current > 0 ? "Evidence" : "Waiting", `${count(evidence.borrow_current)} current rows`)}
       ${gate("Halt and SSR", evidence.halt_clear_current > 0 && evidence.ssr_clear_current > 0 ? "Evidence" : "Blocked",

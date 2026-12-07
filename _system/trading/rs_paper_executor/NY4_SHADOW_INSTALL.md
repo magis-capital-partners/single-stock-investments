@@ -151,10 +151,14 @@ the same split do not count. Keep the pilot disarmed throughout.
 ## Opening window and live-ticket readiness
 
 A verified Monday–Thursday announcement published from 04:00 ET until the open
-can enter from 09:30 until 09:45 ET when verified terms and a passing research
+can enter from 09:30 until 10:00 ET when verified terms and a passing research
 decision were recorded before the open. A regular-session release retains its
 15-minute window and the same-day cover cutoff. A duplicate or rescore keeps
-the original clocks.
+the original clocks. Set `premarket_entry_window_seconds` to 1800 in both
+the live policy and the evidence producer configuration. Changing the live
+value changes the policy hash.
+Use a new shadow journal for the changed policy and retain the earlier
+journal for audit.
 
 Paper mechanics and the broker-aware shadow report have separate evidence.
 The shadow report requires one complete broker-aware session and three fully

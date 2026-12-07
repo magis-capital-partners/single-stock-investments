@@ -209,7 +209,7 @@ def watchlist_identity_status(operations, refs):
 
 
 def build_identities(operations, refs, reviews, now, *, terms_mode, previous=None,
-                     lookback_seconds=3600, opening_calendar=None):
+                     lookback_seconds=3600, opening_calendar=None, opening_policy=None):
     """Return ``(rows, report)``: rows keyed by ticker for the evidence file."""
     if terms_mode not in TERMS_MODES:
         raise SafetyError("unknown terms mode")
@@ -222,7 +222,7 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         reverse=True,  # one row per ticker: the newest candidate wins
     )
     duplicates = duplicate_records(candidates)
-    opening_policy = Policy()
+    opening_policy = opening_policy or Policy()
     for candidate in candidates:
         ticker = candidate.get("ticker")
         if not isinstance(ticker, str) or not SYMBOL.fullmatch(ticker):

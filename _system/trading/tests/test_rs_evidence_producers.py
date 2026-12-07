@@ -24,6 +24,7 @@ from _system.trading.rs_evidence.store import EvidenceStore
 from _system.trading.rs_paper_executor.engine import Executor
 from _system.trading.rs_paper_executor.ibkr import PaperIBKR
 from _system.trading.rs_paper_executor.inbox import proposals
+from _system.trading.rs_paper_executor.policy import Calendar, Policy
 from _system.trading.rs_paper_executor.safety import SafetyError, fresh, integer, number
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -393,6 +394,23 @@ def test_identity_skips_old_unscheduled_and_unsourced_candidates():
     }
     rows, _ = build_identities(ops, refs(), None, NOW, terms_mode="owner_review")
     assert rows == {}
+
+
+def test_premarket_identity_is_retained_until_the_configured_cutoff():
+    event = candidate(published_at="2026-11-18T13:00:00Z", first_seen_at="2026-11-18T13:01:00Z",
+                      analyzed_at="2026-11-18T13:02:00Z", ratio=10)
+    operations = {"candidates": [event]}
+    options = {"terms_mode": "box_r_auto", "opening_calendar": Calendar()}
+    between_cutoffs = "2026-11-18T14:50:00Z"
+    legacy, _ = build_identities(operations, refs(), Reviews([]), between_cutoffs, **options)
+    assert not legacy
+    new_policy = Policy(premarket_entry_window_seconds=1800)
+    open_rows, _ = build_identities(operations, refs(), Reviews([]), between_cutoffs,
+                                    opening_policy=new_policy, **options)
+    assert open_rows["TEST"]["verified"]
+    closed_rows, _ = build_identities(operations, refs(), Reviews([]), NOW,
+                                      opening_policy=new_policy, **options)
+    assert not closed_rows
 
 
 def test_identity_at_is_kept_while_content_is_unchanged():

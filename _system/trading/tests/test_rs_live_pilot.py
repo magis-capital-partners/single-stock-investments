@@ -222,6 +222,33 @@ def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
     return candidate
 
 
+def configure_extended_opening_window(ticket):
+    config_file = ticket.root.parent / "config.json"
+    config = json.loads(config_file.read_text())
+    config["policy"]["premarket_entry_window_seconds"] = 1800
+    config_file.write_text(json.dumps(config))
+    write_arm(ticket.root.parent / "arm_file", Policy(**config["policy"]))
+
+
+@pytest.mark.parametrize(("now", "expected_orders"), [
+    ("2026-11-18T14:50:00Z", 2),
+    ("2026-11-18T15:00:00Z", 0),
+])
+def test_extended_opening_window_has_an_exclusive_ten_am_cutoff(ticket, now, expected_orders):
+    configure_extended_opening_window(ticket)
+    set_opening_case(ticket, now=now)
+    assert ticket.launch() == 0
+    assert len(ticket.broker.sent) == expected_orders
+    assert ticket.broker.calls.count("connect") == int(bool(expected_orders))
+
+
+def test_extended_opening_window_does_not_change_regular_release_timing():
+    policy = Policy(premarket_entry_window_seconds=1800)
+    regular = signal(published_at="2026-11-18T14:30:00Z", first_seen_at="2026-11-18T14:30:05Z")
+    assert entry_window(regular, Calendar(), policy).deadline.isoformat() == "2026-11-18T14:45:00+00:00"
+    assert policy.digest != Policy().digest
+
+
 def test_preopen_research_reaches_the_supervised_ticket_once(ticket):
     candidate = set_opening_case(ticket)
     assert ticket.launch() == 0

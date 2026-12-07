@@ -50,6 +50,7 @@ class Policy:
     # required for live, optional (None) for paper.
     cushion_halt: float | None = None
     cushion_flatten: float | None = None
+    premarket_entry_window_seconds: int | None = None
 
     def validate(self):
         for name in (
@@ -100,6 +101,8 @@ class Policy:
                 raise SafetyError("portfolio limit exceeds clipped-entry envelope")
             integer(self.entry_clip_wait_seconds, "entry_clip_wait_seconds", minimum=1)
             integer(self.entry_max_clips, "entry_max_clips", minimum=2)
+        if self.premarket_entry_window_seconds is not None:
+            integer(self.premarket_entry_window_seconds, "premarket entry window seconds", minimum=1)
         if not isinstance(self.pre_action_exit, bool):
             raise SafetyError("pre_action_exit must be boolean")
         if self.spx_reserve <= 0 or self.daily_loss_limit <= 0:
@@ -132,8 +135,14 @@ class Policy:
             )
 
     @property
+    def opening_window_seconds(self):
+        return 900 if self.premarket_entry_window_seconds is None else self.premarket_entry_window_seconds
+
+    @property
     def digest(self):
         inputs = asdict(self)
+        if self.premarket_entry_window_seconds is None:
+            del inputs["premarket_entry_window_seconds"]
         if self.entry_clip_notional is None:
             for key in ("entry_clip_notional", "entry_clip_wait_seconds", "entry_max_clips"):
                 del inputs[key]
