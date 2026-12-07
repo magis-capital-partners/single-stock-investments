@@ -62,13 +62,14 @@ test('watchlist backfill archives the original view and queues APRE before older
  await queueWatchlistHistoryBackfill(env,helpers);
  await queueWatchlistHistoryBackfill(env,helpers);
  assert.equal(receipts.length,1);
- assert.equal(receipts[0].watchlist_ciks.length,6);
+ assert.equal(receipts[0].watchlist_ciks.length,7);
  assert.deepEqual(receipts[0].original_history_rows.map(r=>r.id),['keep']);
  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM rs_history').get().count,2);
  assert.deepEqual(jobs.map(([kind,payload])=>[kind,payload.cik,payload.expected_effective_date]),[
-  ['history_filing','1781983','2023-02-10'],['history_filing','1104038','2020-06-18'],['history_filing','1435064','2019-06-13']
+  ['history_filing','1782303','2024-03-19'], ['history_filing','1781983','2023-02-10'],['history_filing','1104038','2020-06-18'],['history_filing','1435064','2019-06-13']
  ]);
- assert.ok(jobs.slice(1).every(job=>jobs[0][2]>job[2]));
+ assert.equal(jobs[0][2], jobs[1][2]);
+ assert.ok(jobs.slice(2).every(job=>jobs[1][2]>job[2]));
  assert.ok(jobs.every(([,payload,,id])=>id.includes(WATCHLIST_HISTORY_VERSION)&&/^[a-f0-9]{64}$/.test(payload.expected_sha256)));
 });
 
@@ -79,4 +80,28 @@ test('retrospective history recognizes common stock charter language and a dated
  const trading='On June 13, 2019, the Reverse Stock Split became effective and that trading in its common stock on the NASDAQ Capital Markets Exchange on a split-adjusted basis began on the morning of June 13, 2019.';
  assert.deepEqual(completedSplitEvidence(trading,verified).map(r=>r.date),['2019-06-13']);
  assert.deepEqual(completedSplitEvidence(trading.replace('became effective','was approved'),verified),[]);
+});
+
+test('completed pre-IPO split history recognizes the written decimal ratio in the filed 10-Q', () => {
+ const text = 'On March 19, 2024, the Company effected a one-for-19.5 reverse stock split of its issued and outstanding shares of common stock.';
+ const clocks = {published_at:'2024-05-14T04:00:00Z',filed_on:'2024-05-13',now:clock.now};
+ assert.deepEqual(completedSplitEvidence(text,clocks).map(row=>row.date), ['2024-03-19']);
+ assert.deepEqual(completedSplitEvidence(text.replace('effected','planned to effect'),clocks), []);
+ assert.deepEqual(completedSplitEvidence(text.replace('effected','never effected'),clocks), []);
+});
+
+test('the history upgrade requeues only the new checksum-pinned BOLD filing', async t => {
+ const db = new DatabaseSync(':memory:');
+ t.after(() => db.close());
+ db.exec('CREATE TABLE rs_state(key TEXT PRIMARY KEY,value TEXT,updated_at TEXT); CREATE TABLE rs_history(id TEXT PRIMARY KEY,cik TEXT,effective_date TEXT)');
+ db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('repair:watchlist_completed_history.2026-12-04.v1','{}',clock.published_at);
+ const jobs = [];
+ const env = {DB:localAdapter(db),EVIDENCE:{put:async () => {}}};
+ const options = {hash:sha,enqueue:async (...args) => jobs.push(args),dateOnlyAvailable};
+ await queueWatchlistHistoryBackfill(env,options);
+ await queueWatchlistHistoryBackfill(env,options);
+ assert.equal(jobs.length,1);
+ assert.equal(jobs[0][1].accession,'0000950170-24-058188');
+ assert.equal(jobs[0][1].reviewed_ratio,19.5);
+ assert.equal(jobs[0][1].expected_sha256,'7f6cc16742e6b968c02e17f47de6bf8b081f2b5480da3cbbbf94e9dd03610d69');
 });
