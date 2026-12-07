@@ -226,8 +226,9 @@ bound every value.
 **NY4 operations.** The [NY4 runbook](NY4_SHADOW_INSTALL.md) records the active
 read-only observers, release links, safety checks, and rollback procedure.
 The scheduled services read files or R2 and do not open Gateway connections.
-A supervised pilot ticket uses the reserved client 60 only for that ticket
-and has a same-session cover. An outstanding ticket needs owner-authorized
+For a supervised entry, use `run --connect-live --once --live-ticket <candidate-id>`
+with the owner-approved SSI Execution ticket. The pilot uses client 60 for
+that ticket and covers in the same session. An outstanding ticket needs owner-authorized
 recovery. The local watchdog can halt new entries and alert, and has no network
 access. Keep the arm file absent during observation and deployments.
 
@@ -406,7 +407,7 @@ python -m _system.trading.rs_paper_executor.opportunity_report --operations ./sa
 
 Supply a complete Box R candidate export or its saved wrapper. Repeat `--observation` for distinct, verified session windows. Give the report a consistent SQLite backup of one paper, shadow or pilot journal. The report checks the recorded account type, registered endpoint and order namespace. Use `--ticker` to follow a name or `--format json` for every candidate, refusal, policy and execution. In a ticker view the historical cases, session coverage and whole-journal execution totals retain their original scope.
 
-* The five-session study uses the frozen study summary and its checksum. Each prospective research policy has its own simulated portfolio. The live pilot has one name, a **$2,500 ceiling** and a **same-session cover**. A matching journal and dated pilot attempt identify a ticket from that experiment.
+* The five-session study uses the frozen study summary and its checksum. Each prospective research policy has its own simulated portfolio. The live pilot has one name, a **$10,000 ceiling** and a **same-session cover**. A matching journal and dated pilot attempt identify a ticket from that experiment.
 * Each publisher keeps its original ID and timestamps. The report groups confirmed scheduled records with the same issuer and action day. An unknown action day stays unresolved. A conflicting source, ticker, date or clock is shown as a separate journal version. Synthetic controls retain their own label.
 * Entry costs compare a sale with the bid. Cover costs compare a buyback with the ask. A positive cost means a worse price. The paper Execution tab shows each side's fills and the number of shares with usable quotes. Older journals may lack benchmarks. A broker callback can arrive after execution, so its time and the broker fill time are recorded separately.
 * A closed live trade retains a pending net until its owned fills, broker-flat receipt and posted cash agree. Supply `--settlement-receipt <review.json> --statement <statement.xml>` with its pilot journal to verify it. Keep the underlying statement, account identifiers and unredacted journals in private storage. [Posted cash review and recovery handoff](TICKET_SETTLEMENT.md)

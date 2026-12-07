@@ -128,7 +128,7 @@ def ticket(tmp_path, monkeypatch):
     meta = tmp_path / "operations.meta.json"
     meta.write_text(json.dumps({"publish_receipt": {"publication_id": "test"}}))
 
-    def launch(*, recover_only=False):
+    def launch(*, recover_only=False, ticket_id=name['id']):
         (tmp_path / "evidence.json").write_text(json.dumps(evidence))
         args = ["run", "--once", "--connect-live", "--config", str(tmp_path / "config.json"),
                 "--state", str(state), "--evidence", str(tmp_path / "evidence.json"),
@@ -139,6 +139,8 @@ def ticket(tmp_path, monkeypatch):
             operations_file = tmp_path / "operations.json"
             operations_file.write_text(json.dumps(operations))
             args.extend(("--operations-file", str(operations_file)))
+            if ticket_id is not None:
+                args.extend(("--live-ticket", ticket_id))
         return cli.main(args)
 
     return SimpleNamespace(launch=launch, broker=broker, state=state, meta=meta,
@@ -185,6 +187,34 @@ def test_first_live_ticket_uses_one_connection_and_covers_only_confirmed_shares(
         assert db.execute("SELECT count(*) FROM events WHERE kind='live_ticket_flat'").fetchone() == (1,)
     assert ticket.launch() == 2
     assert broker.calls.count("connect") == 1
+
+
+@pytest.mark.parametrize(("ceiling", "exit_code"), [(10_000, 0), (10_001, 2)])
+def test_live_ten_thousand_limit_is_checked_before_the_broker(ticket, ceiling, exit_code):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    for key in ("target_notional", "max_name_notional", "max_gross_notional"):
+        config["policy"][key] = ceiling
+    config_path.write_text(json.dumps(config))
+    write_arm(ticket.root.parent / "arm_file", Policy(**config["policy"]))
+
+    assert ticket.launch() == exit_code
+    if exit_code:
+        assert ticket.broker.calls == []
+        assert ticket.broker.sent == []
+    else:
+        sell, cover = ticket.broker.sent
+        ask = ticket.broker.book["ask"]
+        assert sell["shares"] * ask <= 10_000 < (sell["shares"] + 1) * ask
+        assert cover["shares"] == sell["shares"]
+        assert ticket.broker.calls.count("connect") == 1
+
+
+@pytest.mark.parametrize(("ticket_id", "exit_code"), [(None, 2), ("unapproved:other", 0)])
+def test_pilot_requires_the_selected_ticket_even_if_another_is_ready(ticket, ticket_id, exit_code):
+    assert ticket.launch(ticket_id=ticket_id) == exit_code
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
 
 
 def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):

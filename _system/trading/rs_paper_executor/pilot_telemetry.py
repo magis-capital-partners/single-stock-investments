@@ -21,6 +21,7 @@ KEY = "pilot/ny4/status-latest.json"
 COMMAND = "publish-rs-pilot-report"
 READ_COMMAND = "read-rs-pilot-summary"
 MAX_BYTES = 96_000
+MAX_PILOT_TARGET_NOTIONAL = 10_000
 MAX_AGE = 180
 SOURCE_ALERT_DELAY = timedelta(minutes=2)
 SOURCE_RECOVERY_DELAY = timedelta(minutes=3)
@@ -40,7 +41,7 @@ def checked(body, *, current=True):
         or not re.fullmatch(r"U\*\*\*\d{4}", report.get("account", ""))
         or report.get("client_id") != 60 or report.get("max_names") != 1
         or type(report.get("armed")) is not bool
-        or not 0 < report.get("target_notional", 0) <= 2500
+        or not 0 < report.get("target_notional", 0) <= MAX_PILOT_TARGET_NOTIONAL
     ):
         raise ValueError("Invalid masked pilot report identity")
     clock = datetime.fromisoformat(report["observed_at"])
