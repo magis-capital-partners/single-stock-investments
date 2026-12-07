@@ -35,6 +35,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
+from .allocation_policy import ReverseSplitOrderBlocked, load_rs_symbol_claims, reverse_split_ticket_refusal
+
 HUB_ORDER_PREFIX = "MAGIS|"
 DEFAULT_BRIDGE_CLIENT_ID = 91
 
@@ -290,6 +292,14 @@ class IbOrderBridge:
         with self._lock:
             contract = self._qualify(ticket["conid"])
             order = self._limit_order(ticket, transmit=True)
+            refusal = reverse_split_ticket_refusal({
+                "conid": contract.conId, "symbol": getattr(contract, "symbol", None),
+                "sec_type": getattr(contract, "secType", None),
+                "local_symbol": getattr(contract, "localSymbol", None),
+                "trading_class": getattr(contract, "tradingClass", None),
+            }, load_rs_symbol_claims())
+            if refusal:
+                raise ReverseSplitOrderBlocked(refusal)
             trade = self._ib.placeOrder(contract, order)
             self._ib.sleep(0.2)
             placed = trade.order
