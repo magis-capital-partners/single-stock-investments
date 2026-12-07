@@ -242,7 +242,7 @@ to start, and its evidence is reviewed before the next.
 | Stage | Where | Proves | Evidence |
 |---|---|---|---|
 | **P: paper mechanics** | Laptop paper, supervised, delayed data | Order mechanics only, on IBKR's simulated market (see the mechanics test above) | `integration-test --mechanics-only` report, `pass: true` |
-| **S: live shadow** | Individually authorized NY4 checks on client 60 with a dedicated zero-order journal | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
+| **S: live shadow** | Local observation and individually authorized one-ticket NY4 checks on client 60 in a dedicated zero-order journal | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
 | **L: live pilot** | NY4, owner arm file | Real fills, cancels, recalls and fees at the smallest size | The owner sets pilot caps (e.g. `max_names: 1`, a small `target_notional`) and widens them only after reviewing the pilot's fills and the account reconciliation |
 
 ```text

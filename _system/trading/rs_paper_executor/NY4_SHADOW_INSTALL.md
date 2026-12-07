@@ -127,6 +127,27 @@ using a saved Flex statement or fixture. An unavailable D1 write should be
 reported separately from package installation. Follow the existing Hub
 publisher path when verifying the next fresh portfolio statement.
 
+## No-order rehearsal
+
+Use a dedicated shadow journal and the live account configuration. Start
+`run --shadow` before the open to record verified feed heartbeats. The
+observation path only reads local receipts. It can run with all network access
+denied.
+
+When a candidate passes the local checks, obtain owner approval for that
+specific ticket before any Gateway action during market hours. Pause the
+observation process only while the one-shot holds the journal lock. Use
+`run --shadow --once --connect-live --shadow-ticket <candidate-id>` with the
+same journal and evidence paths. Resume the observation promptly and confirm
+its heartbeats. The one-shot checks exactly the selected issuer and action,
+opens at most one new session per day, and closes it after the check or
+timeout. The broker adapter forbids order submission and cancellation. A
+WhatIf is a margin preview and never routes to an exchange.
+
+Count only fully checked opportunities from the shadow report. Feed
+observations, live-alert candidates, failed checks, and repeated reports for
+the same split do not count. Keep the pilot disarmed throughout.
+
 ## Opening window and live-ticket readiness
 
 A verified Monday–Thursday announcement published from 04:00 ET until the open
