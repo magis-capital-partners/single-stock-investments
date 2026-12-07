@@ -1,6 +1,7 @@
 """Live-mode account-sharing guards. No socket, Gateway or vendor is contacted."""
 
 from dataclasses import replace
+from datetime import timedelta
 import json
 
 import pytest
@@ -525,8 +526,11 @@ def test_shadow_uses_handshake_without_automatic_account_sync():
         broker.prove()
 
 
-@pytest.mark.parametrize(("clear_ssr", "premarket"), [(False, False), (True, False), (True, True)])
-def test_shadow_checks_only_the_selected_ticket_and_closes(live, monkeypatch, clear_ssr, premarket):
+@pytest.mark.parametrize(("clear_ssr", "premarket", "delayed"), [
+    (False, False, None), (True, False, None), (True, True, None),
+    (True, False, "quote"), (True, False, "margin"), (True, False, "margin_adverse"),
+])
+def test_shadow_checks_only_the_selected_ticket_and_closes(live, monkeypatch, clear_ssr, premarket, delayed):
     engine, broker, journal = live.engine, live.broker, live.journal
     engine.transmit = lambda: (False, "shadow journal")
     proposal = signal(expected_conid=1001, score=65, terms_basis="owner_review")
@@ -563,26 +567,44 @@ def test_shadow_checks_only_the_selected_ticket_and_closes(live, monkeypatch, cl
         calls.append("snapshot")
         return broker.snap
 
+    original_quote = broker.quote
+    quote_calls = 0
+
+    async def quote(conid):
+        nonlocal quote_calls
+        quote_calls += 1
+        if delayed == "quote" and quote_calls == 1:
+            broker.clock = (safety.timestamp(broker.now()) + timedelta(seconds=3)).isoformat()
+        if delayed == "margin_adverse" and quote_calls == 2:
+            broker.book["bid"] -= 0.01
+        broker.book.update({key: broker.now() for key in broker.book if key.endswith("_at")})
+        return await original_quote(conid)
+
     async def preview(*_):
         calls.append("whatif")
-        return broker.preview
+        if delayed in ("margin", "margin_adverse"):
+            broker.clock = (safety.timestamp(broker.now()) + timedelta(seconds=3)).isoformat()
+        return {**broker.preview, "at": broker.now()}
 
     def close():
         calls.append("close")
         broker.ib = None
 
-    broker.connect, broker.snapshot, broker.margin, broker.close = connect, snapshot, preview, close
+    broker.connect, broker.snapshot, broker.quote, broker.margin, broker.close = connect, snapshot, quote, preview, close
     monkeypatch.setattr(shadow, "require_local_ib_listener", lambda p: calls.append(("listener", p)))
     with pytest.raises(SafetyError, match="selected rehearsal ticket is absent"):
         run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id="wrong"))
-    if clear_ssr:
+    if delayed == "margin_adverse":
+        with pytest.raises(SafetyError, match="refreshed quote no longer supports the planned entry"):
+            run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
+    elif clear_ssr:
         run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
         with pytest.raises(SafetyError, match="already had a broker rehearsal"):
             run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
     else:
         with pytest.raises(SafetyError, match="halt/SSR unknown or restricted"):
             run(shadow.run_shadow(engine, "ops", lambda: evidence, once=True, ticket_id=row["id"]))
-    assert len(events(journal, "shadow_entry")) == int(clear_ssr)
+    assert len(events(journal, "shadow_entry")) == int(clear_ssr and delayed != "margin_adverse")
     assert not events(journal, "shadow_entry_conditional")
     assert not broker.sent and not broker.cancelled
     assert calls == ([("listener", 7496), "connect", "snapshot", "whatif", "close"] if clear_ssr else [])

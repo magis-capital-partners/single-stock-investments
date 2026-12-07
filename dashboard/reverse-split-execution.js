@@ -100,7 +100,7 @@
     return `${snapshot.feed.fresh === false || lag.length || due.length ? `<ul class="rse-note" role="status">
       ${snapshot.feed.fresh === false ? "<li>Verified Box R feed is overdue.</li>" : ""}
       ${lag.map(row => `<li>${esc(row.source)} needs attention. Last successful check ${date(row.last_success)}.</li>`).join("")}
-      ${due.map(row => `<li>${esc(row.ticker || "Unmapped issuer")} needs review by ${date(row.review_due_at)}. ${esc(row.reason)}</li>`).join("")}
+      ${due.map(row => `<li>${esc(row.ticker || "Unmapped issuer")} needs review by ${date(row.review_due_at)}. ${esc(row.reason)} ${row.ticket_id ? `Ticket <code>${esc(row.ticket_id)}</code>.` : ""}</li>`).join("")}
     </ul>` : ""}
     ${watchlist.length ? table("Watchlist preparation", ["Symbol", "Filed financials", "Prior splits", "Stock references"],
       watchlist.map(row => `<tr><td>${esc(row.ticker)}</td><td>${esc(String(row.financial_status || "Awaiting review").replaceAll("_", " "))}
