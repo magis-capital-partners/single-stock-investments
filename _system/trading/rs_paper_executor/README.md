@@ -102,6 +102,30 @@ The 20% stop and pre-action exit are **new paper guardrails**, not the historica
 five-session backtest. Original 60-point/all-scoreable shadow policies, source
 clocks, failed trial grades and original November 13 trial end are unchanged.
 
+## Paper shadow comparison for projected borrow
+
+Each eligible paper short records the quoted APR, rate timestamp, bid, final permitted
+shares and planned cover alongside its order intent. The shadow decision is
+`would_skip` when projected borrow exceeds 2% of proposed gross short-sale proceeds.
+Equality is `would_take`. Ordinary paper orders use their original size and exit.
+
+Projected borrow uses 102% of the entry bid rounded **up per share** to the next
+whole dollar, multiplied by shares, APR and calendar days, divided by 360.
+Days run from projected T+1 entry settlement to projected T+1 cover settlement,
+with a one-day minimum. The calendar includes weekends in elapsed time and skips
+scheduled exchange closures and bank-only settlement holidays when finding T+1.
+Missing calendar coverage records `unknown`.
+
+Read a running or stopped paper journal locally with
+`python -m _system.trading.rs_paper_executor borrow-budget-report --state PATH_TO_PAPER_JOURNAL`.
+The two summaries use the same scored paper opportunities. They show actual paper
+fills and closed P&L after recorded commissions, with a separate estimate deducting
+the entry-time borrow projection prorated to filled shares. Actual loan charges
+require broker reconciliation. Open trades, unfilled orders, unknown projections,
+older entries and synthetic controls are identifiable separately. This matched
+comparison measures the effect of skipping observed trades. It does not simulate
+replacement trades that independent portfolio capacity might admit.
+
 ## Live mode: sharing one account with SPX, etf-0dte, ls-algo and the hub
 
 IBKR margins, nets and liquidates per **account**, so separating code does not

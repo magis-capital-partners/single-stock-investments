@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _system.trading.rs_paper_executor.borrow_budget import project, report
 from _system.trading.rs_paper_executor.engine import Executor
 from _system.trading.rs_paper_executor.ibkr import (
     PaperIBKR,
@@ -660,6 +661,73 @@ def test_decision_time_inputs_are_saved_before_submit(setup):
     assert saved["entry_evidence"]["quote"]["bid_size"] == 10000
     assert saved["entry_evidence"]["margin"]["what_if"] is True
     assert saved["entry_evidence"]["borrow"]["apr"] == 0.5
+
+
+@pytest.mark.parametrize("bid, ask, expected", [(10, 10.01, "would_take"), (0.25, 0.251, "would_skip")])
+def test_borrow_shadow_records_decision_without_changing_order(setup, tmp_path, bid, ask, expected):
+    e, j, b = setup
+    b.book.update(bid=bid, ask=ask)
+    b.loan["available_shares"] = 137
+    run(e.enter(signal(), b.snap, NOW))
+    assert [(o["side"], o["shares"], o["limit"]) for o in b.sent] == [("SELL", 137, bid)]
+    read = lambda: report(tmp_path / "paper.sqlite")
+    before = read()
+    row = before["entries"][0]["projection"]
+    assert (row["decision"], row["shares"], row["calendar_days"]) == (expected, 137, 6)
+    assert (row["entry_settlement"], row["projected_loan_return"]) == ("2026-11-19", "2026-11-25")
+    assert before["paper_on_scored_entries"]["filled_entries"] == 0
+    b.execute(shares=80)
+    run(e.reconcile(NOW))
+    run(e.reconcile(NOW))
+    partial = read()
+    assert len(partial["entries"]) == 1 and partial["entries"][0]["sold"] == 80
+    assert partial["paper_on_scored_entries"]["open_positions"] == 1
+    assert partial["shadow_on_same_entries"]["filled_entries"] == int(expected == "would_take")
+    b.execute(shares=57, exec_id="short2")
+    run(e.reconcile(NOW))
+    j.set("kill", True)
+    run(e.protect(b.snap, NOW))
+    b.execute(index=1, exec_id="cover")
+    run(e.reconcile(NOW))
+    closed = read()
+    assert closed["paper_on_scored_entries"]["closed_trades"] == 1
+    assert closed["shadow_on_same_entries"]["closed_trades"] == int(expected == "would_take")
+    costs = closed["entries"][0]
+    assert costs["closed_pnl_less_projected_borrow"] == pytest.approx(
+        costs["closed_pnl_after_recorded_commissions_before_borrow"] - row["projected_borrow"], abs=0.011)
+
+
+def test_borrow_shadow_boundary_and_settlement_days():
+    cal = Calendar()
+    def estimate(entry, cover, apr=0.72):
+        return project(cal, entry, cover, 137, 0.10, apr, entry)
+
+    assert estimate(NOW, NOW)["decision"] == "would_take"  # exactly 2% with a one-day minimum
+    assert estimate(NOW, NOW, 0.720001)["decision"] == "would_skip"
+    assert estimate("2026-11-24T16:00:00Z", "2026-11-25T20:59:00Z")["calendar_days"] == 2
+    weekend = estimate("2026-11-19T16:00:00Z", "2026-11-20T20:59:00Z")
+    assert weekend["calendar_days"] == 3
+    vets = estimate("2026-11-09T16:00:00Z", "2026-11-10T20:59:00Z")
+    assert vets["projected_loan_return"] == "2026-11-12"
+    assert estimate(NOW, cal.rows[-1]["open"])["decision"] == "unknown"
+
+
+def test_borrow_shadow_missing_coverage_and_legacy_journal(setup, tmp_path):
+    from _system.trading.rs_paper_executor.__main__ import main
+
+    e, j, b = setup
+    e.calendar.rows = [r for r in e.calendar.rows if r["day"] <= "2026-11-24"]
+    run(e.enter(signal(), b.snap, NOW))
+    assert len(b.sent) == 1
+    # Old intents and mechanics controls can coexist with prospectively scored orders.
+    for identifier in ("legacy", "synthetic-control:stage6"):
+        j.intent(signal(id=identifier, conid=1001), "SELL", 1, 10, NOW)
+    path = tmp_path / "paper.sqlite"
+    result = report(path)
+    assert result["decision_counts"] == dict(would_take=0, would_skip=0, unknown=1,
+                                            unclassified=1, synthetic_excluded=1)
+    assert result["paper_on_scored_entries"]["entry_intents"] == 0
+    assert main(["borrow-budget-report", "--state", str(path)]) == 0
 
 
 def test_recovery_imports_broker_fill_without_a_second_submission(tmp_path):

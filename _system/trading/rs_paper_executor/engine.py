@@ -8,6 +8,7 @@ import json
 import math
 from zoneinfo import ZoneInfo
 
+from .borrow_budget import project as project_borrow_budget
 from .execution_quality import quote_observation
 from .inbox import require_eligibility, require_local_market_evidence
 from .pilot_timing import require_entry_window
@@ -833,6 +834,10 @@ class Executor:
         if self.claims is not None:
             # Durable claim BEFORE the first order in the name.
             self.claims.claim(signal["ticker"], signal["conid"], current)
+        if not self.endpoint.live:
+            signal["borrow_budget_shadow"] = project_borrow_budget(
+                self.calendar, current, signal["planned_exit_at"], shares, bid, apr, borrow["at"]
+            )
         return await self.submit(signal, "SELL", shares, bid, current,
                                  decision_quote=quote_observation(quote, current, "entry_decision"))
 

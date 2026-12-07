@@ -292,10 +292,10 @@ async def run(args, endpoint, policy, config):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["preflight", "run", "status", "probe", "integration-test",
-                                            "shadow-report", "operations-check",
+                                            "shadow-report", "borrow-budget-report", "operations-check",
                                             "operations-fetch", "operations-cadence",
                                             "claims-init"])
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config")
     parser.add_argument(
         "--state",
         default=str(Path.home() / ".local/state/rs-paper-executor/state.sqlite"),
@@ -356,7 +356,14 @@ def main(argv=None):
         help="operator acknowledgement after proven recovery",
     )
     args = parser.parse_args(argv)
+    if args.command != "borrow-budget-report" and not args.config:
+        parser.error("--config is required for this command")
     try:
+        if args.command == "borrow-budget-report":
+            from .borrow_budget import report as borrow_budget_report
+
+            print(json.dumps(borrow_budget_report(args.state), indent=2))
+            return 0
         config = read_json(args.config)
         endpoint = endpoint_from_config(config["endpoint"])
         if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
