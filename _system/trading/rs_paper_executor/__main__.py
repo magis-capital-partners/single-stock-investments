@@ -136,6 +136,7 @@ def account_guards(config, endpoint, policy):
 
 
 async def run(args, endpoint, policy, config):
+    policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
     if endpoint.live and not args.connect_live:
         raise SafetyError("--connect-live is required; no connection was opened")
     if not endpoint.live and not args.connect_paper:
@@ -292,10 +293,10 @@ async def run(args, endpoint, policy, config):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["preflight", "run", "status", "probe", "integration-test",
-                                            "shadow-report", "operations-check",
+                                            "shadow-report", "borrow-budget-report", "operations-check",
                                             "operations-fetch", "operations-cadence",
                                             "claims-init"])
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config")
     parser.add_argument(
         "--state",
         default=str(Path.home() / ".local/state/rs-paper-executor/state.sqlite"),
@@ -356,16 +357,26 @@ def main(argv=None):
         help="operator acknowledgement after proven recovery",
     )
     args = parser.parse_args(argv)
+    if args.command != "borrow-budget-report" and not args.config:
+        parser.error("--config is required for this command")
     try:
+        if args.command == "borrow-budget-report":
+            from .borrow_budget import report as borrow_budget_report
+
+            print(json.dumps(borrow_budget_report(args.state), indent=2))
+            return 0
         config = read_json(args.config)
         endpoint = endpoint_from_config(config["endpoint"])
         if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
             raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)
         policy = Policy(**config["policy"]).validate()
+        if endpoint.live and policy.entry_clip_notional is not None:
+            raise SafetyError("clipped entries require the paper executor")
         if args.publish_paper_dashboard and args.command != "integration-test":
             raise SafetyError("--publish-paper-dashboard requires integration-test")
         if args.command == "preflight":
+            policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
             report = {
                 "paper_only": not endpoint.live,
                 "live_orders_allowed": False,
