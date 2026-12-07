@@ -134,8 +134,10 @@ Use a dedicated shadow journal and the live account configuration. Start
 observation path only reads local receipts. It can run with all network access
 denied.
 
-When a candidate passes the local checks, obtain owner approval for that
-specific ticket before any Gateway action during market hours. Pause the
+Use the ticket ID in SSI Execution for the candidate review. A candidate that
+passes the local checks can still appear in the existing review reminder
+while its supervised broker checks are pending. Obtain owner approval for
+that specific ticket before any Gateway action during market hours. Pause the
 observation process only while the one-shot holds the journal lock. Use
 `run --shadow --once --connect-live --shadow-ticket <candidate-id>` with the
 same journal and evidence paths. Resume the observation promptly and confirm

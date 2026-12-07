@@ -665,14 +665,15 @@ class Executor:
         if floor is not None and self.cushion(snap) < floor:
             raise SafetyError("account cushion below the RS entry floor")
         proof = await self.broker.eligibility(signal["conid"])
+        eligibility_checked_at = self.broker.now()
         unknown = []
         try:
-            self.eligibility(proof, now, signal["conid"])
+            self.eligibility(proof, eligibility_checked_at, signal["conid"])
         except SafetyError:
             # Shadow only: an armed executor refuses exactly as before.
             if not allow_conditional_shadow or self.transmit()[0]:
                 raise
-            unknown = self.shadow_eligibility(proof, now, signal["conid"])
+            unknown = self.shadow_eligibility(proof, eligibility_checked_at, signal["conid"])
             if self.journal.get(self._conditional_key(signal)):
                 # Recorded once per issuer/action, whichever publisher record
                 # carries it. Re-running would repeat quote, borrow and WhatIf
@@ -681,17 +682,18 @@ class Executor:
         borrow = await self.broker.borrow(signal["conid"])
         if borrow.get("conid") != signal["conid"]:
             raise SafetyError("borrow contract mismatch")
-        fresh(borrow.get("at"), now, self.policy.borrow_age_seconds)
+        fresh(borrow.get("at"), self.broker.now(), p.borrow_age_seconds)
         apr = number(borrow.get("apr"), "borrow APR", minimum=0)
         if apr > self.policy.max_borrow_apr:
             raise SafetyError("borrow APR exceeds policy")
         quote = await self.broker.quote(signal["conid"])
+        quoted_at = self.broker.now()
         try:
-            bid, ask = self.quote(quote, now, signal["conid"])
+            bid, ask = self.quote(quote, quoted_at, signal["conid"])
         except SafetyError as exc:
-            self.quote_observed(now, signal, False, str(exc))
+            self.quote_observed(quoted_at, signal, False, str(exc))
             raise
-        self.quote_observed(now, signal, True, None)
+        self.quote_observed(quoted_at, signal, True, None)
         if 10000 * (ask - bid) / ((ask + bid) / 2) > self.policy.max_spread_bps:
             raise SafetyError("spread exceeds policy")
         nav = number(snap.get("nav"), "NAV", minimum=1)
@@ -699,7 +701,7 @@ class Executor:
         working = defaultdict(float)
         for position in active:
             book = await self.broker.quote(position["conid"])
-            _, marked_ask = self.quote(book, now, position["conid"])
+            _, marked_ask = self.quote(book, self.broker.now(), position["conid"])
             marks[position["signal_id"]] += position["shares"] * max(position["entry_price"], marked_ask)
         for order in pending:
             reserve_price = order["limit_price"]
@@ -754,7 +756,7 @@ class Executor:
         # This is a broker preview for the exact proposed stock short, not an
         # options multiplier or a guessed percentage of stock notional.
         margin = await self.broker.margin(signal["conid"], shares, bid)
-        fresh(margin.get("at"), now, p.evidence_age_seconds)
+        fresh(margin.get("at"), self.broker.now(), p.evidence_age_seconds)
         if (
             margin.get("account") != self.endpoint.account
             or margin.get("what_if") is not True
@@ -826,10 +828,13 @@ class Executor:
             signal["entry_plan"] = {**signal["entry_plan"], "deadline": deadline.isoformat()}
         if timestamp(signal["planned_exit_at"]) <= timestamp(now):
             raise SafetyError("pre-action exit already due")
-        # Expiry is rechecked after all asynchronous data/margin work.
+        # A margin preview may outlast the first quote. Read the existing book again.
+        final_quote = quote
         if pilot_guard is not None:
             proof = await self.broker.eligibility(signal["conid"])
             signal["entry_evidence"]["eligibility"] = proof
+            final_quote = await self.broker.quote(signal["conid"])
+        # Expiry is rechecked after all asynchronous data/margin work.
         current = self.broker.now()
         if pilot_guard is not None:
             pilot_guard(current)
@@ -845,7 +850,12 @@ class Executor:
             self.shadow_eligibility(proof, current, signal["conid"])
         else:
             self.eligibility(proof, current, signal["conid"])
-        self.quote(quote, current, signal["conid"])
+        final_bid, final_ask = self.quote(final_quote, current, signal["conid"])
+        if pilot_guard is not None:
+            if (final_bid < bid or final_ask > ask
+                    or final_quote["bid_size"] * p.depth_fraction < shares):
+                raise SafetyError("refreshed quote no longer supports the planned entry")
+            signal["entry_evidence"]["confirming_quote"] = final_quote
         if self.killed() or self.journal.get("entry_halt"):
             raise SafetyError("entry stopped during pretrade checks")
         armed, why = self.transmit()

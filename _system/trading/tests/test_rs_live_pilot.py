@@ -222,6 +222,23 @@ def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
     return candidate
 
 
+@pytest.mark.parametrize(("now", "expected_outcome", "due"), [
+    ("2026-11-18T14:27:00Z", "waiting", "2026-11-18T14:30:00+00:00"),
+    ("2026-11-18T14:56:00Z", "ready", "2026-11-18T15:00:00+00:00"),
+])
+def test_passing_rehearsal_ticket_keeps_review_notice_when_local_checks_pass(ticket, now, expected_outcome, due):
+    candidate = set_opening_case(ticket, now=now)
+    candidate["id"] = "sec:0001493152-26-054122"
+    policy = Policy(premarket_entry_window_seconds=1800)
+    row = candidate_status(candidate, ticket.operations, ticket.evidence, policy, Calendar(), now)
+
+    assert row["outcome"] == expected_outcome
+    assert row["review_due_at"] == due
+    assert row["ticket_id"] == candidate["id"]
+    alert = alert_state({"session_day": "2026-11-18", "candidates": [row], "feed": {"fresh": True}})
+    assert alert == "RS review due within five minutes for TEST. Check SSI Execution for the remaining checks."
+
+
 def configure_extended_opening_window(ticket):
     config_file = ticket.root.parent / "config.json"
     config = json.loads(config_file.read_text())
