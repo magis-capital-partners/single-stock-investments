@@ -653,7 +653,7 @@ def test_shipped_template_carries_the_owner_pilot_values():
     template = json.loads(Path(cli.__file__).with_name("config.live.example.json").read_text())
     p, live = template["policy"], template["live"]
     assert (p["target_notional"], p["max_name_notional"], p["max_gross_notional"],
-            p["max_names"]) == (5000, 5000, 10000, 2)
+            p["max_names"]) == (10000, 10000, 10000, 1)
     assert (p["spx_reserve"], p["cash_buffer"], p["daily_loss_limit"]) == (2_000_000, 500_000, 1000)
     assert (p["cushion_halt"], p["cushion_flatten"], live["spx_book_reserve_fraction"]) == (0.5, 0.4, 0.9)
     assert template["endpoint"]["account"] is None  # the installer pins the account

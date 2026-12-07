@@ -46,6 +46,13 @@ def test_upload_replay_keeps_newer_object_and_rejects_unmasked_account():
         telemetry.checked(json.dumps({**report, "account": "U1234567"}).encode())
 
 
+def test_receiver_accepts_ten_thousand_and_rejects_a_larger_pilot():
+    report = {**sample(datetime.now(timezone.utc)), "target_notional": 10_000}
+    assert telemetry.checked(json.dumps(report).encode())[0]["target_notional"] == 10_000
+    with pytest.raises(ValueError, match="Invalid masked pilot report"):
+        telemetry.checked(json.dumps({**report, "target_notional": 10_001}).encode())
+
+
 def test_slack_transition_uses_only_redacted_text_and_deduplicates(tmp_path):
     now = datetime.now(timezone.utc)
     report = {**sample(now), "watchdog_state": "recovery_required"}

@@ -1,6 +1,6 @@
 # Reverse-split operations on NY4
 
-NY4 runs the disarmed reverse-split pilot and its read-only observers. Box R gathers research and publishes signed-off data receipts. The Portfolio Hub runs under the separate `spx` user systemd manager and consumes broker statements through IBKR Flex over HTTPS.
+NY4 hosts the reverse-split pilot and its read-only observers. Box R gathers research and publishes signed-off data receipts. The Portfolio Hub runs under the separate `spx` user systemd manager and consumes broker statements through IBKR Flex over HTTPS.
 
 ## Operating state
 
@@ -15,10 +15,11 @@ NY4 runs the disarmed reverse-split pilot and its read-only observers. Box R gat
 
 The old `rs-live-executor.service`, `rs-live-executor.timer`, and
 `rs-live-operations.service` templates are historical. Leave them uninstalled.
-Keep `/etc/rs-live/ARM.json` absent. The NY4 host approval file identifies the
-installed host. Order authorization requires a separate owner action on a
-specific ticket. Client 60 belongs to the reverse-split executor. Client 140
-remains reserved, and the local watchdog has no broker recovery authority.
+Keep `/etc/rs-live/ARM.json` absent during releases and no-order observation.
+The NY4 host approval file identifies the installed host. An armed pilot still
+requires a separate owner action on a specific ticket. Client 60 belongs to
+the reverse-split executor. Client 140 remains reserved, and the local watchdog
+has no broker recovery authority.
 
 ## Verify the running services
 
@@ -37,8 +38,8 @@ cd /srv/rs-live/repo
 runuser -u rs-live -g rs-live -G rs-feed-check -- /srv/rs-live/venv/bin/python -B -m _system.trading.rs_paper_executor.pilot_status
 ```
 
-The pilot report should show `armed: false`. Confirm the registered release
-hashes and the watchdog's network deny. While no ticket has run, the live
+For a disarmed verification, require `armed: false`. Confirm the registered
+release hashes and the watchdog's network deny. While no ticket has run, the live
 journal can be absent and the broker flat status is unknown. If a journal
 exists, preserve it and review its owned orders, fills, and liabilities.
 A weekend or pre-session report can have old inputs. Check the timestamps before
@@ -165,10 +166,15 @@ journal for audit.
 Paper mechanics and the broker-aware shadow report have separate evidence.
 The shadow report requires one complete broker-aware session and three fully
 checked opportunities from distinct issuers. Scheduled observations do not
-count toward that broker-aware qualification. Before any owner-approved live
-attempt, the ticket needs current verified identity, quotes, borrow, halt and
-short-sale status, shared-account guard checks, and an approved recovery plan.
-The pilot ceiling is one name and $2,500 with a same-session cover. Consult
+count toward that broker-aware qualification.
+
+For each owner-approved live attempt, select the exact SSI Execution ticket
+with `run --connect-live --once --live-ticket <candidate-id>`. Approval applies
+to that issuer and split. Verify identity, quotes, borrow, halt and short-sale
+status, shared-account capacity, and the recovery plan before releasing the
+order. The pilot permits one name and at most $10,000 per name and in total.
+It sizes the short against the current ask, available borrow, displayed
+liquidity, and account limits, with a same-session cover. Consult
 [the settlement and recovery handoff](TICKET_SETTLEMENT.md) for any outstanding
 owned ticket. Preserve the journal and claims. Never use a periodic executor
 or automatic broker reconnect to recover it.

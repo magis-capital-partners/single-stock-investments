@@ -3,7 +3,7 @@
 Paper connects only with --connect-paper. The live endpoint (the shared NY4
 Gateway, registered reverse-split client) connects only with --connect-live.
 Use --shadow to observe local evidence. A live rehearsal additionally needs one
-explicit --shadow-ticket and --connect-live. Live entries require a valid owner arm.
+explicit --shadow-ticket and --connect-live. Live entries require an owner arm and --live-ticket.
 """
 
 from __future__ import annotations
@@ -224,7 +224,7 @@ async def run(args, endpoint, policy, config):
             return
         if role == "live":
             await run_pilot(
-                executor, args.operations_file, with_context, once=args.once,
+                executor, args.operations_file, with_context, ticket_id=args.live_ticket,
                 recover_only=args.recover_only,
             )
             return
@@ -337,6 +337,8 @@ def main(argv=None):
     )
     parser.add_argument("--shadow-ticket", metavar="CANDIDATE_ID",
                         help="run: one authorized no-order brokerage check")
+    parser.add_argument("--live-ticket", metavar="CANDIDATE_ID",
+                        help="run: the owner-approved candidate for one live attempt")
     parser.add_argument(
         "--recover-only", action="store_true",
         help="run (live): reconcile, cancel or cover the existing RS ticket only",
@@ -376,6 +378,11 @@ def main(argv=None):
             or not args.shadow or not args.once or not args.connect_live
         ):
             raise SafetyError("--shadow-ticket requires a live run with --shadow --once --connect-live")
+        if args.live_ticket is not None and (
+            not args.live_ticket or args.command != "run" or not endpoint.live or args.shadow
+            or not args.once or not args.connect_live or args.recover_only
+        ):
+            raise SafetyError("--live-ticket requires an armed live run with --once --connect-live")
         if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
             raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)
