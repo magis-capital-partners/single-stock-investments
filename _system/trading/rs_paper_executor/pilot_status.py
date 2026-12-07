@@ -272,6 +272,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
         "max_names": policy.max_names, "armed": armed and approved_host, "host_approved": approved_host,
         "arm_reason": arm_reason, "policy_hash": policy.digest,
         "entry_window_seconds": policy.entry_window_seconds,
+        "premarket_entry_window_seconds": policy.opening_window_seconds,
         "feed": {"fresh": feed_fresh, "receipt_verified": bool(receipt),
                  "generated_at": operations.get("generated_at"), "state_at": operations.get("state_at"),
                  "upload_completed_at": receipt.get("upload_completed_at"), "received_at": meta.get("received_at"),
