@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from datetime import timedelta
 import json
 import math
@@ -12,6 +13,8 @@ from .borrow_budget import project as project_borrow_budget
 from .execution_quality import quote_observation
 from .inbox import require_eligibility, require_local_market_evidence
 from .pilot_timing import require_entry_window
+from .clipping import open_entry_plans
+from .journal import TERMINAL
 from .policy import Calendar
 from .safety import (
     PROTECTED_SYMBOLS,
@@ -22,9 +25,6 @@ from .safety import (
     owned_order,
     timestamp,
 )
-
-TERMINAL = {"filled", "cancelled", "rejected"}
-
 
 class BrokerSnapshotMismatch(SafetyError):
     """Account and execution responses disagree on a quantity."""
@@ -53,6 +53,9 @@ class Executor:
         # dead feed from a session where both were up.
         self.source_status = {}
         self.policy = policy.validate()
+        if self.endpoint.live and self.policy.entry_clip_notional is not None:
+            raise SafetyError("clipped entries require the paper executor")
+        self.policy.require_quote_capacity(getattr(broker, "max_data_lines", 0))
         self.journal, self.broker = journal, broker
         self.calendar = calendar or Calendar()
         self.kill_switch = kill_switch
@@ -149,7 +152,7 @@ class Executor:
                     "paper position mismatch; automatic entries/covers suspended"
                 )
         for fill in fills:
-            self.journal.fill(*fill)
+            self.journal.fill(*fill, observed_at=now)
             if fill[-1] is not None and hasattr(self.broker, "release_fill_quote"):
                 self.broker.release_fill_quote(fill[1])
         for row in snap.get("orders", []):
@@ -169,13 +172,11 @@ class Executor:
             if integer(row.get("filled", 0)) != local["filled"]:
                 raise BrokerSnapshotMismatch("broker fill quantity not reconciled to executions")
             state = row["state"]
+            if state == "filled" and local["filled"] != local["shares"]:
+                raise SafetyError("broker reports a filled order without full executions")
             if state not in TERMINAL | {"working"}:
                 state = "uncertain"
-            with self.journal.db:
-                self.journal.db.execute(
-                    "UPDATE orders SET state=?,order_id=?,perm_id=?WHERE ref=?",
-                    (state, row["order_id"], row.get("perm_id", 0), row["ref"]),
-                )
+            self.journal.reconcile_order(row["ref"], state, row["order_id"], row.get("perm_id", 0), now)
         # Absence from an open-orders response does not prove rejection or no fill.
         if any(
             o["state"] not in TERMINAL
@@ -199,11 +200,14 @@ class Executor:
         open_conids |= {
             x["conid"] for x in self.journal.rows("orders") if x["state"] not in TERMINAL
         }
+        if self.policy.entry_clip_notional is not None:
+            plans = open_entry_plans(self.journal, self.journal.rows("orders"), now)
+            open_conids.update(plan.original["conid"] for plan in plans.values())
         for symbol, row in self.claims.load()["claims"].items():
             if row.get("release_after") is None and row["conid"] not in open_conids:
                 self.claims.release(symbol, self.calendar.next_close_after(now), now)
 
-    def validate_signal(self, signal, now, *, live_pilot=False):
+    def validate_signal(self, signal, now, *, live_pilot=False, continuing=False):
         p = self.policy
         if not self.calendar.session(now):
             raise SafetyError("outside regular trading session")
@@ -275,6 +279,8 @@ class Executor:
         ):
             raise SafetyError("research must precede split action day")
         for previous in self.journal.rows("signals"):
+            if continuing and previous["id"] == signal["id"]:
+                continue
             if previous["issuer"] != signal["cik"]:
                 continue
             old = json.loads(previous["payload"])
@@ -433,13 +439,18 @@ class Executor:
             ):
                 continue
             order = refs[row["ref"]]
-            created = timestamp(json.loads(order["payload"])["at"])
+            intent = json.loads(order["payload"])
+            created = timestamp(intent["at"])
             ttl = (
                 self.policy.entry_order_ttl_seconds
                 if order["side"] == "SELL"
                 else self.policy.cover_order_ttl_seconds
             )
-            if timestamp(now) - created >= timedelta(seconds=ttl):
+            deadline = created + timedelta(seconds=ttl)
+            plan = intent["signal"].get("entry_plan") if order["side"] == "SELL" else None
+            if plan:
+                deadline = min(deadline, timestamp(plan["deadline"]))
+            if timestamp(now) >= deadline:
                 await self.request_cancel(row, now)
 
     async def protect(self, snap, now, *, pilot_deadline=None):
@@ -550,6 +561,8 @@ class Executor:
                 continue
             decision = quote_observation(decision_book, self.broker.now(), "cover_decision")
             decision["reason"] = reason
+            if signal.get("entry_plan") and not self.journal.get("clip_stop:" + signal["id"]):
+                self.journal.set("clip_stop:" + signal["id"], reason)
             # An entry cancellation is not a cancellation confirmation.
             if any(
                 x["conid"] == pos["conid"] and x["state"] not in TERMINAL
@@ -605,7 +618,25 @@ class Executor:
         ):
             raise SafetyError("unresolved submission blocks entries")
         signal = dict(proposal)
-        self.validate_signal(signal, now, live_pilot=pilot_guard is not None)
+        signal.pop("entry_plan", None)
+        p = self.policy
+        active = [pos for pos in self.journal.rows("positions") if pos["shares"]]
+        orders = self.journal.rows("orders")
+        pending = [
+            order for order in orders
+            if order["side"] == "SELL" and order["state"] not in TERMINAL
+        ]
+        plans = open_entry_plans(self.journal, orders, now) if p.entry_clip_notional is not None else {}
+        continuation = plans.get(signal.get("id"))
+        self.validate_signal(signal, now, live_pilot=pilot_guard is not None, continuing=continuation is not None)
+        names = {entry["issuer"] for entry in active + pending}
+        names.update(plan.original["cik"] for plan in plans.values())
+        if continuation:
+            continuation.check_next(signal, now, p.entry_clip_wait_seconds)
+        elif signal["cik"] in names:
+            raise SafetyError("issuer already open or reserved")
+        elif len(names) >= p.max_names:
+            raise SafetyError("name count limit")
         contract = await self.broker.qualify(signal)
         if (
             contract.get("ticker"),
@@ -616,8 +647,11 @@ class Executor:
         signal["conid"] = integer(contract.get("conid"), minimum=1)
         if signal["conid"] != integer(signal.get("expected_conid"), minimum=1):
             raise SafetyError("proposal/IB contract identity mismatch")
-        if snap.get("positions", {}).get(signal["conid"], 0):
-            raise SafetyError("existing broker stock position is not a new RS entry")
+        own = None
+        if continuation:
+            own = next((pos for pos in active if pos["signal_id"] == signal["id"]), None)
+        if snap.get("positions", {}).get(signal["conid"], 0) != (-own["shares"] if own else 0):
+            raise SafetyError("existing broker stock position is not owned by this entry")
         foreign_orders = snap.get("foreign_open_conids")
         if foreign_orders is None and self.endpoint.live:
             raise SafetyError("account-wide open-order proof missing")
@@ -660,36 +694,60 @@ class Executor:
         self.quote_observed(now, signal, True, None)
         if 10000 * (ask - bid) / ((ask + bid) / 2) > self.policy.max_spread_bps:
             raise SafetyError("spread exceeds policy")
-        p = self.policy
         nav = number(snap.get("nav"), "NAV", minimum=1)
-        active = [x for x in self.journal.rows("positions") if x["shares"]]
-        pending = [
-            x
-            for x in self.journal.rows("orders")
-            if x["side"] == "SELL" and x["state"] not in TERMINAL
-        ]
-        if any(x["issuer"] == signal["cik"] for x in active + pending):
-            raise SafetyError("issuer already open or reserved")
-        names = {x["issuer"] for x in active + pending}
-        if len(names) >= p.max_names:
-            raise SafetyError("name count limit")
-        gross = 0
+        marks = defaultdict(float)
+        working = defaultdict(float)
         for position in active:
             book = await self.broker.quote(position["conid"])
             _, marked_ask = self.quote(book, now, position["conid"])
-            gross += position["shares"] * max(position["entry_price"], marked_ask)
-        reserved = sum((x["shares"] - x["filled"]) * x["limit_price"] for x in pending)
+            marks[position["signal_id"]] += position["shares"] * max(position["entry_price"], marked_ask)
+        for order in pending:
+            reserve_price = order["limit_price"]
+            if p.entry_clip_notional is not None:
+                intent = json.loads(order["payload"])["signal"]
+                reserve_price = max(reserve_price, intent["entry_evidence"]["quote"]["ask"])
+            working[order["signal_id"]] += (order["shares"] - order["filled"]) * reserve_price
+        gross, reserved = sum(marks.values()), sum(working.values())
+        unused_reservations = sum(
+            max(0, plan.terms["notional"] - marks[signal_id] - working[signal_id])
+            for signal_id, plan in plans.items()
+            if signal_id != signal["id"]
+        )
         remaining = (
-            min(p.max_gross_notional, nav * p.nav_gross_fraction) - gross - reserved
+            min(p.max_gross_notional, nav * p.nav_gross_fraction)
+            - gross - reserved - unused_reservations
         )
-        notional = min(
-            p.target_notional, p.max_name_notional, nav * p.nav_name_fraction, remaining
-        )
+        name_cap = min(p.target_notional, p.max_name_notional, nav * p.nav_name_fraction)
+        notional = min(name_cap - marks[signal["id"]], remaining)
+        parent_share_room = p.max_shares_per_order
+        size_price = ask if pilot_guard is not None else bid
+        if p.entry_clip_notional is not None:
+            # Charge the displayed cover price against the dollar caps even
+            # though the SELL limit stays at the bid.
+            size_price = ask
+            if continuation:
+                continuation.check_bid(quote)
+                signal["entry_plan"] = continuation.terms
+                parent_share_room = continuation.terms["max_shares"] - sum(x["filled"] for x in continuation.children)
+                notional = min(notional, continuation.terms["notional"] - marks[signal["id"]])
+            else:
+                deadline = min(
+                    timestamp(signal[key]) + timedelta(seconds=p.entry_window_seconds)
+                    for key in ("published_at", "first_seen_at")
+                )
+                deadline = min(deadline, timestamp(self.calendar.session(now)["close"]))
+                parent_share_room = math.floor(notional / size_price)
+                signal["entry_plan"] = {
+                    "notional": notional, "max_shares": parent_share_room, "minimum_bid": bid,
+                    "max_clips": p.entry_max_clips, "deadline": deadline.isoformat(),
+                }
+            notional = min(notional, p.entry_clip_notional)
         shares = min(
-            math.floor(notional / (ask if pilot_guard is not None else bid)),
+            math.floor(notional / size_price),
             math.floor(quote["bid_size"] * p.depth_fraction),
             integer(borrow.get("available_shares"), minimum=0),
             p.max_shares_per_order,
+            parent_share_room,
         )
         if shares < 1:
             raise SafetyError("no supported capacity")
@@ -761,6 +819,11 @@ class Executor:
                 signal["planned_exit_at"],
                 self.calendar.before_action(signal["action_day"]),
             )
+        if continuation:
+            signal["planned_exit_at"] = continuation.original["planned_exit_at"]
+        if signal.get("entry_plan"):
+            deadline = min(timestamp(signal["entry_plan"]["deadline"]), timestamp(signal["planned_exit_at"]))
+            signal["entry_plan"] = {**signal["entry_plan"], "deadline": deadline.isoformat()}
         if timestamp(signal["planned_exit_at"]) <= timestamp(now):
             raise SafetyError("pre-action exit already due")
         # Expiry is rechecked after all asynchronous data/margin work.
@@ -773,6 +836,8 @@ class Executor:
             require_entry_window(signal, self.calendar, p, current)
         else:
             fresh(signal["published_at"], current, p.entry_window_seconds)
+        if signal.get("entry_plan") and timestamp(current) >= timestamp(signal["entry_plan"]["deadline"]):
+            raise SafetyError("entry clip plan expired")
         fresh(margin["at"], current, p.evidence_age_seconds)
         fresh(snap["at"], current, p.evidence_age_seconds)
         fresh(borrow["at"], current, p.borrow_age_seconds)
@@ -834,7 +899,7 @@ class Executor:
         if self.claims is not None:
             # Durable claim BEFORE the first order in the name.
             self.claims.claim(signal["ticker"], signal["conid"], current)
-        if not self.endpoint.live:
+        if not self.endpoint.live and p.entry_clip_notional is None:
             signal["borrow_budget_shadow"] = project_borrow_budget(
                 self.calendar, current, signal["planned_exit_at"], shares, bid, apr, borrow["at"]
             )

@@ -42,6 +42,9 @@ class Policy:
     cover_order_ttl_seconds: int = 15
     max_cover_attempts: int = 10
     max_shares_per_order: int = 1000000
+    entry_clip_notional: float | None = None
+    entry_clip_wait_seconds: int = 20
+    entry_max_clips: int = 5
     # Account ladder (ExcessLiquidity / NetLiquidation). RS is the lowest rung:
     # below cushion_halt no RS entry; below cushion_flatten RS flattens. Owner-set;
     # required for live, optional (None) for paper.
@@ -86,8 +89,17 @@ class Policy:
             or self.max_name_notional > 50000
         ):
             raise SafetyError("name limit exceeds paper envelope")
-        if self.max_gross_notional > 150000 or self.max_names > 3:
-            raise SafetyError("portfolio limit exceeds paper envelope")
+        if self.entry_clip_notional is None:
+            if self.max_gross_notional > 150000 or self.max_names > 3:
+                raise SafetyError("portfolio limit exceeds paper envelope")
+        else:
+            number(self.entry_clip_notional, "entry_clip_notional", minimum=0.01)
+            if self.entry_clip_notional >= self.target_notional:
+                raise SafetyError("clip notional must be smaller than the parent target")
+            if self.max_names > 10 or self.max_name_notional > 5000 or self.max_gross_notional > 50000:
+                raise SafetyError("portfolio limit exceeds clipped-entry envelope")
+            integer(self.entry_clip_wait_seconds, "entry_clip_wait_seconds", minimum=1)
+            integer(self.entry_max_clips, "entry_max_clips", minimum=2)
         if not isinstance(self.pre_action_exit, bool):
             raise SafetyError("pre_action_exit must be boolean")
         if self.spx_reserve <= 0 or self.daily_loss_limit <= 0:
@@ -110,10 +122,23 @@ class Policy:
             integer(getattr(self, name), name, minimum=1)
         return self
 
+    def require_quote_capacity(self, lines):
+        if self.entry_clip_notional is None:
+            return
+        if integer(lines, "quote capacity", minimum=0) < self.max_names:
+            raise SafetyError(
+                f"{self.max_names} clipped-entry names require at least "
+                f"{self.max_names} protected quote lines"
+            )
+
     @property
     def digest(self):
+        inputs = asdict(self)
+        if self.entry_clip_notional is None:
+            for key in ("entry_clip_notional", "entry_clip_wait_seconds", "entry_max_clips"):
+                del inputs[key]
         return hashlib.sha256(
-            json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode()
+            json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
 
 

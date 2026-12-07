@@ -136,6 +136,7 @@ def account_guards(config, endpoint, policy):
 
 
 async def run(args, endpoint, policy, config):
+    policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
     if endpoint.live and not args.connect_live:
         raise SafetyError("--connect-live is required; no connection was opened")
     if not endpoint.live and not args.connect_paper:
@@ -370,9 +371,12 @@ def main(argv=None):
             raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)
         policy = Policy(**config["policy"]).validate()
+        if endpoint.live and policy.entry_clip_notional is not None:
+            raise SafetyError("clipped entries require the paper executor")
         if args.publish_paper_dashboard and args.command != "integration-test":
             raise SafetyError("--publish-paper-dashboard requires integration-test")
         if args.command == "preflight":
+            policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
             report = {
                 "paper_only": not endpoint.live,
                 "live_orders_allowed": False,
