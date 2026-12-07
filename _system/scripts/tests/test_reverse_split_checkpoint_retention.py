@@ -1,3 +1,4 @@
+import gzip
 import unittest
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -126,6 +127,48 @@ class CheckpointRetentionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "now required"):
                 retention.expire(store, [expected], destination)
             self.assertEqual(store.deletions, [])
+
+    def test_multipart_backup_stays_together_and_is_verified_before_expiry(self):
+        raw = bytes(range(256)) * 300
+        encoded = gzip.compress(raw, mtime=0)
+        base = file_record(encoded, 1)
+        cut = len(encoded) // 2
+        stored = {
+            base["key"] + ".part-0000": encoded[:cut],
+            base["key"] + ".part-0001": encoded[cut:],
+            base["key"] + ".blocks": b"".join(
+                sha256(raw[i:i + retention.BLOCK_BYTES]).digest()
+                for i in range(0, len(raw), retention.BLOCK_BYTES)
+            ),
+        }
+        parts = [{**base, "key": key, "size": len(body)} for key, body in stored.items()]
+        pointer = {
+            "key": file_record(b"current delta", 2)["key"], "format": "sqlite_block_delta.v2",
+            "base": {"key": base["key"], "compression": "gzip", "part_bytes": len(encoded) - cut,
+                     "stored_bytes": len(encoded), "block_digests_sha256": sha256(stored[base["key"] + ".blocks"]).hexdigest()},
+        }
+        store = StorageFixture(parts, pointer, stored)
+        limit = sum(row["size"] for row in parts)
+        self.assertEqual(retention.plan(store, NOW, limit)["objects"], [])
+        store.pointer = {"key": file_record(b"other", 3)["key"]}
+        self.assertEqual(retention.plan(store, NOW, limit - 1)["objects"], [])
+        batch = retention.plan(store, NOW, limit)
+        self.assertEqual(batch["objects"], parts)
+        with TemporaryDirectory() as scratch:
+            destination = Path(scratch)
+            retention.archive(store, batch["objects"], destination)
+            index = retention.archive_path(destination, parts[-1])
+            index.write_bytes(b"!" * parts[-1]["size"])
+            with self.assertRaisesRegex(ValueError, "block digest verification"):
+                retention.expire(store, parts, destination)
+            self.assertEqual(store.deletions, [])
+            index.write_bytes(stored[parts[-1]["key"]])
+            store.pointer = pointer
+            with self.assertRaisesRegex(ValueError, "now required"):
+                retention.expire(store, parts, destination)
+            self.assertEqual(store.deletions, [])
+            store.pointer = {"key": file_record(b"other", 3)["key"]}
+            self.assertEqual(retention.expire(store, parts, destination)["deleted_objects"], 3)
 
 
 if __name__ == "__main__":
