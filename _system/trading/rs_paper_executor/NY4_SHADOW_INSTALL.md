@@ -88,6 +88,27 @@ Leave the Gateway, SPX, the other trading systems, and ThetaData alone. An
 off-hours connection refusal from an old log is expected when IBKR is closed.
 No connection test, test order, or new broker session is part of this release.
 
+## Deploy the telemetry reporter independently
+
+For a reporting-only fix, stage the verified archive at
+`/srv/rs-live/telemetry-releases/<commit>`. Compare its Gateway registry to
+the active pilot release. From the staged directory, run the read-only
+`pilot_status` command from the service check above. Confirm the pilot is
+disarmed and its journal has no orders.
+
+Set only `WorkingDirectory=` in
+`/etc/systemd/system/rs-pilot-telemetry.service.d/30-report-release.conf`.
+Reload systemd and let the existing timer send the next report. The service
+keeps its read-only filesystem protections, low resource limits, and
+Box R as its only permitted IP destination. Verify the next NY4 send and
+the corresponding Box R upload, and confirm the active pilot and observer
+release links and watchdog process are unchanged.
+
+Restore the prior drop-in, or remove it if this was the first pin, to roll
+back the reporter. Reload systemd and verify the next report. At the next
+off-hours cutover that includes this reporter code, include the drop-in in
+the rollback record and remove it so the unit follows the new shared release.
+
 ## Portfolio Hub ownership and protection
 
 The live Portfolio Hub checkout is the unversioned copy under
