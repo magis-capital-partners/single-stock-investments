@@ -1,12 +1,15 @@
 """Archive and expire superseded RS checkpoint generations in bounded batches."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
 import re
 import shutil
 import tempfile
+from collections import defaultdict
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -22,7 +25,42 @@ KEY = re.compile(
     PREFIX
     + r"([a-f0-9]{64})-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.sqlite(?:\.gz)?"
 )
+MEMBER = re.compile(rf"({KEY.pattern}\b)(?:\.part-(\d{{4}})|\.blocks)?")
 SLOT = re.compile(r"collector-state/slot[01]\.sqlite(?:\.gz)?")
+PART_BYTES = 96 * 1024 * 1024
+BLOCK_BYTES = 64 * 1024
+MAX_STORED_BYTES = 2 * 1024 * 1024 * 1024 + 16 * 1024 * 1024
+MAX_PARTS = 64
+
+
+def generation_key(key):
+    match = MEMBER.fullmatch(key)
+    return match[1] if match else None
+
+
+def group_objects(rows):
+    groups = defaultdict(list)
+    for row in rows:
+        key = generation_key(row["key"])
+        if key:
+            groups[key].append(row)
+    return groups
+
+
+def generation_members(key, rows):
+    """Return stored bytes in order, plus the optional full-image digest index."""
+    names = sorted(row["key"] for row in rows)
+    blocks_key = key + ".blocks"
+    blocks = blocks_key if blocks_key in names else None
+    payload = [name for name in names if name != blocks]
+    if payload == [key] and (blocks is None or key.endswith(".gz")):
+        return payload, blocks
+    if (
+        not key.endswith(".gz") or not 2 <= len(payload) <= MAX_PARTS
+        or payload != [f"{key}.part-{index:04d}" for index in range(len(payload))]
+    ):
+        raise ValueError(f"Incomplete or ambiguous checkpoint generation: {key}")
+    return payload, blocks
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -116,6 +154,28 @@ def recovery_keys(receipt):
             if not (KEY.fullmatch(key) or SLOT.fullmatch(key)):
                 raise ValueError("Unknown recovery checkpoint identity")
             keys.add(key)
+            part_bytes = dependency.get("part_bytes")
+            if part_bytes is not None:
+                stored_bytes = dependency.get("stored_bytes")
+                if (
+                    not KEY.fullmatch(key) or dependency.get("compression") != "gzip"
+                    or type(stored_bytes) is not int or type(part_bytes) is not int
+                    or not 0 < stored_bytes <= MAX_STORED_BYTES or not 0 < part_bytes <= PART_BYTES
+                ):
+                    raise ValueError("Invalid active checkpoint parts")
+                count = (stored_bytes + part_bytes - 1) // part_bytes
+                if not 2 <= count <= MAX_PARTS:
+                    raise ValueError("Invalid active checkpoint part count")
+                keys.update(f"{key}.part-{index:04d}" for index in range(count))
+            if dependency.get("block_digests_sha256") is not None:
+                digest = dependency["block_digests_sha256"]
+                if (
+                    not KEY.fullmatch(key) or dependency.get("compression") != "gzip"
+                    or dependency.get("format") or not isinstance(digest, str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                ):
+                    raise ValueError("Invalid active checkpoint digest index")
+                keys.add(key + ".blocks")
     return keys
 
 
@@ -124,7 +184,7 @@ def object_identity(row):
         row[field] for field in ("key", "size", "etag", "last_modified")
     )
     if (
-        not KEY.fullmatch(key)
+        not generation_key(key)
         or type(size) is not int
         or size <= 0
         or not isinstance(etag, str)
@@ -138,26 +198,29 @@ def object_identity(row):
 def plan(store, now, max_bytes):
     protected = recovery_keys(store.checkpoint())
     cutoff = now - MIN_AGE
-    candidates = [
-        object_identity(row)
-        for row in store.inventory()
-        if KEY.fullmatch(row["key"])
-        and row["key"] not in protected
-        and recorded_time(row["last_modified"]) <= cutoff
-    ]
+    candidates = []
+    for key, rows in group_objects(store.inventory()).items():
+        if key in protected or any(recorded_time(row["last_modified"]) > cutoff for row in rows):
+            continue
+        try:
+            generation_members(key, rows)
+        except ValueError:
+            # Partial uploads and interrupted cleanup are not new archive batches.
+            continue
+        candidates.append((max(recorded_time(row["last_modified"]) for row in rows),
+                           [object_identity(row) for row in rows]))
     selected, size = [], 0
-    for row in sorted(
-        candidates, key=lambda item: recorded_time(item["last_modified"])
-    ):
-        if size + row["size"] <= max_bytes:
-            size += row["size"]
-            selected.append(row)
+    for _, rows in sorted(candidates, key=lambda item: item[0]):
+        group_size = sum(row["size"] for row in rows)
+        if size + group_size <= max_bytes:
+            size += group_size
+            selected.extend(rows)
     return {
         "schema": SCHEMA,
         "bucket": BUCKET,
         "planned_at": now.isoformat(),
-        "eligible_objects": len(candidates),
-        "eligible_bytes": sum(row["size"] for row in candidates),
+        "eligible_objects": sum(len(rows) for _, rows in candidates),
+        "eligible_bytes": sum(row["size"] for _, rows in candidates for row in rows),
         "bytes": size,
         "objects": selected,
     }
@@ -175,6 +238,8 @@ def load_plan(path):
         or any(recorded_time(row["last_modified"]) > cutoff for row in rows)
     ):
         raise ValueError("The expiration batch identity or age changed")
+    for key, members in group_objects(rows).items():
+        generation_members(key, members)
     return rows
 
 
@@ -185,13 +250,21 @@ def archive_path(directory, row):
     return path
 
 
-def verify_file(path, row):
-    expected = KEY.fullmatch(row["key"])[1]
+def verify_size(path, row):
     if not path.is_file() or path.stat().st_size != row["size"]:
         raise ValueError(f"Archive copy missing or wrong size: {path.name}")
-    with path.open("rb") as saved:
-        if hashlib.file_digest(saved, "sha256").hexdigest() != expected:
-            raise ValueError(f"Archive copy failed SHA-256: {path.name}")
+
+
+def download(store, row, target):
+    remaining = row["size"]
+    with target.open("xb") as out, store.get(row["key"]) as source:
+        while data := source.read(min(1024 * 1024, remaining + 1)):
+            remaining -= len(data)
+            if remaining < 0:
+                raise ValueError("Checkpoint exceeds the planned length")
+            out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
 
 
 def archive(store, rows, directory):
@@ -200,36 +273,54 @@ def archive(store, rows, directory):
     )
     if bytes_needed > shutil.disk_usage(directory).free:
         raise ValueError("The batch exceeds the available archive space")
-    for row in rows:
-        target = archive_path(directory, row)
-        if target.exists():
-            verify_file(target, row)
-            continue
-        partial = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                dir=directory, prefix=".rs-checkpoint-", delete=False
-            ) as out:
-                partial = Path(out.name)
-                with store.get(row["key"]) as source:
-                    remaining = row["size"]
-                    while data := source.read(min(1024 * 1024, remaining + 1)):
-                        remaining -= len(data)
-                        if remaining < 0:
-                            raise ValueError("Checkpoint exceeds the planned length")
-                        out.write(data)
-                out.flush()
-                os.fsync(out.fileno())
-            verify_file(partial, row)
-            partial.replace(target)
-        finally:
-            if partial is not None:
-                partial.unlink(missing_ok=True)
+    for key, members in group_objects(rows).items():
+        with tempfile.TemporaryDirectory(dir=directory, prefix=".rs-checkpoint-") as scratch:
+            targets = {row["key"]: archive_path(directory, row) for row in members}
+            paths = targets.copy()
+            for row in members:
+                name = row["key"]
+                if not targets[name].exists():
+                    paths[name] = Path(scratch) / targets[name].name
+                    download(store, row, paths[name])
+            verify_generation(key, members, paths, scratch)
+            for name, path in paths.items():
+                if path != targets[name]:
+                    try:
+                        os.link(path, targets[name])
+                    except FileExistsError:
+                        # Another archiver won the race. Verify all final names below.
+                        pass
+            verify_generation(key, members, targets, scratch)
+
+
+def verify_generation(key, members, paths, scratch):
+    payload, blocks = generation_members(key, members)
+    for row in members:
+        verify_size(paths[row["key"]], row)
+    digest = hashlib.sha256()
+    with tempfile.TemporaryFile(dir=scratch) if blocks else nullcontext() as image:
+        for name in payload:
+            with paths[name].open("rb") as source:
+                while data := source.read(1024 * 1024):
+                    digest.update(data)
+                    if image is not None:
+                        image.write(data)
+        if digest.hexdigest() != KEY.fullmatch(key)[1]:
+            raise ValueError(f"Archive copy failed SHA-256: {Path(key).name}")
+        if blocks:
+            image.seek(0)
+            with gzip.GzipFile(fileobj=image) as decoded, paths[blocks].open("rb") as index:
+                while data := decoded.read(BLOCK_BYTES):
+                    if hashlib.sha256(data).digest() != index.read(32):
+                        raise ValueError("Archive copy failed block digest verification")
+                if index.read(1):
+                    raise ValueError("Archive copy has an oversized block digest index")
 
 
 def verify(rows, directory):
-    for row in rows:
-        verify_file(archive_path(directory, row), row)
+    for key, members in group_objects(rows).items():
+        paths = {row["key"]: archive_path(directory, row) for row in members}
+        verify_generation(key, members, paths, directory)
 
 
 def expire(store, rows, directory):
@@ -237,26 +328,20 @@ def expire(store, rows, directory):
     # generation is the only permitted target; the live pointer is read last.
     verify(rows, directory)
     deleted, missing = 0, 0
-    for row in rows:
-        key = row["key"]
-        current = next(
-            (item for item in store.inventory(key) if item["key"] == key), None
-        )
-        if current is None:
-            missing += 1
-            continue
-        if (
-            object_identity(current) != row
-            or recorded_time(row["last_modified"])
-            > datetime.now(timezone.utc) - MIN_AGE
-        ):
+    cutoff = datetime.now(timezone.utc) - MIN_AGE
+    for key, members in group_objects(rows).items():
+        expected = {row["key"]: row for row in members}
+        current = {row["key"]: row for row in store.inventory(key)
+                   if generation_key(row["key"]) == key}
+        if any(name not in expected or object_identity(row) != expected[name]
+               or recorded_time(row["last_modified"]) > cutoff for name, row in current.items()):
             raise ValueError("Source object changed; rebuild the expiration plan")
-        if key in recovery_keys(store.checkpoint()):
-            raise ValueError(
-                "A planned generation is now required for checkpoint recovery"
-            )
-        store.delete(key)
-        deleted += 1
+        missing += len(expected) - len(current)
+        for name in current:
+            if key in recovery_keys(store.checkpoint()):
+                raise ValueError("A planned generation is now required for checkpoint recovery")
+            store.delete(name)
+            deleted += 1
     return {"deleted_objects": deleted, "already_absent": missing}
 
 
