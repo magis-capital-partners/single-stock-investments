@@ -1,5 +1,6 @@
 // Shared, bounded readers for the broad SEC preparation snapshot.
-import {etDay,DAY} from './core.mjs';
+import {etDay,DAY,POLICY} from './core.mjs';
+import {PREPARED_FINANCIAL_MAX_AGE_MS} from './financial-cache.mjs';
 export const PREPARED_SCHEMA='reverse_split_prepared.v1';
 export const PREPARED_BUCKETS=512;
 const read=async(env,key,signal,urgent=false)=>{const o=await env.EVIDENCE.get(key,{signal,urgent});return o?o.json():null;};
@@ -18,12 +19,11 @@ export async function preparedCompany(env,cik,{signal,urgent=false}={}){
 }
 export async function loadPreparedFinancial(env,cik,{signal,cutoff=new Date().toISOString()}={}){
   const p=await preparedCompany(env,cik,{signal,urgent:true});if(!p)return null;
-  if(Date.parse(p.prepared_at)>Date.parse(cutoff)||Date.parse(cutoff)-Date.parse(p.prepared_at)>36*3600000)return null;
-  // New dated reports cannot silently enter a different scoring day through an old snapshot.
-  if(p.as_of_day!==etDay(cutoff))return null;
+  const ageMs=Date.parse(cutoff)-Date.parse(p.prepared_at);
+  if(!Number.isFinite(ageMs)||ageMs<0||ageMs>PREPARED_FINANCIAL_MAX_AGE_MS||p.as_of_day!==etDay(p.prepared_at))return null;
   const score={...p.financials,cutoff,prepared_at:p.prepared_at,source_profile_version:p.version,evidence_layer:PREPARED_SCHEMA,security_identity_required:true};
   const age=score.period?(Date.parse(etDay(cutoff))-Date.parse(score.period))/DAY:Infinity;
-  if(age<0||age>200)return {...score,score:null,status:'stale_or_missing_period'};return score;
+  if(age<0||age>POLICY.max_period_age_days)return {...score,score:null,status:'stale_or_missing_period'};return score;
 }
 export async function preparedAPI(request,env){
   const u=new URL(request.url);if(!u.pathname.startsWith('/prepared'))return null;if(request.method!=='GET')return Response.json({error:'Method not allowed'},{status:405});
