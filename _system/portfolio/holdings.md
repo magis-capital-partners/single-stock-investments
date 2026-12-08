@@ -308,6 +308,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-08.
 | ELIX.L | ELIX.L/ | Elixirr International | UK | — | 2026-12-08 | unknown | watch |
 | ELV | ELV/ | Elevance Health | US | 2026-07-29 | 2026-12-08 | unknown | watch |
 | EME | EME/ | Emcor | US | 2026-07-29 | 2026-12-08 | unknown | watch |
+| EMPR | EMPR/ | Empress Royalty Corp. | CA | — | — | optionality | watch |
 | EMR | EMR/ | Emerson Electric | US | 2026-07-29 | 2026-12-08 | unknown | watch |
 | ENGH.TO | ENGH.TO/ | Enghouse Systems | CA | — | 2026-12-08 | unknown | watch |
 | ENPH | ENPH/ | Enphase Energy, Inc. | US | 2026-07-29 | 2026-12-08 | unknown | watch |
@@ -414,6 +415,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-08.
 | GLXY | GLXY/ | Galaxy Digital Inc. | US | 2026-07-09 | 2026-12-08 | unknown | watch |
 | GM | GM/ | General Motors | US | 2026-07-29 | 2026-12-08 | unknown | watch |
 | GME | GME/ | GME | US | 2026-07-29 | 2026-12-08 | unknown | watch |
+| GMX | GMX/ | Globex Mining Enterprises Inc. | CA | — | — | optionality | watch |
 | GNRC | GNRC/ | Generac | US | 2026-07-29 | 2026-12-08 | unknown | watch |
 | GOLD | GOLD/ | GOLD | US | 2026-07-29 | 2026-12-08 | unknown | watch |
 | GOOG | GOOG/ | Alphabet Inc. (Class C) | US | 2026-07-09 | 2026-12-08 | unknown | watch |
@@ -556,6 +558,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-08.
 | LMN | LMN/ | Lumine Group Inc. | CA | — | 2026-12-08 | unknown | watch |
 | LMND | LMND/ | LMND | US | 2026-07-28 | 2026-12-08 | unknown | watch |
 | LMNR | LMNR/ | Limoneira Company | US | 2026-07-09 | 2026-12-08 | unknown | watch |
+| LMS | LMS/ | Latin Metals Inc. | CA | — | — | optionality | watch |
 | LMT | LMT/ | Lockheed Martin | US | 2026-07-28 | 2026-12-08 | unknown | watch |
 | LNT | LNT/ | Alliant Energy | US | 2026-07-09 | 2026-12-08 | unknown | watch |
 | LOAR | LOAR/ | Loar Holdings | US | — | 2026-12-08 | unknown | watch |
@@ -618,6 +621,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-08.
 | MTD | MTD/ | Mettler Toledo | US | 2026-07-10 | 2026-12-08 | unknown | watch |
 | MTSI | MTSI/ | MTSI | US | 2026-07-28 | 2026-12-08 | unknown | watch |
 | MU | MU/ | Micron Technology | US | 2026-07-28 | 2026-12-08 | unknown | watch |
+| MUN | MUN/ | Mundoro Capital Inc. | CA | — | — | optionality | watch |
 | NAN | NAN/ | Nuveen New York Quality Municipal Income Fund | US | 2026-07-23 | 2026-12-08 | holding_co | watch |
 | NBIS | NBIS/ | Nebius Group N.V. | US | 2026-07-09 | 2026-12-08 | unknown | watch |
 | NCLH | NCLH/ | Norwegian Cruise Line Holdings | US | 2026-07-10 | 2026-12-08 | unknown | watch |
@@ -635,6 +639,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-08.
 | NOC | NOC/ | Northrop Grumman | US | 2026-07-10 | 2026-12-08 | unknown | watch |
 | NOK | NOK/ | NOK | US | 2026-07-29 | 2026-12-08 | unknown | watch |
 | NOW | NOW/ | ServiceNow | US | 2026-07-28 | 2026-12-08 | unknown | watch |
+| NRC.V | NRC.V/ | Nations Royalty Corp. | CA | — | — | optionality | watch |
 | NRG | NRG/ | NRG Energy | US | 2026-07-10 | 2026-12-08 | unknown | watch |
 | NRP | NRP/ | Natural Resource Partners LP | US | 2026-07-09 | 2026-12-08 | unknown | watch |
 | NSC | NSC/ | Norfolk Southern | US | 2026-07-10 | 2026-12-08 | unknown | watch |
@@ -993,7 +998,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-08.
 | ZETA | ZETA/ | ZETA | US | 2026-07-28 | 2026-12-08 | unknown | watch |
 | ZTS | ZTS/ | Zoetis | US | 2026-07-10 | 2026-12-08 | unknown | watch |
 
-**986 holdings total.** Registry: `_system/portfolio/registry.json`
+**991 holdings total.** Registry: `_system/portfolio/registry.json`
 
 ## Owned
 
