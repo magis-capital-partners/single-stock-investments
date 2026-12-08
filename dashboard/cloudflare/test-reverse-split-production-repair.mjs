@@ -145,6 +145,9 @@ test('an exhausted filing retries enrichment on its own clock ahead of the filin
  const retry=db.prepare("SELECT id FROM rs_jobs WHERE kind='enrich'").get();
  await enqueue(env,'filing',{published_at:now},14,'normal-filing');
  await dispatch(env,{enrichment:true});
+ const repairKey='repair:recent_enrichment_retries.v1';
+ const repairValue=()=>db.prepare('SELECT value FROM rs_state WHERE key=?').get(repairKey).value;
+ assert.ok(Number.isFinite(Date.parse(JSON.parse(repairValue()).at)));
  assert.equal(pending[0].id,retry.id);
  await consume({messages:[{body:pending.shift(),ack(){}}]},{...env,deadline:Date.now()+50_000});
  assert.equal(fetch.mock.callCount(),1);
@@ -155,6 +158,9 @@ test('an exhausted filing retries enrichment on its own clock ahead of the filin
  assert.equal(db.prepare('SELECT count(*) AS n FROM rs_decisions WHERE event_id=?').get(event.id).n,2);
  assert.equal(db.prepare('SELECT state FROM rs_jobs WHERE id=?').get(retry.id).state,'complete');
  assert.equal(db.prepare("SELECT state FROM rs_jobs WHERE id='normal-filing'").get().state,'pending');
+ db.prepare('UPDATE rs_state SET value=? WHERE key=?').run(now,repairKey);
+ await dispatch(env,{enrichment:true});
+ assert.deepEqual(JSON.parse(repairValue()),{at:now});
 });
 
 test('a stopped quote helper is restarted and all selected subscriptions are restored',t=>{

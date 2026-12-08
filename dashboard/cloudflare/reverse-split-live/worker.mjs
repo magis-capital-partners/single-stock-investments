@@ -179,14 +179,19 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
-    if(!await state(env,marker)){
+    const previous=await state(env,marker);
+    if(!previous){
       const cutoff=new Date(now-DAY).toISOString();
       await env.DB.prepare(
         "UPDATE rs_jobs SET kind='enrich',payload=json_remove(json_set(payload,'$.published_at',"+
         "(SELECT published_at FROM rs_events WHERE id=json_extract(rs_jobs.payload,'$.id'))),'$.refresh') "+
         "WHERE kind='rescore' AND state='pending' AND id LIKE 'retry-score:%' AND created_at>=?"
       ).bind(cutoff).run();
-      await state(env,marker,stamp());
+      await state(env,marker,JSON.stringify({at:stamp()}));
+    }else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(previous)){
+      // Normalize checkpoints from the first rollout. The dashboard's repair
+      // catalog reads JSON objects, and this marker must retain its first clock.
+      await state(env,marker,JSON.stringify({at:previous}));
     }
   }else{
     await repairNewsBindingFailures(env);
