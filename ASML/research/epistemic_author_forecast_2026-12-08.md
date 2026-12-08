@@ -1,11 +1,11 @@
 # ASML — epistemic author forecast (2026-12-08)
 
-**Work ID:** `290e1242482eb2878775b1a4` · **Component:** `operating_business_and_net_assets` · **Spec:** `asml-opbiz-oe-2026fy-v5` rev **43** · **Status:** `awaiting_review`
+**Work ID:** `290e1242482eb2878775b1a4` · **Component:** `operating_business_and_net_assets` · **Spec:** `asml-opbiz-oe-2026fy-v5` rev **44** · **Status:** `awaiting_review`
 
 ## Admission
 
 - **Evidence hash:** see `ASML/research/agent_run_state.json` (`evidence_hash`) (admitted artifact: `ASML/investor-documents/DOWNLOAD_MANIFEST.json`, sha256 `7c7230276c87705b1c182adcdcf18b581d393ee33dea8cb0585761bcd27e4a85`).
-- **Input SHA:** `daf5adb9d911bff836a022ba51e367e2a3fb344e`
+- **Input SHA:** `23b3eabb3dadc9fa49fae3415d1202d4821e3a8e`
 - **Contract hash:** `50c7e6ea066142ed07e03bc9c82bc3f22c92acefe0c9a691f3bd452233fc7fc9`
 - **Component fingerprint:** `4080c692e2d41ed5e8c8bb19cc5abb21e04b5d945b4f3f58c4832093f0829480`
 
