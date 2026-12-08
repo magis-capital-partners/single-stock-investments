@@ -67,6 +67,7 @@ apply_sparse_paths() {
     echo ".github"
     if [ "$include_dashboard" != "files-only" ] && [ "$include_dashboard" != "listed" ]; then
       echo "dashboard"
+      echo "/Makefile"
     fi
     python3 "$SCRIPT_DIR/ci_sparse_checkout_paths.py" "$PROFILE"
   } >"$paths_file"
@@ -125,13 +126,13 @@ case "$PROFILE" in
   minimal|marvin-agent)
     git sparse-checkout init --no-cone
     # Makefile is required for letter-date-check / document-sync make targets.
-    git sparse-checkout set _system .github Makefile
+    printf '%s\n' _system .github /Makefile | git sparse-checkout set --stdin
     git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
     checkout_ref
     ;;
   pages)
     git sparse-checkout init --no-cone
-    git sparse-checkout set _system .github dashboard Makefile
+    printf '%s\n' _system .github dashboard /Makefile | git sparse-checkout set --stdin
     git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
     checkout_ref
     apply_sparse_paths
@@ -140,7 +141,7 @@ case "$PROFILE" in
   news|marvin-pick|marvin-forecast|dashboard|two-phase-watch|downloads|drive|activist)
     git sparse-checkout init --no-cone
     # Seed with base dirs so fetch can resolve scripts before path list runs.
-    git sparse-checkout set _system .github dashboard Makefile
+    printf '%s\n' _system .github dashboard /Makefile | git sparse-checkout set --stdin
     git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
     checkout_ref
     apply_sparse_paths

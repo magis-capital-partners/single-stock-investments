@@ -11,11 +11,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from unittest import mock
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -425,6 +427,61 @@ def test_activist_paths_hold_what_the_scan_reads_and_writes_and_no_filings():
                     refs += 1
                     assert _covered(rel, entries), (ticker, key, rel)
     print(f"activist index refs checked: {refs}")
+
+
+@pytest.mark.parametrize(
+    ("profile", "makefile_expected"),
+    [("pages", True), ("minimal", True), ("dashboard", True), ("buyback-radar", False)],
+)
+def test_checkout_profiles_materialize_only_the_requested_root_makefile(
+    tmp_path: Path, profile: str, makefile_expected: bool,
+):
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("checkout helper requires Bash")
+
+    def git(*args: str, cwd: Path = tmp_path) -> None:
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git("init", "-b", "main", cwd=origin)
+    files = {
+        "Makefile": "",
+        "unrelated/Makefile": "",
+        "dashboard/index.html": "",
+        "_system/scripts/ci_sparse_checkout_paths.py": "",
+        ".github/fixture": "",
+    }
+    for relative, content in files.items():
+        path = origin / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    git("add", "-A", cwd=origin)
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit",
+        "-m", "fixture", cwd=origin)
+
+    work = tmp_path / "work"
+    git("clone", "--no-checkout", str(origin), str(work))
+    checkout = ROOT / "_system/scripts/ci_checkout_workspace.sh"
+    env = dict(os.environ)
+    env.pop("GITHUB_WORKSPACE", None)
+    env["GIT_ALLOW_PROTOCOL"] = "file"
+    # Use the test interpreter even when Git Bash only has a Windows python3 alias.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    python3 = bin_dir / "python3"
+    python3.write_text('#!/usr/bin/env bash\nexec "$FIXTURE_PYTHON" "$@"\n', encoding="utf-8", newline="\n")
+    python3.chmod(0o755)
+    env["FIXTURE_PYTHON"] = Path(sys.executable).as_posix()
+    env["PATH"] = str(bin_dir) + os.pathsep + env["PATH"]
+    subprocess.run([bash, checkout.as_posix(), profile, "main"], cwd=work, env=env, check=True)
+
+    assert (work / "Makefile").is_file() is makefile_expected
+    assert not (work / "unrelated/Makefile").exists()
+    assert (work / ".github/fixture").is_file()
+    if profile == "pages":
+        assert (work / "dashboard/index.html").is_file()
 
 
 def test_sparse_add_leaves_files_outside_the_checkout_in_the_index(tmp_path: Path):
