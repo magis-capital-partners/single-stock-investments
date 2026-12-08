@@ -175,13 +175,26 @@ export async function poll(env,source){
     log('source_failure',{source:source.id,error:message});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null}={}){
   const now=Date.now();
-  await repairNewsBindingFailures(env);
-  if(!await state(env,'primary_document_fallback_retry.v1')){await env.DB.prepare("UPDATE rs_jobs SET state='pending',attempts=0,token=NULL,available_at=?,updated_at=? WHERE kind IN ('filing','history_filing') AND state='failed' AND error='Source exceeds document size limit'").bind(now,stamp()).run();await state(env,'primary_document_fallback_retry.v1',stamp());}
-  await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
-  await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
-  const rows=(await env.DB.prepare("SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=? AND priority>=? AND priority<=? ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?").bind(now,minimumPriority,maximumPriority,Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
+  if(enrichment===true){
+    const marker='repair:recent_enrichment_retries.v1';
+    if(!await state(env,marker)){
+      const cutoff=new Date(now-DAY).toISOString();
+      await env.DB.prepare(
+        "UPDATE rs_jobs SET kind='enrich',payload=json_remove(json_set(payload,'$.published_at',"+
+        "(SELECT published_at FROM rs_events WHERE id=json_extract(rs_jobs.payload,'$.id'))),'$.refresh') "+
+        "WHERE kind='rescore' AND state='pending' AND id LIKE 'retry-score:%' AND created_at>=?"
+      ).bind(cutoff).run();
+      await state(env,marker,stamp());
+    }
+  }else{
+    await repairNewsBindingFailures(env);
+    if(!await state(env,'primary_document_fallback_retry.v1')){await env.DB.prepare("UPDATE rs_jobs SET state='pending',attempts=0,token=NULL,available_at=?,updated_at=? WHERE kind IN ('filing','history_filing') AND state='failed' AND error='Source exceeds document size limit'").bind(now,stamp()).run();await state(env,'primary_document_fallback_retry.v1',stamp());}
+    await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
+    await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
+  }
+  const rows=(await env.DB.prepare("SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=? AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?) ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?").bind(now,minimumPriority,maximumPriority,enrichment===null?null:Number(enrichment),enrichment===null?null:Number(enrichment),Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
   }
@@ -231,11 +244,21 @@ async function financials(env,cik,cutoff,refresh=false){
   const score={...profile.policy_financials,source_sha256:hash,source_url:url,issuer_financials:profile.issuer_financials};
   return env.cacheFinancialFallback ? env.cacheFinancialFallback(cik,score,at,capturedAt) : score;
 }
-export async function recordEvent(env,event,{refresh=false,preserveEventId=false}={}){
+export async function recordEvent(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true}={}){
   env.eventSerial ||= new Map();const key=event.cik||event.id,previous=env.eventSerial.get(key)||Promise.resolve();let release;const completed=new Promise(resolve=>{release=resolve;});env.eventSerial.set(key,completed);
-  await previous;try{return await recordEventSerial(env,event,{refresh,preserveEventId});}finally{release();if(env.eventSerial.get(key)===completed)env.eventSerial.delete(key);}
+  await previous;
+  try{
+    if(!queueEnrichment){
+      // A queued retry can wait behind a newer announcement for this issuer.
+      // Read the current revision only after acquiring the issuer lock.
+      const current=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(event.id).first();
+      if(!current)return null;
+      event=JSON.parse(current.payload);
+    }
+    return await recordEventSerial(env,event,{refresh,preserveEventId,queueEnrichment});
+  }finally{release();if(env.eventSerial.get(key)===completed)env.eventSerial.delete(key);}
 }
-async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}={}){
+async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true}={}){
   // News may identify an issuer before it supplies a date. Node SQLite rejects
   // undefined bindings, so retain an explicit unknown instead of losing detection.
   event={...event,effective_date:event.effective_date??null,published_at:event.published_at??null,first_seen_at:event.first_seen_at||stamp()};
@@ -304,7 +327,9 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
     env.DB.prepare('INSERT OR IGNORE INTO rs_decisions(id,event_id,recorded_at,policy,payload) VALUES(?,?,?,?,?)').bind(id,event.id,completed,POLICY.id,JSON.stringify(payload)),
   ]);
   if(decision.result==='passes_screen')await env.DB.prepare('INSERT OR IGNORE INTO rs_alerts(id,event_id,created_at,kind,payload) VALUES(?,?,?,?,?)').bind(POLICY.id+':'+event.id,event.id,now,'research_screen_pass',JSON.stringify({ticker:event.ticker,score:f.score,ordinal_min:decision.ordinal_min,execution_ready:false})).run();
-  if(metadataError)await enqueue(env,'rescore',{id:event.id,refresh:true},8,'retry-score:'+event.id+':'+Math.floor(Date.now()/3600000));
+  if(metadataError&&queueEnrichment)await enqueue(env,'enrich',{
+    id:event.id,published_at:event.published_at,
+  },8,'retry-score:'+event.id+':'+Math.floor(Date.now()/3600000));
   if(env.onShadowDecision)await env.onShadowDecision(payload);
   return payload;
 }
@@ -324,7 +349,8 @@ export async function replayAnnouncement(env,id){
   for(const source of sources){sourceURL(source.url);if(!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(source.representation))throw new Error('Announcement replay source is not an original primary document');const object=await env.EVIDENCE.get('documents/'+source.sha256);if(!object)throw new Error('Archived primary announcement is missing');const bytes=new Uint8Array(await object.arrayBuffer());if(bytes.length>96*1024*1024||await sha(bytes)!==source.sha256)throw new Error('Archived announcement integrity check failed');text.push(new TextDecoder().decode(bytes.slice(0,5))==='%PDF-'?await env.extractAnnouncementText(bytes,{pdfProfile:env.COLLECTOR_MODE==='external_collector'?'external_primary_report':'standard'}):filingText(new TextDecoder().decode(bytes),{includeCertificates:true}));}
   const parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
   if(original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256,changes_financial_statements:changesFinancialStatements(source.form,text.join(' '))});}
-  if(!parsed||['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k]))return {changed:false};
+  if(!parsed||(['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k])
+    &&JSON.stringify(parsed.implementation_conditions||[])===JSON.stringify(original.implementation_conditions||[])))return {changed:false};
   const at=stamp(),raw=JSON.stringify({schema:'reverse_split_announcement_repair.v1',version:ANNOUNCEMENT_TERMS_VERSION,recorded_at:at,original_event:original,corrected_terms:parsed,not_original_clock_fill:true}),key='review/repairs/'+await sha(raw)+'.json';
   await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
   await recordEvent(env,{...original,...parsed,published_at:original.latest_publication_at||original.published_at,classification_repair:{version:ANNOUNCEMENT_TERMS_VERSION,at,original_object_key:key}},{preserveEventId:true});
@@ -484,7 +510,7 @@ export function reconciliationDays(now,gaps=[]){
 }
 export async function consume(batch,env){
   for(const message of batch.messages){const {id,token}=message.body||{},now=Date.now();const row=await env.DB.prepare("UPDATE rs_jobs SET state='running',attempts=attempts+1,lease_until=?,updated_at=? WHERE id=? AND token=? AND state='queued' RETURNING *").bind(now+600000,stamp(),id,token).first();if(!row){message.ack();continue;}
-    try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){const result=await recordEvent(env,JSON.parse(e.payload),p);if(result.metadata_error)throw new Error(result.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
+    try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'||row.kind==='enrich'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){const result=await recordEvent(env,JSON.parse(e.payload),{...p,queueEnrichment:false,preserveEventId:true});if(result?.metadata_error)throw new Error(result.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
       await env.DB.prepare("UPDATE rs_jobs SET state='complete',error=NULL,updated_at=? WHERE id=? AND token=?").bind(stamp(),id,token).run();message.ack();
     }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Date.now()+delay,stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
   }

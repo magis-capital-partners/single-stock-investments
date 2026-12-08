@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
-import {classifyAnnouncement} from './reverse-split-live/core.mjs';
-import {recordEvent} from './reverse-split-live/worker.mjs';
+import {classifyAnnouncement,screen} from './reverse-split-live/core.mjs';
+import {dispatch,enqueue,recordEvent} from './reverse-split-live/worker.mjs';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
@@ -113,6 +113,48 @@ test('an old-shares-for-new-shares selected ratio overrides an earlier authoriza
  const text='Shareholders approved a consolidation range of 2 to 1000 shares. The Company will implement a share consolidation of eight (8) ordinary shares into one (1) ordinary share, effective on November 16, 2026. Its prior 25-for-1 reverse stock split took effect September 17, 2026.';
  const result=classifyAnnouncement(text,{published_at:'2026-11-10T15:00:01Z'});
  assert.equal(result.status,'scheduled');assert.equal(result.ratio,8);assert.equal(result.effective_date,'2026-11-16');
+});
+
+test('a filed certificate joins the enacted ratio to its separate market-open date',()=>{
+ const text='The company filed a Certificate of Change with the Nevada Secretary of State to effect a 1-for-40 reverse stock split. The reverse stock split will be effective at market open on December 10, 2026.';
+ const result=classifyAnnouncement(text,{published_at:'2026-12-08T11:03:34Z',form:'8-K'});
+ assert.deepEqual([result.status,result.ratio,result.effective_date],['scheduled',40,'2026-12-10']);
+});
+
+test('the final board ratio displaces the old authorization range while conditions block the screen',()=>{
+ const text='Stockholders previously approved an authorization to effect a reverse stock split between 1-for-10 and 1-for-50. The Board has authorized and directed the Company to pursue a reverse stock split at a final ratio of 1-for-25. The Company currently intends for the effective time of the reverse stock split to be December 22, 2026 at 5:00 p.m. Eastern Time, subject to the satisfaction of applicable legal and Nasdaq requirements.';
+ const result=classifyAnnouncement(text,{published_at:'2026-12-08T12:00:16Z',form:'8-K'});
+ assert.deepEqual([result.ratio,result.effective_date],[25,'2026-12-22']);
+ assert.equal(result.implementation_conditions.length,1);
+ const decision=screen({...result,cik:'123',published_at:'2026-12-08T12:00:16Z',first_seen_at:'2026-12-08T12:01:07Z'},{score:66.7,status:'scored'},[],'2026-12-08T12:01:38Z');
+ assert.equal(decision.checks.announcement.state,'unknown');
+ assert.equal(decision.result,'needs_review');
+});
+
+test('an exhausted filing retries enrichment on its own clock ahead of the filing backlog',async t=>{
+ const db=new DatabaseSync(':memory:');
+ for(const f of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+f,import.meta.url),'utf8'));
+ t.after(()=>db.close());
+ const pending=[],now=new Date().toISOString(),objects=new Map();
+ const event={id:'test:event',cik:'123',status:'scheduled',published_at:now,first_seen_at:now,sources:[]};
+ const env={DB:localAdapter(db),MAX_DISPATCH:1,JOBS:{send:async body=>pending.push(body)},EVIDENCE:{get:async key=>objects.get(key),put:async(key,bytes)=>objects.set(key,{json:async()=>JSON.parse(new TextDecoder().decode(bytes))})},scoreFinancialProfile:()=>({score:70,status:'scored',signal_count:3})};
+ const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json({cik:'123',name:'Fixture',tickers:['QA']}));
+ const partial=await recordEvent({...env,deadline:Date.now()-1},event);
+ assert.match(partial.metadata_error,/deadline/);
+ assert.equal(fetch.mock.callCount(),0);
+ const retry=db.prepare("SELECT id FROM rs_jobs WHERE kind='enrich'").get();
+ await enqueue(env,'filing',{published_at:now},14,'normal-filing');
+ await dispatch(env,{enrichment:true});
+ assert.equal(pending[0].id,retry.id);
+ await consume({messages:[{body:pending.shift(),ack(){}}]},{...env,deadline:Date.now()+50_000});
+ assert.equal(fetch.mock.callCount(),1);
+ const saved=JSON.parse(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(event.id).payload);
+ assert.equal(saved.metadata_error,null);
+ assert.equal(saved.ticker,'QA');
+ assert.equal(saved.first_seen_at,now);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM rs_decisions WHERE event_id=?').get(event.id).n,2);
+ assert.equal(db.prepare('SELECT state FROM rs_jobs WHERE id=?').get(retry.id).state,'complete');
+ assert.equal(db.prepare("SELECT state FROM rs_jobs WHERE id='normal-filing'").get().state,'pending');
 });
 
 test('a stopped quote helper is restarted and all selected subscriptions are restored',t=>{
