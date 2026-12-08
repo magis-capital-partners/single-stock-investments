@@ -107,11 +107,11 @@ Documents in folder: **88** (all listed below; Tier 1–3 extracted or keyword-s
 | scan | 8-K | 2024-08-28 | `third-party-analyses/activist_reports/long/8-K_20240828_acc0001108524_24_
 
 ## Canonical pointers (open only when needed)
-- deep_dive: CRM/research/deep_dive_2026-09-12.md (sha256 sha256:eef1853c660314fc...)
+- deep_dive: CRM/research/deep_dive_2026-09-12.md (sha256 sha256:99bdd5f4805f8008...)
 - filing_digest: CRM/research/evidence/filing_digest.md (sha256 sha256:4552c98bf38984c0...)
 - adversarial: CRM/research/adversarial_2026-09-12.md (sha256 sha256:e67ecda36a5792bc...)
-- valuation: CRM/research/valuation.json (sha256 sha256:45723bf901c08330...)
-- thesis_card: CRM/research/thesis_card.json (sha256 sha256:472a1259de2b6733...)
+- valuation: CRM/research/valuation.json (sha256 sha256:48ed57941369a2db...)
+- thesis_card: CRM/research/thesis_card.json (sha256 sha256:7e891cf8deb876b2...)
 - cross_check: CRM/research/cross_check_third_party_2026-09-12.md (sha256 sha256:ceeb9fe8b0e7f5b9...)
 
 ## Excluded from this pack
