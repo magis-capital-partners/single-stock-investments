@@ -2,17 +2,17 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 1.8 (negligible) · **Bull case support:** none
+**ICS:** 1.76 (negligible) · **Bull case support:** none
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
 | Bear | 20% | 24% |
-| Base | 55% | 51% |
+| Base | 55% | 50% |
 | Bull | 25% | 25% |
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| LEIGHTON F THOMSON | 2026-11-13 | 30000 | $85.08 | $2552400.0 | 2.192 |
+| LEIGHTON F THOMSON | 2026-11-13 | 30000 | $85.08 | $2552400.0 | 2.156 |
 
 **Routine / planned sales (context):**
 

@@ -1,20 +1,20 @@
-# VTRS - Thematic context (2026-12-05)
+# VTRS - Thematic context (2026-12-08)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
-| High-yield OAS credit spread (%) | -0.3 | 2026-12-04 | -161.2% | down | no (context) |
-| US Treasury 10Y yield (%) | 5.021999835968018 | 2026-12-04 | +22.2% | up | no (context) |
-| US Treasury 2Y yield (%) | 4.859000205993652 | 2026-12-04 | +32.0% | up | no (context) |
-| Trade-weighted USD index (broad) | 104.9000015258789 | 2026-12-04 | +6.0% | up | no (context) |
-| VIX index level | 21.670000076293945 | 2026-12-04 | +37.3% | up | no (context) |
-| HYG vs TLT 1-month return spread (%) | 0.02 | 2026-12-04 | -99.1% | down | no (context) |
-| SPY 20-day realized vol (annualized %) | 26.96 | 2026-12-04 | +92.0% | up | no (context) |
+| High-yield OAS credit spread (%) | -0.06 | 2026-12-07 | -109.5% | down | no (context) |
+| US Treasury 10Y yield (%) | 5.004000186920166 | 2026-12-07 | +19.9% | up | no (context) |
+| US Treasury 2Y yield (%) | 4.836999893188477 | 2026-12-07 | +28.9% | up | no (context) |
+| Trade-weighted USD index (broad) | 104.70999908447266 | 2026-12-08 | +5.7% | up | no (context) |
+| VIX index level | 23.260000228881836 | 2026-12-07 | +39.6% | up | no (context) |
+| HYG vs TLT 1-month return spread (%) | 0.14 | 2026-12-07 | -94.3% | down | no (context) |
+| SPY 20-day realized vol (annualized %) | 27.15 | 2026-12-07 | +100.1% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
-| XLV health-care ETF (USD) | 185.3800048828125 | 2026-12-04 | +20.5% | up | no (context) |
-| XBI biotech ETF (USD) | 164.49000549316406 | 2026-12-04 | +33.5% | up | no (context) |
-| US Treasury 10Y yield (%) | 5.021999835968018 | 2026-12-04 | +22.2% | up | no (context) |
+| XLV health-care ETF (USD) | 185.33999633789062 | 2026-12-07 | +22.4% | up | no (context) |
+| XBI biotech ETF (USD) | 161.60000610351562 | 2026-12-07 | +30.7% | up | no (context) |
+| US Treasury 10Y yield (%) | 5.004000186920166 | 2026-12-07 | +19.9% | up | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.
