@@ -37,9 +37,12 @@ and `.timer` are uninstalled templates, like the executor's.
   * `owner_review` (the default) needs an attestation (`review` command)
     bound to the candidate ID, its CIK and its source hash. Until one exists,
     the row is written `verified: false` with the proposed terms.
-  * `box_r_auto` accepts Box R's own extraction. That needs Box R to export
-    `ratio`/`ratio_candidates` in `operations.json`, which it does not do
-    today.
+  * `sec_verified` uses the exact terms from a complete SEC submission in a
+    verified Box R publication. The filing must bind the candidate, dates,
+    selected ratio, share class and new CUSIP. An observed conflicting exchange
+    notice withdraws the evidence.
+  * `box_r_auto` accepts Box R's own single-ratio extraction. The NY4 pilot
+    uses `sec_verified`.
 * A row whose content has not changed keeps its first `at`.
 * Only the first live record of an action is an opportunity (owner
   2026-11-19):
@@ -100,7 +103,7 @@ that blocks each name, by the executor's own checks (`gaps.py`).
 
 | Executor field | Today | What closes it |
 | --- | --- | --- |
-| `identities.ratio`, `conditions_resolved` | **Missing** until an owner review (`owner_review_required`) | The `review` command per candidate, or `box_r_auto` plus Box R exporting `ratio` |
+| `identities.ratio`, `conditions_resolved` | Produced from verified SEC terms in NY4's `sec_verified` mode | A complete, source-bound SEC submission with resolved terms and a matching common-share contract |
 | `identities.type` for unnamed NYSE names | `UNRESOLVED` (144 of 7,687 in `otherlisted`) | OpenFIGI fallback (free), if the owner approves it |
 | `identities` for date-only or catch-up records | Refused by design | Nothing: these are not opportunities |
 | `identities.cik` cross-check | Needs the SEC User-Agent contact in the config | The owner supplies it |

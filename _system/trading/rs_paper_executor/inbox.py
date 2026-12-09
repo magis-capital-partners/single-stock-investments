@@ -8,6 +8,7 @@ import urllib.request
 import urllib.parse
 
 from .safety import SafetyError, fresh, integer, number, timestamp
+from .sec_split_terms import SEC_TERMS_BASIS, verified_sec_terms
 
 
 def read_json(path):
@@ -77,6 +78,13 @@ def candidate_proposal(candidate, evidence, generated_at, now):
     action_source = identity.get("action_source_sha256")
     if not action_source or action_source not in {row.get("sha256") for row in candidate.get("source_urls", [])}:
         raise SafetyError("Stock contract mapping lacks a verified announcement binding")
+    if identity.get("terms_basis") == SEC_TERMS_BASIS:
+        terms = verified_sec_terms(candidate, now)
+        if (not terms or terms != (identity.get("proof") or {}).get("sec_terms")
+                or action_source != terms["source_sha256"] or identity.get("action_id") != candidate.get("id")
+                or identity.get("ratio") != terms["ratio"]
+                or identity.get("action_day") != min(candidate["effective_date"], terms["legal_effective_date"], terms["trading_date"])):
+            raise SafetyError("SEC split-terms proof is missing or changed")
     return {
         "id": candidate["id"],
         "action_id": identity.get("action_id", candidate["id"]),

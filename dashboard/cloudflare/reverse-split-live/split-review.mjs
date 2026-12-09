@@ -1,6 +1,7 @@
 import {etDay, iso, plain} from './core.mjs';
 
 export const AUTO_TERMS_POLICY = 'rs_exact_issuer_exchange_terms.v1';
+export const SEC_TERMS_SCHEMA = 'rs_sec_split_terms.v1';
 const WINDOW_MS = 15 * 60_000;
 const HASH = /^[a-f0-9]{64}$/;
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,11}$/;
@@ -64,6 +65,56 @@ export function nasdaqNoticeTerms(html, ticker) {
   const tradingDate = iso(day[1])?.slice(0, 10);
   if (!Number.isFinite(ratio) || ratio <= 1 || !tradingDate || classes.length !== 1) return null;
   return {ratio, trading_date: tradingDate, security_class: classes[0], new_cusip: cusip[1].toUpperCase()};
+}
+
+export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
+  const disclosure = event.issuer_disclosure;
+  if (!disclosure || event.status !== 'scheduled' || event.multiple_securities ||
+      event.implementation_conditions?.length || event.checks?.announcement?.state !== 'pass' ||
+      event.publication_clock !== 'timestamp' || disclosure.publication_clock !== 'timestamp' ||
+      disclosure.cik !== event.cik || !/^\d{1,10}$/.test(event.cik ?? '') || !Number(event.cik) ||
+      disclosure.ticker !== event.ticker || !SYMBOL.test(event.ticker ?? '') ||
+      disclosure.status !== 'scheduled' || !disclosure.selected_terms ||
+      disclosure.open_conditions || disclosure.contradictory_mechanics || disclosure.conflicting_trading_dates ||
+      !Number.isFinite(event.ratio) || event.ratio <= 1 || disclosure.ratio !== event.ratio ||
+      disclosure.ratio_candidates?.length !== 1 || disclosure.ratio_candidates[0] !== event.ratio ||
+      disclosure.security_classes?.length !== 1 || !CUSIP.test(disclosure.new_cusip ?? '')) return null;
+  const {source, legal_effective_date, trading_date} = disclosure;
+  const day = etDay(at);
+  if (!legal_effective_date || !trading_date || legal_effective_date > trading_date ||
+      legal_effective_date !== event.legal_effective_date || trading_date !== event.trading_date ||
+      !event.effective_date || [legal_effective_date, trading_date, event.effective_date].some(date => date <= day)) return null;
+  const match = /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d{1,10})\/(\d{18})\/(\d{10}-\d{2}-\d{6})\.txt$/.exec(source?.url ?? '');
+  if (!match || Number(match[1]) !== Number(event.cik) || match[3] !== source.accession ||
+      match[2] !== source.accession.replaceAll('-', '') || !source.complete || !HASH.test(source.sha256 ?? '') ||
+      !event.sources?.some(row => row.url === source.url && row.sha256 === source.sha256 &&
+        row.accession === source.accession && row.representation === 'complete_submission' &&
+        /^(?:8-K|6-K)(?:\/A)?$/.test(row.form ?? ''))) return null;
+  const original = stamp(event.published_at), published = stamp(disclosure.published_at);
+  const received = stamp(disclosure.received_at), captured = stamp(source.captured_at);
+  if (!(original <= published && stamp(event.first_seen_at) <= received &&
+        published <= received && received <= captured && captured <= stamp(at))) return null;
+  const securityClass = disclosure.security_classes[0];
+  // The SEC can prove terms without an exchange notice. An observed conflicting
+  // notice for this action withdraws that proof, including a known cancellation.
+  const conflict = exchangeAlerts.some(notice => {
+    const observed = stamp(notice.observed_at ?? notice.received_at);
+    if (notice.ticker !== event.ticker || observed > stamp(at) ||
+        !(observed >= original || notice.terms?.trading_date === trading_date || notice.action_day === trading_date)) return false;
+    const label = notice.title ?? notice.listing_status ?? '';
+    if (/cancel|postpon|reschedul|rescission|withdraw/i.test(label)) return true;
+    const other = notice.terms;
+    return other ? other.ratio !== event.ratio || other.trading_date !== trading_date ||
+      other.security_class !== securityClass || other.new_cusip !== disclosure.new_cusip :
+      /correct|ratio change/i.test(label) || Boolean(notice.action_day && notice.action_day !== trading_date);
+  });
+  if (conflict) return null;
+  return {
+    schema: SEC_TERMS_SCHEMA, cik: event.cik, ticker: event.ticker, ratio: event.ratio,
+    legal_effective_date, trading_date, new_cusip: disclosure.new_cusip, security_class: securityClass,
+    source_url: source.url, source_sha256: source.sha256, accession: source.accession,
+    published_at: disclosure.published_at, received_at: disclosure.received_at, captured_at: source.captured_at,
+  };
 }
 
 export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublication = disclosure?.published_at,

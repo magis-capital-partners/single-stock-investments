@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import time
 import hashlib
 import json
 from pathlib import Path
@@ -10,6 +11,18 @@ from pathlib import Path
 from .safety import SafetyError, integer, number, timestamp
 
 CANCEL_CONFIRM_SECONDS = 30
+
+
+def entry_cutoff_time(value):
+    if value is None:
+        return None
+    try:
+        cutoff = time.fromisoformat(value)
+        if cutoff.strftime("%H:%M") == value:
+            return cutoff
+    except (TypeError, ValueError):
+        pass
+    raise SafetyError("entry cutoff must be an Eastern time in HH:MM format")
 
 
 @dataclass(frozen=True)
@@ -51,6 +64,7 @@ class Policy:
     cushion_halt: float | None = None
     cushion_flatten: float | None = None
     premarket_entry_window_seconds: int | None = None
+    entry_cutoff_et: str | None = None
 
     def validate(self):
         for name in (
@@ -103,6 +117,7 @@ class Policy:
             integer(self.entry_max_clips, "entry_max_clips", minimum=2)
         if self.premarket_entry_window_seconds is not None:
             integer(self.premarket_entry_window_seconds, "premarket entry window seconds", minimum=1)
+        entry_cutoff_time(self.entry_cutoff_et)
         if not isinstance(self.pre_action_exit, bool):
             raise SafetyError("pre_action_exit must be boolean")
         if self.spx_reserve <= 0 or self.daily_loss_limit <= 0:
@@ -143,6 +158,8 @@ class Policy:
         inputs = asdict(self)
         if self.premarket_entry_window_seconds is None:
             del inputs["premarket_entry_window_seconds"]
+        if self.entry_cutoff_et is None:
+            del inputs["entry_cutoff_et"]
         if self.entry_clip_notional is None:
             for key in ("entry_clip_notional", "entry_clip_wait_seconds", "entry_max_clips"):
                 del inputs[key]

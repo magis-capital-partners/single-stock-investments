@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta
 import re
 from zoneinfo import ZoneInfo
 
-from .policy import CANCEL_CONFIRM_SECONDS
+from .policy import CANCEL_CONFIRM_SECONDS, entry_cutoff_time
 from .safety import SafetyError, timestamp
 
 ET = ZoneInfo("America/New_York")
@@ -28,10 +28,15 @@ def latest_start(session, policy):
     cover_budget = policy.max_cover_attempts * (
         policy.cover_order_ttl_seconds + CANCEL_CONFIRM_SECONDS
     )
-    return timestamp(session["close"]) - timedelta(
+    close = timestamp(session["close"])
+    last = close - timedelta(
         seconds=60 + policy.entry_order_ttl_seconds + CANCEL_CONFIRM_SECONDS
         + cover_budget + PRETRADE_SECONDS,
     )
+    cutoff = entry_cutoff_time(policy.entry_cutoff_et)
+    if cutoff is None:
+        return last
+    return min(last, datetime.combine(close.astimezone(ET).date(), cutoff, ET))
 
 
 def observation_deadline(calendar, now):
