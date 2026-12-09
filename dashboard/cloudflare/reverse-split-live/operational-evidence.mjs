@@ -5,7 +5,7 @@ import {PIPELINE_VERSION} from './pipeline-version.mjs';
 import {decisionTiming, observedEntryDeadline, openingResearch} from './decision-timing.mjs';
 import {financialAssessment} from './financial-assessment.mjs';
 import {splitDiscoveryEvidence} from './split-discovery.mjs';
-import {reviewedPriorHistory, WATCHLIST} from './split-history.mjs';
+import {issuerHistoryQuery, reviewedPriorHistory, WATCHLIST} from './split-history.mjs';
 const parse=r=>JSON.parse(r.payload),date=v=>Number.isFinite(Date.parse(v))?Date.parse(v):null;
 export function operationalEvidence(db,now=new Date().toISOString(),{includeCandidates=true}={}){
  const state=key=>JSON.parse(db.prepare('SELECT value FROM rs_state WHERE key=?').get(key)?.value||'null'),day=etDay(now),runtime=state('shadow_runtime'),prepared=state('prepared_summary'),review=state('shadow_review_summary'),plan=review?.plan;
@@ -62,7 +62,8 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
  const watchlist=includeCandidates?WATCHLIST.map(issuer=>{
   const saved=state('financial_score_cache:'+issuer.cik),score=saved?.score;
   const age=(date(day)-date(score?.period))/DAY;
-  const known=reviewedPriorHistory(db.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?').all(issuer.cik,day).map(parse),now);
+  const history=issuerHistoryQuery(issuer.cik,day);
+  const known=reviewedPriorHistory(db.prepare(history.sql).all(...history.args).map(parse),now);
   const latest=candidates.find(candidate=>candidate.cik===issuer.cik);
   const conflict=latest?.financials?.status==='financial_source_conflict'||score?.status==='financial_source_conflict';
   return {...issuer,financial_status:conflict?'financial_source_conflict':!score?.period||age<0||age>200?'stale_or_missing_period':score.status,

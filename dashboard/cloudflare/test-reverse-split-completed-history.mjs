@@ -1,12 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {completedSplitEvidence,reviewedPriorHistory,REVIEWED_SPLIT_HISTORY} from './reverse-split-live/split-history.mjs';
+import {completedSplitEvidence,issuerHistoryQuery,reviewedPriorHistory,REVIEWED_SPLIT_HISTORY} from './reverse-split-live/split-history.mjs';
 import {dateOnlyAvailable,screen} from './reverse-split-live/core.mjs';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 import {queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST_HISTORY_VERSION} from './reverse-split-live/split-history.mjs';
 import {sha} from './reverse-split-live/worker.mjs';
 const clock={published_at:'2026-04-29T04:00:00Z',now:'2026-11-10T17:00:00Z'};
+test('an older ticker and a zero-padded SEC company ID still identify the same issuer',()=>{
+ const event={cik:'1509745',ticker:'CYPH',status:'scheduled',effective_date:'2026-12-11',
+  published_at:'2026-12-09T12:05:35Z',first_seen_at:'2026-12-09T12:06:15Z'};
+ const filing={cik:'0001509745',ticker:'LPTX',effective_date:'2023-06-21',
+  known_at:'2025-03-27T04:00:00Z',verified:true};
+ const now='2026-12-09T12:51:20Z',financials={score:65.6,status:'scored'};
+ const unrelated={...filing,cik:'1509746',ticker:'CYPH',effective_date:'2024-01-08'};
+ const afterReceipt={...filing,effective_date:'2024-02-12',known_at:'2026-12-09T12:06:16Z'};
+ const replay=screen(event,financials,[unrelated,afterReceipt,filing],now);
+ assert.equal(replay.result,'passes_screen');
+ assert.deepEqual(replay.prior_splits,[filing]);
+ assert.equal(replay.ordinal_min,2);
+});
+test('the Leap annual report explicitly documents a completed word-ratio split',()=>{
+ const text='On June 21, 2023, the Company effected a one -for-ten reverse stock split of its issued and outstanding shares of common stock.';
+ const clocks={...clock,published_at:'2025-03-27T04:00:00Z',filed_on:'2025-03-26'};
+ assert.deepEqual(completedSplitEvidence(text,clocks).map(row=>row.date),['2023-06-21']);
+ assert.deepEqual(completedSplitEvidence(text.replace('effected','will effect'),clocks),[]);
+});
+test('CYPH backfill is idempotent and survives CIK formatting and a separate legal-date record',t=>{
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ const migration=name=>readFileSync(new URL('./reverse-split-live/migrations/'+name,import.meta.url),'utf8');
+ db.exec(migration('0001_live.sql'));
+ db.exec(`INSERT INTO rs_events(id,cik,ticker,effective_date,first_seen_at,result,payload)
+  VALUES('cyph','0001509745','CYPH','2099-12-11','2026-12-09T12:06:15Z','needs_review','{"status":"scheduled"}'),
+        ('other','1509746','LPTX','2099-12-11','2026-12-09T12:06:15Z','needs_review','{"status":"scheduled"}');`);
+ for(let i=0;i<2;i++)db.exec(migration('0008_cyph_completed_history.sql'));
+ const legal={cik:'0001509745',effective_date:'2023-06-20',known_at:'2025-03-27T04:00:00Z',verified:true};
+ db.prepare('INSERT INTO rs_history VALUES(?,?,?,?,?,?)').run('older-legal-date',legal.cik,legal.effective_date,legal.known_at,1,JSON.stringify(legal));
+ const query=issuerHistoryQuery('0001509745','2026-12-09');
+ const rows=db.prepare(query.sql).all(...query.args).map(row=>JSON.parse(row.payload));
+ assert.equal(rows.length,2);
+ assert.equal(rows[1].ticker,'LPTX');
+ assert.equal(rows[1].ratio,10);
+ assert.match(rows[1].source_sha256,/^[a-f0-9]{64}$/);
+ const result=screen({cik:'0001509745',ticker:'CYPH',status:'scheduled',effective_date:'2026-12-11',
+  first_seen_at:'2026-12-09T12:06:15Z'},{score:65.6,status:'scored'},rows,'2026-12-09T12:51:20Z');
+ assert.equal(result.ordinal_min,2);
+ assert.equal(result.result,'passes_screen');
+ assert.equal(db.prepare('SELECT id FROM rs_jobs').get().id,'history-rescore:cyph-2023:cyph');
+ assert.equal(db.prepare('SELECT count(*) AS n FROM rs_jobs').get().n,1);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM rs_decisions').get().n,0);
+});
 test('completed split-adjusted trading is positive prior evidence, not merely approval',()=>{
  const text='Our Class A Ordinary Shares began trading on an adjusted basis, reflecting the Reverse Share Split, on March 3, 2025, under the existing ticker symbol LICN.';
  assert.deepEqual(completedSplitEvidence(text,clock).map(r=>r.date),['2025-03-03']);

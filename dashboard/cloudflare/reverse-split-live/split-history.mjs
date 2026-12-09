@@ -2,8 +2,23 @@
 // Original history rows are never edited. Reviews apply to new decisions only.
 export const HISTORY_REVIEW_VERSION='completed_split_history.2026-11-10.v1';
 const MONTH='(?:January|February|March|April|May|June|July|August|September|October|November|December)',DATE=MONTH+'\\s+\\d{1,2},?\\s+20\\d{2}',SPLIT='(?:reverse(?:[ -]+(?:stock|share))?[ -]+split|share[ -]+consolidation)';
-const RATIO_TERM = String.raw`(?:one|[0-9]+(?:\.[0-9]+)?)`;
-const RATIO = RATIO_TERM + '(?:-for-|-to-|:)' + RATIO_TERM;
+const RATIO_TERM = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|[0-9]+(?:\.[0-9]+)?)`;
+// Inline filing tags can leave spaces around the ratio's hyphens.
+const RATIO = RATIO_TERM + String.raw`\s*(?:-\s*(?:for|to)\s*-|:)\s*` + RATIO_TERM;
+
+export function canonicalCik(value) {
+ const cik=String(value??'');
+ return /^\d{1,10}$/.test(cik)&&Number(cik)>0 ? String(Number(cik)) : null;
+}
+
+export function issuerHistoryQuery(cik, beforeDay) {
+ const id=canonicalCik(cik);
+ return {
+  sql:'SELECT payload FROM rs_history WHERE cik IN (?,?) AND effective_date<? ORDER BY effective_date,id',
+  args:[id,id?.padStart(10,'0')??null,beforeDay],
+ };
+}
+
 export function completedSplitEvidence(text,{published_at,filed_on,now=new Date().toISOString()}={}){
  const s=String(text).replace(/\s+/g,' '),found=[];
  // Use the SEC filing's own calendar date. Date-only availability can be the next day.
@@ -40,7 +55,7 @@ export const REVIEWED_SPLIT_HISTORY=Object.freeze({
 export function reviewedPriorHistory(rows,now=new Date().toISOString()){
  const review=REVIEWED_SPLIT_HISTORY;if(Date.parse(now)<Date.parse(review.reviewed_at))return rows;
  return rows.map(r=>{
-  if(String(r.cik)!==review.cik)return r;
+  if(canonicalCik(r.cik)!==review.cik)return r;
   const rejected=review.excluded.find(x=>x.effective_date===r.effective_date&&x.source_sha256===r.source_sha256);
   if(rejected)return {...r,verified:false,original_verified:r.verified,history_review:{version:review.version,reviewed_at:review.reviewed_at,disposition:'not_a_completed_split',reason:rejected.basis}};
   const action=review.actions.find(x=>[x.effective_date,x.trading_date].includes(r.effective_date)&&x.source_sha256.includes(r.source_sha256));
