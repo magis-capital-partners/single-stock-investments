@@ -32,6 +32,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   const remote=env.controlDB,token=crypto.randomUUID(),started=Date.now();let lease,checkpoint,stopping=false,ticks=0,jobs=0,lastSaved=0,lastFullSaved=0,lastRecordCount=0,lastHeartbeat=0,lastImport=0,lastNews=0,lastBorrow=0,lastSources=0,lastEnrichment=Date.now(),lastFullEvaluation=0,budgetDay,baseline={},flexTask=null,financialTask=null,sourceTask=null,enrichmentTask=null,newsTask=null,borrowTask=null,evaluation,unsubscribe,leaseTimer,leaseError,renewing=Promise.resolve(),saving=Promise.resolve(),evaluationSavePending=false;let activeSymbols=new Set();
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
+  let lastUrgentHistory=0;
   let recoveryTimer,recoveryTask=null,runtimeStatus='starting',runtimeHeartbeatAt=null;
   let exchangeTask = null, lastExchange = 0, discoveryStartup = true;
   const approvalPolicy=process.env.RS_AUTO_SPLIT_TERMS==='off'?null:AUTO_TERMS_POLICY;
@@ -183,7 +184,20 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
           })().catch(error=>console.error(JSON.stringify({event:'enrichment_deferred',error:error.message}))).finally(()=>{enrichmentTask=null;});
         }
         let handled=0;const jobsStarted=Date.now();
-        while(!stopping&&Date.now()-jobsStarted<Math.max(1000,interval*1000)&&handled<2){if(!env.pending.length)await dispatch(env,{minimumPriority:10,enrichment:false});if(!env.pending.length)await dispatch(env,{maximumPriority:9,enrichment:false});const body=env.pending.shift();if(!body)break;const row=await env.DB.prepare('SELECT priority FROM rs_jobs WHERE id=?').bind(body.id).first();await consume({messages:[{body,ack(){}}]},{...env,deadline:Date.now()+(row?.priority>=10?15000:25000)});jobs++;handled++;}
+        while(!stopping&&Date.now()-jobsStarted<Math.max(1000,interval*1000)&&handled<2){
+          // Reserve at most one claim per 30 seconds for issuer history. Routine
+          // rescores can otherwise keep the first history search pending all day.
+          if(!env.pending.length&&Date.now()-lastUrgentHistory>=30_000){
+            lastUrgentHistory=Date.now();
+            await dispatch(env,{minimumPriority:11,historyOnly:true});
+          }
+          if(!env.pending.length)await dispatch(env,{minimumPriority:10,enrichment:false});
+          if(!env.pending.length)await dispatch(env,{maximumPriority:9,enrichment:false});
+          const body=env.pending.shift();if(!body)break;
+          const row=await env.DB.prepare('SELECT priority FROM rs_jobs WHERE id=?').bind(body.id).first();
+          await consume({messages:[{body,ack(){}}]},{...env,deadline:Date.now()+(row?.priority>=10?15000:25000)});
+          jobs++;handled++;
+        }
         if (handled) await archiveAutomaticApprovals(env,now());
         if(Date.now()-lastBorrow>60000){if(!borrowTask)borrowTask=pollIBKRBorrow(env).catch(()=>{}).finally(()=>{borrowTask=null;});if(!flexTask)flexTask=pollFlexBorrow(env).catch(()=>{}).finally(()=>{flexTask=null;});lastBorrow=Date.now();}
         ticks++;if(Date.now()-lastHeartbeat>=60000){await archiveDailyHealth(env);}

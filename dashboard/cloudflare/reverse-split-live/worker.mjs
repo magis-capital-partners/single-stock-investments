@@ -1,4 +1,4 @@
-import {completedSplitEvidence,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
+import {canonicalCik,completedSplitEvidence,issuerHistoryQuery,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
 import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,screen} from './core.mjs';
 import {shadowAPI} from './shadow-api.mjs';
 import {financialAPI} from './financials-api.mjs';
@@ -175,7 +175,7 @@ export async function poll(env,source){
     log('source_failure',{source:source.id,error:message});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false}={}){
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
@@ -199,7 +199,13 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
     await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
   }
-  const rows=(await env.DB.prepare("SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=? AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?) ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?").bind(now,minimumPriority,maximumPriority,enrichment===null?null:Number(enrichment),enrichment===null?null:Number(enrichment),Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
+  const selectedEnrichment=enrichment===null?null:Number(enrichment);
+  const rows=(await env.DB.prepare(`SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=?
+    AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
+    AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
+    ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
+    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),
+      Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
   }
@@ -312,8 +318,8 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
       f={...f,status:pending?'financial_disclosure_pending':'financial_source_unavailable',
         pending_financial_filing:pending||null,error:e.message};
     }
-    prior=(await env.DB.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?')
-      .bind(event.cik,etDay(now)).all()).results.map(r=>JSON.parse(r.payload));
+    const history=issuerHistoryQuery(event.cik,etDay(now));
+    prior=(await env.DB.prepare(history.sql).bind(...history.args).all()).results.map(r=>JSON.parse(r.payload));
     await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);
   }
   const completed=stamp(),decision=screen(event,f,prior,completed);
@@ -473,6 +479,8 @@ async function historyJob(env,p){
   if(page.next!==null)await enqueue(env,'history',{cik:p.cik,start,end,offset:page.next,urgent:!!p.urgent},p.urgent?12:3,'history:v2:'+p.cik+':'+end+':'+page.next);
 }
 async function historyFiling(env,p){
+  const cik=canonicalCik(p.cik);
+  if(!cik)throw new Error('Invalid historical issuer identity');
   const downloaded=await loadFilingDocuments(env,p,(url,options)=>limitedFetch(env,url,options)),captured=[];for(const doc of downloaded.documents)captured.push({...await archive(env,doc),url:doc.url});const source=captured[0],text=plain(filingText(downloaded.raw));
   // Only an explicit completed action, with a single bound date, establishes a prior split.
   if(p.expected_sha256&&source.hash!==p.expected_sha256)throw new Error('Reviewed historical source hash mismatch');
@@ -481,8 +489,12 @@ async function historyFiling(env,p){
   const completion=completedSplitEvidence(text,{published_at:p.published_at,filed_on:filedOn}),dates=completion.map(r=>r.date);
   const uniqueDates=new Set(dates);
   if(p.expected_effective_date&&(uniqueDates.size!==1||!uniqueDates.has(p.expected_effective_date)))throw new Error('Reviewed split date was not confirmed by the primary filing');
-  if(uniqueDates.size===1){const d=dates[0],record={cik:p.cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',ratio:p.reviewed_ratio,repair_version:p.repair_version,observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(p.cik+':'+d,p.cik,d,p.published_at,JSON.stringify(record)).run();
-    for(const r of (await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? AND effective_date>=?').bind(p.cik,etDay(Date.now())).all()).results)await enqueue(env,'rescore',{id:r.id},7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
+  if(uniqueDates.size===1){const d=dates[0],record={cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',ratio:p.reviewed_ratio,repair_version:p.repair_version,observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};
+    await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(cik+':'+d,cik,d,p.published_at,JSON.stringify(record)).run();
+    const active=(await env.DB.prepare('SELECT id,published_at,result FROM rs_events WHERE cik IN (?,?) AND effective_date>?')
+      .bind(cik,cik.padStart(10,'0'),etDay(Date.now())).all()).results;
+    for(const r of active)await enqueue(env,'rescore',{id:r.id,published_at:r.published_at},
+      r.result==='needs_review'?12:7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
   }
 }
 export async function reconcile(env){
