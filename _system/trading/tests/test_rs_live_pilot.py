@@ -228,6 +228,34 @@ def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):
     assert ticket.broker.sent == []
 
 
+def test_live_regular_ticket_rechecks_automatic_sec_approval_after_margin(ticket, monkeypatch):
+    candidate = ticket.operations["candidates"][0]
+    accession = "0001104659-26-123456"
+    source = f"https://www.sec.gov/Archives/edgar/data/{candidate['cik']}/{accession.replace('-', '')}/{accession}.txt"
+    day = candidate["action_day"]
+    proof = {
+        "schema": "rs_sec_split_terms.v1", "cik": candidate["cik"], "ticker": candidate["ticker"],
+        "accession": accession, "source_url": source, "source_sha256": candidate["source_sha256"],
+        "legal_effective_date": day, "trading_date": day, "ratio": candidate["ratio"],
+        "new_cusip": "52187K309", "security_class": "common shares",
+        "published_at": candidate["published_at"], "received_at": candidate["first_seen_at"], "captured_at": NOW,
+    }
+    candidate.update(publication_clock="timestamp", effective_date=day, legal_effective_date=day, trading_date=day,
+                     source_urls=[{"url": source, "sha256": candidate["source_sha256"]}], sec_split_terms=proof)
+    ticket.evidence["identities"]["TEST"].update(action_id=candidate["id"], terms_basis="sec_verified",
+                                                 proof={"sec_terms": proof})
+
+    async def after_preview(conid, shares, price):
+        candidate["sec_split_terms"] = None  # A conflicting exchange correction arrived.
+        (ticket.meta.parent / "operations.json").write_text(json.dumps(ticket.operations))
+        return ticket.broker.preview
+
+    monkeypatch.setattr(ticket.broker, "margin", after_preview)
+    assert ticket.launch() == 2
+    assert ticket.broker.calls == ["listener", "connect", "snapshot", "disconnect"]
+    assert ticket.broker.sent == []
+
+
 def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
     candidate = ticket.operations["candidates"][0]
     published = "2026-11-18T13:00:00Z"
@@ -294,6 +322,22 @@ def test_extended_opening_window_does_not_change_regular_release_timing():
     regular = signal(published_at="2026-11-18T14:30:00Z", first_seen_at="2026-11-18T14:30:05Z")
     assert entry_window(regular, Calendar(), policy).deadline.isoformat() == "2026-11-18T14:45:00+00:00"
     assert policy.digest != Policy().digest
+
+
+def test_three_thirty_cutoff_keeps_the_original_regular_clock_and_short_session_cover_budget():
+    policy = Policy(premarket_entry_window_seconds=21600, entry_cutoff_et="15:30")
+    calendar = Calendar()
+    premarket = signal(published_at="2026-11-18T13:00:00Z", first_seen_at="2026-11-18T13:01:00Z",
+                       publication_clock="timestamp")
+    window = entry_window(premarket, calendar, policy)
+    assert not window.expired("2026-11-18T20:29:59Z")
+    assert window.expired("2026-11-18T20:30:00Z")
+    late = signal(published_at="2026-11-18T20:20:00Z", first_seen_at="2026-11-18T20:21:00Z")
+    assert entry_window(late, calendar, policy).expired("2026-11-18T20:30:00Z")
+    normal = signal(published_at="2026-11-18T18:00:00Z", first_seen_at="2026-11-18T18:01:00Z")
+    assert entry_window(normal, calendar, policy).deadline.isoformat() == "2026-11-18T18:15:00+00:00"
+    early = signal(published_at="2026-11-27T17:45:00Z", first_seen_at="2026-11-27T17:46:00Z")
+    assert entry_window(early, calendar, policy).deadline < safety.timestamp("2026-11-27T18:00:00Z")
 
 
 def test_preopen_research_reaches_the_supervised_ticket_once(ticket):

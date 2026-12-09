@@ -154,12 +154,22 @@ the same split do not count. Keep the pilot disarmed throughout.
 ## Opening window and live-ticket readiness
 
 A verified Monday–Thursday announcement published from 04:00 ET until the open
-can enter from 09:30 until 10:00 ET when verified terms and a passing research
-decision were recorded before the open. A regular-session release retains its
-15-minute window and the same-day cover cutoff. A duplicate or rescore keeps
-the original clocks. Set `premarket_entry_window_seconds` to 1800 in both
-the live policy and the evidence producer configuration. Changing the live
-value changes the policy hash.
+can enter from 09:30 until 15:30 ET when a passing research decision was
+recorded before the open. Earlier closes shorten the window to preserve the
+same-day cover budget. A regular-session release expires 15 minutes after the
+earlier of publication and first receipt, capped by the same 15:30 deadline.
+A duplicate or rescore keeps the original clocks. Set
+`premarket_entry_window_seconds` to 21600 and `entry_cutoff_et` to `"15:30"`
+in both the live policy and the evidence producer configuration. A policy
+change requires a new arm.
+
+With `terms_mode: "sec_verified"`, the observer automatically approves the
+terms when a verified Box R receipt binds a complete SEC 8-K or 6-K to the
+issuer, listed share class, exact selected ratio, effective date, trading date
+and new CUSIP. A late Nasdaq notice can corroborate those terms. An observed
+conflict or cancellation withdraws the approval. NY4 still independently
+verifies the common-share contract and requires fresh eligibility and borrow
+evidence. The owner initiates any Gateway action for a specific ticket.
 Use a new shadow journal for the changed policy and retain the earlier
 journal for audit.
 

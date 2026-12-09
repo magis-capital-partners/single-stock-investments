@@ -26,9 +26,10 @@ import os
 from pathlib import Path
 import time
 
-from _system.trading.rs_paper_executor.inbox import read_https
+from _system.trading.rs_paper_executor.inbox import read_https, require_fresh_operations
 from _system.trading.rs_paper_executor.operations_feed import read_local
-from _system.trading.rs_paper_executor.policy import Calendar, Policy
+from _system.trading.rs_paper_executor.policy import Calendar, Policy, entry_cutoff_time
+from _system.trading.rs_paper_executor.sec_split_terms import SEC_TERMS_BASIS
 from _system.trading.rs_paper_executor.safety import SafetyError, integer, timestamp
 
 from . import sources
@@ -69,6 +70,7 @@ def load_config(path):
         raise SafetyError("terms_mode must be one of " + ", ".join(TERMS_MODES))
     if config.get("premarket_entry_window_seconds") is not None:
         integer(config["premarket_entry_window_seconds"], "premarket entry window seconds", minimum=1)
+    entry_cutoff_time(config.get("entry_cutoff_et"))
     if not config.get("evidence"):
         raise SafetyError("evidence path required")
     # Live reads the local copy rs-live-operations writes (one process holds the
@@ -144,7 +146,8 @@ class Producers:
         self.store = EvidenceStore(config["evidence"], config.get("archive_dir"))
         self.state = State()
         self.calendar = Calendar()
-        self.opening_policy = Policy(premarket_entry_window_seconds=config.get("premarket_entry_window_seconds"))
+        self.opening_policy = Policy(premarket_entry_window_seconds=config.get("premarket_entry_window_seconds"),
+                                     entry_cutoff_et=config.get("entry_cutoff_et"))
 
     # ----------------------------------------------------------- references
     def _operations(self):
@@ -212,6 +215,11 @@ class Producers:
         meta = {"producer": "identity", "generated_at": now, "terms_mode": self.config["terms_mode"]}
         try:
             operations = self.fetchers.operations()
+            if self.config["terms_mode"] == SEC_TERMS_BASIS:
+                require_fresh_operations(operations, now)
+                if not (self.state.operations_meta.get("publish_receipt")
+                        and self.state.operations_meta.get("generation_file")):
+                    raise SafetyError("Automatic SEC terms require a verified publication receipt")
             if self.config.get("operations_mirror"):
                 # The executor's --operations-file: the same snapshot, unaltered
                 # in content, so one process holds the narrow R2 token.

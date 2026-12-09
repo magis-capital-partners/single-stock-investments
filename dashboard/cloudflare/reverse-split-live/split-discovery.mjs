@@ -1,5 +1,5 @@
-import {decode, etDay, iso, parseFeed} from './core.mjs';
-import {AUTO_TERMS_POLICY, nasdaqNoticeTerms, reviewSplitTerms} from './split-review.mjs';
+import {decode, easternTime, etDay, iso, parseFeed} from './core.mjs';
+import {AUTO_TERMS_POLICY, nasdaqNoticeTerms, reviewSplitTerms, verifiedSecSplitTerms} from './split-review.mjs';
 import {ISSUER_NEWSROOMS} from './issuer-newsrooms.mjs';
 import {discoveryRaces, reconcileDiscovery, recordDiscovery} from './discovery-clock.mjs';
 import {sessions} from './shadow-core.mjs';
@@ -97,11 +97,22 @@ export function splitDiscoveryEvidence(db, events, candidates, now) {
   const approvalPolicy=state('split_terms_approval_policy');
   const approvalEnabled=approvalPolicy===AUTO_TERMS_POLICY;
   const alerts=freshNasdaqAlerts(exchange.nasdaq_eca,now);
+  const archivedNotices=db.prepare(`SELECT payload FROM rs_alerts
+    WHERE kind='split_source_receipt' AND created_at>=?
+      AND json_extract(payload,'$.source') IN ('nasdaq_eca','nyse_corporate_actions')
+    ORDER BY created_at DESC LIMIT 600`).all(new Date(Date.parse(now)-86_400_000).toISOString());
+  const observedNotices=[...Object.values(exchange).flatMap(source=>source?.alerts??[]),
+    ...archivedNotices.map(row=>JSON.parse(row.payload))];
   const byId = new Map(candidates.map(candidate => [candidate.id, candidate]));
+  const reportTime = Date.parse(now), dayStart = Date.parse(easternTime(etDay(now)));
   for (const event of events) {
-    const receivedAge = Date.parse(now) - Date.parse(event.first_seen_at);
+    const received = Date.parse(event.first_seen_at), receivedAge = reportTime - received;
+    const candidate=byId.get(event.id);
+    if (candidate && event.status==='scheduled' && receivedAge>=0 && received>=dayStart) {
+      candidate.sec_split_terms=verifiedSecSplitTerms(event,observedNotices,now);
+    }
     if (!['scheduled','needs_review'].includes(event.status) || !(receivedAge >= 0 && receivedAge <= 3_600_000)) continue;
-    byId.get(event.id).split_review=reviewCandidate(event,alerts,now,approvalPolicy);
+    if (candidate) candidate.split_review=reviewCandidate(event,alerts,now,approvalPolicy);
   }
   const sec = db.prepare("SELECT payload FROM rs_alerts WHERE kind='sec_split_discovery' AND created_at>=? ORDER BY created_at DESC LIMIT 20")
     .all(new Date(Date.parse(now) - 3_600_000).toISOString()).map(row => JSON.parse(row.payload));
@@ -166,8 +177,10 @@ export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument
             observation.sha256 = archive.hash;
             observation.notice_received_at = receivedAt;
             observation.terms = nasdaqNoticeTerms(archive.text, item.ticker);
-            if (observation.terms) await recordDiscovery(env,{...observation,received_at:observation.observed_at,
-              ratio:observation.terms.ratio,action_day:observation.terms.trading_date,notice_id:item.id});
+            if (observation.terms || LIFECYCLE.test(item.title)) {
+              await recordDiscovery(env,{...observation,received_at:observation.observed_at,
+                ratio:observation.terms?.ratio,action_day:observation.terms?.trading_date,notice_id:item.id});
+            }
           } catch {
             observation.notice_pending = true;
           }

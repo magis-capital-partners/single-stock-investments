@@ -13,6 +13,7 @@ from .engine import TERMINAL
 from .inbox import candidate_proposal, proposals, read_json, require_fresh_operations
 from .operations_feed import read_local
 from .pilot_timing import ET, PRETRADE_SECONDS, latest_start, require_entry_window, require_opening_research
+from .sec_split_terms import SEC_TERMS_BASIS
 from .policy import CANCEL_CONFIRM_SECONDS
 from .probe import require_local_ib_listener
 from .safety import SafetyError, fresh, owned_order, timestamp
@@ -277,7 +278,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
 
     def ticket_guard(current):
         entry_guard(current)
-        if window.kind == "premarket":
+        if window.kind == "premarket" or candidate.get("terms_basis") == SEC_TERMS_BASIS:
             refreshed, receipt = read_local(operations_file)
             require_fresh_operations(refreshed, current)
             if not receipt.get("publish_receipt"):
@@ -292,7 +293,8 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
                         "published_at", "first_seen_at", "publication_clock"):
                 if reviewed[key] != candidate[key]:
                     raise SafetyError("Verified stock contract or terms changed before submission")
-            require_opening_research(row, reviewed, window, current)
+            if window.kind == "premarket":
+                require_opening_research(row, reviewed, window, current)
 
     journal.set(attempt_key, {"id": candidate["id"], "at": now})
     try:
