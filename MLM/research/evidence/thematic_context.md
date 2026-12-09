@@ -1,16 +1,16 @@
-# MLM - Thematic context (2026-12-08)
+# MLM - Thematic context (2026-12-09)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
-| High-yield OAS credit spread (%) | -0.06 | 2026-12-07 | -109.5% | down | no (context) |
-| US Treasury 10Y yield (%) | 5.004000186920166 | 2026-12-07 | +19.9% | up | no (context) |
-| US Treasury 2Y yield (%) | 4.836999893188477 | 2026-12-07 | +28.9% | up | no (context) |
-| Trade-weighted USD index (broad) | 104.70999908447266 | 2026-12-08 | +5.7% | up | no (context) |
-| VIX index level | 23.260000228881836 | 2026-12-07 | +39.6% | up | no (context) |
-| HYG vs TLT 1-month return spread (%) | 0.14 | 2026-12-07 | -94.3% | down | no (context) |
-| SPY 20-day realized vol (annualized %) | 27.15 | 2026-12-07 | +100.1% | up | no (context) |
+| High-yield OAS credit spread (%) | -0.08 | 2026-12-08 | -112.7% | down | no (context) |
+| US Treasury 10Y yield (%) | 5.004000186920166 | 2026-12-08 | +19.9% | up | no (context) |
+| US Treasury 2Y yield (%) | 4.8480000495910645 | 2026-12-08 | +29.2% | up | no (context) |
+| Trade-weighted USD index (broad) | 104.75299835205078 | 2026-12-08 | +5.7% | up | no (context) |
+| VIX index level | 21.829999923706055 | 2026-12-08 | +31.0% | up | no (context) |
+| HYG vs TLT 1-month return spread (%) | 0.56 | 2026-12-08 | -77.2% | down | no (context) |
+| SPY 20-day realized vol (annualized %) | 25.9 | 2026-12-08 | +90.9% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | PPI: crushed and broken limestone mining (index) | 527.386 | 2026-10-01 | +5.5% | up | no (context) |
@@ -32,10 +32,10 @@
 | US manufacturing construction spending (USD m, SAAR) | 168637.0 | 2026-10-01 | -16.8% | down | no (context) |
 | US power construction spending (USD m, SAAR) | 194397.0 | 2026-10-01 | +12.6% | up | no (context) |
 | US 30-year fixed mortgage rate (%) | 7.21 | 2026-12-03 | +16.5% | up | no (context) |
-| US Treasury 10Y yield (%) | 5.004000186920166 | 2026-12-07 | +19.9% | up | no (context) |
+| US Treasury 10Y yield (%) | 5.004000186920166 | 2026-12-08 | +19.9% | up | no (context) |
 | US construction employment (thousands) | 8372.0 | 2026-11-01 | +1.1% | up | no (context) |
 | US heavy and civil engineering construction employment (thousands) | 1213.2 | 2026-11-01 | +1.9% | up | no (context) |
-| US retail diesel price (USD/gal) | 5.474 | 2026-11-30 | +45.7% | up | no (context) |
+| US retail diesel price (USD/gal) | 5.286 | 2026-12-07 | +44.2% | up | no (context) |
 | VMC aggregates cash gross profit per ton (USD) | 11.33 | 2025-12-31 | +19.8% | up | no (context) |
 | VMC freight-adjusted aggregates price per ton (USD) | 21.98 | 2025-12-31 | n/a | flat | no (context) |
 | VMC aggregates shipments (million tons, FY) | 226.8 | 2025-12-31 | n/a | flat | no (context) |

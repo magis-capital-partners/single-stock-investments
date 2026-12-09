@@ -1,4 +1,4 @@
-# AMP — Insider conviction (2026-08-12)
+# AMP — Insider conviction (2026-12-08)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -15,9 +15,9 @@
 
 **Routine / planned sales (context):**
 
+- Sharpe Robert Francis JR: 2000 @ $501.0 on 2026-12-07
+- Sharpe Robert Francis JR: 500 @ $503.36 on 2026-12-04
 - CRACCHIOLO JAMES M: 16120 @ $545.2789 on 2026-07-28
-- CRACCHIOLO JAMES M: 1900 @ $546.6658 on 2026-07-28
-- CRACCHIOLO JAMES M: 7136 @ $540.1052 on 2026-02-04
 
 Source: `_system/reference/market-data/insider/AMP_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).

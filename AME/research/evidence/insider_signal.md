@@ -1,4 +1,4 @@
-# AME — Insider conviction (2026-12-04)
+# AME — Insider conviction (2026-12-08)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -16,9 +16,9 @@
 
 **Routine / planned sales (context):**
 
+- ZAPICO DAVID A: 23000 @ $235.7413 on 2026-12-07
 - ZAPICO DAVID A: 2425 @ $242.12 on 2026-12-03
 - ZAPICO DAVID A: 2210 @ $242.94 on 2026-12-03
-- ZAPICO DAVID A: 6195 @ $244.06 on 2026-12-03
 
 Source: `_system/reference/market-data/insider/AME_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
