@@ -17,6 +17,7 @@ import {repairNewsBindingFailures,consume,SOURCES,sha,replayAnnouncement} from '
 import {installFinancialImport} from './reverse-split-live/financials-import.mjs';
 import {FINANCIAL_VERSION} from './reverse-split-live/financials-core.mjs';
 import {registerAnnouncement,announcementQuoteTick} from './reverse-split-live/announcement-quotes.mjs';
+import {issuerSplitDisclosure} from './reverse-split-live/split-review.mjs';
 
 test('unresolved identities at the front cannot starve the rest of the subscribed names',async t=>{
  const db=new DatabaseSync(':memory:');for(const f of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+f,import.meta.url),'utf8'));t.after(()=>db.close());
@@ -96,6 +97,46 @@ test('a detected issuer announcement with unresolved terms persists before enric
  const env={DB:localAdapter(db),onAnnouncementDetection:async()=>detected++,EVIDENCE:{get:async()=>null},SEC_USER_AGENT:'offline-test',fetch:async()=>{throw new Error('offline');}};
  const before=globalThis.fetch;globalThis.fetch=async()=>{throw new Error('offline');};t.after(()=>{globalThis.fetch=before;});
  await recordEvent(env,event);assert.ok(db.prepare('SELECT id FROM rs_events WHERE id=?').get(event.id));assert.ok(detected>0);
+});
+
+test('filing replay separates explicitly listed warrants while preserving the prior-split gate and clocks',async t=>{
+ const db=new DatabaseSync(':memory:');
+ for(const file of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort()){
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+file,import.meta.url),'utf8'));
+ }
+ t.after(()=>db.close());
+ const at=new Date().toISOString(),future=new Date(Date.now()+7*86400000);
+ const date=future.toISOString().slice(0,10);
+ const writtenDate=new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'UTC'}).format(future);
+ const text=`The company will implement a 1-for-20 share consolidation of its ordinary shares. The company's ordinary shares are expected to begin trading on a post-consolidation basis on ${writtenDate}, under the existing trading symbol &ldquo;QA,&rdquo; with a new CUSIP number of G4R52R129. The company's warrants are expected to continue trading on Nasdaq under the existing trading symbol &ldquo;QAW&rdquo;.`;
+ const bytes=new TextEncoder().encode(text),hash=await sha(bytes),accession='0000000123-26-000001';
+ const url='https://www.sec.gov/Archives/edgar/data/123/000000012326000001/'+accession+'.txt';
+ const source={url,sha256:hash,accession,captured_at:at,complete:true};
+ const terms=classifyAnnouncement(text,{published_at:at,form:'6-K'});
+ const disclosure=issuerSplitDisclosure({terms,text,source,ticker:'QA',cik:'123',publishedAt:at,receivedAt:at,publicationClock:'timestamp'});
+ const {split_adjusted_ticker,continuing_warrant_symbols,...oldDisclosure}=disclosure;
+ const event={...terms,id:'sec:'+accession,cik:'123',ticker:'QA',company:'QA Inc.',
+  published_at:at,first_seen_at:at,publication_clock:'timestamp',multiple_securities:true,
+  issuer_disclosure:oldDisclosure,sources:[{url,sha256:hash,accession,form:'6-K',representation:'complete_submission'}]};
+ let tickers=['QA','QAW'];
+ db.prepare('INSERT INTO rs_issuers(cik,ticker,company,submissions_key,refreshed_at) VALUES(?,?,?,?,?)').run('123',null,'QA Inc.','submissions',at);
+ db.prepare('INSERT INTO rs_events(id,cik,ticker,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?)')
+  .run(event.id,event.cik,event.ticker,date,at,at,JSON.stringify(event));
+ const env={DB:localAdapter(db),scoreFinancialProfile:()=>({score:64.3,status:'scored'}),
+  EVIDENCE:{get:async key=>key==='submissions'?{json:async()=>({tickers})}:{arrayBuffer:async()=>bytes.slice().buffer},put:async()=>{}}};
+ assert.equal((await replayAnnouncement(env,event.id)).changed,true);
+ const revised=JSON.parse(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(event.id).payload);
+ assert.equal(revised.published_at,at);
+ assert.equal(revised.first_seen_at,at);
+ assert.equal(revised.checks.security.state,'pass');
+ assert.equal(revised.multiple_securities,false);
+ assert.equal(revised.checks.repeat.state,'unknown');
+ assert.equal(revised.result,'needs_review');
+ assert.equal(revised.execution_ready,false);
+ tickers=['QA','QAW','QAB'];
+ assert.equal((await recordEvent(env,revised)).checks.security.state,'unknown');
+ tickers=['QA','QAW'];
+ assert.equal((await recordEvent(env,{...revised,issuer_disclosure:{...revised.issuer_disclosure,split_adjusted_ticker:'QAW'}})).checks.security.state,'unknown');
 });
 
 test('selected action keeps separate legal and split-adjusted trading dates',()=>{
