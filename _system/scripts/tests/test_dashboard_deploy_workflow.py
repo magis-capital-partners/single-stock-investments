@@ -296,3 +296,39 @@ def test_cutover_holds_the_original_boundary_and_both_staged_bindings(tmp_path):
         "Configure private Pages secrets and deploy signed market-risk ingest Worker"
     )
     assert names.index("Recheck the original D1 before switching Pages") < names.index("Deploy Cloudflare Pages")
+
+
+def test_cutover_accepts_a_maintenance_bookmark_only_for_an_identical_stable_export():
+    from hashlib import sha256
+    from runpy import run_path
+
+    check = run_path(str(ACTION.with_name("d1_cutover_guard.py")))
+    source = "00000001-0001-4001-8001-000000000001"
+    original_bookmark = sha256(b"old").hexdigest()
+    receipt = {"sha256": sha256(b"source").hexdigest(), "bytes": 6}
+    bundle = {**receipt}
+    calls = []
+
+    def matches(bookmarks):
+        current = iter(bookmarks)
+
+        def request(path):
+            if path == source:
+                return {"uuid": source, "name": "single-stock-investments"}
+            assert path == f"{source}/time_travel/bookmark"
+            return {"bookmark": next(current)}
+
+        def export(name):
+            assert name == "single-stock-investments"
+            calls.append(name)
+            return bundle
+
+        return check["source_unchanged"](source, original_bookmark, receipt, request, export)
+
+    assert matches(["old"])
+    assert not calls
+    assert matches(["maintenance", "maintenance"])
+    assert len(calls) == 1
+    assert not matches(["maintenance", "changed-during-export"])
+    bundle["sha256"] = sha256(b"changed").hexdigest()
+    assert not matches(["maintenance", "maintenance"])

@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 from uuid import UUID
 
@@ -19,6 +21,54 @@ class CutoverError(RuntimeError):
 def binding_ids(path: Path) -> dict[str, str]:
     config = json.loads(path.read_text(encoding="utf-8"))
     return {item["binding"]: item["database_id"] for item in config["d1_databases"]}
+
+
+def file_fingerprint(path: Path) -> dict:
+    with path.open("rb") as handle:
+        return {"sha256": hashlib.file_digest(handle, "sha256").hexdigest(), "bytes": path.stat().st_size}
+
+
+def export_fingerprint(name: str, wrangler: Path | None = None) -> dict:
+    if wrangler is None:
+        root = Path(__file__).resolve().parents[3]
+        wrangler = root / "dashboard/cloudflare/node_modules/wrangler/bin/wrangler.js"
+    with TemporaryDirectory(prefix="ssi-d1-cutover-") as directory:
+        output = Path(directory) / "source.sql"
+        try:
+            result = subprocess.run(
+                ["node", str(wrangler.resolve()), "d1", "export", name,
+                 "--remote", "--skip-confirmation", "--output", str(output)],
+                cwd=directory, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=360, check=False,
+                env={**os.environ, "WRANGLER_SEND_METRICS": "false"},
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise CutoverError("The fresh D1 export did not finish") from None
+        if result.returncode or not output.is_file():
+            raise CutoverError("Cloudflare did not return the fresh D1 export")
+        return file_fingerprint(output)
+
+
+def source_unchanged(source: str, bookmark_sha256: str, receipt: dict | None, request, export) -> bool:
+    path = f"{source}/time_travel/bookmark"
+    bookmark = request(path)["bookmark"]
+    if hashlib.sha256(bookmark.encode("ascii")).hexdigest() == bookmark_sha256:
+        return True
+    if not receipt:
+        return False
+    if (
+        not re.fullmatch(r"[a-f0-9]{64}", receipt.get("sha256", ""))
+        or type(receipt.get("bytes")) is not int
+        or receipt["bytes"] <= 0
+    ):
+        raise CutoverError("The verified D1 export receipt is invalid")
+    # Cloudflare also advances the bookmark during storage maintenance. A fresh
+    # export can establish the same source data if the short export is stable.
+    original = request(source)
+    name = original["name"]
+    if original["uuid"] != source or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+        raise CutoverError("The source D1 identity changed before checking its contents")
+    return export(name) == receipt and request(path)["bookmark"] == bookmark
 
 
 def verify(guard: dict, project: Path, require_migrations: bool, request) -> None:
@@ -33,8 +83,7 @@ def verify(guard: dict, project: Path, require_migrations: bool, request) -> Non
     if binding_ids(project / "wrangler.market-risk.jsonc") != {"DB": dashboard}:
         raise CutoverError("The market-risk Worker does not resolve to the verified SSI database")
 
-    marker = request(f"{original}/time_travel/bookmark")["bookmark"]
-    if hashlib.sha256(marker.encode("ascii")).hexdigest() != digest:
+    if not source_unchanged(original, digest, guard.get("source_export"), request, export_fingerprint):
         raise CutoverError("The original D1 changed after catch-up. Keep the staged data and reconcile it again.")
     if require_migrations:
         directories = (
@@ -74,7 +123,7 @@ def main() -> int:
         parser.exit(1, f"{error}\n")
     except (OSError, TypeError, KeyError, ValueError, IndexError) as error:
         parser.exit(1, f"Could not verify the D1 cutover ({type(error).__name__}).\n")
-    print("Verified the original D1 bookmark and the resolved split bindings.")
+    print("Verified the original D1 data and the resolved split bindings.")
     return 0
 
 
