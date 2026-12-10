@@ -133,6 +133,9 @@ release. Give `/var/lib/rs-live/protected` owner `spx`, group `rs-live`, and mod
 `2750`. The publisher can traverse the parent through group `rs-live`. The
 pilot reads its configured `book_margin_root`. Verify both accounts can use
 the directory without granting the pilot access to the SPX home directory.
+The publisher keeps `spx` as its primary group to read the Gateway service's
+process descriptors. The set-group-ID output directory makes each copy
+readable by the pilot's group.
 
 During a session, verify a fresh snapshot and run
 `require_protected_health()` and the book margin read as `rs-live`. The copy
