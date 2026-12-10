@@ -3,13 +3,15 @@
 Paper connects only with --connect-paper. The live endpoint (the shared NY4
 Gateway, registered reverse-split client) connects only with --connect-live.
 Use --shadow to observe local evidence. A live rehearsal additionally needs one
-explicit --shadow-ticket and --connect-live. Live entries require an owner arm and --live-ticket.
+explicit --shadow-ticket and --connect-live. Live entries use either an explicit
+--live-ticket or NY4's --automatic-ticket path and a matching owner arm.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import nullcontext
 from dataclasses import asdict
 import json
 import os
@@ -23,7 +25,7 @@ from .claims import ClaimBook
 from .engine import Executor
 from .ibkr import LiveIBKR, PaperIBKR, ShadowIBKR
 from .inbox import proposals, read_https, read_json, require_fresh_operations
-from .journal import Journal
+from .journal import Journal, acquire_file_lock
 from .notify import deliver_alerts
 from .operations_feed import read_local
 from .pilot import run_pilot
@@ -40,6 +42,15 @@ LIVE_REQUIRED_POLICY = (
     "cushion_flatten",
 )
 LIVE_REQUIRED_PATHS = ("claims_dir", "book_margin_root", "book_publish_root", "arm_file")
+LIVE_GATEWAY_LOCK = Path("/var/lib/rs-live/client-60.lock")
+NY4_AUTOMATIC_PATHS = {
+    "config": "/etc/rs-live/config.json",
+    "arm_file": "/etc/rs-live/ARM.json",
+    "state": "/var/lib/rs-live/state.sqlite",
+    "operations_file": "/var/lib/rs-feed-check/feed/operations.json",
+    "evidence": "/var/lib/rs-feed-check/evidence.json",
+    "kill_file": "/var/lib/rs-live/FLATTEN",
+}
 
 
 def check_live_config(config, endpoint):
@@ -169,6 +180,13 @@ async def run(args, endpoint, policy, config):
         raise SafetyError("--shadow is a live-endpoint mode")
     if endpoint.live and args.resume_entries:
         raise SafetyError("--resume-entries is unavailable for a bounded live session")
+    lock = (acquire_file_lock(LIVE_GATEWAY_LOCK, "reverse-split already owns a live Gateway session")
+            if endpoint.live and args.connect_live else nullcontext())
+    with lock:
+        await run_session(args, endpoint, policy, config)
+
+
+async def run_session(args, endpoint, policy, config):
     role = ("shadow" if args.shadow else "live") if endpoint.live else "paper"
     with_context = lambda: read_json(args.evidence)
     claims, book = account_guards(config, endpoint, policy)
@@ -190,7 +208,8 @@ async def run(args, endpoint, policy, config):
         transmit = lambda: (False, "shadow journal: entries are never transmitted")
         broker = ShadowIBKR(endpoint, with_context)
     else:
-        transmit = lambda: arm_state(arm_file, endpoint, policy, broker.now())
+        mode = ("automatic" if args.automatic_ticket else "supervised") if role == "live" else None
+        transmit = lambda: arm_state(arm_file, endpoint, policy, broker.now(), required_mode=mode)
         if role == "live":
             broker = LiveIBKR(endpoint, with_context, max_data_lines=1,
                               max_halt_age=policy.evidence_age_seconds)
@@ -233,7 +252,7 @@ async def run(args, endpoint, policy, config):
         if role == "live":
             await run_pilot(
                 executor, args.operations_file, with_context, ticket_id=args.live_ticket,
-                recover_only=args.recover_only,
+                automatic=args.automatic_ticket, recover_only=args.recover_only,
             )
             return
         if claims is not None:
@@ -347,6 +366,8 @@ def main(argv=None):
                         help="run: one authorized no-order brokerage check")
     parser.add_argument("--live-ticket", metavar="CANDIDATE_ID",
                         help="run: the owner-approved candidate for one live attempt")
+    parser.add_argument("--automatic-ticket", action="store_true",
+                        help="run: select one qualified NY4 ticket under the automatic arm")
     parser.add_argument(
         "--recover-only", action="store_true",
         help="run (live): reconcile, cancel or cover the existing RS ticket only",
@@ -391,6 +412,15 @@ def main(argv=None):
             or not args.once or not args.connect_live or args.recover_only
         ):
             raise SafetyError("--live-ticket requires an armed live run with --once --connect-live")
+        if args.automatic_ticket:
+            if (args.command != "run" or not endpoint.live or not args.once or not args.connect_live
+                    or args.connect_paper or args.shadow or args.live_ticket is not None or args.recover_only):
+                raise SafetyError("--automatic-ticket requires a dedicated one-shot live run")
+            for name, path in NY4_AUTOMATIC_PATHS.items():
+                value = ((config.get("live") or {}).get(name) if name == "arm_file"
+                         else getattr(args, name))
+                if not value or Path(value).resolve() != Path(path):
+                    raise SafetyError(f"automatic ticket requires the canonical NY4 {name} path")
         if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
             raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)

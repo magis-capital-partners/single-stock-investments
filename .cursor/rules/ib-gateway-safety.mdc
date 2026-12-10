@@ -29,6 +29,19 @@ one such action is not approval for the next.
 
 Off-hours work is fine, and after 16:15 ET on a weekday is the normal window.
 
+**NY4 reverse-split exception (`ny4_rs_client60_automatic.v1`).** The owner
+may arm the deployed reverse-split executor for automatic entry on the configured
+account using registered client 60. One verified local candidate event may
+start a bounded session for one specific ticket, subject to the existing
+entry window, with 15:30 ET as the latest cutoff. Require the current
+owner arm, a shared client lock, and one durable Gateway attempt per ET
+trading day. Apply the complete pretrade checks, the $10,000 per-name and total
+entry sizing cap, the one-name limit, `RSLIVE|` ownership, and the same-session
+cover rules. Consume the attempt before connecting. Release the session when
+that work ends. Gateway polling, scheduled or standing sessions, automatic
+reconnect and automatic recovery are prohibited. The exception confers no
+authority on any other NY4 process or client.
+
 ## Never, under any circumstances
 
 | Forbidden | Why |

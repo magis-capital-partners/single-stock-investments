@@ -30,6 +30,19 @@ during RTH, stop and ask the user in chat and say why it cannot wait until after
 after 16:15 ET on a weekday, is the normal window. This is mirrored for Cursor in
 `.cursor/rules/ib-gateway-safety.mdc` (`alwaysApply: true`); the two must agree.
 
+**NY4 reverse-split exception (`ny4_rs_client60_automatic.v1`).** The owner
+may arm the deployed reverse-split executor for automatic entry on the configured
+account using registered client 60. One verified local candidate event may
+start a bounded session for one specific ticket, subject to the existing
+entry window, with 15:30 ET as the latest cutoff. Require the current
+owner arm, a shared client lock, and one durable Gateway attempt per ET
+trading day. Apply the complete pretrade checks, the $10,000 per-name and total
+entry sizing cap, the one-name limit, `RSLIVE|` ownership, and the same-session
+cover rules. Consume the attempt before connecting. Release the session when
+that work ends. Gateway polling, scheduled or standing sessions, automatic
+reconnect and automatic recovery are prohibited. The exception confers no
+authority on any other NY4 process or client.
+
 Rules that keep SPX safe (test-enforced where noted):
 
 1. **Never `reqGlobalCancel`** — cancels every working order account-wide,
@@ -108,8 +121,9 @@ Rules that keep SPX safe (test-enforced where noted):
    counted (concurrent sockets) was not the thing doing the harm.
 
    The three failures that combined, all of which any future design must avoid:
-   * **Churn.** A session opened and closed per poll. A human-triggered bounded
-     session is allowed; a timer-driven or repeating connection is not.
+   * **Churn.** A session opened and closed per poll. One bounded session may
+     follow a human ticket or the Rule 0 reverse-split exception. Timer-driven
+     or repeating connections are prohibited.
    * **Crash-to-restart.** A failed connect escaped and killed the process, so
      an upstream outage became a restart loop. Connection failure must be
      caught in-process with real backoff and a daily cap.
@@ -119,15 +133,16 @@ Rules that keep SPX safe (test-enforced where noted):
 
    Applies to any future component, in any language, under any name. If a
    design needs a repeating Gateway connection to work, the design is wrong.
-   The only Gateway contact this repo may ever make is a **human-initiated,
-   single-shot** order action (see rule 10).
+   Gateway order actions are single-shot and scoped to a human ticket or the
+   verified reverse-split event authorized by Rule 0 (see rule 10).
 
 10. **Order placement, if it exists, is event-driven and never scheduled.**
     No standing Gateway session, no poll loop against IB. A connection may be
-    opened only in response to a specific human action on a specific ticket,
-    must be released when that ticket reaches a terminal state, and must be
-    rate-limited with a circuit breaker that fails closed. The command channel
-    is polled against **D1 over HTTPS**, never against the Gateway.
+    opened only for a specific human ticket or the verified reverse-split
+    ticket authorized by Rule 0. Release it when that ticket reaches a terminal
+    state and enforce the persistent attempt limit and fail-closed circuit
+    breaker. The Hub reads commands from D1 over HTTPS. Reverse-split reads
+    its verified local feed and evidence receipts.
 
 11. **`ibc.service` is a session service.** It starts, runs a few hours, and exits
    `0/SUCCESS` after the close; weekends it is down entirely. A

@@ -14,6 +14,31 @@ from .safety import PREFIX, SafetyError
 TERMINAL = {"filled", "cancelled", "rejected"}
 
 
+def acquire_file_lock(path, message):
+    """Take a nonblocking process lock and release it when the handle closes."""
+    lock = None
+    try:
+        lock = Path(path).open("a+b")
+        if os.name == "nt":
+            import msvcrt
+
+            lock.seek(0)
+            if not lock.read(1):
+                lock.write(b"0")
+                lock.flush()
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if lock is not None:
+            lock.close()
+        raise SafetyError(message) from exc
+    return lock
+
+
 class Journal:
     def __init__(self, path, policy_hash, prefix=PREFIX):
         if prefix not in ("RSPAPER|", "RSLIVE|"):
@@ -21,24 +46,7 @@ class Journal:
         self.prefix = prefix
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.lock = path.with_suffix(path.suffix + ".lock").open("a+b")
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                self.lock.seek(0)
-                if not self.lock.read(1):
-                    self.lock.write(b"0")
-                    self.lock.flush()
-                self.lock.seek(0)
-                msvcrt.locking(self.lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(self.lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except (OSError, BlockingIOError) as exc:
-            self.lock.close()
-            raise SafetyError("another paper executor owns this journal") from exc
+        self.lock = acquire_file_lock(path.with_suffix(path.suffix + ".lock"), "another paper executor owns this journal")
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""

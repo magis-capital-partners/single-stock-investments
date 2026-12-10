@@ -1,0 +1,30 @@
+[Unit]
+Description=Run one qualifying NY4 reverse-split ticket under the automatic arm
+ConditionPathExists=/etc/rs-live-approved
+ConditionPathExists=/etc/rs-live/ARM.json
+
+[Service]
+Type=exec
+User=rs-live
+Group=rs-live
+SupplementaryGroups=rs-feed-check
+WorkingDirectory=/srv/rs-live/repo
+ExecStart=/srv/rs-live/venv/bin/python -B -m _system.trading.rs_paper_executor run --automatic-ticket --connect-live --once --config /etc/rs-live/config.json --state /var/lib/rs-live/state.sqlite --operations-file /var/lib/rs-feed-check/feed/operations.json --evidence /var/lib/rs-feed-check/evidence.json --kill-file /var/lib/rs-live/FLATTEN
+Restart=no
+RuntimeMaxSec=7h
+TimeoutStopSec=60
+Nice=15
+CPUQuota=10%
+CPUWeight=10
+IOSchedulingClass=idle
+MemoryMax=256M
+OOMScoreAdjust=700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rs-live /var/lib/ib-account-claims
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0027

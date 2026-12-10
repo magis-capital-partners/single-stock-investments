@@ -11,16 +11,18 @@ NY4 hosts the reverse-split pilot and its read-only observers. Box R gathers res
 | Pilot status relay | `rs-pilot-telemetry.timer` sends masked status through Box R to private R2. It runs from 09:00 ET through the post-close review. The service can reach only the relay. |
 | Protected account data | `rs-protected-state.timer` mirrors SPX, SPY, QQQ and TSLA heartbeats and shared-account margin claims to `/var/lib/rs-live/protected/protected_account.json`. The service reads files as `spx`, publishes with group `rs-live`, and has all network access denied. |
 | Local watchdog | `rs-live-watchdog.service` reads the local trade journal, stops new entries when ownership or recovery is uncertain, and has all network access denied. |
+| Automatic ticket launcher | `rs-live-auto.path` runs `rs-live-auto.service` on local evidence changes. The service reads the approved account and uses the canonical live journal and client 60. |
 | Configuration and state | `/etc/rs-live/config.json`, `/etc/rs-feed-check/producers.json`, `/var/lib/rs-feed-check/feed/`, and `/var/lib/rs-live/`. Keep credentials and raw evidence private. |
 | Shared claims | `/var/lib/ib-account-claims/reverse-split.json` is written by RS and readable by Portfolio Hub and ls-algo. The Hub also saves its last validated read beside `/home/spx/portfolio-hub/portfolio.db`. |
 
 The old `rs-live-executor.service`, `rs-live-executor.timer`, and
 `rs-live-operations.service` templates are historical. Leave them uninstalled.
 Keep `/etc/rs-live/ARM.json` absent during releases and no-order observation.
-The NY4 host approval file identifies the installed host. An authorized
-operator starts each specific ticket for the armed pilot. Client 60 belongs to
-the reverse-split executor. Client 140 remains reserved, and the local watchdog
-has no broker recovery authority.
+The NY4 host approval file identifies the installed host. A supervised arm
+requires an operator to start a specific ticket. An automatic arm lets the
+deployed launcher select it. Client 60 belongs to the reverse-split executor.
+Client 140 remains reserved, and the local watchdog has no broker recovery
+authority.
 
 ## Verify the running services
 
@@ -34,6 +36,7 @@ readlink -f /srv/rs-feed-check/repo
 systemctl show rs-live-executor.service rs-live-executor.timer -p LoadState -p ActiveState
 systemctl list-timers --all rs-feed-check.timer rs-evidence-check.timer rs-pilot-telemetry.timer
 systemctl show rs-live-watchdog.service -p ActiveState -p IPAddressDeny
+systemctl show rs-live-auto.path rs-live-auto.service -p ActiveState -p SubState
 runuser -u spx -- test -r /var/lib/ib-account-claims/reverse-split.json
 cd /srv/rs-live/repo
 runuser -u rs-live -g rs-live -G rs-feed-check -- /srv/rs-live/venv/bin/python -B -m _system.trading.rs_paper_executor.pilot_status
@@ -90,6 +93,38 @@ Leave the Gateway, SPX, the other trading systems, and ThetaData alone. An
 off-hours connection refusal from an old log is expected when IBKR is closed.
 No connection test, test order, or new broker session is part of this release.
 
+## Enable automatic tickets
+
+1. Record the shared policy exception `ny4_rs_client60_automatic.v1` in SSI,
+   SPX, and ls-algo. Stage the exact tested SSI commit. Pause the automatic
+   path and wait for any active ticket to finish before changing the release
+   links. Use the off-hours release checks with the arm file absent.
+2. Point `/srv/rs-live/protected-publisher` at the tested release. Install
+   `rs-live-auto.path` and `rs-live-auto.service` from `deploy/ny4-observation`.
+   Verify the path watches local files, the service runs once with loopback
+   access, and the protected publisher has all network access denied.
+3. Verify the configured live account, journal, policy digest, one-name
+   limit, and $10,000 entry sizing cap in preflight. Install an owner-written
+   `rs_live_arm.v2` with `launch_mode: "automatic"`,
+   `gateway_rules: "ny4_rs_client60_automatic.v1"`, the account, client ID,
+   policy hash, owner, expiration, and the exact target, per-name, gross, and
+   name-count limits. Then enable the path and verify that local pilot status
+   reports `armed: true` and `launch_mode: "automatic"`. A supervised
+   `rs_live_arm.v1` applies to manual tickets.
+4. The launcher selects the first locally qualified ticket by original
+   receipt time. It rereads the published evidence before connecting and
+   before submitting. The canonical live journal allows one durable attempt
+   per ET trading day, including an attempt rejected by borrow or margin.
+   All sessions share the client-60 lock. The executor closes a running
+   session after completing the ticket. The watchdog alerts if ownership
+   or settlement becomes uncertain. Recovery uses the existing operator
+   handoff.
+
+Disarm future entries by removing the authorization file. Let an in-progress
+ticket finish its existing settlement path. To roll back the release, stop
+the path after settlement and restore the previous release and publisher
+links before restoring a matching authorization.
+
 ## Protected account data
 
 Install the checked-in `rs-protected-state.service` and timer under
@@ -106,6 +141,11 @@ single atomic snapshot. Entry requires a mirror refreshed within 45 seconds
 and current source timestamps for the active executors. A missing or stale
 expected heartbeat or margin claim blocks entry. The publisher runs
 independently of the execution services.
+
+The publisher also verifies ownership of the local IB Gateway listener using
+Linux's kernel socket table and the installed `ibc.service` process group.
+The automatic executor matches the current socket identifiers against that
+fresh file before opening its ticket session.
 
 TSLA can be absent on a day the reviewed NY4 options calendar identifies as
 `no_expiry`. The publisher needs the previous scheduled session's verified
@@ -194,7 +234,8 @@ issuer, listed share class, exact selected ratio, effective date, trading date
 and new CUSIP. A late Nasdaq notice can corroborate those terms. An observed
 conflict or cancellation withdraws the approval. NY4 still independently
 verifies the common-share contract and requires fresh eligibility and borrow
-evidence. A human operator initiates any Gateway entry on a specific ticket.
+evidence. A supervised ticket starts with an operator. The automatic path
+starts a ticket under the standing owner arm and the same entry rules.
 Use a new shadow journal for the changed policy and retain the earlier
 journal for audit.
 
