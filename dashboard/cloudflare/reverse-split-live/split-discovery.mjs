@@ -26,7 +26,7 @@ export function parseNasdaqAlerts(xml) {
   const items = parseFeed(normalized, 'nasdaq_eca');
   const expected = Number(/<ndaq:numItems>(\d+)<\/ndaq:numItems>/i.exec(xml)[1]);
   if (items.length !== expected) throw new Error('Nasdaq alert feed is incomplete or its format changed');
-  return items.filter(item => permittedExchangeURL(new URL(item.url)) && (SPLIT.test(item.title) || LIFECYCLE.test(item.title)))
+  return items.filter(item => permittedExchangeURL(new URL(item.url)) && SPLIT.test(item.title))
     .map(item => ({
       id: new URL(item.url).searchParams.get('id'), url: item.url,
       title: decode(item.title), ticker: /\(([A-Z][A-Z0-9.-]{0,11})\)\s*$/.exec(item.title)?.[1] ?? null,
@@ -102,7 +102,8 @@ export function splitDiscoveryEvidence(db, events, candidates, now) {
       AND json_extract(payload,'$.source') IN ('nasdaq_eca','nyse_corporate_actions')
     ORDER BY created_at DESC LIMIT 600`).all(new Date(Date.parse(now)-86_400_000).toISOString());
   const observedNotices=[...Object.values(exchange).flatMap(source=>source?.alerts??[]),
-    ...archivedNotices.map(row=>JSON.parse(row.payload))];
+    ...archivedNotices.map(row=>JSON.parse(row.payload))]
+    .filter(notice=>notice.source!=='nasdaq_eca'||notice.terms||SPLIT.test(notice.title??''));
   const byId = new Map(candidates.map(candidate => [candidate.id, candidate]));
   const reportTime = Date.parse(now), dayStart = Date.parse(easternTime(etDay(now)));
   for (const event of events) {

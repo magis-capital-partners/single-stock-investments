@@ -30,7 +30,7 @@ const FETCH_TIMEOUT_MS = 18_000;
 // Leave room for SEC fair-access spacing before the full request timeout.
 const FAST_SOURCE_POLL_BUDGET_MS = 30_000;
 const SOURCE_DEADLINE = 'Collector source deadline reached; work will retry';
-const transientSourceTimeout = message => /^(?:The operation (?:was aborted )?due to timeout|The operation timed out|Source request timed out)\.?$/i.test(message || '');
+const transientSourceTimeout = message => /^(?:The operation (?:was aborted )?due to timeout|The operation timed out|Source request timed out|Isolated newsroom reader did not respond in time)\.?$/i.test(message || '');
 const SEC_HOSTS=new Set(['www.sec.gov','data.sec.gov','efts.sec.gov']);
 const NEWS_HOSTS=new Set(['www.prnewswire.com','www.globenewswire.com','rss.globenewswire.com','www.businesswire.com','businesswire.com','feed.businesswire.com']);
 export function sourceURL(value){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||(!SEC_HOSTS.has(u.hostname)&&!NEWS_HOSTS.has(u.hostname)&&!permittedExchangeURL(u)&&!ISSUER_NEWSROOMS.some(site=>site.url===u.href||site.article.test(u.href))))throw new Error('Unsupported source URL');return u;}
@@ -43,7 +43,7 @@ export async function boundedBody(response,maximum){
   const bytes=new Uint8Array(size);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}return bytes;
 }
 async function state(env,key,value){if(value===undefined)return env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first().then(r=>r?.value);await env.DB.prepare('INSERT INTO rs_state(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,String(value),stamp()).run();}
-export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}={}){
+export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,timeoutMs=FETCH_TIMEOUT_MS}={}){
   const url=sourceURL(value),sec=SEC_HOSTS.has(url.hostname);
   if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
   // An explicitly pinned local primary-source capture uses the same archival and
@@ -64,19 +64,19 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}=
   }
   const remaining=env.deadline?env.deadline-Date.now():Infinity;
   if(remaining<=0)throw new Error(SOURCE_DEADLINE);
-  const signal=AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS,remaining));
+  const signal=AbortSignal.timeout(Math.min(timeoutMs,remaining));
   let response,bytes;
   try{
     response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal});
     if(response.ok)bytes=await boundedBody(response,maximum);
   }catch(error){
-    if(remaining<FETCH_TIMEOUT_MS&&signal.aborted&&(error===signal.reason||['AbortError','TimeoutError'].includes(error.name))){
+    if(remaining<timeoutMs&&signal.aborted&&(error===signal.reason||['AbortError','TimeoutError'].includes(error.name))){
       throw new Error(SOURCE_DEADLINE,{cause:error});
     }
     throw error;
   }
-  if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1});}
-  if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1});}if(sec&&[403,429].includes(response.status))await state(env,'sec_cooldown',Date.now()+Math.min(3600000,Math.max(300000,Number(response.headers.get('retry-after')||0)*1000)));throw new Error(`Source returned HTTP ${response.status}`);}
+  if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1,timeoutMs});}
+  if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}if(sec&&[403,429].includes(response.status))await state(env,'sec_cooldown',Date.now()+Math.min(3600000,Math.max(300000,Number(response.headers.get('retry-after')||0)*1000)));throw new Error(`Source returned HTTP ${response.status}`);}
   return {bytes,content_type:response.headers.get('content-type')||'',url:url.href};
 }
 async function archive(env,doc){
@@ -115,7 +115,7 @@ async function addFilings(env,items,priority){
   }
   for(let i=0;i<statements.length;i+=80)await env.DB.batch(statements.slice(i,i+80));
 }
-export async function poll(env,source){
+export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch(env,url,options)}={}){
   await env.DB.prepare('INSERT OR IGNORE INTO rs_sources(id,kind,url) VALUES(?,?,?)').bind(source.id,source.kind,source.url).run();
   let saved=await env.DB.prepare('SELECT * FROM rs_sources WHERE id=?').bind(source.id).first();
   if(saved.url!==source.url){await env.DB.prepare("UPDATE rs_sources SET url=?,next_attempt=0,failures=0,status='new',error=NULL WHERE id=?").bind(source.url,source.id).run();saved={...saved,url:source.url,next_attempt:0,failures:0};}
@@ -127,7 +127,7 @@ export async function poll(env,source){
     let count=0,complete=false,newest=null,oldest=null;const observed=[];
     const cutoff=saved.watermark||new Date(Date.now()-3*DAY).toISOString();
     for(let page=0;page<(source.kind==='sec'?4:1);page++){
-      const url=source.url+(page?'&start='+page*100:''),doc=await limitedFetch(env,url,{maximum:source.maximum_bytes||3*1024*1024}),items=parseFeed(new TextDecoder().decode(doc.bytes),source.id);
+      const url=source.url+(page?'&start='+page*100:''),doc=await fetchDocument(url,{maximum:source.maximum_bytes||3*1024*1024}),items=parseFeed(new TextDecoder().decode(doc.bytes),source.id);
       if(/RSS channel ID is not available|valid RSS link/i.test(new TextDecoder().decode(doc.bytes).slice(0,5000)))throw new Error('Publisher RSS configuration is invalid');
       observed.push(...items.map(({url,title,published_at})=>({url,title,published_at})));
       oldest=items.map(x=>x.published_at).filter(Boolean).sort()[0]||oldest;
@@ -175,7 +175,7 @@ export async function poll(env,source){
     log('source_failure',{source:source.id,error:message});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false}={}){
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
@@ -203,8 +203,9 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
   const rows=(await env.DB.prepare(`SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=?
     AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
     AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
+    AND (?=0 OR kind='publisher_recovery')
     ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
-    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),
+    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
@@ -375,7 +376,8 @@ async function queueAnnouncementRepairs(env){
 }
 async function filingJob(env,p){
   const row=await env.DB.prepare('SELECT * FROM rs_filings WHERE accession=?').bind(p.accession).first();
-  if(row?.state==='complete')return;
+  if(row?.state==='complete'&&!p.reviewed_replay)return;
+  if(p.reviewed_replay&&!env.recoveryCapture)throw new Error('Reviewed replay requires a pinned source capture');
   const downloaded=await loadFilingDocuments({...env,onDocumentReview:async(doc,review)=>{const proof=await archive(env,doc);const raw=JSON.stringify({...review,source_sha256:proof.hash,object_key:proof.key});await env.EVIDENCE.put('review/document-reviews/'+await sha(raw)+'.json',new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});},onDocumentIssue:async(doc,error)=>{const proof=await archive(env,doc);await state(env,'document_issue:'+proof.hash,JSON.stringify({at:stamp(),url:doc.url,source_sha256:proof.hash,object_key:proof.key,error:error.message,diagnostic:error.extraction_diagnostic||null,admitted_to_signals:false}));}},p,(url,options)=>limitedFetch(env,url,options)),raw=downloaded.raw;
   const bound=/ACCESSION NUMBER:\s*([\d-]+)/i.exec(raw)?.[1];if(bound&&bound!==p.accession)throw new Error('Filing accession mismatch');
   const text=filingText(raw,{includeCertificates:true});
@@ -384,7 +386,9 @@ async function filingJob(env,p){
   const parsed=classifyAnnouncement(text,{published_at:publishedAt||receivedAt,form:p.form});
   const known=env.onFinancialDisclosure?await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? LIMIT 1').bind(p.cik).first():null;
   const captured=[];for(const doc of [...downloaded.documents,...(downloaded.identity_documents||[])])captured.push(parsed||known?{...await archive(env,doc),url:doc.url,form:doc.form||p.form}:{hash:await sha(doc.bytes),url:doc.url,form:doc.form||p.form});const source=captured[0];
-  const ticker=parsed ? /<ix:nonNumeric[^>]*name=["']dei:TradingSymbol["'][^>]*>([^<]+)/i.exec(raw)?.[1]?.trim() : null;
+  const ticker=parsed ? /<ix:nonNumeric[^>]*name=["']dei:TradingSymbol["'][^>]*>([^<]+)/i.exec(raw)?.[1]?.trim()||
+    listedSplitSymbol(text) : null;
+  validateReviewedReplay(p,parsed,ticker);
   let disclosure = null;
   if (parsed && /^(?:8-K|6-K)(?:\/A)?$/.test(p.form||'')) {
     disclosure = issuerSplitDisclosure({
@@ -422,6 +426,20 @@ async function filingJob(env,p){
   }
   await env.DB.prepare("UPDATE rs_filings SET state='complete',source_sha256=?,event_id=? WHERE accession=?").bind(source.hash,event?.id||null,p.accession).run();
 }
+function listedSplitSymbol(text){
+ const clauses=plain(text).replace(/\s+/g,' ').split(/(?<=[.!?])\s+/);
+ const symbols=new Set(clauses.filter(s=>/\b(?:ordinary|common)\s+(?:shares?|stock)\b/i.test(s)&&
+   /post[ -](?:split|(?:share[ -])?consolidation)|split[ -]adjusted/i.test(s))
+   .flatMap(s=>[...s.matchAll(/\bunder\s+(?:the\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g)]
+     .map(m=>m[1])));
+ return symbols.size===1?[...symbols][0]:null;
+}
+function validateReviewedReplay(job,terms,ticker,cik=job.cik){
+ const expected=job.reviewed_replay;
+ if(expected&&(terms?.status!=='scheduled'||terms.ratio!==expected.ratio||ticker!==expected.ticker||
+    cik!==expected.cik||![terms.effective_date,terms.trading_date].includes(expected.action_day)))
+   throw new Error('Reviewed replay terms or issuer do not match the primary source');
+}
 async function tickerCIK(env,ticker){
   let key=await state(env,'ticker_map_key'),at=await state(env,'ticker_map_at'),raw;
   if(key&&Date.now()-Date.parse(at)<DAY){const obj=await env.EVIDENCE.get(key);if(obj)raw=await obj.json();}
@@ -441,17 +459,21 @@ async function newsJob(env,p){
     source=await archive(env,{url:new URL(p.primary_feed_url),bytes:new TextEncoder().encode(p.title+'\n'+p.excerpt)});representation='primary_publisher_rss_excerpt';
   }
   const capturedPublication=p.published_at||iso(/(?:datePublished[\"']?\s*[:=]\s*[\"']|(?:property|name)=[\"']article:published_time[\"'][^>]*content=[\"'])([^\"'<>]+)/i.exec(source.text)?.[1]);
-  const parsed=classifyAnnouncement(source.text,{published_at:capturedPublication});if(!parsed)return;
+  const article=new URL(p.url).hostname==='www.prnewswire.com'&&
+    /<section\b[^>]*class=["'][^"']*\brelease-body\b[^>]*>[\s\S]*?<\/section>/i.exec(source.text)?.[0]||source.text;
+  const parsed=classifyAnnouncement(article,{published_at:capturedPublication});
+  if(!parsed){validateReviewedReplay(p,parsed,null);return;}
   if((p.discovery_path==='publisher_archive_catchup'&&!capturedPublication)||(capturedPublication&&Date.parse(capturedPublication)>Date.now()+2000)){parsed.status='needs_review';parsed.reason='Archive discovery has no valid original publication timestamp';}
-  const text=plain(source.text),ticker=/\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|OTCQ[BX])\s*[:：]\s*([A-Z][A-Z0-9.-]{0,11})\b/i.exec(text)?.[1]?.toUpperCase();let cik=null;
+  const text=plain(article),ticker=/\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|OTCQ[BX])\s*[:：]\s*([A-Z][A-Z0-9.-]{0,11})\b/i.exec(text)?.[1]?.toUpperCase();let cik=null;
   if(ticker)try{cik=await tickerCIK(env,ticker);}catch(e){log('news_identity_pending',{ticker,error:e.message});}
   if(supplement&&cik!==supplement.cik)throw new Error('Reviewed issuer original does not match the independently resolved ticker CIK');
+  validateReviewedReplay(p,parsed,ticker,cik);
   parsed.primary_content_complete=representation!=='primary_publisher_rss_excerpt';
   if(representation==='primary_publisher_rss_excerpt'){parsed.status='needs_review';parsed.legal_effective_date=null;parsed.trading_date=null;parsed.reason='Publisher RSS detection saved; complete primary body still required to verify selected terms or corrections';}
   const publicationClock = capturedPublication?'timestamp':'unknown';
   const receivedAt = p.first_seen_at||stamp();
   const disclosure = issuerSplitDisclosure({
-    terms: parsed, text: source.text, ticker: ticker||null, cik, publishedAt: capturedPublication, receivedAt, publicationClock,
+    terms: parsed, text: article, ticker: ticker||null, cik, publishedAt: capturedPublication, receivedAt, publicationClock,
     source: {url: source.url||p.url, sha256: source.hash, captured_at: source.captured_at||null,
       complete: representation==='original_release' && NEWS_HOSTS.has(new URL(source.url||p.url).hostname)},
   });
@@ -467,7 +489,7 @@ async function newsJob(env,p){
     });
   }
   const financial_transaction=representation==='original_release'
-    ? transactionContext(source.text,{url:source.url||p.url,sha256:source.hash,published_at:capturedPublication}) : null;
+    ? transactionContext(article,{url:source.url||p.url,sha256:source.hash,published_at:capturedPublication}) : null;
   await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
 }
 async function historyJob(env,p){
@@ -514,7 +536,7 @@ export async function reconcile(env){
       const proof=await archive(env,doc);await state(env,id,JSON.stringify({at:stamp(),filings:count,url:doc.url,representation,source_sha256:proof.hash,object_key:proof.key}));await state(env,'last_reconciliation',stamp());
     }catch(e){unfinished.push({day,error:e.message});await state(env,'reconciliation_error',JSON.stringify({day,error:e.message,at:stamp()}));log('reconciliation_failure',{day,error:e.message});}
   }
-  await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});
+  if(!env.ISOLATED_PUBLISHER_RECOVERY)await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});
   for(const gap of (await env.DB.prepare("SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id LIKE 'sec-%'").all()).results){let covered=true;for(let t=Date.parse(gap.start_at.slice(0,10)+'T12:00:00Z');t<=Date.parse(gap.end_at.slice(0,10)+'T12:00:00Z');t+=DAY){const d=new Date(t);if([0,6].includes(d.getUTCDay()))continue;if(!await state(env,'reconcile:'+d.toISOString().slice(0,10)))covered=false;}if(covered)await env.DB.prepare('UPDATE rs_source_gaps SET resolved_at=? WHERE id=?').bind(stamp(),gap.id).run();}
   await state(env,'reconciliation_status',JSON.stringify({at:stamp(),status:unfinished.length?'incomplete':'complete',unfinished}));
   if(unfinished.length){const error=new Error('Reconciliation incomplete: '+unfinished.map(r=>r.day).join(', '));error.code='RECONCILIATION_INCOMPLETE';throw error;}
@@ -566,7 +588,8 @@ export async function scheduled(event,env){
     if(await env.DB.prepare("SELECT id FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id LIKE 'sec-%' LIMIT 1").first())await enqueue(env,'reconcile',{},2,'gap-reconcile:v2:'+etDay(Date.now()));
   }
   const financialDue=!env.FAST_MONITOR||Date.now()-Number(await state(env,'financial_poll_at')||0)>300000;
-  const selected=SOURCES.filter(s=>financialDue||['sec-8-K','sec-6-K'].includes(s.id)||s.kind==='news');
+  const selected=SOURCES.filter(s=>(!env.ISOLATED_BUSINESSWIRE||s.id!=='businesswire')&&
+    (financialDue||['sec-8-K','sec-6-K'].includes(s.id)||s.kind==='news'));
   const sourceEnv={...env,deadline:env.FAST_MONITOR?Date.now()+FAST_SOURCE_POLL_BUDGET_MS:env.deadline};
   const results=await Promise.allSettled(selected.map(source=>poll(sourceEnv,source)));for(const result of results)if(result.status==='rejected')throw result.reason;
   if(financialDue)await state(env,'financial_poll_at',Date.now());

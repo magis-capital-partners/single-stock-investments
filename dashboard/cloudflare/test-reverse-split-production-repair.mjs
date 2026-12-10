@@ -104,6 +104,21 @@ test('selected action keeps separate legal and split-adjusted trading dates',()=
  assert.equal(result.status,'scheduled');assert.equal(result.ratio,40);assert.equal(result.effective_date,'2026-11-20');assert.equal(result.trading_date,'2026-11-23');
 });
 
+test('a name-change trading date and a split-adjusted trading date describe different actions',()=>{
+ const text='In connection with the name change, common stock will begin trading under its new name effective December 9, 2026. The board approved a 1-for-30 reverse stock split of its common stock, expected to become effective at 12:01 a.m. Eastern Time on December 11, 2026. The Common Stock is expected to begin trading on a split-adjusted basis on December 11, 2026.';
+ const result=classifyAnnouncement(text,{published_at:'2026-12-08T13:30:26Z'});
+ assert.equal(result.status,'scheduled');
+ assert.equal(result.ratio,30);
+ assert.deepEqual(result.date_candidates,['2026-12-11']);
+});
+test('a decimal split effective after the close keeps the next split-adjusted session distinct',()=>{
+ const text='The Board of Directors has approved a 1-for-2.65 reverse stock split of its common stock that is scheduled to become effective after trading closes on December 10, 2026. Beginning on December 11, 2026, the common stock will trade on Nasdaq on a split adjusted basis.';
+ const result=classifyAnnouncement(text,{published_at:'2026-12-09T13:00:00Z'});
+ assert.equal(result.status,'scheduled');
+ assert.equal(result.ratio,2.65);
+ assert.equal(result.legal_effective_date,'2026-12-10');
+ assert.equal(result.trading_date,'2026-12-11');
+});
 test('a legal afternoon effective time does not hide the next trading date or exchange condition',()=>{
  const result=classifyAnnouncement('The board approved a 1-for-19 reverse stock split. The Reverse Split will legally take effect at 4:01 p.m. Eastern Time, on November 12, 2026. The common stock will open for trading on November 13, 2026, on a split-adjusted basis.',{published_at:'2026-11-11T14:00:00Z'});assert.equal(result.ratio,19);assert.equal(result.legal_effective_date,'2026-11-12');assert.equal(result.trading_date,'2026-11-13');
  const conditional=classifyAnnouncement('The board approved a 1-for-40 reverse stock split. The reverse stock split is effective on November 20, 2026, subject to NYSE American approval.',{published_at:'2026-11-11T17:30:00Z'});assert.ok(conditional.implementation_conditions.length);assert.equal(signalGate({...conditional,cik:'123',ticker:'QA',ordinal_min:2},BROAD_EXECUTION_POLICIES[0],'2026-11-11T18:00:00Z').reason,'implementation_conditions_unresolved');
