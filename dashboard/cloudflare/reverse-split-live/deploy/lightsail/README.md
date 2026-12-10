@@ -184,6 +184,10 @@ existing R2 pointer. A separate online backup captures a pinned read snapshot
 with a minimum two-minute interval between background attempts. Slow archive
 encoding or storage does not hold the operations publisher or quote loop.
 The archive reader also accepts existing single-object full images and deltas.
+The file-backed collector supports SQLite images up to 4 GiB. Restore streams
+the full image into a private file and applies any changed blocks there.
+The reader checks the stored and reconstructed checksums before startup uses
+that file. Compressed archives retain a separate 2 GiB plus 16 MiB size limit.
 
 A process restart resumes the same local database, including committed
 decisions newer than its latest R2 archive. The database identity must match

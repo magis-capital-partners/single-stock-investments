@@ -1,13 +1,14 @@
 // Local scan database. Each upload has a private, non-reused generation identity.
 import {DatabaseSync} from 'node:sqlite';
 import {createHash, randomUUID} from 'node:crypto';
-import {constants,copyFileSync,linkSync,mkdtempSync,readFileSync,statSync,writeFileSync,readdirSync,rmSync,realpathSync} from 'node:fs';
+import {constants,copyFileSync,linkSync,mkdtempSync,readFileSync,statSync,readdirSync,rmSync,realpathSync} from 'node:fs';
+import {open,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,basename} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {sha} from './worker.mjs';
 import {captureReadSnapshot,publishReadSnapshot} from './snapshot-publish.mjs';
-import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,assembleCheckpoint,createCheckpointCompressor,encodeCheckpointDelta,restoreCheckpoint,restoreCheckpointDelta,supportsCheckpointDelta} from './checkpoint-codec.mjs';
+import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,MAX_CHECKPOINT_FILE_BYTES,MAX_STORED_CHECKPOINT_BYTES,assembleCheckpoint,createCheckpointCompressor,encodeCheckpointDelta,restoreCheckpoint,restoreCheckpointDelta,restoreDeltaCheckpointFile,restoreFullCheckpointFile,supportsCheckpointDelta} from './checkpoint-codec.mjs';
 import {operationsChannel,OPERATIONS_KEY} from './operations-publication.mjs';
 import {publishCheckpointSnapshot} from './snapshot-background.mjs';
 import {captureWorkingCopy,FEED_STATE_KEY,openWorkingCopy} from './working-checkpoint.mjs';
@@ -21,7 +22,6 @@ export function checkpointObjectKey(receipt){
 }
 const SINGLE_PUT_LIMIT=256*1024*1024;
 const CHECKPOINT_PART_BYTES=96*1024*1024;
-const MAX_STORED_BYTES=2*1024*1024*1024+16*1024*1024;
 const MAX_PARTS=64;
 const checkpointPartKey=(key,index)=>key+'.part-'+String(index).padStart(4,'0');
 function checkpointObjectKeys(receipt){
@@ -29,7 +29,7 @@ function checkpointObjectKeys(receipt){
  if(partBytes===undefined)return [key];
  const stored=receipt.stored_bytes,count=Math.ceil(stored/partBytes);
  if(!GENERATION_KEY.test(key)||receipt.compression!=='gzip'||!Number.isSafeInteger(stored)||
-    stored>MAX_STORED_BYTES||!Number.isSafeInteger(partBytes)||partBytes<1||
+    stored>MAX_STORED_CHECKPOINT_BYTES||!Number.isSafeInteger(partBytes)||partBytes<1||
     partBytes>CHECKPOINT_PART_BYTES||count<2||count>MAX_PARTS)throw new Error('Invalid checkpoint parts');
  return Array.from({length:count},(_,index)=>checkpointPartKey(key,index));
 }
@@ -44,7 +44,7 @@ async function readCheckpointDigests(storage,receipt){
  const object=await storage.get(checkpointDigestKey(receipt),{signal:AbortSignal.timeout(12000)});
  if(!object)throw new Error('Full checkpoint digest index is unavailable');
  const encoded=Buffer.from(await object.arrayBuffer()),count=Math.ceil(receipt.bytes/COMPACT_BLOCK_BYTES);
- if(!Number.isSafeInteger(count)||count<1||count>32768||encoded.length!==count*32||
+ if(!Number.isSafeInteger(count)||count<1||count>Math.ceil(MAX_CHECKPOINT_FILE_BYTES/COMPACT_BLOCK_BYTES)||encoded.length!==count*32||
     createHash('sha256').update(encoded).digest('hex')!==receipt.block_digests_sha256)throw new Error('Full checkpoint digest index checksum mismatch');
  return Array.from({length:count},(_,index)=>encoded.toString('hex',index*32,(index+1)*32));
 }
@@ -56,6 +56,13 @@ const receiptKeys=receipt=>new Set([receipt,receipt?.base,receipt?.previous,rece
     ...(value.block_digests_sha256?[checkpointDigestKey(value)]:[]),
   ]));
 function cleanup(dir){const target=realpathSync(dir),parent=realpathSync(tmpdir()),equal=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;if(!equal(dirname(target),parent)||!basename(target).startsWith('reverse-split-'))throw new Error('Unsafe collector temporary directory');rmSync(target,{recursive:true,force:true});}
+
+function checkpointBase(receipt){
+  const base=receipt.base;
+  if(!supportsCheckpointDelta(receipt.format)||!base?.generation||base.format||base.base||base.previous||base.compression!=='gzip'||base.key===receipt.key)
+    throw new Error('Invalid full base for checkpoint delta');
+  return base;
+}
 
 export async function readCheckpoint(storage,receipt){
   async function get(value){
@@ -76,11 +83,41 @@ export async function readCheckpoint(storage,receipt){
     return stored;
   }
   if(!receipt.format)return restoreCheckpoint(await get(receipt),receipt);
-  const base=receipt.base;
-  if(!supportsCheckpointDelta(receipt.format)||!base?.generation||base.format||base.base||base.previous||base.compression!=='gzip'||base.key===receipt.key)
-    throw new Error('Invalid full base for checkpoint delta');
+  const base=checkpointBase(receipt);
   const [stored,full]=await Promise.all([get(receipt),get(base)]);
   return restoreCheckpointDelta(stored,receipt,await restoreCheckpoint(full,base));
+}
+
+async function* checkpointChunks(storage,receipt){
+  const keys=checkpointObjectKeys(receipt);
+  for(const [index,key] of keys.entries()){
+    const object=await storage.get(key);
+    if(!object)throw new Error('Committed collector checkpoint part is unavailable');
+    const partBytes=receipt.part_bytes?Math.min(receipt.part_bytes,receipt.stored_bytes-index*receipt.part_bytes):null;
+    const chunks=object.body??[new Uint8Array(await object.arrayBuffer())];
+    let received=0;
+    for await(const chunk of chunks){
+      received+=chunk.length;
+      if(partBytes!==null&&received>partBytes)throw new Error('Checkpoint part length mismatch');
+      yield chunk;
+    }
+    if(partBytes!==null&&received!==partBytes)throw new Error('Checkpoint part length mismatch');
+  }
+}
+
+export async function restoreCheckpointToFile(storage,receipt,path){
+  const base=receipt.format?checkpointBase(receipt):receipt;
+  const handle=await open(path,'wx+',0o600);
+  let complete=false;
+  try{
+    await restoreFullCheckpointFile(checkpointChunks(storage,base),base,handle);
+    if(receipt.format)await restoreDeltaCheckpointFile(checkpointChunks(storage,receipt),receipt,handle);
+    await handle.sync();
+    complete=true;
+  }finally{
+    try{await handle.close();}
+    finally{if(!complete)await rm(path,{force:true});}
+  }
 }
 
 async function confirmTimedOutUpload(env,key,body,delta){
@@ -114,7 +151,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
   const pointerTimeoutMs=Math.min(5000,uploadTimeoutMs);
   const readPointer=()=>remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'",{signal:AbortSignal.timeout(pointerTimeoutMs)}).first();
   async function restore(path){
-    if(receipt)writeFileSync(path,await readCheckpoint(env.EVIDENCE,receipt));
+    if(receipt)await restoreCheckpointToFile(env.EVIDENCE,receipt,path);
   }
   async function initialize(db){
     for(const name of readdirSync(new URL('./migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8'));

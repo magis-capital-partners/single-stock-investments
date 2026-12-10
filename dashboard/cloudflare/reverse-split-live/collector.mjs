@@ -54,7 +54,7 @@ export function remoteEnvironment({token,account,database,bucket,fetcher=fetch,c
     // `urgent` skips the shared R2 pacer; it still retries 429/5xx.
     async put(key,bytes,options={}){const response=await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{method:'PUT',headers:{'content-type':safeContentType(options.httpMetadata?.contentType)},body:bytes,urgent:options.urgent===true,signal:options.signal});await response.arrayBuffer();},
     async delete(key,{signal}={}){await environment?.assertCollectorLease?.();await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{method:'DELETE',signal},true);},
-    async get(key,{signal,urgent=false}={}){const r=await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{signal,urgent},true);if(r.status===404){await r.body?.cancel();return null;}return {json:()=>r.json(),text:()=>r.text(),arrayBuffer:()=>r.arrayBuffer()};},
+    async get(key,{signal,urgent=false}={}){const r=await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{signal,urgent},true);if(r.status===404){await r.body?.cancel();return null;}return {body:r.body,json:()=>r.json(),text:()=>r.text(),arrayBuffer:()=>r.arrayBuffer()};},
     // The account REST route does not support HEAD. Cancel the exact-key GET
     // after headers and avoid a Class A LIST just to confirm a known document.
     async hasDocument(key,size){

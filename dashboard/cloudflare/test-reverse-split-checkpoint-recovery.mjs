@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
-import {localAdapter,openCheckpoint,checkpointObjectKey} from './reverse-split-live/checkpoint.mjs';
+import {mkdtemp,rm,rmdir,stat,writeFile,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {localAdapter,openCheckpoint,checkpointObjectKey,restoreCheckpointToFile} from './reverse-split-live/checkpoint.mjs';
 import {restoreCheckpoint,restoreCheckpointDelta} from './reverse-split-live/checkpoint-codec.mjs';
 
 function fixture(t){
@@ -268,4 +271,56 @@ test('a restarted checkpoint writer uses the previously committed full base for 
   const row=await restoredEnv.DB.prepare('SELECT data FROM resumed_checkpoint WHERE id=2').first();
   assert.deepEqual(Buffer.from(row.data),changed);
  }finally{restored.close();}
+});
+
+test('startup restores a multipart full checkpoint and sparse delta from streamed object bodies',async t=>{
+ const {env,objects}=fixture(t);
+ const writer=await openCheckpoint(env,{writeDeltas:true,maxCheckpointPutBytes:700*1024});
+ t.after(()=>writer.close());
+ await env.DB.prepare('CREATE TABLE streamed_checkpoint(id INTEGER PRIMARY KEY,value BLOB NOT NULL)').run();
+ const insert=env.DB.prepare('INSERT INTO streamed_checkpoint VALUES(?,?)');
+ for(let id=1;id<=8;id++)await insert.bind(id,randomBytes(256*1024)).run();
+ const full=await save(writer);
+ assert.ok(full.part_bytes);
+ const revised=randomBytes(256*1024);
+ await env.DB.prepare('UPDATE streamed_checkpoint SET value=? WHERE id=4').bind(revised).run();
+ const delta=await save(writer);
+ assert.equal(delta.format,'sqlite_block_delta.v2');
+ const bufferedGet=env.EVIDENCE.get;
+ let streamedParts=0;
+ env.EVIDENCE.get=async key=>{
+  if(key.endsWith('.blocks'))return bufferedGet(key);
+  const stored=objects.get(key);
+  if(!stored)return null;
+  async function* body(){
+   streamedParts++;
+   for(let offset=0;offset<stored.length;offset+=17003)yield stored.subarray(offset,offset+17003);
+  }
+  return {body:body()};
+ };
+ const restoredEnv={...env},reader=await openCheckpoint(restoredEnv);
+ try{
+  const record=await restoredEnv.DB.prepare('SELECT value FROM streamed_checkpoint WHERE id=4').first();
+  assert.deepEqual(Buffer.from(record.value),revised);
+  assert.ok(streamedParts>=4);
+ }finally{reader.close();}
+});
+
+test('file restore checks oversized declarations and removes an incomplete archive above the old limit',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'rs-file-restore-'));
+ const path=join(directory,'research.sqlite');
+ t.after(async()=>{await rm(path,{force:true});await rmdir(directory);});
+ const raw=Buffer.from('incomplete image'),stored=gzipSync(raw);
+ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const receipt={slot:0,compression:'gzip',bytes:2*1024**3+4096,sha256:hash(raw),stored_bytes:stored.length,stored_sha256:hash(stored)};
+ let reads=0;
+ const storage={get:async()=>{reads++;return {body:[stored]};}};
+ await assert.rejects(restoreCheckpointToFile(storage,{...receipt,bytes:4*1024**3+1},path),/bounded/);
+ assert.equal(reads,0);
+ await assert.rejects(restoreCheckpointToFile(storage,receipt,path),/checksum/);
+ assert.equal(reads,1);
+ await assert.rejects(stat(path),{code:'ENOENT'});
+ await writeFile(path,'keep this file');
+ await assert.rejects(restoreCheckpointToFile(storage,receipt,path),{code:'EEXIST'});
+ assert.equal(await readFile(path,'utf8'),'keep this file');
 });
