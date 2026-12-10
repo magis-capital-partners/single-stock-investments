@@ -209,3 +209,126 @@ def test_d1_stage_runs_before_the_pages_deploy():
     assert names.index(
         "Apply D1 schema and synchronize current dashboard state"
     ) < names.index("Deploy Cloudflare Pages")
+
+def test_maintenance_targets_the_same_database_and_never_displaces_pages():
+    deploy = load(WORKFLOW)["jobs"]["build"]
+    workflow = load(WORKFLOW.with_name("dashboard-d1-maintenance.yml"))
+    events = workflow.get("on", workflow.get(True))
+    assert set(events) == {"schedule"}
+
+    maintenance = workflow["jobs"]["maintenance"]
+    assert maintenance["environment"] == deploy["environment"]["name"]
+    assert maintenance["concurrency"] == deploy["concurrency"]
+    assert maintenance["concurrency"]["queue"] == "max"
+    sync = next(step for step in maintenance["steps"] if step.get("id") == "d1")
+    pages = next(step for step in deploy["steps"] if step.get("id") == "cloudflare")
+    assert sync["env"]["DATABASE_NAME"] == pages["with"]["database-name"]
+    assert "d1_maintenance.py" in sync["run"]
+
+    all_steps = load(ACTION)["runs"]["steps"]
+    resources = next(step for step in all_steps if step.get("id") == "resources")
+    assert "d1 create" not in resources["run"]
+
+
+def test_fund_letters_binding_is_optional_pages_only_and_uses_canonical_migrations():
+    workflow = load(WORKFLOW)
+    pages = next(step for step in workflow["jobs"]["build"]["steps"] if step.get("id") == "cloudflare")
+    assert "vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE" in pages["with"]["fund-letters-database-name"]
+
+    action = load(ACTION)
+    assert action["inputs"]["fund-letters-database-name"]["default"] == ""
+    steps = action["runs"]["steps"]
+    resources = next(step["run"] for step in steps if step.get("id") == "resources")
+    page_config, worker_config = resources.split("> _cf_project/wrangler.jsonc", 1)
+    assert 'binding: "FUND_LETTERS_DB"' in page_config
+    assert 'binding: "FUND_LETTERS_DB"' not in worker_config
+    assert "_fund_letter*.sql" in resources
+    assert 'if [ -z "$FUND_LETTERS_DATABASE_ID" ]' in resources
+    assert '[ "$FUND_LETTERS_DATABASE_ID" = "$DATABASE_ID" ]' in resources
+
+    maintenance = load(WORKFLOW.with_name("dashboard-d1-maintenance.yml"))
+    letters = next(step for step in maintenance["jobs"]["maintenance"]["steps"] if step.get("name") == "Check dedicated Fund Letters capacity")
+    assert "--check" in letters["run"]
+    assert "vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE" in letters["env"]["DATABASE_NAME"]
+
+
+def test_cutover_holds_the_original_boundary_and_both_staged_bindings(tmp_path):
+    from hashlib import sha256
+    import json
+    from runpy import run_path
+
+    check = run_path(str(ACTION.with_name("d1_cutover_guard.py")))
+    project = tmp_path / "_cf_project"
+    project.mkdir()
+    guard = {
+        "source_id": "00000001-0001-4001-8001-000000000001",
+        "dashboard_id": "00000002-0001-4001-8001-000000000001",
+        "fund_letters_id": "00000003-0001-4001-8001-000000000001",
+        "source_bookmark_sha256": sha256(b"stable").hexdigest(),
+    }
+    dashboard = {"binding": "DB", "database_id": guard["dashboard_id"]}
+    letters = {"binding": "FUND_LETTERS_DB", "database_id": guard["fund_letters_id"]}
+    (project / "wrangler.jsonc").write_text(json.dumps({"d1_databases": [dashboard, letters]}))
+    (project / "wrangler.market-risk.jsonc").write_text(json.dumps({"d1_databases": [dashboard]}))
+    for directory in (tmp_path / "dashboard/cloudflare/migrations", project / "fund-letters-migrations"):
+        directory.mkdir(parents=True)
+        (directory / "0001_setup.sql").touch()
+
+    def request(path, body=None):
+        if path == guard["source_id"] + "/time_travel/bookmark":
+            return {"bookmark": "stable"}
+        assert body == {"sql": "SELECT name FROM d1_migrations ORDER BY id"}
+        return [{"results": [{"name": "0001_setup.sql"}]}]
+
+    assert check["verify"](guard, project, True, request) is None
+
+    def changed(path):
+        return {"bookmark": "new-committed-source-state"}
+
+    with pytest.raises(check["CutoverError"], match="original D1 changed"):
+        check["verify"](guard, project, False, changed)
+    (project / "wrangler.market-risk.jsonc").write_text(json.dumps({"d1_databases": [letters]}))
+    with pytest.raises(check["CutoverError"], match="market-risk Worker"):
+        check["verify"](guard, project, True, request)
+
+    names = [step.get("name") for step in load(ACTION)["runs"]["steps"]]
+    assert names.index("Verify staged split databases and the original D1 boundary") < names.index(
+        "Configure private Pages secrets and deploy signed market-risk ingest Worker"
+    )
+    assert names.index("Recheck the original D1 before switching Pages") < names.index("Deploy Cloudflare Pages")
+
+
+def test_cutover_accepts_a_maintenance_bookmark_only_for_an_identical_stable_export():
+    from hashlib import sha256
+    from runpy import run_path
+
+    check = run_path(str(ACTION.with_name("d1_cutover_guard.py")))
+    source = "00000001-0001-4001-8001-000000000001"
+    original_bookmark = sha256(b"old").hexdigest()
+    receipt = {"sha256": sha256(b"source").hexdigest(), "bytes": 6}
+    bundle = {**receipt}
+    calls = []
+
+    def matches(bookmarks):
+        current = iter(bookmarks)
+
+        def request(path):
+            if path == source:
+                return {"uuid": source, "name": "single-stock-investments"}
+            assert path == f"{source}/time_travel/bookmark"
+            return {"bookmark": next(current)}
+
+        def export(name):
+            assert name == "single-stock-investments"
+            calls.append(name)
+            return bundle
+
+        return check["source_unchanged"](source, original_bookmark, receipt, request, export)
+
+    assert matches(["old"])
+    assert not calls
+    assert matches(["maintenance", "maintenance"])
+    assert len(calls) == 1
+    assert not matches(["maintenance", "changed-during-export"])
+    bundle["sha256"] = sha256(b"changed").hexdigest()
+    assert not matches(["maintenance", "maintenance"])

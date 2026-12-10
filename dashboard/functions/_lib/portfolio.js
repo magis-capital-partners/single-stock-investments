@@ -219,19 +219,27 @@ export async function storeAccountSnapshot(env, payload, bytes) {
       row.parent_id ?? null, row.oca_group || null, row.as_of || payload.as_of,
     ));
   }
+  const latestAccountRun = `SELECT source_run_id FROM portfolio_source_runs
+    WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1`;
   if (ownership) {
-    // The snapshot and its ownership projection become visible in ONE D1
-    // transaction. A failed publish leaves the previous complete book intact.
+    // Record every verified projection. Refresh active allocations in the
+    // same transaction only if this snapshot became the latest complete run.
     const projectionId = `${payload.source_run_id}:ownership`;
     statements.push(
-      db.prepare("DELETE FROM portfolio_allocations WHERE account_alias=?").bind(payload.account_alias),
+      db.prepare(`DELETE FROM portfolio_allocations WHERE account_alias=? AND (${latestAccountRun})=?`)
+        .bind(payload.account_alias, payload.account_alias, payload.source_run_id),
       db.prepare("INSERT INTO portfolio_allocation_projections VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)")
         .bind(projectionId, payload.source_run_id, payload.account_alias, payload.as_of, digest, objectKey),
     );
-    for (const [index, row] of ownership.allocations.entries()) statements.push(db.prepare(`INSERT INTO portfolio_allocations
+    const rows = ownership.allocations.map(row => [row.conid, row.model_code || "", row.owner,
+      row.strategy, row.quantity_decimal, row.confidence]);
+    statements.push(db.prepare(`INSERT INTO portfolio_allocations
       (allocation_id,account_alias,conid,model_code,owner,strategy,bucket,quantity_decimal,confidence,effective_at,ended_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(`${projectionId}:${index}`, payload.account_alias, row.conid, row.model_code || "",
-        row.owner, row.strategy, null, row.quantity_decimal, row.confidence, payload.as_of, null));
+      SELECT ? || ':' || key, ?, json_extract(value,'$[0]'), json_extract(value,'$[1]'),
+        json_extract(value,'$[2]'), json_extract(value,'$[3]'), NULL, json_extract(value,'$[4]'),
+        json_extract(value,'$[5]'), ?, NULL
+      FROM json_each(?) WHERE (${latestAccountRun})=?`).bind(
+      projectionId, payload.account_alias, payload.as_of, JSON.stringify(rows), payload.account_alias, payload.source_run_id));
   }
   await db.batch(statements);
   // Every position seeds the contract cache. This is what makes the order
@@ -251,6 +259,12 @@ export async function storeAccountSnapshot(env, payload, bytes) {
   let contractsCached = 0;
   let contractCacheError = null;
   try {
+    if (ownership) {
+      const latest = await db.prepare(latestAccountRun).bind(payload.account_alias).first();
+      if (latest?.source_run_id !== payload.source_run_id) {
+        return { duplicate: false, object_key: objectKey, contracts_cached: 0 };
+      }
+    }
     contractsCached = await rememberContracts(db, normalizeMatches(payload.positions.map((row) => ({
       conid: row.conid, symbol: row.symbol, local_symbol: row.local_symbol,
       sec_type: row.sec_type, currency: row.currency, exchange: row.exchange,

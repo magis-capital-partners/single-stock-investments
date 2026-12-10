@@ -9,6 +9,10 @@ inputs:
     description: Cloudflare D1 database name
     required: false
     default: single-stock-investments
+  fund-letters-database-name:
+    description: Name of the verified dedicated Fund Letters D1 database
+    required: false
+    default: ""
   private-artifacts-bucket:
     description: Private R2 bucket for immutable portfolio evidence
     required: false
@@ -17,6 +21,10 @@ inputs:
     description: Public edge Worker used only for signed market-risk ingestion
     required: false
     default: single-stock-market-risk-ingest
+  d1-cutover:
+    description: Verified D1 transition containing expected bindings and the source bookmark hash
+    required: false
+    default: ""
   full-resync:
     description: Re-emit every dashboard seed row (ignores the persisted per-ticker hashes)
     required: false
@@ -143,17 +151,24 @@ runs:
       shell: bash
       run: python _system/scripts/private_dashboard_assets.py
 
-    - name: Ensure Pages project and D1 database exist
+    - name: Resolve Pages project and existing SSI D1 database
       id: resources
       shell: bash
       env:
         PROJECT_NAME: ${{ inputs.project-name }}
         DATABASE_NAME: ${{ inputs.database-name }}
+        FUND_LETTERS_DATABASE_NAME: ${{ inputs.fund-letters-database-name }}
+        SSI_D1_CUTOVER: ${{ inputs.d1-cutover }}
         INGEST_WORKER_NAME: ${{ inputs.ingest-worker-name }}
         PRIVATE_BUCKET: ${{ inputs.private-artifacts-bucket }}
       run: |
         set -euo pipefail
         WRANGLER="dashboard/cloudflare/node_modules/.bin/wrangler"
+
+        if [ -n "$SSI_D1_CUTOVER" ]; then
+          DATABASE_NAME="$(jq -er '.dashboard_name | select(test("^[a-z0-9-]+$"))' <<<"$SSI_D1_CUTOVER")"
+          FUND_LETTERS_DATABASE_NAME="$(jq -er '.fund_letters_name | select(test("^[a-z0-9-]+$"))' <<<"$SSI_D1_CUTOVER")"
+        fi
 
         project_exists() {
           local projects
@@ -181,10 +196,9 @@ runs:
           fi
         fi
 
+        databases="$("$WRANGLER" d1 list --json)"
         resolve_database_id() {
-          local databases
-          databases="$("$WRANGLER" d1 list --json 2>/dev/null || true)"
-          jq -r --arg name "$DATABASE_NAME" '
+          jq -r --arg name "$1" '
             (if type == "array" then .
              elif type == "object" then (.result // [])
              else [] end)
@@ -193,18 +207,27 @@ runs:
           ' <<<"$databases" | head -n1
         }
 
-        DATABASE_ID="$(resolve_database_id)"
+        DATABASE_ID="$(resolve_database_id "$DATABASE_NAME")"
         if [ -z "$DATABASE_ID" ]; then
-          CREATE_LOG="$RUNNER_TEMP/cf-d1-create.log"
-          if ! "$WRANGLER" d1 create "$DATABASE_NAME" --location=enam \
-            >"$CREATE_LOG" 2>&1; then
-            if ! grep -Eqi 'already exists|300002' "$CREATE_LOG"; then
-              cat "$CREATE_LOG" >&2
-              exit 1
-            fi
-            echo "D1 database $DATABASE_NAME already exists; continuing."
+          echo "::error::Provision and verify the configured SSI D1 database before deploying."
+          exit 1
+        fi
+        # The reverse-split Worker has its own D1 and migrations.
+        if [ "$DATABASE_NAME" = 'single-stock-reverse-splits' ]; then
+          echo "::error::The reverse-split D1 cannot be used as the SSI dashboard database."
+          exit 1
+        fi
+
+        FUND_LETTERS_DATABASE_ID=""
+        if [ -n "$FUND_LETTERS_DATABASE_NAME" ]; then
+          FUND_LETTERS_DATABASE_ID="$(resolve_database_id "$FUND_LETTERS_DATABASE_NAME")"
+          if [ -z "$FUND_LETTERS_DATABASE_ID" ] || [ "$FUND_LETTERS_DATABASE_ID" = "$DATABASE_ID" ] ||
+             [ "$FUND_LETTERS_DATABASE_NAME" = 'single-stock-reverse-splits' ]; then
+            echo "::error::Fund Letters needs a pre-provisioned D1 distinct from SSI and reverse splits."
+            exit 1
           fi
-          DATABASE_ID="$(resolve_database_id)"
+          mkdir -p _cf_project/fund-letters-migrations
+          cp dashboard/cloudflare/migrations/*_fund_letter*.sql _cf_project/fund-letters-migrations/
         fi
 
         # Magis bucket already exists. Wrangler r2 list/create can fail when the
@@ -212,15 +235,13 @@ runs:
         # does not stay fail-closed.
         PRIVATE_ARCHIVE_READY=1
         echo "Binding PRIVATE_ARTIFACTS to $PRIVATE_BUCKET."
-        if [ -z "$DATABASE_ID" ]; then
-          echo "Cloudflare did not return a database ID for $DATABASE_NAME" >&2
-          exit 1
-        fi
 
         jq -n \
           --arg name "$PROJECT_NAME" \
           --arg database_name "$DATABASE_NAME" \
           --arg database_id "$DATABASE_ID" \
+          --arg letters_name "$FUND_LETTERS_DATABASE_NAME" \
+          --arg letters_id "$FUND_LETTERS_DATABASE_ID" \
           --arg private_bucket "$PRIVATE_BUCKET" \
           --argjson archive "$PRIVATE_ARCHIVE_READY" \
           '{
@@ -230,12 +251,17 @@ runs:
             pages_build_output_dir: "./site",
             services: [{ binding: "REVERSE_SPLITS", service: "single-stock-reverse-split-live" }],
             r2_buckets: [{ binding: "RS_PILOT_EVIDENCE", bucket_name: "single-stock-reverse-splits-evidence" }],
-            d1_databases: [{
+            d1_databases: ([{
               binding: "DB",
               database_name: $database_name,
               database_id: $database_id,
               migrations_dir: "../dashboard/cloudflare/migrations"
-            }]
+            }] + (if $letters_id != "" then [{
+              binding: "FUND_LETTERS_DB",
+              database_name: $letters_name,
+              database_id: $letters_id,
+              migrations_dir: "./fund-letters-migrations"
+            }] else [] end))
           } | .r2_buckets += (if $archive == 1 then [{ binding: "PRIVATE_ARTIFACTS", bucket_name: $private_bucket }] else [] end)' \
           > _cf_project/wrangler.jsonc
         jq -n \
@@ -255,6 +281,7 @@ runs:
             }]
           }' > _cf_project/wrangler.market-risk.jsonc
         echo "database_id=$DATABASE_ID" >> "$GITHUB_OUTPUT"
+        echo "fund_letters_database_id=$FUND_LETTERS_DATABASE_ID" >> "$GITHUB_OUTPUT"
 
     # Budget guard, migrations, then the three write stages -- each gated so a
     # deploy with nothing new writes nothing: the sleeve book only when its SQL
@@ -266,15 +293,32 @@ runs:
     # at the database storage limit is also deferred. Pages can publish with the
     # last synchronized data and the workflow reports the deferral afterwards.
     # Other D1 errors fail this step. The summary reports per-stage usage.
-    - name: Apply D1 schema and synchronize current dashboard state
-      id: d1
+    - name: Verify staged split databases and the original D1 boundary
+      if: inputs.d1-cutover != ''
       shell: bash
       env:
-        DATABASE_NAME: ${{ inputs.database-name }}
+        SSI_D1_CUTOVER: ${{ inputs.d1-cutover }}
+      run: python .github/actions/deploy-cloudflare-dashboard/d1_cutover_guard.py --check-migrations
+
+    - name: Apply D1 schema and synchronize current dashboard state
+      id: d1
+      if: inputs.d1-cutover == ''
+      shell: bash
+      env:
         FULL_RESYNC: ${{ inputs.full-resync }}
+        FUND_LETTERS_DATABASE_ID: ${{ steps.resources.outputs.fund_letters_database_id }}
       run: |
         set -euo pipefail
-        python .github/actions/deploy-cloudflare-dashboard/d1_sync.py           --wrangler dashboard/cloudflare/node_modules/.bin/wrangler           --config _cf_project/wrangler.jsonc           --database DB           --workdir "$RUNNER_TEMP/d1-sync"           --full-resync "$FULL_RESYNC"
+        args=()
+        if [ -n "$FUND_LETTERS_DATABASE_ID" ]; then
+          args+=(--fund-letters)
+        fi
+        python .github/actions/deploy-cloudflare-dashboard/d1_sync.py \
+          --wrangler dashboard/cloudflare/node_modules/.bin/wrangler \
+          --config _cf_project/wrangler.jsonc \
+          --database DB \
+          --workdir "$RUNNER_TEMP/d1-sync" \
+          --full-resync "$FULL_RESYNC" "${args[@]}"
 
     - name: Configure private Pages secrets and deploy signed market-risk ingest Worker
       shell: bash
@@ -363,6 +407,13 @@ runs:
             echo "- Signed endpoint: ${INGEST_URL}/api/v1/market-risk/ingest"
           fi
         } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Recheck the original D1 before switching Pages
+      if: inputs.d1-cutover != ''
+      shell: bash
+      env:
+        SSI_D1_CUTOVER: ${{ inputs.d1-cutover }}
+      run: python .github/actions/deploy-cloudflare-dashboard/d1_cutover_guard.py
 
     - name: Deploy Cloudflare Pages
       id: deploy

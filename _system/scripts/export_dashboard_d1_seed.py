@@ -587,6 +587,13 @@ def _digest(parts: Iterable[str]) -> str:
     return digest.hexdigest()
 
 
+def seed_content_hash(ticker_hashes: dict[str, str], globals_hash: str) -> str:
+    return _digest(
+        [f"format:{SEED_FORMAT}", f"globals:{globals_hash}"]
+        + [f"{ticker}:{digest}" for ticker, digest in sorted(ticker_hashes.items())]
+    )
+
+
 def content_hashes(model: dict) -> tuple[dict[str, str], str, str]:
     """(per-ticker digests, globals digest, whole-content sha256)."""
     per_ticker = {
@@ -601,11 +608,7 @@ def content_hashes(model: dict) -> tuple[dict[str, str], str, str]:
         [_content("criticality_snapshots", row) for row in model["criticality"]]
         + [_content("flow_stress_snapshots", row) for row in model["flow"]]
     )[:TICKER_HASH_CHARS]
-    content_sha256 = _digest(
-        [f"format:{SEED_FORMAT}", f"globals:{globals_hash}"]
-        + [f"{ticker}:{digest}" for ticker, digest in sorted(per_ticker.items())]
-    )
-    return per_ticker, globals_hash, content_sha256
+    return per_ticker, globals_hash, seed_content_hash(per_ticker, globals_hash)
 
 
 def load_previous_state(ops_state: dict[str, str] | None) -> dict | None:

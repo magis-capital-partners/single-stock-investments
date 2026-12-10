@@ -181,10 +181,20 @@
       "workflow_file": "dashboard-pages.yml",
       "job": "build",
       "cadence_cron": [
-        "15 0 * * *"
+        "37 1 * * *"
       ],
       "freshness_hours": 54,
       "subject_regex": "^(chore|feat|fix)\\(dashboard\\)|^(Rebuild|Refresh) dashboard"
+    },
+    {
+      "name": "dashboard-d1-maintenance",
+      "workflow_file": "dashboard-d1-maintenance.yml",
+      "job": "maintenance",
+      "work_step": "Check capacity and retain dashboard history",
+      "cadence_cron": [
+        "17 0 * * *"
+      ],
+      "freshness_hours": 54
     },
     {
       "name": "backfill",

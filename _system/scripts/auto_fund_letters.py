@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 import fund_letters as fl  # noqa: E402
 import summarize_fund_letter_reader as summarizer  # noqa: E402
 from letter_dedup import normalized_content_hash  # noqa: E402
+from sync_fund_letters_release import fund_letters_binding  # noqa: E402
 from vault_paths import letters_root, resolve_ref_to_path  # noqa: E402
 
 SUMMARIZER = ROOT / "_system/scripts/summarize_fund_letter_reader.py"
@@ -367,9 +368,9 @@ def export_and_sync(db, env: dict, sync_remote: bool) -> dict:
         out["sync"] = "pending: " + (login_problem or "CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be in the environment for the D1 budget check")
         return out
     settings = json.loads(config.read_text(encoding="utf-8"))
-    database = next((d for d in settings.get("d1_databases", []) if d.get("binding") == "DB"), None)
+    database = fund_letters_binding(settings)
     if not database:
-        out["sync"] = "pending: config has no DB binding"
+        out["sync"] = "pending: config has no Fund Letters database binding"
         return out
     code = run_step("sync-release", [sys.executable, str(SYNC), str(release), "--config", str(config),
                                      "--remote", "--target-database-id", database["database_id"],

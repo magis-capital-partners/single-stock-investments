@@ -35,6 +35,11 @@ STATEMENT_BYTES = 100_000
 INSERT_PREFIX = "INSERT OR IGNORE INTO "
 
 
+def fund_letters_binding(config: dict) -> dict | None:
+    bindings = {entry.get("binding"): entry for entry in config.get("d1_databases", [])}
+    return bindings.get("FUND_LETTERS_DB", bindings.get("DB"))
+
+
 def statements(text: str) -> list[str]:
     output = []
     current = ""
@@ -151,7 +156,7 @@ def main() -> int:
     parser.add_argument("release", type=Path)
     parser.add_argument("--config", type=Path, required=True, help="JSON Wrangler config for the existing application")
     parser.add_argument("--remote", action="store_true")
-    parser.add_argument("--target-database-id", help="Must exactly match the DB binding in config")
+    parser.add_argument("--target-database-id", help="Must exactly match the Fund Letters database in config")
     parser.add_argument("--max-batches", type=int, default=5)
     parser.add_argument("--full", action="store_true", help="Replay every statement and upload every source, ignoring the ledgers of what was accepted")
     parser.add_argument("--activate", action="store_true", help="Activate reviewed pointers after data/source import")
@@ -161,10 +166,10 @@ def main() -> int:
     if ROOT / "_private" not in release.parents:
         raise ValueError("Release must be inside _private")
     config = json.loads(args.config.read_text(encoding="utf-8"))
-    db = next((d for d in config.get("d1_databases", []) if d["binding"] == "DB"), None)
+    db = fund_letters_binding(config)
     bucket = next((b for b in config.get("r2_buckets", []) if b["binding"] == "PRIVATE_ARTIFACTS"), None)
     if not db:
-        raise ValueError("Missing DB binding")
+        raise ValueError("Missing Fund Letters database binding")
     if args.remote and (not args.target_database_id or db["database_id"] != args.target_database_id or not bucket):
         raise ValueError("Remote mode needs a matching explicit database UUID and PRIVATE_ARTIFACTS R2 binding")
     if args.max_batches < 1:
@@ -191,7 +196,7 @@ def main() -> int:
                 capture_output=True, text=True, encoding="utf-8", env=wrangler_env,
             )
             if proc.returncode == 0:
-                return
+                return proc.stdout
             last = (proc.stdout or "") + (proc.stderr or "")
             if attempt < retries and rate_limited(last):
                 wait = min(60.0, 2.0 ** attempt)
@@ -200,12 +205,21 @@ def main() -> int:
                 continue
             (release / "last-error.log").write_text(last, encoding="utf-8")
             raise RuntimeError("Release step failed. Details saved to private last-error.log; rerun resumes safely.")
+    binding = db["binding"]
+    mode = "--remote" if args.remote else "--local"
+    guard = json.loads(call([
+        "d1", "execute", binding, mode, "--json", "--command",
+        "SELECT 1 AS blocked FROM fl_settings WHERE key='dedicated_database_required'",
+    ]))
+    if len(guard) != 1 or guard[0].get("success") is not True or guard[0].get("results") != []:
+        raise ValueError("Fund Letters database rejected the release target. Check the dedicated binding.")
+
     def execute(sql: str):
         # --file posts to the D1 import API, which rejects this account's OAuth
         # session (401, error 10000). The same session can run the SQL through
         # the query API, so each command travels as one argument and has to
         # stay inside the limits byte_batches enforces.
-        call(["d1", "execute", "DB", "--remote" if args.remote else "--local", "--yes", "--command", sql], retries=R2_RETRY_LIMIT)
+        call(["d1", "execute", binding, mode, "--yes", "--command", sql], retries=R2_RETRY_LIMIT)
     def execute_file(path: Path):
         for batch in byte_batches(statements(path.read_text(encoding="utf-8"))):
             execute("".join(batch))
