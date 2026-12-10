@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 import json
 
 from _system.trading.rs_evidence.identity import duplicate_records
@@ -12,11 +12,12 @@ from .book import et_day
 from .engine import TERMINAL
 from .inbox import candidate_proposal, proposals, read_json, require_fresh_operations
 from .operations_feed import read_local
-from .pilot_timing import ET, PRETRADE_SECONDS, latest_start, require_entry_window, require_opening_research
+from .pilot_timing import PRETRADE_SECONDS, latest_start, require_entry_window, require_opening_research
 from .sec_split_terms import SEC_TERMS_BASIS
 from .policy import CANCEL_CONFIRM_SECONDS
 from .probe import require_local_ib_listener
-from .safety import SafetyError, fresh, owned_order, timestamp
+from .protected_state import require_protected_health
+from .safety import SafetyError, owned_order, timestamp
 
 PILOT_NOTIONAL = 10_000
 
@@ -30,32 +31,6 @@ def validate_pilot_limits(policy):
         raise SafetyError(
             f"live pilot requires one name and a positive notional capped at ${PILOT_NOTIONAL:,}"
         )
-
-
-def require_protected_health(root, now):
-    for product in ("spx", "spy", "qqq", "tsla"):
-        directory = root if product == "spx" else root / product
-        try:
-            data = read_json(directory / et_day(now) / "heartbeat.json")
-            at = datetime.fromisoformat(data["ts"])
-            if at.tzinfo is None:
-                at = at.replace(tzinfo=ET)
-            fresh(at, now, 120)
-            link = data["connection_health"]
-            if (
-                data["state"] != "trading"
-                or data["fill_state"] != "verified"
-                or data.get("entries_halted") is True
-                or any(link.get(key) is not False for key in (
-                    "upstream_down", "resubscribe_required", "farm_degraded",
-                ))
-            ):
-                raise SafetyError("executor has not verified a healthy connection and fills")
-        except (OSError, AttributeError, KeyError, TypeError, ValueError) as exc:
-            raise SafetyError(f"{product.upper()} heartbeat blocks RS entry: {exc}") from exc
-    margin = read_json(root / et_day(now) / "book_margin_spx.json")
-    if margin.get("entry_reservation"):
-        raise SafetyError("SPX has an outstanding entry reservation")
 
 
 def open_orders(journal):
