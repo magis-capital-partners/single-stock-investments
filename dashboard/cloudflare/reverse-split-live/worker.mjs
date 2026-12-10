@@ -9,7 +9,7 @@ import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
 import {historySearchURL,historySearchPage,recoverHistorySearch,queueHistorySearch,HISTORY_SEARCH_VERSION} from './history-search.mjs';
 import {archiveIndexedDocument} from './document-archive.mjs';
-import {permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
+import {NYSE_ACTION_URL, permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
 import {issuerSplitDisclosure,listedSplitSymbol,verifiedOrdinarySplitSecurity} from './split-review.mjs';
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
@@ -27,6 +27,7 @@ export const SOURCES=[
 ];
 const PRIORITY_RETRY_MS = 5 * 60_000;
 const FETCH_TIMEOUT_MS = 18_000;
+const NYSE_POLL_TIMEOUT_MS = 30_000;
 // Leave room for SEC fair-access spacing before the full request timeout.
 const FAST_SOURCE_POLL_BUDGET_MS = 30_000;
 const SOURCE_DEADLINE = 'Collector source deadline reached; work will retry';
@@ -88,10 +89,13 @@ async function archive(env,doc){
   return {hash,key,text:new TextDecoder().decode(doc.bytes),url,captured_at:capturedAt};
 }
 export function pollSplitExchangeAlerts(env) {
-  const scoped = {...env, deadline: Date.now() + 12_000};
-  return observeExchangeAlerts(scoped, {
-    fetchDocument: (url, options) => limitedFetch(scoped, url, options),
-    archiveDocument: doc => archive(scoped, doc),
+  const nasdaq = {...env, deadline: Date.now() + 12_000};
+  return observeExchangeAlerts(nasdaq, {
+    // Start NYSE's deadline at its own request and apply it through the body read.
+    fetchDocument: (url, options) => url === NYSE_ACTION_URL
+      ? limitedFetch({...env, deadline: Date.now() + NYSE_POLL_TIMEOUT_MS}, url, {...options, timeoutMs: NYSE_POLL_TIMEOUT_MS})
+      : limitedFetch(nasdaq, url, options),
+    archiveDocument: doc => archive(nasdaq, doc),
   });
 }
 export function pollIssuerNewsroomAlerts(env,fetchDocument) {

@@ -13,7 +13,7 @@ import {AUTO_TERMS_POLICY,issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitT
 import {discoveryRaces,reconcileDiscovery,recordDiscovery} from './reverse-split-live/discovery-clock.mjs';
 import {ISSUER_NEWSROOMS,observeIssuerNewsrooms,parseIssuerNewsroom} from './reverse-split-live/issuer-newsrooms.mjs';
 import {withNewsroomReader} from './reverse-split-live/newsroom-reader.mjs';
-import {sha, sourceURL} from './reverse-split-live/worker.mjs';
+import {pollSplitExchangeAlerts, sha, sourceURL} from './reverse-split-live/worker.mjs';
 
 const published = '2026-11-25T14:30:00Z';
 const observed = '2026-11-25T14:31:00Z';
@@ -178,6 +178,51 @@ test('automatic approvals archive one exact, current decision and hold contradic
 const rss = '<rss xmlns:ndaq="http://www.nasdaqtrader.com/"><channel><title>NASDAQTrader.com</title><ndaq:numItems>1</ndaq:numItems><item><title>Reverse Stock Split for Issuer (MTEN)</title><link>http://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-879</link><pubDate>Wed, 25 Nov 2026 14:30:00 GMT</pubDate></item></channel></rss>';
 const nyse = {count: 1, results: [{market_event:'239c860b-98d3-4be7-97a1-33c65ea2ce9c', issue_symbol:'DDC', issuer_name:'Issuer',
   action_type:'Reverse Stock Split',action_date:'2026-11-30',action_status:'Pending before the Open',updated_at:published}]};
+
+test('the collector accepts a slow NYSE body within its own deadline', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:new Date(checked)});
+  const timeouts = new Map();
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    const controller = new AbortController();
+    timeouts.set(controller.signal, ms);
+    setTimeout(() => controller.abort(new DOMException('Response timed out','TimeoutError')), ms);
+    return controller.signal;
+  });
+  const started = Promise.withResolvers();
+  let nasdaqBudget;
+  t.mock.method(globalThis, 'fetch', async (address, {signal}) => {
+    if (address.href === NASDAQ_ECA_URL) {
+      nasdaqBudget = timeouts.get(signal);
+      return new Response(rss.replace('Items>1','Items>0').replace(/<item>.*<\/item>/,''));
+    }
+    assert.equal(address.href, NYSE_ACTION_URL);
+    const body = new ReadableStream({
+      start(stream) {
+        const complete = setTimeout(() => {
+          stream.enqueue(new TextEncoder().encode(JSON.stringify(nyse)));
+          stream.close();
+        }, 25_000);
+        signal.addEventListener('abort', () => {
+          clearTimeout(complete);
+          stream.error(signal.reason);
+        }, {once:true});
+      },
+    });
+    started.resolve();
+    return new Response(body);
+  });
+  const polling = pollSplitExchangeAlerts({DB:localAdapter(db)});
+  await started.promise;
+  t.mock.timers.tick(25_000);
+  const [nasdaq, result] = await polling;
+  assert.equal(result.status, 'ok', result.error);
+  assert.equal(result.alerts[0].ticker, 'DDC');
+  assert.equal(nasdaq.status, 'ok', nasdaq.error);
+  assert.equal(nasdaqBudget, 12_000);
+});
 
 test('old and new merger updates stay out of split reconciliation',async t=>{
   const db=new DatabaseSync(':memory:');
