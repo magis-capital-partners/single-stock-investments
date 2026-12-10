@@ -1,0 +1,25 @@
+[Unit]
+Description=Mirror protected executor health and margin files for reverse splits
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=spx
+Group=rs-live
+WorkingDirectory=/srv/rs-live/protected-publisher
+ExecStart=/srv/rs-live/venv/bin/python -B -m _system.trading.rs_paper_executor.protected_state
+TimeoutStartSec=10
+Nice=18
+CPUQuota=5%
+CPUWeight=10
+IOSchedulingClass=idle
+MemoryMax=64M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rs-live/protected
+InaccessiblePaths=/etc/rs-live
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+UMask=0027

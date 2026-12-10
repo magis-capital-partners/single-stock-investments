@@ -29,32 +29,13 @@ import json
 import math
 import os
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-from .safety import SafetyError, number, timestamp
+from .protected_state import MARGIN_PREFIX as PREFIX, MARGIN_SCHEMA as SCHEMA
+from .protected_state import et_day, parse_claim, read_snapshot, require_snapshot_claims
+from .safety import SafetyError, number
 
 OWN_PRODUCT = "rs"
 SPX_PRODUCT = "spx"
-SCHEMA = 1  # spx-0dte live/book_margin_limit.py SCHEMA
-PREFIX = "book_margin_"
-
-
-def et_day(now):
-    return timestamp(now).astimezone(ZoneInfo("America/New_York")).date().isoformat()
-
-
-def parse_claim(data, product, today):
-    """(claim dollars, account_nav) from one spx-0dte claim file, or raise.
-
-    Mirrors spx-0dte ``_claim_from``: schema 1, today's date, the file's own
-    product, and a finite non-negative claim."""
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
-        raise SafetyError("book margin schema mismatch")
-    if data.get("today") != today or data.get("product") != product:
-        raise SafetyError("book margin file is for another day or product")
-    claim = number(data.get("claim"), "claim", minimum=0)
-    nav = data.get("account_nav")
-    return claim, (number(nav, "account_nav", minimum=1) if nav is not None else None)
 
 
 class BookMargin:
@@ -79,22 +60,27 @@ class BookMargin:
         directory = self.read_root / today
         found, nav = {}, None
         try:
-            paths = sorted(directory.glob(PREFIX + "*.json")) if directory.is_dir() else []
-        except OSError as exc:
-            # spx-0dte's tree lives in the spx user's home; without the install's
-            # read grant this is EACCES, not "no file". Name it as what it is.
+            snapshot = read_snapshot(self.read_root, today, now)
+            paths = sorted(directory.glob(PREFIX + "*.json")) if snapshot is None and directory.is_dir() else []
+            if snapshot is not None:
+                require_snapshot_claims(snapshot, today, now)
+        except (OSError, ValueError) as exc:
             if for_entry:
-                raise SafetyError(
-                    "SPX book margin directory unreadable: " + type(exc).__name__)
+                if isinstance(exc, OSError):
+                    raise SafetyError("SPX book margin directory unreadable: " + type(exc).__name__) from exc
+                raise
             last = {k[1]: v for k, v in self._last_good.items() if k[0] == today}
             return {k: v[0] for k, v in last.items()}, last.get(SPX_PRODUCT, (0, None))[1]
-        for path in paths:
-            product = path.stem[len(PREFIX):]
+        if snapshot is None:
+            rows = {path.stem[len(PREFIX):]: path for path in paths}
+        else:
+            rows = snapshot["claims"]
+        for product, row in rows.items():
             if product == OWN_PRODUCT:
                 continue
             try:
-                claim, file_nav = parse_claim(
-                    json.loads(path.read_text(encoding="utf-8")), product, today)
+                data = json.loads(row.read_text(encoding="utf-8")) if isinstance(row, Path) else row
+                claim, file_nav = parse_claim(data, product, today)
                 self._last_good[(today, product)] = (claim, file_nav)
             except (OSError, ValueError, SafetyError):
                 if for_entry:

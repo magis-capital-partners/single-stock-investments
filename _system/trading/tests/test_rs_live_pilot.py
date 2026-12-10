@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from _system.trading.rs_paper_executor import __main__ as cli, pilot, safety
+from _system.trading.rs_paper_executor import __main__ as cli, pilot, protected_state, safety
+from _system.trading.rs_paper_executor.book import BookMargin
 from _system.trading.rs_paper_executor.ibkr import LiveIBKR
 from _system.trading.rs_paper_executor.pilot_status import candidate_status, read_ticket
 from _system.trading.rs_paper_executor.pilot_timing import entry_window
@@ -74,6 +75,88 @@ class TicketBroker(LiveBroker):
         if self.connected:
             self.calls.append("disconnect")
             self.connected = False
+
+
+def test_protected_account_mirror_supplies_current_health_and_book_claims(tmp_path):
+    day = "2026-12-10"
+    now = "2026-12-10T15:00:00-05:00"
+    heartbeat = {
+        "ts": now, "state": "trading", "fill_state": "verified",
+        "connection_health": {
+            "upstream_down": False, "resubscribe_required": False, "farm_degraded": False,
+        },
+    }
+    products = ("spx", "spy", "qqq")
+    snapshot = {
+        "schema": "rs_protected_account.v1", "day": day, "captured_at": now,
+        "heartbeats": {product: heartbeat for product in products},
+        "claims": {
+            product: {"schema": 1, "today": day, "product": product, "ts": now,
+                      "claim": claim, "account_nav": 1_000_000}
+            for product, claim in zip(products, (50_000, 20_000, 10_000))
+        },
+        "tsla_off_session": {"reason": "no_expiry", "previous_session": "2026-12-09"},
+    }
+    mirror = tmp_path / "protected_account.json"
+    mirror.write_text(json.dumps(snapshot))
+
+    pilot.require_protected_health(tmp_path, now)
+    book = BookMargin(tmp_path, tmp_path / "owned", Policy(), 0.5)
+    assert book.others(now, for_entry=True) == ({"spx": 50_000, "spy": 20_000, "qqq": 10_000}, 1_000_000)
+
+    snapshot["claims"]["spx"]["entry_reservation"] = True
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="outstanding entry reservation"):
+        pilot.require_protected_health(tmp_path, now)
+    del snapshot["claims"]["spx"]["entry_reservation"]
+
+    snapshot["heartbeats"]["tsla"] = heartbeat
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="TSLA.*margin"):
+        pilot.require_protected_health(tmp_path, now)
+    del snapshot["heartbeats"]["tsla"]
+
+    del snapshot["claims"]["qqq"]
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="QQQ.*margin"):
+        pilot.require_protected_health(tmp_path, now)
+    with pytest.raises(safety.SafetyError, match="QQQ.*margin"):
+        book.others(now, for_entry=True)
+
+    snapshot["tsla_off_session"] = None
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="TSLA"):
+        pilot.require_protected_health(tmp_path, now)
+    with pytest.raises(safety.SafetyError, match="stale"):
+        pilot.require_protected_health(tmp_path, "2026-12-10T15:01:00-05:00")
+
+
+def test_mirror_requires_a_scheduled_tsla_skip_and_verified_zero_delivery(tmp_path):
+    calendar = Calendar()
+    day = "2026-12-10"
+    prior = tmp_path / "tsla" / "2026-12-09"
+    prior.mkdir(parents=True)
+    (prior / "heartbeat.json").write_text(json.dumps({
+        "state": "session_end", "fill_state": "verified", "open_count": 0,
+        "ts": "2026-12-09T16:00:45",
+    }))
+    receipt = prior / "expected_delivery_fixture.json"
+    delivery = {"written_at": "2026-12-09T16:00:43", "shares": {"TSLA": 0}, "possible": {"TSLA": [0, 0]}}
+    receipt.write_text(json.dumps(delivery))
+
+    def verdict(date):
+        return (False, "no_expiry") if date == day else (True, "open")
+
+    now = "2026-12-10T15:00:00-05:00"
+    snapshot = protected_state.capture(tmp_path, now, calendar, verdict)
+    assert snapshot["tsla_off_session"] == {"reason": "no_expiry", "previous_session": "2026-12-09"}
+    assert "tsla" not in snapshot["heartbeats"]
+    assert protected_state.capture(tmp_path, now, calendar, lambda _: (True, "open"))["tsla_off_session"] is None
+    assert protected_state.capture(tmp_path, now, calendar, lambda _: (False, "review_lapsed"))["tsla_off_session"] is None
+
+    delivery["possible"]["TSLA"][0] = 100
+    receipt.write_text(json.dumps(delivery))
+    assert protected_state.capture(tmp_path, now, calendar, verdict)["tsla_off_session"] is None
 
 
 @pytest.fixture

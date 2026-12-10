@@ -226,8 +226,9 @@ bound every value.
 **NY4 operations.** The [NY4 runbook](NY4_SHADOW_INSTALL.md) records the active
 read-only observers, release links, safety checks, and rollback procedure.
 The scheduled services read files or R2 and do not open Gateway connections.
-For a supervised entry, use `run --connect-live --once --live-ticket <candidate-id>`
-with the owner-approved SSI Execution ticket. The pilot uses client 60 for
+For a supervised entry under the active owner arm, an authorized operator uses
+`run --connect-live --once --live-ticket <candidate-id>` with the exact SSI
+Execution ticket. The pilot uses client 60 for
 that ticket and covers in the same session. An outstanding ticket needs owner-authorized
 recovery. The local watchdog can halt new entries and alert, and has no network
 access. Keep the arm file absent during observation and deployments.

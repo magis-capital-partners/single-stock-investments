@@ -29,6 +29,7 @@ from .operations_feed import read_local
 from .pilot import run_pilot
 from .policy import Policy
 from .probe import probe, require_local_ib_listener
+from .protected_state import FILENAME as PROTECTED_ACCOUNT_FILE
 from .safety import LIVE_APPROVAL, RS_SYSTEM, SafetyError, endpoint_from_config
 from .shadow import run_shadow
 
@@ -62,6 +63,13 @@ def _readable_tree(root):
     every claim file in it: that proves the install's read grant reaches the
     directories SPX creates each day, not only the ones present at install."""
     root = Path(root)
+    try:
+        with (root / PROTECTED_ACCOUNT_FILE).open("rb") as fh:
+            fh.read(1)
+    except FileNotFoundError:
+        pass
+    else:
+        return "readable (protected account snapshot)"
     names = sorted(x.name for x in root.iterdir() if x.is_dir())
     days = [n for n in names if len(n) == 10 and n[4] == n[7] == "-"]
     if not days:

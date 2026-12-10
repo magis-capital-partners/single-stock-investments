@@ -9,6 +9,7 @@ NY4 hosts the reverse-split pilot and its read-only observers. Box R gathers res
 | Reverse-split release | `/srv/rs-live/repo` points to `/srv/rs-live/releases/<commit>`. The Python environment is `/srv/rs-live/venv`. |
 | Feed and evidence observers | `/srv/rs-feed-check/repo` points to the pinned observer release. The `rs-feed-check` and `rs-evidence-check` system units run as `rs-feed-check`, deny loopback, and use the exchange calendar. Their timers start at 08:56 and 08:57 ET. |
 | Pilot status relay | `rs-pilot-telemetry.timer` sends masked status through Box R to private R2. It runs from 09:00 ET through the post-close review. The service can reach only the relay. |
+| Protected account data | `rs-protected-state.timer` mirrors SPX, SPY, QQQ and TSLA heartbeats and shared-account margin claims to `/var/lib/rs-live/protected/protected_account.json`. The service reads files as `spx`, publishes with group `rs-live`, and has all network access denied. |
 | Local watchdog | `rs-live-watchdog.service` reads the local trade journal, stops new entries when ownership or recovery is uncertain, and has all network access denied. |
 | Configuration and state | `/etc/rs-live/config.json`, `/etc/rs-feed-check/producers.json`, `/var/lib/rs-feed-check/feed/`, and `/var/lib/rs-live/`. Keep credentials and raw evidence private. |
 | Shared claims | `/var/lib/ib-account-claims/reverse-split.json` is written by RS and readable by Portfolio Hub and ls-algo. The Hub also saves its last validated read beside `/home/spx/portfolio-hub/portfolio.db`. |
@@ -16,8 +17,8 @@ NY4 hosts the reverse-split pilot and its read-only observers. Box R gathers res
 The old `rs-live-executor.service`, `rs-live-executor.timer`, and
 `rs-live-operations.service` templates are historical. Leave them uninstalled.
 Keep `/etc/rs-live/ARM.json` absent during releases and no-order observation.
-The NY4 host approval file identifies the installed host. An armed pilot still
-requires a separate owner action on a specific ticket. Client 60 belongs to
+The NY4 host approval file identifies the installed host. An authorized
+operator starts each specific ticket for the armed pilot. Client 60 belongs to
 the reverse-split executor. Client 140 remains reserved, and the local watchdog
 has no broker recovery authority.
 
@@ -88,6 +89,30 @@ immediate priority.
 Leave the Gateway, SPX, the other trading systems, and ThetaData alone. An
 off-hours connection refusal from an old log is expected when IBKR is closed.
 No connection test, test order, or new broker session is part of this release.
+
+## Protected account data
+
+Install the checked-in `rs-protected-state.service` and timer under
+`deploy/ny4-observation`. Point `/srv/rs-live/protected-publisher` at the verified
+release. Give `/var/lib/rs-live/protected` owner `spx`, group `rs-live`, and mode
+`2750`. The publisher can traverse the parent through group `rs-live`. The
+pilot reads its configured `book_margin_root`. Verify both accounts can use
+the directory without granting the pilot access to the SPX home directory.
+
+During a session, verify a fresh snapshot and run
+`require_protected_health()` and the book margin read as `rs-live`. The copy
+omits account identifiers and writes the heartbeats and margin claims in a
+single atomic snapshot. Entry requires a mirror refreshed within 45 seconds
+and current source timestamps for the active executors. A missing or stale
+expected heartbeat or margin claim blocks entry. The publisher runs
+independently of the execution services.
+
+TSLA can be absent on a day the reviewed NY4 options calendar identifies as
+`no_expiry`. The publisher needs the previous scheduled session's verified
+close with zero open positions and zero possible stock delivery. A same-day
+TSLA heartbeat takes precedence and requires its own fresh margin claim.
+If the schedule is unavailable or the prior close is unverified, TSLA's
+missing heartbeat continues to block entry.
 
 ## Deploy the telemetry reporter independently
 
@@ -169,7 +194,7 @@ issuer, listed share class, exact selected ratio, effective date, trading date
 and new CUSIP. A late Nasdaq notice can corroborate those terms. An observed
 conflict or cancellation withdraws the approval. NY4 still independently
 verifies the common-share contract and requires fresh eligibility and borrow
-evidence. The owner initiates any Gateway action for a specific ticket.
+evidence. A human operator initiates any Gateway entry on a specific ticket.
 Use a new shadow journal for the changed policy and retain the earlier
 journal for audit.
 
@@ -178,9 +203,9 @@ The shadow report requires one complete broker-aware session and three fully
 checked opportunities from distinct issuers. Scheduled observations do not
 count toward that broker-aware qualification.
 
-For each owner-approved live attempt, select the exact SSI Execution ticket
-with `run --connect-live --once --live-ticket <candidate-id>`. Approval applies
-to that issuer and split. Verify identity, quotes, borrow, halt and short-sale
+To start a live attempt under the owner's active arm, select the exact SSI
+Execution ticket with `run --connect-live --once --live-ticket <candidate-id>`.
+That action applies to one issuer and split. Verify identity, quotes, borrow, halt and short-sale
 status, shared-account capacity, and the recovery plan before releasing the
 order. The pilot permits one name and at most $10,000 per name and in total.
 It sizes the short against the current ask, available borrow, displayed
