@@ -26,6 +26,16 @@ idempotent and retains the previous recovery state and an archived manifest.
 An updated request can be delivered without restarting the collector. Keep
 the source files immutable and readable by `research` until the repair finishes.
 
+An optional `replays` array names up to 20 verified split sources. Each entry
+includes `url`, `cik`, `ticker`, `ratio`, and the exchange `action_day`.
+SEC entries include the already collected `accession`. PR Newswire entries
+include `title` and the original `published_at`. The collector checks the
+captured document against the SEC accession or original publisher article and
+replays through its normal parser and checks. It keeps the original first
+receipt for known SEC filings and records its actual late receipt for newly
+backfilled articles. Replaying a named release alone leaves the enclosing
+publisher interval open.
+
 The optional `reconcile_unavailable_filing` flag applies only to the reviewed
 historical reference `0001214659-24-016464`. It requires official SEC submissions
 metadata spanning the filing date, the uniquely identified current same-day

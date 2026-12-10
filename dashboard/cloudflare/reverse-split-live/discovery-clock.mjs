@@ -3,6 +3,7 @@ import {easternTime, etDay} from './core.mjs';
 const kind = 'split_source_receipt';
 const parse = row => JSON.parse(row.payload);
 const ms = value => Date.parse(value ?? '');
+const splitHeadline=/reverse[\s-]+(?:stock[\s-]+|share[\s-]+)?split|share[\s-]+consolidation/i;
 
 export async function recordDiscovery(env,row) {
   const id = [kind,row.source,row.url,row.source === 'nyse_corporate_actions' ? row.notice_id : row.action_day ?? ''].join(':');
@@ -26,7 +27,8 @@ function discoveryObservations(db, lower, limit) {
         ...payload,source:'sec',url:payload.source.url,action_day:payload.trading_date ?? payload.legal_effective_date,
         received_at:payload.received_at, baseline:false,
       } : payload;
-    });
+    }).filter(row=>row.source!=='nasdaq_eca'||row.terms||
+      (Number.isFinite(row.ratio)&&row.ratio>1&&row.action_day)||splitHeadline.test(row.title??''));
 }
 
 function sameAction(event, row) {

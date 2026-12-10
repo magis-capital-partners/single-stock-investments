@@ -179,6 +179,17 @@ const rss = '<rss xmlns:ndaq="http://www.nasdaqtrader.com/"><channel><title>NASD
 const nyse = {count: 1, results: [{market_event:'239c860b-98d3-4be7-97a1-33c65ea2ce9c', issue_symbol:'DDC', issuer_name:'Issuer',
   action_type:'Reverse Stock Split',action_date:'2026-11-30',action_status:'Pending before the Open',updated_at:published}]};
 
+test('old and new merger updates stay out of split reconciliation',async t=>{
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  const title='(UPDATED: Merger closed) Information Regarding the Tender Offer of Issuer (MTEN)';
+  assert.deepEqual(parseNasdaqAlerts(rss.replace('Reverse Stock Split for Issuer (MTEN)',title)),[]);
+  assert.equal(parseNasdaqAlerts(rss.replace('Reverse Stock Split for Issuer (MTEN)','(CANCELLED) Reverse Stock Split for Issuer (MTEN)')).length,1);
+  await recordDiscovery({DB:localAdapter(db)},{source:'nasdaq_eca',url,ticker:'MTEN',title,received_at:observed});
+  assert.deepEqual(reconcileDiscovery(db,[],['2026-11-25'],checked)[0].unmatched,[]);
+});
+
 test('direct feeds preserve source clocks, deduplicate unchanged notices and report independent failures', async () => {
   assert.equal(parseNasdaqAlerts(rss)[0].url,url);
   assert.equal(parseNyseAlerts(nyse)[0].terms,null);

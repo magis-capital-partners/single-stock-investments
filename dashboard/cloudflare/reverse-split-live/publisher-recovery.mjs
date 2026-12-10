@@ -2,10 +2,16 @@
 import {plain} from './core.mjs';
 import {publisherInventory} from './publisher-inventory.mjs';
 import {putDocument} from './document-archive.mjs';
+export const PUBLISHER_RECOVERY_JOB='publisher-recovery:v4';
 export async function schedulePublisherRecovery(env,enqueue,at=Date.now()){
  if(!await env.DB.prepare("SELECT id FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id NOT LIKE 'sec-%' LIMIT 1").first())return false;
- // New disclosures and urgent screening retain precedence; bulk history cannot starve coverage repair.
- await enqueue('publisher_recovery',{},9,'publisher-recovery:v3:'+Math.floor(at/60000));return true;
+ const job=await env.DB.prepare('SELECT state FROM rs_jobs WHERE id=?').bind(PUBLISHER_RECOVERY_JOB).first();
+ if(!job)await enqueue('publisher_recovery',{},9,PUBLISHER_RECOVERY_JOB);
+ else if(['complete','failed'].includes(job.state))await env.DB.prepare(`UPDATE rs_jobs
+  SET state='pending',attempts=0,token=NULL,error=NULL,lease_until=0,available_at=0,updated_at=?
+  WHERE id=? AND state IN ('complete','failed') AND updated_at<=?`)
+  .bind(new Date(at).toISOString(),PUBLISHER_RECOVERY_JOB,new Date(at-60_000).toISOString()).run();
+ return true;
 }
 export function publisherArchiveURL(source,page,day){
  if(!Number.isInteger(page)||page<1||page>120||!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('Invalid bounded archive request');
@@ -22,19 +28,26 @@ export function archiveCandidates(html,base){
  return [...rows.values()];
 }
 export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=new Date().toISOString()}={}){
- const gaps=(await env.DB.prepare("SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id NOT LIKE 'sec-%' ORDER BY start_at").all()).results;
+ const gaps=(await env.DB.prepare(`SELECT g.* FROM rs_source_gaps g LEFT JOIN rs_state s ON s.key='publisher_recovery:'||g.id
+  WHERE g.resolved_at IS NULL AND g.source_id NOT LIKE 'sec-%'
+  ORDER BY coalesce(json_extract(s.value,'$.inventory_complete'),0) DESC,g.start_at DESC`).all()).results;
+ const pages=new Map();
  for(const gap of gaps){
   const key='publisher_recovery:'+gap.id,old=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first(),previous=old?JSON.parse(old.value):null,state=previous?.version==='public_inventory.v2'?previous:{version:'public_inventory.v2',page:1,attempts:0,pages:[],items:[],previous_recovery:previous};
+  const persist=()=>env.DB.prepare(`INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE
+   SET value=excluded.value,updated_at=excluded.updated_at WHERE rs_state.value=?`)
+   .bind(key,JSON.stringify(state),now,old?.value??null).run();
   if(Date.parse(state.next_attempt)>Date.parse(now))continue;
   if(state.inventory_complete){
    const pending=[];for(const item of state.items){const row=await env.DB.prepare('SELECT state,error FROM rs_jobs WHERE id=?').bind(item.job_id).first(),document=await env.DB.prepare('SELECT sha256,object_key FROM rs_documents WHERE url=? ORDER BY captured_at DESC LIMIT 1').bind(item.url).first();if(row?.state!=='complete'||!document)pending.push({url:item.url,state:row?.state||'missing',error:row?.error||'Original article archive required'});else Object.assign(item,{body_sha256:document.sha256,body_object_key:document.object_key});}
    state.pending_bodies=pending.length;state.status=pending.length?'awaiting_archived_article_analysis':'late_inventory_recovered';
    if(!pending.length){const proof={version:state.version,gap,observed_at:now,pages:state.pages,items:state.items,coverage_basis:'Unfiltered publisher inventory crossed both interval bounds; every interval article body job completed after archival.',limitations:['Minute publication clocks include a one-minute boundary overlap.','Public pagination cannot prove a deleted or unpublished article never existed.','Late recovery does not reconstruct original-clock fills or news-to-fill latency.']},bytes=new TextEncoder().encode(JSON.stringify(proof)),sha256=await hash(bytes),object_key='review/source-recovery/'+sha256+'.json';await env.EVIDENCE.put(object_key,bytes,{httpMetadata:{contentType:'application/json'}});state.coverage_complete=true;state.proof={sha256,object_key};await env.DB.prepare('UPDATE rs_source_gaps SET resolved_at=? WHERE id=? AND resolved_at IS NULL').bind(now,gap.id).run();}
-   state.observed_at=now;await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,JSON.stringify(state),now).run();continue;
+   state.observed_at=now;state.next_attempt=new Date(Date.parse(now)+30_000).toISOString();await persist();continue;
   }
-  if(state.page>120){state.status='bounded_archive_exhausted';state.coverage_complete=false;state.observed_at=now;await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,JSON.stringify(state),now).run();continue;}
+  if(state.page>120){state.status='bounded_archive_exhausted';state.coverage_complete=false;state.observed_at=now;await persist();continue;}
   const url=publisherArchiveURL(gap.source_id,state.page,gap.start_at.slice(0,10));if(!url)continue;
-  try{const doc=await fetchDocument(url,{maximum:5*1024*1024}),raw=new TextDecoder().decode(doc.bytes),sha256=await hash(doc.bytes),object_key='documents/'+sha256;
+  try{if(!pages.has(url))pages.set(url,fetchDocument(url,{maximum:5*1024*1024}));
+   const doc=await pages.get(url),raw=new TextDecoder().decode(doc.bytes),sha256=await hash(doc.bytes),object_key='documents/'+sha256;
    const repeated=state.pages.some(p=>p.sha256===sha256);
    await putDocument(env.EVIDENCE,object_key,doc.bytes,{httpMetadata:{contentType:doc.content_type}},{known:repeated});
    let items;try{items=publisherInventory(raw,gap.source_id,url);}catch(error){for(const item of archiveCandidates(raw,url))await enqueue('news',{...item,first_seen_at:now,discovery_path:'publisher_archive_catchup',publication_clock:'unverified_archive',recovery_gap_id:gap.id},4,'news:'+await hash(item.url));throw error;}
@@ -47,7 +60,7 @@ export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=n
    state.pages.push({page:state.page,url,sha256,object_key,newest:items[0].published_at,oldest:items.at(-1).published_at,count:items.length,observed_at:now});
    Object.assign(state,{page:state.page+1,attempts:0,status:'inventory_discovery',source_url:url,source_sha256:sha256,object_key,discovered:state.items.length,next_attempt:new Date(Date.parse(now)+1000).toISOString(),inventory_complete:state.upper_bound_observed&&Date.parse(items.at(-1).published_at)<Date.parse(gap.start_at)-60000,coverage_complete:false,error:null});
   }catch(error){state.attempts++;Object.assign(state,{status:'archive_unavailable',error:error.message,next_attempt:new Date(Date.parse(now)+Math.min(3600000,30000*2**Math.min(state.attempts,6))).toISOString(),coverage_complete:false});}
-  state.observed_at=now;await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,JSON.stringify(state),now).run();
+  state.observed_at=now;await persist();
   if(env.deadline&&Date.now()+3000>=env.deadline)break;
  }
 }

@@ -24,11 +24,19 @@ export function selectedAnnouncementTerms(text,day){
   const provisional=/subject to.{0,100}(?:shareholder|stockholder|transaction|merger|closing)|if.{0,40}approved|may.{0,30}(?:effect|implement)|proposed (?:reverse|stock split|share consolidation)|range (?:of|from)|between.{0,80}and/i.test(s);
   if(selected&&!provisional){const rs=ratios(s);if(rs.length)actions.push(...rs);}
   if(!/split|consolidation|trading|certificate|amendment/i.test(context))continue;
+  // A name change can start trading on a different date from the split.
+  const adjusted=/split[ -]adjusted|post[ -](?:split|(?:share[ -])?consolidation)/i.test(s);
+  if(/\bname change\b/i.test(s)&&!adjusted&&!/reverse.{0,15}split/i.test(s))continue;
+  if(/^(?:beginning|commencing|starting)\b/i.test(s)&&/\btrad(?:e|ing)\b/i.test(s)&&adjusted){
+   const stated=dates(s);
+   if(stated.length===1&&(!day||stated[0]>=day)){tradingDates.push(stated[0]);evidence.push(s);continue;}
+  }
   if(!/effective|take effect|takes effect|begin trading|commence trading|start trading|open for trading|trading.{0,45}(?:begin|commence|start)/i.test(s))continue;
   for(const m of s.matchAll(new RegExp(`(?:${month})\\s+\\d{1,2}(?:st|nd|rd|th)?[,]?\\s+20\\d{2}|20\\d{2}-\\d{2}-\\d{2}`,'gi'))){
    const d=dates(m[0])[0];if(!d||(day&&d<day))continue;
    const before=s.slice(Math.max(0,m.index-400),m.index),last=pattern=>[...before.matchAll(pattern)].at(-1)?.index??-1;
-   const trigger=last(/effective(?=\s+(?:as of|on|at|from)\b|\s*$)|effective time of (?:the )?reverse.{0,15}split.{0,30}\bto be\b|take effect|takes effect|begin trading|commence trading|start trading|open for trading|trading.{0,65}(?:begin|commence|start)/gi);if(trigger<0||before.length-trigger>240)continue;
+   const trigger=last(/effective(?=\s+(?:as of|on|at|from|after|before)\b|\s*$)|effective time of (?:the )?reverse.{0,15}split.{0,30}\bto be\b|take effect|takes effect|begin trading|commence trading|start trading|open for trading|trading.{0,65}(?:begin|commence|start)/gi);if(trigger<0||before.length-trigger>240)continue;
+   if(/\beffective\s+(?:after|before)\b.{0,65}\b(?:trading|market)\b/i.test(before.slice(trigger))){legalDates.push(d);continue;}
    const trade=last(/trading|trade on|trade under/gi),legal=last(/certificate|amendment|legally|legal effective/gi),split=last(/reverse.{0,15}split|share consolidation/gi);
    if(trade>legal&&trade>split)tradingDates.push(d);else if(legal>split)legalDates.push(d);else actionDates.push(d);
   }

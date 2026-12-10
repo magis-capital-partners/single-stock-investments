@@ -1,11 +1,18 @@
-import {isMainThread,parentPort,Worker} from 'node:worker_threads';
+import {isMainThread,parentPort,Worker,workerData} from 'node:worker_threads';
 import {ISSUER_NEWSROOMS} from './issuer-newsrooms.mjs';
-import {limitedFetch} from './worker.mjs';
+import {limitedFetch,SOURCES} from './worker.mjs';
 
 const maximumDocument = 1024 * 1024;
 const newsroomAgent = 'Magis Capital Research/1.0';
 
 async function readDocument(url,maximum) {
+  if (workerData?.source==='businesswire') {
+    const source=SOURCES.find(row=>row.id==='businesswire');
+    if (url!==source.url || maximum!==source.maximum_bytes) throw new Error('Unapproved Business Wire request');
+    // The broad feed is several megabytes. Use a fresh connection and its own
+    // download budget so publisher delays cannot consume the SEC poll budget.
+    return limitedFetch({SEC_USER_AGENT:newsroomAgent},url,{maximum,timeoutMs:30_000});
+  }
   if (!Number.isSafeInteger(maximum)||maximum<1||maximum>maximumDocument||
       !ISSUER_NEWSROOMS.some(site=>site.url===url||site.article.test(url))) {
     throw new Error('Unapproved newsroom request');
@@ -25,7 +32,7 @@ if (!isMainThread) {
   });
 }
 
-export async function withNewsroomReader(poll,{startWorker=()=>new Worker(new URL(import.meta.url),{env:{}})}={}) {
+export async function withNewsroomReader(poll,{startWorker=()=>new Worker(new URL(import.meta.url),{env:{}}),responseTimeoutMs=30_000}={}) {
   // Network waits and connection reuse are isolated from the collector.
   // The collector still serializes and owns all database and archive writes.
   const reader=startWorker(), pending=new Map();
@@ -57,7 +64,7 @@ export async function withNewsroomReader(poll,{startWorker=()=>new Worker(new UR
     const timer=setTimeout(()=>{
       pending.delete(id);
       reject(new Error('Isolated newsroom reader did not respond in time'));
-    },30_000);
+    },responseTimeoutMs);
     pending.set(id,{resolve,reject,timer});
     try {
       reader.postMessage({id,url,maximum});
@@ -73,3 +80,8 @@ export async function withNewsroomReader(poll,{startWorker=()=>new Worker(new UR
     await reader.terminate();
   }
 }
+
+export const readBusinessWire=(url,options)=>withNewsroomReader(read=>read(url,options),{
+  startWorker:()=>new Worker(new URL(import.meta.url),{env:{},workerData:{source:'businesswire'}}),
+  responseTimeoutMs:37_000,
+});

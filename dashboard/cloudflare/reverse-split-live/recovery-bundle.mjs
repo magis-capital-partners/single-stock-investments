@@ -54,7 +54,33 @@ export async function reconcileUnavailableFiling(env,bundle,{now=new Date().toIS
 }
 export async function installRecoveryBundle(env,bundle,{now=new Date().toISOString()}={}){
  const marker='repair:public_capture:'+bundle.sha256;if(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(marker).first())return {already_installed:true};
- env.assertCollectorLease?.();const input=bundle.manifest.publisher,plans=[];clock(now);
+ env.assertCollectorLease?.();const input=bundle.manifest.publisher,plans=[],replays=[];clock(now);
+ if(bundle.manifest.replays!==undefined){
+  const rows=bundle.manifest.replays;
+  if(!Array.isArray(rows)||rows.length>20||new Set(rows.map(row=>row.url)).size!==rows.length)throw new Error('Invalid reviewed replay list');
+  for(const r of rows){
+   if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(r.ticker||'')||!/^\d{1,10}$/.test(r.cik||'')||
+      !/^20\d{2}-\d{2}-\d{2}$/.test(r.action_day||'')||!Number.isFinite(r.ratio)||r.ratio<=1)throw new Error('Invalid reviewed replay terms');
+   const doc=bundle.read(r.url),reviewed_replay={ticker:r.ticker,cik:r.cik,ratio:r.ratio,action_day:r.action_day};
+   if(!doc||clock(doc.retrieved_at)>clock(now))throw new Error('Reviewed replay capture or clock missing');
+   if(r.accession){
+    const saved=await env.DB.prepare('SELECT * FROM rs_filings WHERE accession=?').bind(r.accession).first();
+    const text=new TextDecoder().decode(doc.bytes.subarray(0,8192));
+    const registrant=/CENTRAL INDEX KEY:\s*(\d{1,10})/i.exec(text)?.[1];
+    if(!saved||saved.cik!==r.cik||saved.source_url!==r.url||!saved.published_at||!saved.first_seen_at||
+       !/^(?:8-K|6-K)(?:\/A)?$/.test(saved.form||'')||
+       (saved.source_sha256&&saved.source_sha256!==doc.sha256)||String(Number(registrant))!==r.cik||
+       /ACCESSION NUMBER:\s*([\d-]+)/i.exec(text)?.[1]!==r.accession)throw new Error('Reviewed SEC replay identity mismatch');
+    replays.push({kind:'filing',doc,payload:{cik:r.cik,url:r.url,accession:r.accession,form:saved.form,filed:saved.published_at.slice(0,10),
+     published_at:saved.published_at,first_seen_at:saved.first_seen_at,reviewed_replay}});
+   }else{
+    if(clock(r.published_at)>clock(doc.retrieved_at)||!r.title)throw new Error('Reviewed publisher replay clock missing');
+    verifyArticle(bundle,r);
+    replays.push({kind:'news',doc,payload:{url:r.url,title:r.title,published_at:r.published_at,first_seen_at:now,
+     discovery_path:'publisher_archive_catchup',reviewed_replay}});
+   }
+  }
+ }
  if(input){
   if(input.source!=='prnewswire'||!Array.isArray(input.pages)||!input.pages.length||input.pages.length>120||!Array.isArray(input.gaps)||input.gaps.length>100)throw new Error('Invalid bounded recovery inventory');
   const pages=input.pages.map((p,i)=>{if(p.page!==i+1||p.url!==publisherArchiveURL(input.source,p.page,'2026-11-20'))throw new Error('Recovery pagination is not contiguous');const doc=bundle.read(p.url);if(!doc)throw new Error('Recovery inventory page missing');return {page:p.page,doc,items:publisherInventory(new TextDecoder().decode(doc.bytes),input.source,p.url)};});
@@ -70,14 +96,29 @@ export async function installRecoveryBundle(env,bundle,{now=new Date().toISOStri
   // All hashes, inventory bounds and required bodies validated before any state change.
   const unique=new Map(plans.flatMap(p=>p.used).map(p=>[p.doc.url,p]));for(const p of unique.values())await archive(env,p.doc);
   for(const plan of plans){
-   const items=[];for(const item of plan.items){const job_id='publisher-article:v2:'+digest(item.url);await enqueue(env,'news',{...item,first_seen_at:now,discovery_path:'publisher_archive_catchup',publication_clock:'timestamp',recovery_gap_id:plan.gap.id,recovery_bundle_sha256:bundle.sha256},9,job_id);items.push({...item,job_id});}
+   const items=[];
+   for(const item of plan.items){
+    const job_id='publisher-article:v2:'+digest(item.url);
+    await enqueue(env,'news',{...item,first_seen_at:now,discovery_path:'publisher_archive_catchup',publication_clock:'timestamp',
+     recovery_gap_id:plan.gap.id,recovery_bundle_sha256:bundle.sha256},9,job_id);
+    await env.DB.prepare(`UPDATE rs_jobs SET payload=json_set(payload,'$.recovery_bundle_sha256',?),
+     state='pending',attempts=0,available_at=0,error=NULL,updated_at=?
+     WHERE id=? AND kind='news' AND state IN ('pending','failed')
+      AND json_extract(payload,'$.url')=? AND coalesce(json_extract(payload,'$.recovery_bundle_sha256'),'')<>?`)
+     .bind(bundle.sha256,now,job_id,item.url,bundle.sha256).run();
+    items.push({...item,job_id});
+   }
    const state={version:'public_inventory.v2',page:plan.used.length+1,attempts:0,pages:plan.used.map(p=>({page:p.page,url:p.doc.url,sha256:p.doc.sha256,object_key:'documents/'+p.doc.sha256,newest:p.items[0].published_at,oldest:p.items.at(-1).published_at,count:p.items.length,observed_at:p.doc.retrieved_at})),items,upper_bound_observed:true,inventory_complete:true,coverage_complete:false,status:'awaiting_archived_article_analysis',pending_bodies:items.length,observed_at:now,next_attempt:now,previous_recovery:plan.previous,recovery_bundle_sha256:bundle.sha256};
    await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind('publisher_recovery:'+plan.gap.id,JSON.stringify(state),now).run();
   }
  }
  const reconciliation=await reconcileUnavailableFiling(env,bundle,{now});
- const proof={schema:'reverse_split_recovery_capture_install.v1',installed_at:now,manifest:bundle.manifest,manifest_sha256:bundle.sha256,gaps_still_require_archived_body_jobs:plans.map(p=>p.gap.id),...reconciliation},bytes=encoded(proof);await env.EVIDENCE.put('review/repairs/'+digest(bytes)+'.json',bytes,{httpMetadata:{contentType:'application/json'}});
- env.assertCollectorLease?.();await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(marker,JSON.stringify({at:now,gaps:plans.length,...reconciliation}),now).run();return {installed:true,gaps:plans.length,...reconciliation};
+ for(const {kind,doc,payload} of replays){
+  const id='reviewed-split-replay:'+bundle.sha256+':'+digest(doc.url);
+  await enqueue(env,kind,{...payload,recovery_bundle_sha256:bundle.sha256},9,id);
+ }
+ const proof={schema:'reverse_split_recovery_capture_install.v1',installed_at:now,manifest:bundle.manifest,manifest_sha256:bundle.sha256,gaps_still_require_archived_body_jobs:plans.map(p=>p.gap.id),reviewed_replay_count:replays.length,...reconciliation},bytes=encoded(proof);await env.EVIDENCE.put('review/repairs/'+digest(bytes)+'.json',bytes,{httpMetadata:{contentType:'application/json'}});
+ env.assertCollectorLease?.();await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(marker,JSON.stringify({at:now,gaps:plans.length,replays:replays.length,...reconciliation}),now).run();return {installed:true,gaps:plans.length,replays:replays.length,...reconciliation};
 }
 
 // The operator can deliver a completed immutable capture without another service
@@ -94,10 +135,15 @@ export async function drainRecoveryBodies(env,{maxJobs=4,maximumMs=3000,shouldSt
  const pin=env.recoveryBundle?.sha256;if(!pin)return {jobs:0};const started=Date.now();let jobs=0;
  while(jobs<Math.min(4,Math.max(1,maxJobs))&&Date.now()-started<Math.min(5000,Math.max(1,maximumMs))&&!shouldStop()){
   env.assertCollectorLease?.();const at=Date.now();
-  const urgent=await env.DB.prepare("SELECT id FROM rs_jobs WHERE priority>=10 AND kind IN ('filing','news') AND coalesce(json_extract(payload,'$.first_seen_at'),created_at)>=? AND ((state='pending' AND available_at<=?) OR (state IN ('queued','running') AND lease_until>?)) LIMIT 1").bind(new Date(at-900000).toISOString(),at,at).first();if(urgent)break;
+  const urgent=await env.DB.prepare("SELECT id FROM rs_jobs WHERE priority>=10 AND kind IN ('filing','news') AND coalesce(json_extract(payload,'$.first_seen_at'),created_at)>=? AND ((state='pending' AND available_at<=?) OR (state IN ('queued','running') AND lease_until>?)) LIMIT 1").bind(new Date(at-900000).toISOString(),at,at).first();
   // The same in-process writer and existing token-checked job consumer. Never
   // share the main loop's outbound queue or open a second SQLite writer.
-  const token=crypto.randomUUID(),row=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=(SELECT id FROM rs_jobs WHERE state='pending' AND kind='news' AND priority<10 AND available_at<=? AND json_extract(payload,'$.recovery_bundle_sha256')=? ORDER BY created_at,id LIMIT 1) AND state='pending' RETURNING id").bind(token,at+600000,new Date(at).toISOString(),at,pin).first();if(!row)break;
+  const token=crypto.randomUUID(),row=await env.DB.prepare(`UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=?
+   WHERE id=(SELECT id FROM rs_jobs WHERE state='pending' AND kind IN ('filing','news') AND priority<10 AND available_at<=?
+    AND json_extract(payload,'$.recovery_bundle_sha256')=?
+    AND (?=0 OR json_extract(payload,'$.reviewed_replay') IS NOT NULL)
+    ORDER BY (json_extract(payload,'$.reviewed_replay') IS NOT NULL) DESC,created_at,id LIMIT 1)
+   AND state='pending' RETURNING id`).bind(token,at+600000,new Date(at).toISOString(),at,pin,Number(Boolean(urgent))).first();if(!row)break;
   await consume({messages:[{body:{id:row.id,token},ack(){}}]},{...env,deadline:Date.now()+25000});jobs++;
  }
  return {jobs};
