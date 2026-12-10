@@ -7,12 +7,28 @@ const HASH = /^[a-f0-9]{64}$/;
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,11}$/;
 const CUSIP = /^[A-Z0-9]{8}\d$/;
 const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/gi;
+const SHARE_CLASS = /^(?:class [a-z] )?(?:ordinary|common) shares$/;
+const LISTED_SYMBOL = /\bunder\s+(?:the\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g;
 const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
 const stamp = v => Date.parse(v ?? '');
 const unique = values => [...new Set(values)];
 
 function securityClasses(text) {
   return unique([...text.matchAll(SECURITY)].map(m => m[0].toLowerCase().replace(/\s+/g, ' ').replace(/(?:stock|shares?)$/, 'shares')));
+}
+
+export function listedSplitSymbol(text) {
+  const clauses = plain(text).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/);
+  const symbols = unique(clauses.filter(clause =>
+    /\b(?:ordinary|common)\s+(?:shares?|stock)\b/i.test(clause) &&
+    /post[ -](?:split|(?:share[ -])?consolidation)|split[ -]adjusted/i.test(clause))
+    .flatMap(clause => [...clause.matchAll(LISTED_SYMBOL)].map(match => match[1])));
+  return symbols.length === 1 ? symbols[0] : null;
+}
+
+function continuingWarrantSymbols(text) {
+  return unique([...text.matchAll(/\bwarrants\s+(?:(?:are expected to|will)\s+)?continue trading\s+on\s+(?:the\s+)?Nasdaq\s+under\s+(?:the\s+)?(?:existing|same|current)\s+(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/gi)]
+    .map(match => match[1].toUpperCase()));
 }
 
 function datedTradingClauses(text) {
@@ -46,7 +62,30 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
     source, ticker, cik, published_at: publishedAt, received_at: receivedAt,
     publication_clock: publicationClock,
     security_classes: securityClasses(body), new_cusip: cusips.length === 1 ? cusips[0] : null,
+    split_adjusted_ticker: listedSplitSymbol(text), continuing_warrant_symbols: continuingWarrantSymbols(body),
   };
+}
+
+export function verifiedOrdinarySplitSecurity(event, tickers) {
+  const disclosure = event.issuer_disclosure, source = disclosure?.source;
+  if (!disclosure || event.status !== 'scheduled' || disclosure.status !== 'scheduled' ||
+      event.implementation_conditions?.length || !Number.isFinite(event.ratio) || event.ratio <= 1 ||
+      !disclosure.selected_terms || disclosure.open_conditions || disclosure.contradictory_mechanics ||
+      disclosure.conflicting_trading_dates || disclosure.ratio !== event.ratio ||
+      disclosure.ratio_candidates?.length !== 1 || disclosure.ratio_candidates[0] !== event.ratio ||
+      disclosure.ticker !== event.ticker || disclosure.split_adjusted_ticker !== event.ticker ||
+      !SYMBOL.test(event.ticker ?? '') || disclosure.cik !== event.cik || !/^\d{1,10}$/.test(event.cik ?? '') || !Number(event.cik) ||
+      disclosure.security_classes?.length !== 1 || !SHARE_CLASS.test(disclosure.security_classes[0]) ||
+      !CUSIP.test(disclosure.new_cusip ?? '') || !source?.complete || !HASH.test(source.sha256 ?? '') ||
+      !Array.isArray(disclosure.continuing_warrant_symbols) ||
+      disclosure.continuing_warrant_symbols.includes(event.ticker)) return false;
+  const accession = /^\d{10}-\d{2}-\d{6}$/.test(source.accession ?? '') ? source.accession : null;
+  if (!accession || source.url !== `https://www.sec.gov/Archives/edgar/data/${Number(event.cik)}/${accession.replaceAll('-', '')}/${accession}.txt` ||
+      !event.sources?.some(row => row.url === source.url && row.accession === accession &&
+        row.sha256 === source.sha256 && row.representation === 'complete_submission' &&
+        /^(?:8-K|6-K)(?:\/A)?$/.test(row.form ?? ''))) return false;
+  return Array.isArray(tickers) && tickers.includes(event.ticker) && tickers.every(symbol =>
+    symbol === event.ticker || disclosure.continuing_warrant_symbols.includes(symbol));
 }
 
 export function nasdaqNoticeTerms(html, ticker) {
