@@ -2,6 +2,7 @@ import { privateJson, requireHumanViewer } from "../../../_lib/auth.js";
 
 export const PILOT_STATUS_KEY = "pilot/ny4/status-latest.json";
 const MAX_BYTES = 96_000;
+const MAX_PILOT_TARGET_NOTIONAL = 10_000;
 const orderRef = /^RSLIVE\|[a-f0-9]{20}$/;
 const pick = (value, keys) => Object.fromEntries(keys.split(" ").flatMap(key => {
   const field = value?.[key];
@@ -20,15 +21,16 @@ export function publicPilotStatus(report) {
     || !/^\d{4}-\d{2}-\d{2}$/.test(report.session_day ?? "")
     || !/^U\*\*\*\d{4}$/.test(report.account ?? "")
     || report.client_id !== 60 || report.max_names !== 1
-    || !Number.isFinite(report.target_notional) || report.target_notional <= 0 || report.target_notional > 2500
+    || !Number.isFinite(report.target_notional) || report.target_notional <= 0
+    || report.target_notional > MAX_PILOT_TARGET_NOTIONAL
     || typeof report.armed !== "boolean" || typeof report.host_approved !== "boolean"
   ) return null;
   const ticket = report.ticket;
   return {
-    ...pick(report, "schema observed_at session_day account client_id target_notional max_names armed host_approved arm_reason policy_hash entry_window_seconds claims_directory_present watchdog_unit_present watchdog_state watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
+    ...pick(report, "schema observed_at session_day account client_id target_notional max_names armed host_approved arm_reason policy_hash entry_window_seconds premarket_entry_window_seconds claims_directory_present watchdog_unit_present watchdog_state watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
     feed: pick(report.feed, "fresh receipt_verified generated_at state_at upload_completed_at received_at catalog_count recent_count"),
     evidence: pick(report.evidence, "approved_current borrow_current halt_clear_current ssr_clear_current"),
-    candidates: safeRows(report.candidates, "ticker company published_at first_seen_at first_analysis_at analyzed_at effective_date score result window opens_at entry_deadline outcome reason review_due_at qualified_at", 80),
+    candidates: safeRows(report.candidates, "ticker ticket_id company published_at first_seen_at first_analysis_at analyzed_at effective_date score result window opens_at entry_deadline outcome reason review_due_at qualified_at", 80),
     ...(Array.isArray(report.sources_behind) ? {sources_behind: safeRows(report.sources_behind, "source last_success reason", 30)} : {}),
     ...(Array.isArray(report.watchlist) ? {watchlist: safeRows(report.watchlist, "ticker financial_status financial_period financial_checked_at verified_prior_splits identity_ready", 20)} : {}),
     ...(Array.isArray(report.reconciliation) ? {reconciliation: report.reconciliation.slice(0, 3).map(row => ({

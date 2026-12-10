@@ -128,7 +128,7 @@ def ticket(tmp_path, monkeypatch):
     meta = tmp_path / "operations.meta.json"
     meta.write_text(json.dumps({"publish_receipt": {"publication_id": "test"}}))
 
-    def launch(*, recover_only=False):
+    def launch(*, recover_only=False, ticket_id=name['id']):
         (tmp_path / "evidence.json").write_text(json.dumps(evidence))
         args = ["run", "--once", "--connect-live", "--config", str(tmp_path / "config.json"),
                 "--state", str(state), "--evidence", str(tmp_path / "evidence.json"),
@@ -139,6 +139,8 @@ def ticket(tmp_path, monkeypatch):
             operations_file = tmp_path / "operations.json"
             operations_file.write_text(json.dumps(operations))
             args.extend(("--operations-file", str(operations_file)))
+            if ticket_id is not None:
+                args.extend(("--live-ticket", ticket_id))
         return cli.main(args)
 
     return SimpleNamespace(launch=launch, broker=broker, state=state, meta=meta,
@@ -187,9 +189,65 @@ def test_first_live_ticket_uses_one_connection_and_covers_only_confirmed_shares(
     assert broker.calls.count("connect") == 1
 
 
+@pytest.mark.parametrize(("ceiling", "exit_code"), [(10_000, 0), (10_001, 2)])
+def test_live_ten_thousand_limit_is_checked_before_the_broker(ticket, ceiling, exit_code):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    for key in ("target_notional", "max_name_notional", "max_gross_notional"):
+        config["policy"][key] = ceiling
+    config_path.write_text(json.dumps(config))
+    write_arm(ticket.root.parent / "arm_file", Policy(**config["policy"]))
+
+    assert ticket.launch() == exit_code
+    if exit_code:
+        assert ticket.broker.calls == []
+        assert ticket.broker.sent == []
+    else:
+        sell, cover = ticket.broker.sent
+        ask = ticket.broker.book["ask"]
+        assert sell["shares"] * ask <= 10_000 < (sell["shares"] + 1) * ask
+        assert cover["shares"] == sell["shares"]
+        assert ticket.broker.calls.count("connect") == 1
+
+
+@pytest.mark.parametrize(("ticket_id", "exit_code"), [(None, 2), ("unapproved:other", 0)])
+def test_pilot_requires_the_selected_ticket_even_if_another_is_ready(ticket, ticket_id, exit_code):
+    assert ticket.launch(ticket_id=ticket_id) == exit_code
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
+
+
 def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):
     async def after_preview(conid, shares, price):
         ticket.broker.proof = {**ticket.broker.proof, "ssr": None}
+        return ticket.broker.preview
+
+    monkeypatch.setattr(ticket.broker, "margin", after_preview)
+    assert ticket.launch() == 2
+    assert ticket.broker.calls == ["listener", "connect", "snapshot", "disconnect"]
+    assert ticket.broker.sent == []
+
+
+def test_live_regular_ticket_rechecks_automatic_sec_approval_after_margin(ticket, monkeypatch):
+    candidate = ticket.operations["candidates"][0]
+    accession = "0001104659-26-123456"
+    source = f"https://www.sec.gov/Archives/edgar/data/{candidate['cik']}/{accession.replace('-', '')}/{accession}.txt"
+    day = candidate["action_day"]
+    proof = {
+        "schema": "rs_sec_split_terms.v1", "cik": candidate["cik"], "ticker": candidate["ticker"],
+        "accession": accession, "source_url": source, "source_sha256": candidate["source_sha256"],
+        "legal_effective_date": day, "trading_date": day, "ratio": candidate["ratio"],
+        "new_cusip": "52187K309", "security_class": "common shares",
+        "published_at": candidate["published_at"], "received_at": candidate["first_seen_at"], "captured_at": NOW,
+    }
+    candidate.update(publication_clock="timestamp", effective_date=day, legal_effective_date=day, trading_date=day,
+                     source_urls=[{"url": source, "sha256": candidate["source_sha256"]}], sec_split_terms=proof)
+    ticket.evidence["identities"]["TEST"].update(action_id=candidate["id"], terms_basis="sec_verified",
+                                                 proof={"sec_terms": proof})
+
+    async def after_preview(conid, shares, price):
+        candidate["sec_split_terms"] = None  # A conflicting exchange correction arrived.
+        (ticket.meta.parent / "operations.json").write_text(json.dumps(ticket.operations))
         return ticket.broker.preview
 
     monkeypatch.setattr(ticket.broker, "margin", after_preview)
@@ -220,6 +278,66 @@ def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
     for path in (*ticket.root.rglob("heartbeat.json"), *ticket.root.rglob("book_margin_spx.json")):
         path.write_text(json.dumps({**json.loads(path.read_text()), "ts": now}))
     return candidate
+
+
+@pytest.mark.parametrize(("now", "expected_outcome", "due"), [
+    ("2026-11-18T14:27:00Z", "waiting", "2026-11-18T14:30:00+00:00"),
+    ("2026-11-18T14:56:00Z", "ready", "2026-11-18T15:00:00+00:00"),
+])
+def test_passing_rehearsal_ticket_keeps_review_notice_when_local_checks_pass(ticket, now, expected_outcome, due):
+    candidate = set_opening_case(ticket, now=now)
+    candidate["id"] = "sec:0001493152-26-054122"
+    policy = Policy(premarket_entry_window_seconds=1800)
+    row = candidate_status(candidate, ticket.operations, ticket.evidence, policy, Calendar(), now)
+
+    assert row["outcome"] == expected_outcome
+    assert row["review_due_at"] == due
+    assert row["ticket_id"] == candidate["id"]
+    alert = alert_state({"session_day": "2026-11-18", "candidates": [row], "feed": {"fresh": True}})
+    assert alert == "RS review due within five minutes for TEST. Check SSI Execution for the remaining checks."
+
+
+def configure_extended_opening_window(ticket):
+    config_file = ticket.root.parent / "config.json"
+    config = json.loads(config_file.read_text())
+    config["policy"]["premarket_entry_window_seconds"] = 1800
+    config_file.write_text(json.dumps(config))
+    write_arm(ticket.root.parent / "arm_file", Policy(**config["policy"]))
+
+
+@pytest.mark.parametrize(("now", "expected_orders"), [
+    ("2026-11-18T14:50:00Z", 2),
+    ("2026-11-18T15:00:00Z", 0),
+])
+def test_extended_opening_window_has_an_exclusive_ten_am_cutoff(ticket, now, expected_orders):
+    configure_extended_opening_window(ticket)
+    set_opening_case(ticket, now=now)
+    assert ticket.launch() == 0
+    assert len(ticket.broker.sent) == expected_orders
+    assert ticket.broker.calls.count("connect") == int(bool(expected_orders))
+
+
+def test_extended_opening_window_does_not_change_regular_release_timing():
+    policy = Policy(premarket_entry_window_seconds=1800)
+    regular = signal(published_at="2026-11-18T14:30:00Z", first_seen_at="2026-11-18T14:30:05Z")
+    assert entry_window(regular, Calendar(), policy).deadline.isoformat() == "2026-11-18T14:45:00+00:00"
+    assert policy.digest != Policy().digest
+
+
+def test_three_thirty_cutoff_keeps_the_original_regular_clock_and_short_session_cover_budget():
+    policy = Policy(premarket_entry_window_seconds=21600, entry_cutoff_et="15:30")
+    calendar = Calendar()
+    premarket = signal(published_at="2026-11-18T13:00:00Z", first_seen_at="2026-11-18T13:01:00Z",
+                       publication_clock="timestamp")
+    window = entry_window(premarket, calendar, policy)
+    assert not window.expired("2026-11-18T20:29:59Z")
+    assert window.expired("2026-11-18T20:30:00Z")
+    late = signal(published_at="2026-11-18T20:20:00Z", first_seen_at="2026-11-18T20:21:00Z")
+    assert entry_window(late, calendar, policy).expired("2026-11-18T20:30:00Z")
+    normal = signal(published_at="2026-11-18T18:00:00Z", first_seen_at="2026-11-18T18:01:00Z")
+    assert entry_window(normal, calendar, policy).deadline.isoformat() == "2026-11-18T18:15:00+00:00"
+    early = signal(published_at="2026-11-27T17:45:00Z", first_seen_at="2026-11-27T17:46:00Z")
+    assert entry_window(early, calendar, policy).deadline < safety.timestamp("2026-11-27T18:00:00Z")
 
 
 def test_preopen_research_reaches_the_supervised_ticket_once(ticket):
@@ -293,6 +411,8 @@ def test_opnw_observed_financial_conflict_blocks_its_thursday_open():
     assert at_open["outcome"] == "blocked"
     assert at_open["reason"] == "Filed financial sources conflict"
     assert at_open["entry_deadline"] == "2026-12-03T14:45:00+00:00"
+    before_open = candidate_status(opnw, {}, {}, policy, calendar, "2026-12-03T14:25:00Z")
+    assert before_open["review_due_at"] is None
     late = candidate_status(opnw, {}, {}, policy, calendar, "2026-12-03T14:45:00Z")
     assert late["outcome"] == "expired" and late["reason"] == at_open["reason"]
 

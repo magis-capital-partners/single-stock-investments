@@ -46,6 +46,13 @@ def test_upload_replay_keeps_newer_object_and_rejects_unmasked_account():
         telemetry.checked(json.dumps({**report, "account": "U1234567"}).encode())
 
 
+def test_receiver_accepts_ten_thousand_and_rejects_a_larger_pilot():
+    report = {**sample(datetime.now(timezone.utc)), "target_notional": 10_000}
+    assert telemetry.checked(json.dumps(report).encode())[0]["target_notional"] == 10_000
+    with pytest.raises(ValueError, match="Invalid masked pilot report"):
+        telemetry.checked(json.dumps({**report, "target_notional": 10_001}).encode())
+
+
 def test_slack_transition_uses_only_redacted_text_and_deduplicates(tmp_path):
     now = datetime.now(timezone.utc)
     report = {**sample(now), "watchdog_state": "recovery_required"}
@@ -60,3 +67,48 @@ def test_slack_transition_uses_only_redacted_text_and_deduplicates(tmp_path):
     for _ in range(2):
         telemetry.notify_slack(report, webhook, tmp_path / "last", opener=MemorySlack())
     assert calls == [{"text": "RS pilot needs attention. The NY4 watchdog flagged the local journal."}]
+
+def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_path):
+    start = datetime(2026, 12, 7, 14, 5, tzinfo=timezone.utc)
+    webhook = "https://hooks.slack.com/services/TTEST/BTEST/synthetic"
+    path = tmp_path / "last"
+    calls = []
+
+    class MemorySlack:
+        def open(self, request, timeout):
+            calls.append(json.loads(request.data)["text"])
+            return BytesIO(b"ok")
+
+    def observe(minute, names, *, fresh=True):
+        report = {**sample(start + timedelta(minutes=minute)), "ticket": {},
+                  "feed": {"fresh": fresh}, "sources_behind": [{"source": name} for name in names]}
+        telemetry.notify_slack(report, webhook, path, opener=MemorySlack())
+
+    wires = ["businesswire", "prnewswire"]
+    for minute in range(9):
+        observe(minute, wires + (["sec-8-K"] if minute in {1, 4, 5, 7} else []))
+    assert len(calls) == 1 and "businesswire, prnewswire" in calls[0]
+    observe(9, ["prnewswire"])
+    observe(10, ["prnewswire"], fresh=False)
+    observe(11, wires)
+    assert len(calls) == 2 and "feed is overdue" in calls[1]
+    for minute in range(12, 16):
+        observe(minute, ["prnewswire"])
+    for minute in range(16, 19):
+        observe(minute, wires)
+    assert len(calls) == 3 and "businesswire" in calls[2] and "prnewswire" not in calls[2]
+
+
+def test_legacy_candidate_report_only_alerts_for_a_passing_future_action():
+    now = datetime(2026, 12, 7, 14, 25, tzinfo=timezone.utc)
+    future = {"review_due_at": "2026-12-07T14:30:00Z", "effective_date": "2026-12-18"}
+    report = {**sample(now), "ticket": {}, "candidates": [
+        {**future, "ticker": "BOLD", "result": "needs_review", "score": None},
+        {**future, "ticker": "HAO", "result": "filtered", "score": 25},
+        {**future, "ticker": "LABT", "result": "passes_screen", "score": 80, "effective_date": "2026-12-07"},
+        {**future, "ticker": None, "result": "passes_screen", "score": 80},
+        {**future, "ticker": "YMAT", "result": "needs_review", "score": None},
+    ]}
+    assert telemetry.alert_state(report) is None
+    report["candidates"].append({**future, "ticker": "READY", "result": "passes_screen", "score": 80})
+    assert telemetry.alert_state(report) == "RS review due within five minutes for READY. Check SSI Execution for the remaining checks."

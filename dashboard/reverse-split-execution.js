@@ -100,7 +100,7 @@
     return `${snapshot.feed.fresh === false || lag.length || due.length ? `<ul class="rse-note" role="status">
       ${snapshot.feed.fresh === false ? "<li>Verified Box R feed is overdue.</li>" : ""}
       ${lag.map(row => `<li>${esc(row.source)} needs attention. Last successful check ${date(row.last_success)}.</li>`).join("")}
-      ${due.map(row => `<li>${esc(row.ticker || "Unmapped issuer")} needs review by ${date(row.review_due_at)}. ${esc(row.reason)}</li>`).join("")}
+      ${due.map(row => `<li>${esc(row.ticker || "Unmapped issuer")} needs review by ${date(row.review_due_at)}. ${esc(row.reason)} ${row.ticket_id ? `Ticket <code>${esc(row.ticket_id)}</code>.` : ""}</li>`).join("")}
     </ul>` : ""}
     ${watchlist.length ? table("Watchlist preparation", ["Symbol", "Filed financials", "Prior splits", "Stock references"],
       watchlist.map(row => `<tr><td>${esc(row.ticker)}</td><td>${esc(String(row.financial_status || "Awaiting review").replaceAll("_", " "))}
@@ -127,7 +127,9 @@
     </dl>
     <p class="rse-note">NY4 · ${esc(snapshot.account)} · Client ${count(snapshot.client_id)} · Session ${esc(snapshot.session_day)}</p>
     <ol class="rse-gates" aria-label="Entry checks at the time of the NY4 report">
-      ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting", "Opening window 9:30–9:45 AM ET for qualifying Monday–Thursday premarket releases")}
+      ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting",
+        snapshot.entry_cutoff_et ? `Latest new entry ${snapshot.entry_cutoff_et} ET, earlier on shortened sessions` :
+        `Qualifying Monday–Thursday premarket releases have ${count((snapshot.premarket_entry_window_seconds ?? 900) / 60)} minutes from the open`)}
       ${gate("Approved identity", evidence.approved_current > 0 ? "Evidence" : "Waiting", `${count(evidence.approved_current)} current mappings`)}
       ${gate("Borrow", evidence.borrow_current > 0 ? "Evidence" : "Waiting", `${count(evidence.borrow_current)} current rows`)}
       ${gate("Halt and SSR", evidence.halt_clear_current > 0 && evidence.ssr_clear_current > 0 ? "Evidence" : "Blocked",

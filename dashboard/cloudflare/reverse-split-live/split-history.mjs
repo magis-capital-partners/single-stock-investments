@@ -2,6 +2,23 @@
 // Original history rows are never edited. Reviews apply to new decisions only.
 export const HISTORY_REVIEW_VERSION='completed_split_history.2026-11-10.v1';
 const MONTH='(?:January|February|March|April|May|June|July|August|September|October|November|December)',DATE=MONTH+'\\s+\\d{1,2},?\\s+20\\d{2}',SPLIT='(?:reverse(?:[ -]+(?:stock|share))?[ -]+split|share[ -]+consolidation)';
+const RATIO_TERM = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|[0-9]+(?:\.[0-9]+)?)`;
+// Inline filing tags can leave spaces around the ratio's hyphens.
+const RATIO = RATIO_TERM + String.raw`\s*(?:-\s*(?:for|to)\s*-|:)\s*` + RATIO_TERM;
+
+export function canonicalCik(value) {
+ const cik=String(value??'');
+ return /^\d{1,10}$/.test(cik)&&Number(cik)>0 ? String(Number(cik)) : null;
+}
+
+export function issuerHistoryQuery(cik, beforeDay) {
+ const id=canonicalCik(cik);
+ return {
+  sql:'SELECT payload FROM rs_history WHERE cik IN (?,?) AND effective_date<? ORDER BY effective_date,id',
+  args:[id,id?.padStart(10,'0')??null,beforeDay],
+ };
+}
+
 export function completedSplitEvidence(text,{published_at,filed_on,now=new Date().toISOString()}={}){
  const s=String(text).replace(/\s+/g,' '),found=[];
  // Use the SEC filing's own calendar date. Date-only availability can be the next day.
@@ -12,8 +29,8 @@ export function completedSplitEvidence(text,{published_at,filed_on,now=new Date(
   ['(?:^|[.;] )On ('+DATE+'), the '+SPLIT+' became effective and (?:that )?trading in its common stock[^.;]{0,100}?on a split-adjusted basis began',1],
   // The completion verb must describe the split, not a shareholder meeting.
   [SPLIT+'(?:\\s+(?:that|which))?\\s+(?:was\\s+(?:effected|implemented|completed|effective)|effected|implemented|completed|became effective|took effect)[^.;]{0,75}?('+DATE+')',1],
-  ['(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:[0-9]+(?:-for-|:)[0-9]+\\s+)?'+SPLIT+'[^.;]{0,100}?('+DATE+')',1],
-  ['('+DATE+')[, ]{0,5}(?:the\\s+)?(?:company|we|[A-Z][A-Za-z]+)\\s+(?:had\\s+)?(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:[0-9]+(?:-for-|:)[0-9]+\\s+)?'+SPLIT,1],
+  ['(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:'+RATIO+'\\s+)?'+SPLIT+'[^.;]{0,100}?('+DATE+')',1],
+  ['('+DATE+')[, ]{0,5}(?:the\\s+)?(?:company|we|[A-Z][A-Za-z]+)\\s+(?:had\\s+)?(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:'+RATIO+'\\s+)?'+SPLIT,1],
   ['(?:began|commenced|started)\\s+trading[^.;]{0,110}?(?:'+SPLIT+'[ -]+adjusted\\s+basis|adjusted\\s+basis[^.;]{0,65}?'+SPLIT+')[^.;]{0,45}?('+DATE+')',1],
  ];
  for(const [pattern,group]of patterns)for(const m of s.matchAll(new RegExp(pattern,'gi'))){
@@ -38,7 +55,7 @@ export const REVIEWED_SPLIT_HISTORY=Object.freeze({
 export function reviewedPriorHistory(rows,now=new Date().toISOString()){
  const review=REVIEWED_SPLIT_HISTORY;if(Date.parse(now)<Date.parse(review.reviewed_at))return rows;
  return rows.map(r=>{
-  if(String(r.cik)!==review.cik)return r;
+  if(canonicalCik(r.cik)!==review.cik)return r;
   const rejected=review.excluded.find(x=>x.effective_date===r.effective_date&&x.source_sha256===r.source_sha256);
   if(rejected)return {...r,verified:false,original_verified:r.verified,history_review:{version:review.version,reviewed_at:review.reviewed_at,disposition:'not_a_completed_split',reason:rejected.basis}};
   const action=review.actions.find(x=>[x.effective_date,x.trading_date].includes(r.effective_date)&&x.source_sha256.includes(r.source_sha256));
@@ -56,13 +73,21 @@ export async function queueReviewedHistoryRepair(env,{hash,enqueue}){
  await env.DB.prepare('INSERT OR IGNORE INTO rs_state VALUES(?,?,?)').bind(marker,JSON.stringify({at:new Date().toISOString(),original_object_key:key,target_cik:'1876766',history_view_cik:REVIEWED_SPLIT_HISTORY.cik,historical_decisions_unchanged:true}),new Date().toISOString()).run();
 }
 
-export const WATCHLIST_HISTORY_VERSION='watchlist_completed_history.2026-12-04.v1';
+const PREVIOUS_WATCHLIST_HISTORY_VERSION='watchlist_completed_history.2026-12-04.v1';
+export const WATCHLIST_HISTORY_VERSION='watchlist_completed_history.2026-12-07.v2';
 export const WATCHLIST=Object.freeze([
  {ticker:'APRE',cik:'1781983'}, {ticker:'CIGL',cik:'2001794'}, {ticker:'OPNW',cik:'1104038'},
- {ticker:'MDXH',cik:'1875016'}, {ticker:'YMAT',cik:'1872529'}, {ticker:'CETX',cik:'1435064'},
+ {ticker:'MDXH',cik:'1872529'}, {ticker:'YMAT',cik:'1875016'}, {ticker:'CETX',cik:'1435064'},
+ {ticker:'BOLD',cik:'1782303'},
 ]);
 const WATCHLIST_CIKS=WATCHLIST.map(row=>row.cik);
+const BOLD_HISTORY_FILING = Object.freeze({
+ ticker:'BOLD',cik:'1782303',accession:'0000950170-24-058188',filed_on:'2024-05-13',
+ effective_date:'2024-03-19',ratio:19.5,
+ expected_sha256:'7f6cc16742e6b968c02e17f47de6bf8b081f2b5480da3cbbbf94e9dd03610d69',
+});
 export const WATCHLIST_HISTORY_FILINGS=Object.freeze([
+ BOLD_HISTORY_FILING,
  {ticker:'APRE',cik:'1781983',accession:'0001104659-23-019906',filed_on:'2023-02-13',effective_date:'2023-02-10',ratio:20,expected_sha256:'2a9e826fc15eac3c69a88561217d553d033c2baaa363acf361460f9b2175a303'},
  {ticker:'OPNW',cik:'1104038',accession:'0001214659-22-003917',filed_on:'2022-03-14',effective_date:'2020-06-18',ratio:50,expected_sha256:'7319d9a13921409ec79d5a018778bce3a173d157aaa60161c910da50cdf88a58'},
  {ticker:'CETX',cik:'1435064',accession:'0001493152-19-013047',filed_on:'2019-08-19',effective_date:'2019-06-13',ratio:8,expected_sha256:'de81d5f566506d3dc270eac916635f38161a40f986939d4d4b1c0af19b1a0b40'},
@@ -71,17 +96,19 @@ export const WATCHLIST_HISTORY_FILINGS=Object.freeze([
 export async function queueWatchlistHistoryBackfill(env,{hash,enqueue,dateOnlyAvailable}){
  const marker='repair:'+WATCHLIST_HISTORY_VERSION;
  if(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(marker).first())return;
+ const previous=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind('repair:'+PREVIOUS_WATCHLIST_HISTORY_VERSION).first();
+ const filings=previous?[BOLD_HISTORY_FILING]:WATCHLIST_HISTORY_FILINGS;
  const placeholders=WATCHLIST_CIKS.map(()=>'?').join(',');
  const originals=(await env.DB.prepare('SELECT * FROM rs_history WHERE cik IN ('+placeholders+') ORDER BY cik,effective_date').bind(...WATCHLIST_CIKS).all()).results;
  const at=new Date().toISOString();
- const raw=JSON.stringify({version:WATCHLIST_HISTORY_VERSION,recorded_at:at,watchlist_ciks:WATCHLIST_CIKS,original_history_rows:originals,planned_filings:WATCHLIST_HISTORY_FILINGS,complete_history:false});
+ const raw=JSON.stringify({version:WATCHLIST_HISTORY_VERSION,recorded_at:at,watchlist_ciks:WATCHLIST_CIKS,original_history_rows:originals,planned_filings:filings,complete_history:false});
  const key='review/repairs/'+await hash(raw)+'.json';
  await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
- for(const {ticker,cik,accession,filed_on,effective_date,ratio,expected_sha256} of WATCHLIST_HISTORY_FILINGS){
+ for(const {ticker,cik,accession,filed_on,effective_date,ratio,expected_sha256} of filings){
   const url='https://www.sec.gov/Archives/edgar/data/'+cik+'/'+accession.replaceAll('-','')+'/'+accession+'.txt';
   const payload={cik,accession,filed_on,published_at:dateOnlyAvailable(filed_on),url,expected_sha256,expected_effective_date:effective_date,reviewed_ratio:ratio,repair_version:WATCHLIST_HISTORY_VERSION};
-  await enqueue('history_filing',payload,ticker==='APRE'?14:5,'history-filing-review:'+WATCHLIST_HISTORY_VERSION+':'+accession);
+  await enqueue('history_filing',payload,['APRE','BOLD'].includes(ticker)?14:5,'history-filing-review:'+WATCHLIST_HISTORY_VERSION+':'+accession);
  }
- const receipt=JSON.stringify({at,original_object_key:key,queued:WATCHLIST_HISTORY_FILINGS.length,complete_history:false});
+ const receipt=JSON.stringify({at,original_object_key:key,queued:filings.length,complete_history:false});
  await env.DB.prepare('INSERT OR IGNORE INTO rs_state VALUES(?,?,?)').bind(marker,receipt,at).run();
 }

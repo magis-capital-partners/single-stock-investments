@@ -11,6 +11,9 @@ import sqlite3
 from .safety import PREFIX, SafetyError
 
 
+TERMINAL = {"filled", "cancelled", "rejected"}
+
+
 class Journal:
     def __init__(self, path, policy_hash, prefix=PREFIX):
         if prefix not in ("RSPAPER|", "RSLIVE|"):
@@ -44,7 +47,7 @@ class Journal:
           CREATE TABLE IF NOT EXISTS signals(id TEXT PRIMARY KEY,issuer TEXT,payload TEXT);
           CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,signal_id TEXT,issuer TEXT,
             conid INTEGER,side TEXT,shares INTEGER,limit_price REAL,state TEXT,order_id INTEGER,
-            perm_id INTEGER,filled INTEGER DEFAULT 0,payload TEXT);
+            perm_id INTEGER,filled INTEGER DEFAULT 0,payload TEXT,terminal_at TEXT);
           CREATE TABLE IF NOT EXISTS fills(exec_id TEXT PRIMARY KEY,ref TEXT,shares INTEGER,
             price REAL,at TEXT,commission REAL);
           CREATE TABLE IF NOT EXISTS positions(signal_id TEXT PRIMARY KEY,issuer TEXT,
@@ -78,6 +81,9 @@ class Journal:
             self.close()
             raise SafetyError("journal belongs to another order namespace")
         self.set("order_prefix", prefix)
+        if "terminal_at" not in {row["name"] for row in self.db.execute("PRAGMA table_info(orders)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE orders ADD COLUMN terminal_at TEXT")
 
     def get(self, key, default=None):
         row = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
@@ -109,16 +115,24 @@ class Journal:
             )
 
     def intent(self, signal, side, shares, limit_price, at, decision_quote=None, recorded_at=None):
-        # One entry and at most one unresolved cover per signal. A new cover gets
-        # an explicit sequence only after the prior one is proven terminal.
+        # Unclipped entries get one attempt. Clips and covers require the previous order to be terminal.
         previous = [
             x
             for x in self.rows("orders")
             if x["signal_id"] == signal["id"] and x["side"] == side
         ]
         if side == "SELL" and previous:
-            raise SafetyError("entry already attempted")
-        if any(x["state"] not in ("filled", "cancelled", "rejected") for x in previous):
+            parent = self.db.execute("SELECT payload FROM signals WHERE id=?", (signal["id"],)).fetchone()
+            plan = json.loads(parent["payload"]).get("entry_plan") if parent else None
+            if not plan or signal.get("entry_plan") != plan:
+                raise SafetyError("entry already attempted")
+            if len(previous) >= plan["max_clips"] or any(x["state"] == "rejected" for x in previous):
+                raise SafetyError("entry clip plan is closed")
+            if self.get("clip_stop:" + signal["id"]) or self.db.execute(
+                "SELECT 1 FROM orders WHERE signal_id=? AND side='BUY'", (signal["id"],)
+            ).fetchone():
+                raise SafetyError("entry clip plan is closed")
+        if any(x["state"] not in TERMINAL for x in previous):
             raise SafetyError("order outcome unresolved")
         ref = (
             self.prefix
@@ -129,6 +143,8 @@ class Journal:
         payload = {"at": at, "signal": signal, "paper_only": self.prefix == PREFIX}
         if recorded_at is not None:
             payload["intent_recorded_at"] = recorded_at
+        if side == "SELL" and signal.get("entry_plan"):
+            payload["clip_number"] = len(previous) + 1
         with self.db:
             self.db.execute(
                 "INSERT OR IGNORE INTO signals VALUES(?,?,?)",
@@ -169,8 +185,17 @@ class Journal:
             self.db.execute("UPDATE orders SET state='uncertain'WHERE ref=?", (ref,))
         self.event(at, "submission_uncertain", {"ref": ref})
 
+    def reconcile_order(self, ref, state, order_id, perm_id, observed_at):
+        terminal_at = observed_at if state in TERMINAL else None
+        with self.db:
+            self.db.execute(
+                """UPDATE orders SET terminal_at=CASE WHEN state=? THEN COALESCE(terminal_at,?) ELSE ? END,
+                   state=?,order_id=?,perm_id=? WHERE ref=?""",
+                (state, terminal_at, terminal_at, state, order_id, perm_id, ref),
+            )
+
     def fill(self, ref, exec_id, shares, price, at, commission, commission_source="unknown",
-             quote_observation=None):
+             quote_observation=None, *, observed_at=None):
         order = self.db.execute("SELECT *FROM orders WHERE ref=?", (ref,)).fetchone()
         if not order:
             raise SafetyError("foreign fill")
@@ -213,6 +238,12 @@ class Journal:
             if order["side"] == "SELL"
             else pos["entry_price"]
         )
+        if signal.get("entry_plan") and order["side"] == "SELL":
+            previous = json.loads(pos["payload"]) if old_shares else {}
+            incremental_margin = signal["entry_maintenance_margin"] if not order["filled"] else 0
+            signal["entry_maintenance_margin"] = previous.get("entry_maintenance_margin", 0) + incremental_margin
+            signal["entry_borrow_apr"] = max(previous.get("entry_borrow_apr", 0), signal["entry_borrow_apr"])
+        outcome_at = observed_at or at
         with self.db:
             self._execution_quote(ref, "fill_observed", quote_observation, exec_id)
             self.db.execute(
@@ -220,8 +251,9 @@ class Journal:
                 (exec_id, ref, shares, price, at, commission, commission_source),
             )
             self.db.execute(
-                "UPDATE orders SET filled=filled+?,state=CASE WHEN filled+?=shares THEN 'filled' ELSE 'working' END WHERE ref=?",
-                (shares, shares, ref),
+                """UPDATE orders SET filled=filled+?,state=CASE WHEN filled+?=shares THEN 'filled' ELSE 'working' END,
+                   terminal_at=CASE WHEN filled+?=shares THEN ? ELSE NULL END WHERE ref=?""",
+                (shares, shares, shares, outcome_at, ref),
             )
             self.db.execute(
                 "INSERT OR REPLACE INTO positions VALUES(?,?,?,?,?,?,?,?)",

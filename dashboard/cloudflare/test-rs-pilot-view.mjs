@@ -45,6 +45,14 @@ test("a missing or foreign report cannot look like verified live status", async 
   assert.equal((await setup({...report, client_id: 17}).request("owner")).status, 503);
 });
 
+test("the owner can see a $10,000 pilot report and the route rejects a higher cap", async () => {
+  const approved = {...report, target_notional: 10_000};
+  const response = await setup(approved).request("owner");
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).snapshot.target_notional, 10_000);
+  assert.equal((await setup({...approved, target_notional: 10_001}).request("owner")).status, 503);
+});
+
 test("publisher credentials, broker account numbers and paper refs are omitted", async () => {
   const body = {
     ...report, signer_key: "secret",
@@ -62,12 +70,14 @@ test("publisher credentials, broker account numbers and paper refs are omitted",
 });
 
 test("the owner can retrieve a dated review with candidate clocks and blockers", async () => {
-  const review = {...report, post_close_review: true, candidates: [{ticker:"OPNW",outcome:"blocked",
-    first_analysis_at:"2026-12-02T13:01:58Z",entry_deadline:"2026-12-02T14:45:00Z",reason:"Filed financial sources conflict"}]};
+  const review = {...report, premarket_entry_window_seconds:1800, post_close_review: true,
+    candidates: [{ticker:"OPNW",ticket_id:"sec:0001214659-26-015043",outcome:"blocked",
+      first_analysis_at:"2026-12-02T13:01:58Z",entry_deadline:"2026-12-02T15:00:00Z",reason:"Filed financial sources conflict"}]};
   const {calls,request} = setup(review,"?day=2026-12-02");
   assert.equal((await request("reader")).status,403);
   const result = await (await request("owner")).json();
   assert.deepEqual(result.snapshot.candidates,review.candidates);
+  assert.equal(result.snapshot.premarket_entry_window_seconds,1800);
   assert.deepEqual(calls,["pilot/ny4/daily/2026-12-02.json"]);
   assert.equal((await setup(review,"?day=2026-12-03").request("owner")).status,503);
 });

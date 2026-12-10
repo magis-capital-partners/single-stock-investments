@@ -26,6 +26,8 @@ What stays a decision (``terms_mode``, owner's call; default ``owner_review``):
 * ``box_r_auto`` accepts Box R's own extraction: ``status: scheduled``, both
   announcement and repeat checks pass, no implementation conditions, and a
   single-valued ``ratio`` in the candidate.
+* ``sec_verified`` additionally requires Box R's source-bound complete SEC
+  filing proof. A conflicting exchange notice withdraws that proof.
 
 Every row the producer writes is new dated evidence. A row whose content is
 unchanged keeps its first ``at``, so ``at`` truthfully says when the mapping
@@ -53,6 +55,7 @@ import re
 
 from _system.trading.rs_paper_executor.pilot_timing import entry_window
 from _system.trading.rs_paper_executor.policy import Policy
+from _system.trading.rs_paper_executor.sec_split_terms import SEC_TERMS_BASIS, verified_sec_terms
 from _system.trading.rs_paper_executor.safety import (
     PROTECTED_SYMBOLS,
     SafetyError,
@@ -63,7 +66,7 @@ from .sources import ET_ZONE, IBKR_FTP_URL, SYMBOL, security_class
 from .store import canonical, sha256_bytes
 
 VERSION = "rs_identity_producer.v1"
-TERMS_MODES = ("owner_review", "box_r_auto")
+TERMS_MODES = ("owner_review", "box_r_auto", SEC_TERMS_BASIS)
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -209,7 +212,7 @@ def watchlist_identity_status(operations, refs):
 
 
 def build_identities(operations, refs, reviews, now, *, terms_mode, previous=None,
-                     lookback_seconds=3600, opening_calendar=None):
+                     lookback_seconds=3600, opening_calendar=None, opening_policy=None):
     """Return ``(rows, report)``: rows keyed by ticker for the evidence file."""
     if terms_mode not in TERMS_MODES:
         raise SafetyError("unknown terms mode")
@@ -222,7 +225,7 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         reverse=True,  # one row per ticker: the newest candidate wins
     )
     duplicates = duplicate_records(candidates)
-    opening_policy = Policy()
+    opening_policy = opening_policy or Policy()
     for candidate in candidates:
         ticker = candidate.get("ticker")
         if not isinstance(ticker, str) or not SYMBOL.fullmatch(ticker):
@@ -276,9 +279,23 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
             "conditions_resolved": box_ok,
         }
         review = reviews.match(candidate) if reviews is not None else None
+        sec_terms = None
         opening_sources = (candidate.get("opening_research") or {}).get("source_sha256s") or []
         primary_source = next((digest for digest in opening_sources if digest in sources), sources[0])
-        if review is not None:
+        if terms_mode == SEC_TERMS_BASIS:
+            review = None
+            sec_terms = verified_sec_terms(candidate, now)
+            terms, basis = {**proposed, "conditions_resolved": box_ok and sec_terms is not None}, SEC_TERMS_BASIS
+            if sec_terms is None:
+                refusals.append("verified_sec_split_terms_required")
+            else:
+                primary_source = sec_terms["source_sha256"]
+                share_class = re.match(r"class [a-z]\b", sec_terms["security_class"])
+                if share_class and not re.search(r"\b" + share_class[0] + r"\b", fields.get("security_name", ""), re.I):
+                    refusals.append("sec_share_class_differs_from_listing")
+            if not box_ok:
+                refusals.append("box_r_checks_or_conditions_open")
+        elif review is not None:
             terms, basis = (
                 {
                     "ratio": review["ratio"],
@@ -314,6 +331,8 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
             "terms_basis": basis,
             "review": review,
         }
+        if sec_terms is not None:
+            proof["sec_terms"] = sec_terms
         proof_sha = sha256_bytes(canonical(proof).encode())
         row = {
             "cik": candidate.get("cik"),

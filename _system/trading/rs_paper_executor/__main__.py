@@ -2,7 +2,8 @@
 
 Paper connects only with --connect-paper. The live endpoint (the shared NY4
 Gateway, registered reverse-split client) connects only with --connect-live.
-Use --shadow for a zero-order session. Live entries require a valid owner arm.
+Use --shadow to observe local evidence. A live rehearsal additionally needs one
+explicit --shadow-ticket and --connect-live. Live entries require an owner arm and --live-ticket.
 """
 
 from __future__ import annotations
@@ -136,7 +137,8 @@ def account_guards(config, endpoint, policy):
 
 
 async def run(args, endpoint, policy, config):
-    if endpoint.live and not args.connect_live:
+    policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
+    if endpoint.live and not args.connect_live and (not args.shadow or args.shadow_ticket):
         raise SafetyError("--connect-live is required; no connection was opened")
     if not endpoint.live and not args.connect_paper:
         raise SafetyError("--connect-paper is required; no connection was opened")
@@ -217,11 +219,12 @@ async def run(args, endpoint, policy, config):
             book=book,
         )
         if role == "shadow":
-            await run_shadow(executor, args.operations_file, with_context, once=args.once)
+            await run_shadow(executor, args.operations_file, with_context, once=args.once,
+                             ticket_id=args.shadow_ticket)
             return
         if role == "live":
             await run_pilot(
-                executor, args.operations_file, with_context, once=args.once,
+                executor, args.operations_file, with_context, ticket_id=args.live_ticket,
                 recover_only=args.recover_only,
             )
             return
@@ -292,10 +295,10 @@ async def run(args, endpoint, policy, config):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["preflight", "run", "status", "probe", "integration-test",
-                                            "shadow-report", "operations-check",
+                                            "shadow-report", "borrow-budget-report", "operations-check",
                                             "operations-fetch", "operations-cadence",
                                             "claims-init"])
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config")
     parser.add_argument(
         "--state",
         default=str(Path.home() / ".local/state/rs-paper-executor/state.sqlite"),
@@ -330,8 +333,12 @@ def main(argv=None):
     )
     parser.add_argument(
         "--shadow", action="store_true",
-        help="run (live): a dedicated shadow journal that never transmits an entry",
+        help="run (live): record local evidence in the zero-order shadow journal",
     )
+    parser.add_argument("--shadow-ticket", metavar="CANDIDATE_ID",
+                        help="run: one authorized no-order brokerage check")
+    parser.add_argument("--live-ticket", metavar="CANDIDATE_ID",
+                        help="run: the owner-approved candidate for one live attempt")
     parser.add_argument(
         "--recover-only", action="store_true",
         help="run (live): reconcile, cancel or cover the existing RS ticket only",
@@ -356,16 +363,36 @@ def main(argv=None):
         help="operator acknowledgement after proven recovery",
     )
     args = parser.parse_args(argv)
+    if args.command != "borrow-budget-report" and not args.config:
+        parser.error("--config is required for this command")
     try:
+        if args.command == "borrow-budget-report":
+            from .borrow_budget import report as borrow_budget_report
+
+            print(json.dumps(borrow_budget_report(args.state), indent=2))
+            return 0
         config = read_json(args.config)
         endpoint = endpoint_from_config(config["endpoint"])
+        if args.shadow_ticket is not None and (
+            not args.shadow_ticket or args.command != "run" or not endpoint.live
+            or not args.shadow or not args.once or not args.connect_live
+        ):
+            raise SafetyError("--shadow-ticket requires a live run with --shadow --once --connect-live")
+        if args.live_ticket is not None and (
+            not args.live_ticket or args.command != "run" or not endpoint.live or args.shadow
+            or not args.once or not args.connect_live or args.recover_only
+        ):
+            raise SafetyError("--live-ticket requires an armed live run with --once --connect-live")
         if args.recover_only and (args.command != "run" or not endpoint.live or args.shadow):
             raise SafetyError("--recover-only requires a live run on the existing ticket journal")
         check_live_config(config, endpoint)
         policy = Policy(**config["policy"]).validate()
+        if endpoint.live and policy.entry_clip_notional is not None:
+            raise SafetyError("clipped entries require the paper executor")
         if args.publish_paper_dashboard and args.command != "integration-test":
             raise SafetyError("--publish-paper-dashboard requires integration-test")
         if args.command == "preflight":
+            policy.require_quote_capacity(PaperIBKR.MAX_DATA_LINES)
             report = {
                 "paper_only": not endpoint.live,
                 "live_orders_allowed": False,

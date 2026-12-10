@@ -22,6 +22,7 @@ import {compressCheckpoint} from './checkpoint-codec.mjs';
 export const OPERATIONS_KEY='collector-dashboard/operations.json';
 export const OPERATIONS_STAGING_KEY='collector-dashboard/operations-upload.json.gz';
 const MARKER='snapshot:operations.json',encoder=new TextEncoder();
+const PUBLICATION_WRITE_TIMEOUT_MS=15_000;
 export const operationsDigest=text=>createHash('sha256').update(text).digest('hex');
 export const operationsText=(value,stateAt)=>JSON.stringify({...value,state_at:stateAt});
 const clockOf=value=>{const ms=Date.parse(value);if(!Number.isFinite(ms))throw new Error('Operations publication requires ISO state and generation times');return ms;};
@@ -86,7 +87,7 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
         const remaining=()=>maxStateAgeMs-(clock()-state);
         const write=async(key,body,contentType)=>{
           env.assertCollectorLease?.();
-          const budget=Math.min(15000,remaining());
+          const budget=Math.min(PUBLICATION_WRITE_TIMEOUT_MS,remaining());
           if(budget<=0)throw new Error('Operations publication freshness budget expired');
           await env.EVIDENCE.put(key,body,{httpMetadata:{contentType},urgent:true,signal:AbortSignal.timeout(budget)});
         };
@@ -115,7 +116,12 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
         // Preserve the existing report key and JSON format. A reader can only
         // see these new bytes after the corresponding receipt is durable.
         try{
-          await write(OPERATIONS_KEY,bytes,'application/json');
+          await write(OPERATIONS_KEY,bytes,'application/json').catch(error=>{
+            if(error.name!=='TimeoutError'||remaining()<PUBLICATION_WRITE_TIMEOUT_MS)throw error;
+            // The receipt already exists. Retry only visibility, with the exact same bytes.
+            record({event:'publication_visibility_retry',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name});
+            return write(OPERATIONS_KEY,bytes,'application/json');
+          });
         }catch(error){record({event:'publication_visibility_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name});throw error;}
         const visibleAt=clock();
         record({event:'publication_visible',at:new Date(visibleAt).toISOString(),publication_id:id,report_sha256:reportHash,state_age_at_visibility_ack_seconds:(visibleAt-state)/1000});

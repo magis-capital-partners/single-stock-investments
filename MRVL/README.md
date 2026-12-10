@@ -1,10 +1,11 @@
-# Marvell Technology (MRVL)
+# Marvell Technology, Inc.  (MRVL)  (CIK 0001835632) contingent / CVR candidate (MRVL)
 
-**Ticker:** MRVL | **Market:** US
-**Last updated:** 2026-07-10
+**Ticker:** MRVL | **Market:** US  
+**Last updated:** 2026-12-08  
+**Stage:** pre-close stub (discovery)
 
-## Download
+## Next actions
 
-```powershell
-python MRVL/investor-documents/download_mrvl_investor_docs.py
-```
+1. Pull merger 8-K / DEFM14A / CVR agreement into `investor-documents/sec/`.
+2. Fill `research/cvr_terms.json` (set `stub=false`, `terms_complete=true`).
+3. Nightly sync will sleeve onto the CVRs filter.

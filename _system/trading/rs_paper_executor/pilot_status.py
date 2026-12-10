@@ -114,6 +114,9 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         "first_analysis_at": row.get("first_analysis_at") or row.get("analyzed_at"), "analyzed_at": row.get("analyzed_at"),
         "effective_date": row.get("effective_date"), "score": financials.get("score"), "result": row.get("result"),
     }
+    ticket_id = row.get("id")
+    if isinstance(ticket_id, str) and re.fullmatch(r"(?:sec:\d{10}-\d{2}-\d{6}|news:[a-f0-9]{64})", ticket_id):
+        item["ticket_id"] = ticket_id
     try:
         window = entry_window(row, calendar, policy)
     except ValueError as exc:
@@ -126,7 +129,8 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
             return {**item, "outcome": "blocked", "reason": attempt["block_reason"], "qualified_at": attempt.get("at")}
         return {**item, "outcome": "qualified", "reason": "Reached the supervised ticket checks", "qualified_at": attempt.get("at")}
 
-    reason = opening_research_blocker(row, window, now) if window.kind == "premarket" else None
+    opening_blocker = opening_research_blocker(row, window, now) if window.kind == "premarket" else None
+    reason = opening_blocker
     if not reason and (financials.get("status") == "financial_source_conflict"
                        or (row.get("checks") or {}).get("fundamentals", {}).get("reason") == "financial_source_conflict"):
         reason = "Filed financial sources conflict"
@@ -153,13 +157,23 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = str(exc)[:140]
 
+    alert_due = window.opens_at if window.kind == "premarket" and at < window.opens_at else window.deadline
+    checks = row.get("checks") or {}
+    score = financials.get("score")
+    review_due = (
+        row.get("ticker") and row.get("status") == "scheduled" and not row.get("implementation_conditions")
+        and (row.get("effective_date") or "") > et_day(now)
+        and row.get("result") == "passes_screen" and type(score) in (int, float) and 60 <= score <= 100
+        and all(checks.get(key, {}).get("state") == "pass" for key in ("announcement", "repeat", "fundamentals"))
+        and not row.get("metadata_error") and not opening_blocker
+        and at <= alert_due <= at + timedelta(minutes=5)
+    )
+    item["review_due_at"] = alert_due.isoformat() if review_due else None
     if reason:
-        alert_due = window.opens_at if window.kind == "premarket" and at < window.opens_at else window.deadline
-        return {**item, "outcome": "blocked", "reason": reason,
-                "review_due_at": alert_due.isoformat() if at <= alert_due <= at + timedelta(minutes=5) else None}
+        return {**item, "outcome": "blocked", "reason": reason}
     if at < window.opens_at:
         return {**item, "outcome": "waiting", "reason": "Awaiting the scheduled entry window"}
-    return {**item, "outcome": "ready", "reason": "Local checks passed. Live quotes and account checks follow supervision."}
+    return {**item, "outcome": "ready", "reason": "Local checks passed. Supervised borrow and margin checks are pending."}
 
 
 def source_lag(operations, now):
@@ -168,9 +182,20 @@ def source_lag(operations, now):
     discovery = operations.get("split_discovery") or {}
     sources.extend((name, row or {}, 180) for name, row in (discovery.get("exchange") or {}).items())
     sources.extend((row.get("ticker") + " newsroom", row, 240) for row in discovery.get("newsrooms") or [] if row.get("ticker"))
-    return [{"source": name, "last_success": row.get("last_success"), "reason": "Source check overdue or degraded"}
-            for name, row, budget in sources if name and (not current(row.get("last_success"), now, budget)
-                or row.get("status") in ("degraded", "error", "unavailable", "backoff") or row.get("coverage_gap"))]
+    lag = []
+    for name, row, budget in sources:
+        if not name:
+            continue
+        if row.get("status") in ("degraded", "error", "unavailable", "backoff"):
+            reason = "Latest source check failed"
+        elif not current(row.get("last_success"), now, budget):
+            reason = "Source check overdue"
+        elif row.get("coverage_gap"):
+            reason = "Source reachable; earlier announcement coverage is incomplete"
+        else:
+            continue
+        lag.append({"source": name, "last_success": row.get("last_success"), "reason": reason})
+    return lag
 
 
 def snapshot(config_path, operations_file, evidence_path, state_path, now):
@@ -250,6 +275,8 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
         "max_names": policy.max_names, "armed": armed and approved_host, "host_approved": approved_host,
         "arm_reason": arm_reason, "policy_hash": policy.digest,
         "entry_window_seconds": policy.entry_window_seconds,
+        "premarket_entry_window_seconds": policy.opening_window_seconds,
+        "entry_cutoff_et": policy.entry_cutoff_et,
         "feed": {"fresh": feed_fresh, "receipt_verified": bool(receipt),
                  "generated_at": operations.get("generated_at"), "state_at": operations.get("state_at"),
                  "upload_completed_at": receipt.get("upload_completed_at"), "received_at": meta.get("received_at"),

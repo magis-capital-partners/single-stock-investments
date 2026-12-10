@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _system.trading.rs_paper_executor.borrow_budget import project, report
 from _system.trading.rs_paper_executor.engine import Executor
 from _system.trading.rs_paper_executor.ibkr import (
     PaperIBKR,
@@ -662,6 +663,73 @@ def test_decision_time_inputs_are_saved_before_submit(setup):
     assert saved["entry_evidence"]["borrow"]["apr"] == 0.5
 
 
+@pytest.mark.parametrize("bid, ask, expected", [(10, 10.01, "would_take"), (0.25, 0.251, "would_skip")])
+def test_borrow_shadow_records_decision_without_changing_order(setup, tmp_path, bid, ask, expected):
+    e, j, b = setup
+    b.book.update(bid=bid, ask=ask)
+    b.loan["available_shares"] = 137
+    run(e.enter(signal(), b.snap, NOW))
+    assert [(o["side"], o["shares"], o["limit"]) for o in b.sent] == [("SELL", 137, bid)]
+    read = lambda: report(tmp_path / "paper.sqlite")
+    before = read()
+    row = before["entries"][0]["projection"]
+    assert (row["decision"], row["shares"], row["calendar_days"]) == (expected, 137, 6)
+    assert (row["entry_settlement"], row["projected_loan_return"]) == ("2026-11-19", "2026-11-25")
+    assert before["paper_on_scored_entries"]["filled_entries"] == 0
+    b.execute(shares=80)
+    run(e.reconcile(NOW))
+    run(e.reconcile(NOW))
+    partial = read()
+    assert len(partial["entries"]) == 1 and partial["entries"][0]["sold"] == 80
+    assert partial["paper_on_scored_entries"]["open_positions"] == 1
+    assert partial["shadow_on_same_entries"]["filled_entries"] == int(expected == "would_take")
+    b.execute(shares=57, exec_id="short2")
+    run(e.reconcile(NOW))
+    j.set("kill", True)
+    run(e.protect(b.snap, NOW))
+    b.execute(index=1, exec_id="cover")
+    run(e.reconcile(NOW))
+    closed = read()
+    assert closed["paper_on_scored_entries"]["closed_trades"] == 1
+    assert closed["shadow_on_same_entries"]["closed_trades"] == int(expected == "would_take")
+    costs = closed["entries"][0]
+    assert costs["closed_pnl_less_projected_borrow"] == pytest.approx(
+        costs["closed_pnl_after_recorded_commissions_before_borrow"] - row["projected_borrow"], abs=0.011)
+
+
+def test_borrow_shadow_boundary_and_settlement_days():
+    cal = Calendar()
+    def estimate(entry, cover, apr=0.72):
+        return project(cal, entry, cover, 137, 0.10, apr, entry)
+
+    assert estimate(NOW, NOW)["decision"] == "would_take"  # exactly 2% with a one-day minimum
+    assert estimate(NOW, NOW, 0.720001)["decision"] == "would_skip"
+    assert estimate("2026-11-24T16:00:00Z", "2026-11-25T20:59:00Z")["calendar_days"] == 2
+    weekend = estimate("2026-11-19T16:00:00Z", "2026-11-20T20:59:00Z")
+    assert weekend["calendar_days"] == 3
+    vets = estimate("2026-11-09T16:00:00Z", "2026-11-10T20:59:00Z")
+    assert vets["projected_loan_return"] == "2026-11-12"
+    assert estimate(NOW, cal.rows[-1]["open"])["decision"] == "unknown"
+
+
+def test_borrow_shadow_missing_coverage_and_legacy_journal(setup, tmp_path):
+    from _system.trading.rs_paper_executor.__main__ import main
+
+    e, j, b = setup
+    e.calendar.rows = [r for r in e.calendar.rows if r["day"] <= "2026-11-24"]
+    run(e.enter(signal(), b.snap, NOW))
+    assert len(b.sent) == 1
+    # Old intents and mechanics controls can coexist with prospectively scored orders.
+    for identifier in ("legacy", "synthetic-control:stage6"):
+        j.intent(signal(id=identifier, conid=1001), "SELL", 1, 10, NOW)
+    path = tmp_path / "paper.sqlite"
+    result = report(path)
+    assert result["decision_counts"] == dict(would_take=0, would_skip=0, unknown=1,
+                                            unclassified=1, synthetic_excluded=1)
+    assert result["paper_on_scored_entries"]["entry_intents"] == 0
+    assert main(["borrow-budget-report", "--state", str(path)]) == 0
+
+
 def test_recovery_imports_broker_fill_without_a_second_submission(tmp_path):
     p = Policy(spx_reserve=1_000_000, cash_buffer=100_000, daily_loss_limit=2500)
     file = tmp_path / "recovery.sqlite"
@@ -1156,3 +1224,235 @@ def test_inactive_status_is_not_proof_of_rejection():
         orderStatus=SimpleNamespace(status="Inactive", filled=0, permId=101),
     )
     assert PaperIBKR.order_row(trade)["state"] == "uncertain"
+
+
+def clipped_policy(**overrides):
+    return Policy(**{
+        "target_notional": 5000, "max_name_notional": 5000, "max_gross_notional": 50000,
+        "max_names": 10, "spx_reserve": 1_000_000, "cash_buffer": 100_000,
+        "daily_loss_limit": 2500, "entry_clip_notional": 1000, "max_orders_per_session": 60,
+        **overrides,
+    })
+
+
+class ClipBroker(Broker):
+    max_data_lines = 10
+
+    def __init__(self):
+        super().__init__()
+        self.book["ask"] = self.book["bid"]
+
+    async def qualify(self, proposal):
+        return {**await super().qualify(proposal), "conid": proposal["expected_conid"]}
+
+    async def quote(self, conid):
+        return {**await super().quote(conid), "conid": conid}
+
+    async def eligibility(self, conid):
+        return {**await super().eligibility(conid), "conid": conid}
+
+    async def borrow(self, conid):
+        return {**await super().borrow(conid), "conid": conid}
+
+    def execute(self, index=0, shares=None, exec_id="fill1"):
+        conid = self.snap["orders"][index]["conid"]
+        first_position = self.snap["positions"].get(1001, 0)
+        super().execute(index, shares, exec_id)
+        if conid != 1001:
+            delta = self.snap["positions"][1001] - first_position
+            self.snap["positions"][1001] = first_position
+            self.snap["positions"][conid] = self.snap["positions"].get(conid, 0) + delta
+
+    def advance(self, second, *, bid_size=None, ask=None):
+        self.clock = (datetime.fromisoformat(NOW) + timedelta(seconds=second)).isoformat()
+        self.book.update({key: self.clock for key in ("bid_at", "ask_at", "bid_size_at", "ask_size_at")})
+        if bid_size is not None:
+            self.book["bid_size"] = bid_size
+        if ask is not None:
+            self.book["ask"] = ask
+        for record in (self.snap, self.proof, self.loan, self.preview):
+            record["at"] = self.clock
+
+
+@pytest.fixture
+def clipped_setup(tmp_path):
+    policy = clipped_policy()
+    broker = ClipBroker()
+    endpoint = PaperEndpoint("DU000000", 171, 4002)
+    journal = Journal(tmp_path / "clips.sqlite", policy.digest)
+    engine = Executor(endpoint, policy, journal, broker)
+    yield engine, journal, broker
+    journal.close()
+
+
+def test_clipped_policy_preserves_the_legacy_hash_and_checks_quote_capacity(tmp_path):
+    assert Policy().digest == "dd3f3e9c53134c2ced49eada620990f70d37ef8c5e154fb59cbc3b83a7c3dcc1"
+    with pytest.raises(SafetyError, match="portfolio limit"):
+        clipped_policy(entry_clip_notional=None).validate()
+    policy = clipped_policy().validate()
+    broker = ClipBroker()
+    broker.max_data_lines = 8
+    journal = Journal(tmp_path / "clips.sqlite", policy.digest)
+    try:
+        with pytest.raises(SafetyError, match="10 protected quote lines"):
+            Executor(PaperEndpoint("DU000000", 171, 4002), policy, journal, broker)
+        assert broker.sent == []
+    finally:
+        journal.close()
+
+
+def test_clips_wait_for_cancel_confirmation_cooldown_and_new_depth(clipped_setup):
+    engine, journal, broker = clipped_setup
+    proposal = signal()
+    run(engine.tick([proposal], broker.now()))
+    assert [order["shares"] for order in broker.sent] == [100]
+    broker.advance(1)
+    broker.execute(shares=80)
+    broker.advance(31, bid_size=11000)
+    run(engine.tick([proposal], broker.now()))
+    assert len(broker.cancelled) == 1 and len(broker.sent) == 1
+    assert journal.rows("positions")[0]["shares"] == 80
+    broker.advance(35, bid_size=11000)
+    broker.snap["orders"][0]["state"] = "cancelled"
+    run(engine.tick([proposal], broker.now()))
+    assert journal.rows("orders")[0]["terminal_at"] == broker.now()
+    broker.advance(54, bid_size=11000)
+    run(engine.tick([proposal], broker.now()))
+    assert len(broker.sent) == 1
+    broker.advance(55, bid_size=10000)
+    run(engine.tick([proposal], broker.now()))
+    assert len(broker.sent) == 1
+    broker.advance(56, bid_size=11000)
+    run(engine.tick([proposal], broker.now()))
+    assert [order["shares"] for order in broker.sent] == [100, 100]
+    assert len(journal.rows("signals")) == 1
+    assert [json.loads(order["payload"])["clip_number"] for order in journal.rows("orders")] == [1, 2]
+    broker.advance(57)
+    broker.execute(index=1, exec_id="fill2")
+    run(engine.reconcile(broker.now()))
+    position = journal.rows("positions")[0]
+    assert position["shares"] == 180
+    assert json.loads(position["payload"])["entry_maintenance_margin"] == 20_000
+
+
+def test_clipped_parent_reserves_unused_dollars_against_other_names(tmp_path):
+    policy = clipped_policy(max_gross_notional=5000)
+    journal = Journal(tmp_path / "clips.sqlite", policy.digest)
+    broker = ClipBroker()
+    engine = Executor(PaperEndpoint("DU000000", 171, 4002), policy, journal, broker)
+    try:
+        run(engine.tick([signal(), signal(id="second", cik="2", expected_conid=1002)], broker.now()))
+        assert len(broker.sent) == 1 and broker.sent[0]["shares"] == 100
+        stored = json.loads(journal.rows("signals")[0]["payload"])
+        assert stored["entry_plan"]["notional"] == 5000
+        assert any(
+            "no supported capacity" in row["payload"]
+            for row in journal.rows("events") if row["kind"] == "proposal_blocked"
+        )
+    finally:
+        journal.close()
+
+
+def test_ten_clip_plans_fill_and_are_protectable_together(clipped_setup):
+    engine, journal, broker = clipped_setup
+    proposals = [signal(id=f"parent:{i}", action_id=f"action:{i}", cik=str(i + 1),
+                        ticker=f"TEST{i}", expected_conid=1001 + i) for i in range(11)]
+    run(engine.tick(proposals, broker.now()))
+    assert len(broker.sent) == len(journal.rows("signals")) == 10
+    assert sum(json.loads(row["payload"])["entry_plan"]["notional"] for row in journal.rows("signals")) == 50000
+    broker.advance(1)
+    for i in range(10):
+        broker.execute(i, exec_id=f"fill{i}")
+    run(engine.tick([], broker.now()))
+    assert len(journal.rows("positions")) == 10
+    assert not journal.get("entry_halt")
+
+
+def test_cover_trigger_stops_unsubmitted_clips_permanently(clipped_setup):
+    engine, journal, broker = clipped_setup
+    run(engine.tick([signal()], broker.now()))
+    broker.advance(1)
+    broker.execute()
+    broker.advance(22, bid_size=11000, ask=12.01)
+    run(engine.tick([signal()], broker.now()))
+    assert [order["side"] for order in broker.sent] == ["SELL", "BUY"]
+    assert journal.get("clip_stop:" + signal()["id"]) == "stop_trigger"
+    broker.advance(23, ask=10.01)
+    broker.execute(index=1, exec_id="cover1")
+    broker.advance(45, bid_size=12000)
+    run(engine.tick([signal()], broker.now()))
+    assert len(broker.sent) == 2
+
+
+def test_clipped_parent_survives_a_restart_and_counts_each_sell_once(tmp_path):
+    path = tmp_path / "clips.sqlite"
+    policy = clipped_policy()
+    broker = ClipBroker()
+    endpoint = PaperEndpoint("DU000000", 171, 4002)
+    journal = Journal(path, policy.digest)
+    try:
+        engine = Executor(endpoint, policy, journal, broker)
+        run(engine.tick([signal()], broker.now()))
+        broker.advance(1)
+        broker.execute()
+        run(engine.reconcile(broker.now()))
+    finally:
+        journal.close()
+    recovered = Journal(path, policy.digest)
+    try:
+        engine = Executor(endpoint, policy, recovered, broker)
+        broker.advance(20, bid_size=12000)
+        run(engine.tick([signal()], broker.now()))
+        assert len(broker.sent) == 1
+        broker.advance(21)
+        run(engine.tick([signal(source_sha256="b" * 64)], broker.now()))
+        assert len(broker.sent) == 1
+        for i in range(1, 5):
+            broker.advance(21 * i, bid_size=12000 + i * 1000)
+            run(engine.tick([signal()], broker.now()))
+            assert len(broker.sent) == i + 1
+            broker.advance(21 * i + 1)
+            broker.execute(i, exec_id=f"fill_{i}")
+            run(engine.reconcile(broker.now()))
+        broker.advance(106, bid_size=20000)
+        run(engine.tick([signal()], broker.now()))
+        assert len(broker.sent) == len(recovered.rows("fills")) == 5
+        assert sum(order["shares"] * order["limit"] for order in broker.sent) <= 5000
+        assert len(recovered.rows("positions")) == 1
+        assert len({order["ref"] for order in broker.sent}) == 5
+    finally:
+        recovered.close()
+
+
+def test_clip_dollar_cap_uses_the_ask_with_a_sell_limit_at_the_bid(clipped_setup):
+    engine, journal, broker = clipped_setup
+    broker.advance(0, ask=10.02)
+    run(engine.tick([signal()], broker.now()))
+    assert broker.sent[0]["shares"] == 99
+    assert broker.sent[0]["limit"] == 10
+    plan = json.loads(journal.rows("signals")[0]["payload"])["entry_plan"]
+    assert plan["max_shares"] == 499
+
+
+def test_working_clip_cancels_at_the_parent_expiry_even_before_its_order_ttl(clipped_setup):
+    engine, journal, broker = clipped_setup
+    broker.advance(839)
+    run(engine.tick([signal()], broker.now()))
+    assert len(broker.sent) == 1
+    broker.advance(840)
+    run(engine.tick([], broker.now()))
+    assert [order["ref"] for order in broker.cancelled] == [broker.sent[0]["ref"]]
+    assert journal.rows("orders")[0]["state"] == "working"
+
+
+def test_clip_waits_when_the_bid_moves_below_its_original_limit(clipped_setup):
+    engine, journal, broker = clipped_setup
+    run(engine.tick([signal()], broker.now()))
+    broker.advance(1)
+    broker.execute()
+    run(engine.reconcile(broker.now()))
+    broker.advance(25, bid_size=12000, ask=9.99)
+    broker.book["bid"] = 9.98
+    run(engine.tick([signal()], broker.now()))
+    assert len(broker.sent) == 1
+    assert journal.get("blocked:" + signal()["id"])["reason"] == "bid below the first clip's limit"

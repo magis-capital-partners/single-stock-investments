@@ -5,6 +5,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {PIPELINE_VERSION} from './pipeline-version.mjs';
 import {financialDisclosureGap} from './disclosure-gaps.mjs';
+import {changesFinancialStatements,preRevenueDisclosure} from './financial-context.mjs';
 import {appendFileSync,readFileSync} from 'node:fs';
 import {remoteEnvironment,isolatedWriteFailure} from './collector.mjs';
 import {FinancialSources,extractFiling,hash,primaryURL,isSourceCooldown} from './financials-io.mjs';
@@ -105,13 +106,35 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   if(maximumDocuments>0&&(reports.length<5||current.coverage.status!=='current'))reports.push(...await discoverIR(client,instrument?.homepage_url,name));
   const requests=job.last_signal||(await env.DB.prepare("SELECT value FROM rs_state WHERE key=?").bind('financial_need:'+cik).first())?.value;
   if(requests){let signal;try{signal=JSON.parse(requests);}catch{}if(signal){const requested=requestedFinancialSources(signal,cik),urls=new Set(requested.map(r=>r.url));reports=[...requested,...reports.filter(r=>!urls.has(r.url))];}}
+  work.financial_context ||= [];
+  work.context_checked ||= {};
+  function observeFinancialContext(doc,source){
+    if(work.context_checked[doc.sha256]||!source.report_end||!changesFinancialStatements(source.form,''))return;
+    work.context_checked[doc.sha256]=true;
+    const context=preRevenueDisclosure(doc.bytes.toString('utf8'),{...source,cik,sha256:doc.sha256,observed_at:now()});
+    if(context)work.financial_context.push(context);
+  }
+  // Inspect at most one already archived primary report at the current period.
+  // The existing extraction ledger is preserved when the narrative reader is added.
+  const priorReport=reports.find(source=>source.report_end===current.coverage.period&&
+    changesFinancialStatements(source.form,'')&&work.processed[source.url]?.sha256&&
+    !work.context_checked[work.processed[source.url].sha256]);
+  if(priorReport)try{
+    const sha256=work.processed[priorReport.url].sha256;
+    const archived=await env.EVIDENCE.get('documents/'+sha256);
+    if(archived){
+      const captured=Buffer.from(await archived.arrayBuffer());
+      if(captured.length<=24*1024*1024&&hash(captured)===sha256)observeFinancialContext({bytes:captured,sha256},priorReport);
+    }
+  }catch(e){work.issues.push({reason:'financial_context_archive_unavailable',source_url:priorReport.url,message:e.message});}
   for(const source of reports){
     if(work.processed[source.url]||work.errors[source.url]?.terminal||work.errors[source.url]?.next_attempt>Date.now())continue;if(processed>=maximumDocuments)break;processed++;
     try{
       let doc;if(source.source_sha256)doc={bytes:Buffer.from(await(await env.EVIDENCE.get('documents/'+source.source_sha256)).arrayBuffer()),sha256:source.source_sha256,url:source.url};else if(source.accession&&/\.txt$/i.test(source.url)){const loaded=await loadFilingDocuments(env,{...source,cik},async(url,opts={})=>{try{const d=await client.get(url,{origins:source.origins||[],maximum:opts.maximum||24000000});return {...d,content_type:d.content_type||'application/octet-stream'};}catch(e){if(/Financial document size limit/.test(e.message))throw new Error('Source exceeds document size limit');throw e;}});doc=loaded.documents[0];for(const extra of loaded.documents.slice(1)){if(!reports.some(r=>r.url===extra.url)){const attachment={...source,url:extra.url,source_sha256:extra.sha256,form:extra.form||'EX-99',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}}}else doc=await client.get(source.url,{origins:source.origins||[],maximum:24000000});
       if(source.source_sha256&&hash(doc.bytes)!==source.source_sha256)throw new Error('Financial recovery document hash mismatch');
       // Retain the captured document for owner review even if extraction fails.
-      work.sources.push({sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null});
+      work.sources.push({sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,observed_at:now(),publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null});
+      observeFinancialContext(doc,source);
       const disclosureGap=financialDisclosureGap(doc.bytes,{...source,sha256:doc.sha256},now());if(disclosureGap){work.disclosure_gaps||=[];if(!work.disclosure_gaps.some(g=>g.source_sha256===disclosureGap.source_sha256))work.disclosure_gaps.push(disclosureGap);}
       const parsedKey='financials/parsed/'+doc.sha256+'-'+cik+'-'+PARSER_HASH+'.json';let parsed=await read(env,parsedKey);
       const meta={...source,cik,company:name,issuer_names:(sub.formerNames||[]).map(r=>r.name).filter(n=>typeof n==='string'),require_table_identity:true,require_company_identity:source.form==='IR_RELEASE'||doc.bytes.subarray(0,5).toString()==='%PDF-',currency_hint:currency,source_url:source.url,source_sha256:doc.sha256,observed_at:now()};
@@ -127,14 +150,18 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   }
   const reviews=(await env.DB.prepare("SELECT value FROM rs_state WHERE key>=? AND key<? LIMIT 100").bind('financial_review:'+cik+':','financial_review:'+cik+';').all()).results;
   for(const row of reviews)try{const review=JSON.parse(row.value),document=await read(env,review.object_key);if(document?.facts)work.facts.push(...document.facts);}catch{}
-  work.facts=[...new Map(work.facts.map(r=>[hash(JSON.stringify(r)),r])).values()];work.sources=[...new Map(work.sources.map(r=>[r.sha256,r])).values()];work.candidates=work.candidates.slice(-100);work.issues=work.issues.slice(-200);
-  const remaining=deferDiscovery?1:reports.filter(r=>!work.processed[r.url]&&!work.errors[r.url]?.terminal).length,profile=buildFinancialProfile({cik,ticker:job.ticker,company:name,companyfacts,facts:work.facts,sources:[...(companyDoc?[{sha256:companyDoc.sha256,url:companyDoc.url,form:'SEC_COMPANYFACTS',published_at:companyDoc.captured_at,filed:etDay(companyDoc.captured_at)}]:[]),...work.sources],as_of:now(),instrument,errors:work.issues});
-  profile.collection={status:deferDiscovery?'queued_for_filing_search':remaining?'in_progress':Object.keys(work.errors).length?'searched_with_errors':'searched',discovery_pending:deferDiscovery,remaining_documents:remaining,searched_documents:Object.keys(work.processed).length,candidates:work.candidates,issues:work.issues,api_source_sha256:companyDoc?.sha256||null};
+  work.facts=[...new Map(work.facts.map(r=>[hash(JSON.stringify(r)),r])).values()];work.sources=[...new Map(work.sources.map(r=>[r.sha256,r])).values()];work.financial_context=work.financial_context.slice(-12);work.candidates=work.candidates.slice(-100);work.issues=work.issues.slice(-200);
+  const remaining=deferDiscovery?1:reports.filter(r=>!work.processed[r.url]&&!work.errors[r.url]?.terminal).length,profile=buildFinancialProfile({cik,ticker:job.ticker,company:name,companyfacts,facts:work.facts,sources:[...(companyDoc?[{sha256:companyDoc.sha256,url:companyDoc.url,form:'SEC_COMPANYFACTS',published_at:companyDoc.captured_at,filed:etDay(companyDoc.captured_at)}]:[]),...work.sources],as_of:now(),instrument,errors:work.issues,financial_context:work.financial_context});
+  profile.collection={status:deferDiscovery?'queued_for_filing_search':remaining?'in_progress':Object.keys(work.errors).length?'searched_with_errors':'searched',discovery_pending:deferDiscovery,remaining_documents:remaining,searched_documents:Object.keys(work.processed).length,candidates:work.candidates,issues:work.issues,api_source_sha256:companyDoc?.sha256||null,api_captured_at:companyDoc?.captured_at||null};
   profile.coverage.recovery_plan=Object.entries(profile.coverage.metrics).filter(([,r])=>['not_recovered','insufficient_history'].includes(r.status)).map(([metric,r])=>({metric,reason:r.status,next_step:remaining?'pending_primary_document_extraction':'source_review_required',future_zeros_forbidden:true}));
   profile.coverage.sources_searched=Object.keys(work.processed).length;profile.coverage.pending_documents=remaining;
   profile.disclosure_gaps=(work.disclosure_gaps||[]).slice(-12);
   const vendorKey='financials/vendor-comparison/'+cik+'.json';if(!await read(env,vendorKey)&&job.ticker)await put(env,vendorKey,await vendorComparison(env,job.ticker));profile.vendor_comparison_key=vendorKey;
-  const material={...profile,observed_at:undefined,policy_financials:{...profile.policy_financials,cutoff:undefined},collection:{...profile.collection,issues:profile.collection.issues.map(({at,...r})=>r)}};
+  const {evaluated_at,...shadowMaterial}=profile.policy_financials.pre_revenue_shadow;
+  const material={...profile,observed_at:undefined,
+    policy_financials:{...profile.policy_financials,cutoff:undefined,pre_revenue_shadow:shadowMaterial},
+    issuer_financials:{...profile.issuer_financials,cutoff:undefined},
+    collection:{...profile.collection,issues:profile.collection.issues.map(({at,...r})=>r)}};
   await env.assertFinancialLease?.();
   work.last_signal=job.last_signal||work.last_signal;
   profile.version=hash(JSON.stringify(material));const factsKey='financials/facts/'+cik+'/'+profile.version+'.json',ledger={schema:FINANCIAL_VERSION,cik,observed_at:profile.observed_at,facts:profile.facts,source_profile_version:profile.version};await put(env,factsKey,ledger);

@@ -4,10 +4,22 @@ import {historySearchURL,historySearchPage,queueHistorySearch,recoverHistorySear
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
-import {enqueue,sha} from './reverse-split-live/worker.mjs';
+import {dispatch,enqueue,sha} from './reverse-split-live/worker.mjs';
 function setup(t){const db=new DatabaseSync(':memory:');for(const n of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+n,import.meta.url),'utf8'));t.after(()=>db.close());return db;}
 test('SEC prior-split searches use a ten-digit company ID and include foreign share-split terminology',()=>{
  const url=new URL(historySearchURL('2022416',{start:'2016-11-09',end:'2026-11-09'}));assert.equal(url.searchParams.get('ciks'),'0002022416');assert.match(url.searchParams.get('q'),/"reverse share split"/);assert.equal(url.searchParams.get('size'),'100');
+ assert.ok(url.searchParams.get('forms').split(',').includes('10-K'));
+ assert.ok(url.searchParams.get('forms').split(',').includes('20-F'));
+});
+test('an urgent CIK history job can run while higher priority ordinary rescores are pending',async t=>{
+ const db=setup(t),sent=[],env={DB:localAdapter(db),JOBS:{send:async body=>sent.push(body)},MAX_DISPATCH:1};
+ await enqueue(env,'rescore',{id:'older'},14,'routine-rescore');
+ await enqueue(env,'history',{cik:'1509745',urgent:true},12,'cyph-history');
+ await enqueue(env,'history_filing',{cik:'1509745'},2,'routine-history');
+ await dispatch(env,{minimumPriority:11,historyOnly:true});
+ assert.deepEqual(sent.map(job=>job.id),['cyph-history']);
+ await dispatch(env,{minimumPriority:10,enrichment:false});
+ assert.deepEqual(sent.map(job=>job.id),['cyph-history','routine-rescore']);
 });
 test('the actual padded Silexion response contains 37 distinct filing accessions',()=>{
  const raw=JSON.parse(readFileSync(new URL('./reverse-split-live/fixtures/sec-history-silexion-20261109.json',import.meta.url),'utf8')),page=historySearchPage(raw,'2022416',{end:'2026-11-09'});assert.equal(page.total,65);assert.equal(page.filings.length,37);assert.equal(page.complete,true);

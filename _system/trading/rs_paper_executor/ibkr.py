@@ -89,7 +89,9 @@ async def account_values(ib, account, timeout=10):
 
 
 class PaperIBKR:
-    def __init__(self, endpoint, evidence, *, ib=None, clock=utc_now, max_data_lines=8,
+    MAX_DATA_LINES = 8
+
+    def __init__(self, endpoint, evidence, *, ib=None, clock=utc_now, max_data_lines=MAX_DATA_LINES,
                  max_halt_age=Policy.evidence_age_seconds):
         self.endpoint = endpoint.validate()
         self.evidence = evidence
@@ -97,7 +99,7 @@ class PaperIBKR:
         self.clock = clock
         self.max_halt_age = max_halt_age
         self.max_data_lines = integer(max_data_lines, minimum=1)
-        if self.max_data_lines > 8:
+        if self.max_data_lines > self.MAX_DATA_LINES:
             raise SafetyError("paper data-line budget exceeds eight")
         self.contracts, self.tickers, self.components = {}, {}, {}
         self.observed_books, self.submit_quotes, self.fill_quotes = {}, {}, {}

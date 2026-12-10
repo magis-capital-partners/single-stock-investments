@@ -5,7 +5,7 @@ import {PIPELINE_VERSION} from './pipeline-version.mjs';
 import {decisionTiming, observedEntryDeadline, openingResearch} from './decision-timing.mjs';
 import {financialAssessment} from './financial-assessment.mjs';
 import {splitDiscoveryEvidence} from './split-discovery.mjs';
-import {reviewedPriorHistory, WATCHLIST} from './split-history.mjs';
+import {issuerHistoryQuery, reviewedPriorHistory, WATCHLIST} from './split-history.mjs';
 const parse=r=>JSON.parse(r.payload),date=v=>Number.isFinite(Date.parse(v))?Date.parse(v):null;
 export function operationalEvidence(db,now=new Date().toISOString(),{includeCandidates=true}={}){
  const state=key=>JSON.parse(db.prepare('SELECT value FROM rs_state WHERE key=?').get(key)?.value||'null'),day=etDay(now),runtime=state('shadow_runtime'),prepared=state('prepared_summary'),review=state('shadow_review_summary'),plan=review?.plan;
@@ -30,7 +30,11 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
    checks:e.checks||{},financial_assessment:financialAssessment(e),financials:{score:e.financials?.score??null,
     signal_count:e.financials?.signal_count??0,period:e.financials?.period,status:e.financials?.status,
     source_profile_version:e.financials?.source_profile_version,evidence_revision:e.financials?.evidence_revision,
-    source_sha256:e.financials?.source_sha256,issuer_financials:e.financials?.issuer_financials},
+    source_sha256:e.financials?.source_sha256,issuer_financials:e.financials?.issuer_financials,
+    input_states:e.financials?.inputs?Object.fromEntries(Object.entries(e.financials.inputs).map(([key,value])=>[key,value.status])):undefined,
+    pre_revenue_shadow:e.financials?.pre_revenue_shadow,
+    pending_financial_filing:e.financials?.pending_financial_filing},
+   financial_transaction:e.financial_transaction,
    ordinal_min:e.ordinal_min,metadata_error:e.metadata_error,entered:own.some(t=>t.entry_shares>0),
    cohort_outcomes:base.map(t=>({policy_id:t.policy_id,lane:t.lane,state:t.state,reason:t.reason,gates:t.gates,
     entry_shares:t.entry_shares,remaining_shares:t.remaining_shares,pnl:t.pnl})),
@@ -58,7 +62,8 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
  const watchlist=includeCandidates?WATCHLIST.map(issuer=>{
   const saved=state('financial_score_cache:'+issuer.cik),score=saved?.score;
   const age=(date(day)-date(score?.period))/DAY;
-  const known=reviewedPriorHistory(db.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?').all(issuer.cik,day).map(parse),now);
+  const history=issuerHistoryQuery(issuer.cik,day);
+  const known=reviewedPriorHistory(db.prepare(history.sql).all(...history.args).map(parse),now);
   const latest=candidates.find(candidate=>candidate.cik===issuer.cik);
   const conflict=latest?.financials?.status==='financial_source_conflict'||score?.status==='financial_source_conflict';
   return {...issuer,financial_status:conflict?'financial_source_conflict':!score?.period||age<0||age>200?'stale_or_missing_period':score.status,

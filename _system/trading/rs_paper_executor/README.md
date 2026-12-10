@@ -102,6 +102,64 @@ The 20% stop and pre-action exit are **new paper guardrails**, not the historica
 five-session backtest. Original 60-point/all-scoreable shadow policies, source
 clocks, failed trial grades and original November 13 trial end are unchanged.
 
+## Paper shadow comparison for projected borrow
+
+Each eligible paper short records the quoted APR, rate timestamp, bid, final permitted
+shares and planned cover alongside its order intent. The shadow decision is
+`would_skip` when projected borrow exceeds 2% of proposed gross short-sale proceeds.
+Equality is `would_take`. Ordinary paper orders use their original size and exit.
+
+Projected borrow uses 102% of the entry bid rounded **up per share** to the next
+whole dollar, multiplied by shares, APR and calendar days, divided by 360.
+Days run from projected T+1 entry settlement to projected T+1 cover settlement,
+with a one-day minimum. The calendar includes weekends in elapsed time and skips
+scheduled exchange closures and bank-only settlement holidays when finding T+1.
+Missing calendar coverage records `unknown`.
+
+Read a running or stopped paper journal locally with
+`python -m _system.trading.rs_paper_executor borrow-budget-report --state PATH_TO_PAPER_JOURNAL`.
+The two summaries use the same scored paper opportunities. They show actual paper
+fills and closed P&L after recorded commissions, with a separate estimate deducting
+the entry-time borrow projection prorated to filled shares. Actual loan charges
+require broker reconciliation. Open trades, unfilled orders, unknown projections,
+older entries and synthetic controls are identifiable separately. This matched
+comparison measures the effect of skipping observed trades. It does not simulate
+replacement trades that independent portfolio capacity might admit.
+
+## Optional clipped paper entries
+
+The clipped profile supports up to ten active or reserved issuers, $5,000 per
+name and $50,000 gross. Leave the versioned single-order profiles and their
+journals in place. A clipped profile uses a separate policy version and journal.
+
+The starting test settings are a $1,000 child order cap, five attempts per
+parent, and a 20-second cooldown after a broker-confirmed fill or cancellation.
+An order may be smaller for quote depth, borrow or remaining risk capacity.
+Size clips against the displayed ask and keep the sell limit at the bid.
+The parent reserves the unused part of its planned exposure while it can still
+submit children. Working children and actual exposure count against the same
+budget. Retain the original action, document hash, sale-price floor, expiry
+and planned exit across children. Wait for newer bid-size evidence at a higher
+bid or a larger size at the same bid before placing a subsequent child. Each
+child repeats the existing checks and margin preview. A protective exit stops
+further entry for that parent.
+
+Set `entry_clip_notional` to opt in. The ten-name test profile uses
+`target_notional=5000`, `max_name_notional=5000`,
+`max_gross_notional=50000`, `max_names=10`, `entry_clip_notional=1000`,
+`entry_clip_wait_seconds=20`, `entry_max_clips=5` and
+`max_orders_per_session=60`. The order budget is the point at which the
+executor stops sending new sells. Protective covers keep their own retry cap.
+Without the option, the policy digest and single-attempt semantics stay
+compatible with existing journals.
+
+The simulator exercises ten names with an explicit ten-quote capacity. The
+bundled broker adapter supplies at most eight lines, so its preflight and
+run paths refuse the ten-name profile before opening a broker connection.
+An independently authorized broker route must prove it can quote and protect
+all ten names before that profile can be used outside simulation. Account
+approval and arming remain separate steps.
+
 ## Live mode: sharing one account with SPX, etf-0dte, ls-algo and the hub
 
 IBKR margins, nets and liquidates per **account**, so separating code does not
@@ -165,66 +223,14 @@ bound every value.
  "valid_until": "2026-12-31T21:00:00+00:00"}
 ```
 
-**What it adds to the shared Gateway:**
-* one long-lived session: client 60, at most 3 connects a day, no restart loop
-  (`Restart=no`);
-* at most **8 streaming** stock lines, for open names only, cancelled on exit;
-* snapshot-style account and order reads on that one session.
-
-`ibc_guard`'s live-lock veto does not know RS, so a remedial Gateway restart can
-disconnect it. RS then halts entries and reconnects within its budget.
-
-**NY4 layout.** The templates `rs-live-executor.service` / `.timer` and
-`rs-live-operations.service` are not installed by anything.
-
-| What | Where |
-|---|---|
-| User | `rs-live` |
-| Code and venv | `/srv/rs-live/releases/<commit>/` (a checksum-verified release copied from the laptop), `/srv/rs-live/repo` -> the active release, `/srv/rs-live/venv` |
-| Config and arm | `/etc/rs-live/` (`root:rs-live 0750`; `config.json`; `ARM.json` only for the pilot) |
-| Feed credential | `/etc/rs-live/operations.env`, `root:root 0600`, read by systemd for `rs-live-operations` ONLY: `RS_OPERATIONS_S3_ENDPOINT`, `RS_OPERATIONS_ACCESS_KEY_ID`, `RS_OPERATIONS_SECRET_ACCESS_KEY` (an R2 "Object Read only" token scoped to `single-stock-reverse-splits-evidence`). The executor holds no feed credential |
-| Feed copy | `/var/lib/rs-live/feed/`: `operations.json` (Box R's bytes), `operations.meta.json` (producer and download clocks), `cadence/<ET day>.jsonl`, `operations.status.json` |
-| State | `/var/lib/rs-live/shadow.sqlite` (the dedicated shadow journal), later `state.sqlite` for the pilot; `evidence.json`; `book/` |
-| Claims | `/var/lib/ib-account-claims/`: owner `rs-live`, group `ib-claims`, mode `2750` (setgid, so new files inherit the group); `spx` is a member of `ib-claims`. RS writes `reverse-split.json` at startup even with no claims and never deletes released entries |
-| SPX claim files | read from `/home/spx/spx-0dte/data/live/<date>/`, read-only, through an ACL; RS never writes there |
-
-The executor unit sets `CPUWeight=20` and `OOMScoreAdjust=700`; `RuntimeMaxSec`
-ends the session run. The fetcher is weaker still (`CPUWeight=10`,
-`OOMScoreAdjust=800`) and stops with the executor (`PartOf=`).
-
-**Feed.** The executor never reads the network. `operations-fetch` (unit
-`rs-live-operations`) polls Box R's one object every 5 s over R2's S3 API (a
-SigV4 GET, conditional on the ETag). It writes the local copy atomically, and
-records the producer's `generated_at` apart from the download time. The executor
-reads only that file, and still refuses a snapshot whose PRODUCER clock is more
-than 120 s old. Cloudflare's bucket-scoped "Object Read only" tokens work only
-with the S3 API, which is why the reader is not the REST API. That token can
-read every object in the bucket; the code reads exactly one key. `operations-cadence`
-reports the measured publication intervals per ET day.
-
-**Install, verification and rollback:** `NY4_SHADOW_INSTALL.md`, the pinned plan
-for the owner's explicit NY4 authorization. Nothing in it runs without that
-word.
-
-### Live operator commands (on NY4, as `rs-live`)
-
-Install or change anything only outside 07:45-16:20 ET.
-
-```text
-python -m _system.trading.rs_paper_executor preflight --config /etc/rs-live/config.json
-python -m _system.trading.rs_paper_executor status   --config /etc/rs-live/config.json --state /var/lib/rs-live/shadow.sqlite
-systemctl start rs-live-executor        # owner word; the shipped unit runs the shadow journal
-touch /var/lib/rs-live/FLATTEN          # scoped flatten: cancels RS entries, covers RS names only
-systemctl stop rs-live-executor         # stop; working DAY orders stay at IBKR, check status
-rm /etc/rs-live/ARM.json                # disarm: back to shadow on the next cycle; covers continue
-```
-
-Recovery follows the paper procedure below:
-1. Restart, and let reconciliation import fills by execution ID.
-2. Inspect any `RSLIVE|` order it reports as uncertain.
-3. Run `run --resume-entries`.
-
-Never edit or delete the journal or the claims file to clear a position.
+**NY4 operations.** The [NY4 runbook](NY4_SHADOW_INSTALL.md) records the active
+read-only observers, release links, safety checks, and rollback procedure.
+The scheduled services read files or R2 and do not open Gateway connections.
+For a supervised entry, use `run --connect-live --once --live-ticket <candidate-id>`
+with the owner-approved SSI Execution ticket. The pilot uses client 60 for
+that ticket and covers in the same session. An outstanding ticket needs owner-authorized
+recovery. The local watchdog can halt new entries and alert, and has no network
+access. Keep the arm file absent during observation and deployments.
 
 ### Acceptance path (owner, 2026-11-18: no paper host, no second IBKR username)
 
@@ -237,7 +243,7 @@ to start, and its evidence is reviewed before the next.
 | Stage | Where | Proves | Evidence |
 |---|---|---|---|
 | **P: paper mechanics** | Laptop paper, supervised, delayed data | Order mechanics only, on IBKR's simulated market (see the mechanics test above) | `integration-test --mechanics-only` report, `pass: true` |
-| **S: live shadow** | NY4, client 60, the dedicated shadow journal (`run --shadow`; never transmits an entry) | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
+| **S: live shadow** | Local observation and individually authorized one-ticket NY4 checks on client 60 in a dedicated zero-order journal | Every entry gate on the real account: live quotes and sizes, the live shortable tick, real WhatIf against SPX's actual exposure, symbol claims, book-margin room, cushion. Plus uptime. No order is transmitted. | `shadow-report` requires at least one complete session, three deduplicated opportunities from three issuers, and verified stage-P mechanics. All three opportunities may come from one session. Option B reports conditional entries separately. |
 | **L: live pilot** | NY4, owner arm file | Real fills, cancels, recalls and fees at the smallest size | The owner sets pilot caps (e.g. `max_names: 1`, a small `target_notional`) and widens them only after reviewing the pilot's fills and the account reconciliation |
 
 ```text
@@ -401,7 +407,7 @@ python -m _system.trading.rs_paper_executor.opportunity_report --operations ./sa
 
 Supply a complete Box R candidate export or its saved wrapper. Repeat `--observation` for distinct, verified session windows. Give the report a consistent SQLite backup of one paper, shadow or pilot journal. The report checks the recorded account type, registered endpoint and order namespace. Use `--ticker` to follow a name or `--format json` for every candidate, refusal, policy and execution. In a ticker view the historical cases, session coverage and whole-journal execution totals retain their original scope.
 
-* The five-session study uses the frozen study summary and its checksum. Each prospective research policy has its own simulated portfolio. The live pilot has one name, a **$2,500 ceiling** and a **same-session cover**. A matching journal and dated pilot attempt identify a ticket from that experiment.
+* The five-session study uses the frozen study summary and its checksum. Each prospective research policy has its own simulated portfolio. The live pilot has one name, a **$10,000 ceiling** and a **same-session cover**. A matching journal and dated pilot attempt identify a ticket from that experiment.
 * Each publisher keeps its original ID and timestamps. The report groups confirmed scheduled records with the same issuer and action day. An unknown action day stays unresolved. A conflicting source, ticker, date or clock is shown as a separate journal version. Synthetic controls retain their own label.
 * Entry costs compare a sale with the bid. Cover costs compare a buyback with the ask. A positive cost means a worse price. The paper Execution tab shows each side's fills and the number of shares with usable quotes. Older journals may lack benchmarks. A broker callback can arrive after execution, so its time and the broker fill time are recorded separately.
 * A closed live trade retains a pending net until its owned fills, broker-flat receipt and posted cash agree. Supply `--settlement-receipt <review.json> --statement <statement.xml>` with its pilot journal to verify it. Keep the underlying statement, account identifiers and unredacted journals in private storage. [Posted cash review and recovery handoff](TICKET_SETTLEMENT.md)

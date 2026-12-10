@@ -9,7 +9,7 @@ import {
   NASDAQ_ECA_URL, NYSE_ACTION_URL, archiveAutomaticApprovals,observeExchangeAlerts, parseNasdaqAlerts, parseNyseAlerts,
   splitDiscoveryEvidence,
 } from './reverse-split-live/split-discovery.mjs';
-import {AUTO_TERMS_POLICY,issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitTerms} from './reverse-split-live/split-review.mjs';
+import {AUTO_TERMS_POLICY,issuerSplitDisclosure, nasdaqNoticeTerms, reviewSplitTerms, verifiedSecSplitTerms} from './reverse-split-live/split-review.mjs';
 import {discoveryRaces,reconcileDiscovery,recordDiscovery} from './reverse-split-live/discovery-clock.mjs';
 import {ISSUER_NEWSROOMS,observeIssuerNewsrooms,parseIssuerNewsroom} from './reverse-split-live/issuer-newsrooms.mjs';
 import {withNewsroomReader} from './reverse-split-live/newsroom-reader.mjs';
@@ -50,6 +50,41 @@ const alert = {
   ticker: 'MTEN', source: 'nasdaq_eca', url, sha256: '3'.repeat(64),
   published_at: published, observed_at: observed, notice_received_at: observed, terms: nasdaqNoticeTerms(notice,'MTEN'),
 };
+
+test('the operations report supplies exact SEC terms without Nasdaq and withdraws them on a later conflict', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  const accession='0001104659-26-123456';
+  const source={...disclosure.source,accession,
+    url:'https://www.sec.gov/Archives/edgar/data/1948099/000110465926123456/0001104659-26-123456.txt'};
+  const event={...disclosure,id:'sec:'+accession,effective_date:'2026-11-30',first_seen_at:observed,
+    sources:[{url:source.url,sha256:hash,accession,form:'6-K',representation:'complete_submission'}],
+    checks:{announcement:{state:'pass'}},issuer_disclosure:{...disclosure,source}};
+  const candidates=[{id:event.id}];
+  splitDiscoveryEvidence(db,[event],candidates,checked);
+  assert.equal(candidates[0].sec_split_terms?.source_sha256,hash);
+  assert.equal(candidates[0].sec_split_terms?.ratio,5);
+  assert.equal(candidates[0].sec_split_terms?.new_cusip,'G6S85D125');
+  for (const changed of [
+    {...event,implementation_conditions:['pending shareholder approval']},
+    {...event,multiple_securities:true},
+    {...event,publication_clock:'date_only_next_day'},
+    {...event,sources:[{...event.sources[0],representation:'official_primary_report_and_exhibits'}]},
+    {...event,issuer_disclosure:{...event.issuer_disclosure,selected_terms:false}},
+    {...event,issuer_disclosure:{...event.issuer_disclosure,source:{...source,captured_at:late}}},
+  ]) assert.equal(verifiedSecSplitTerms(changed,[],checked),null);
+  const conflict={...alert,observed_at:late,terms:{...alert.terms,ratio:10}};
+  db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('split_discovery:nasdaq_eca',
+    JSON.stringify({status:'degraded',alerts:[conflict]}),late);
+  splitDiscoveryEvidence(db,[event],candidates,late);
+  assert.equal(candidates[0].sec_split_terms,null);
+  await recordDiscovery({DB:localAdapter(db)},{...conflict,received_at:late,action_day:conflict.terms.trading_date});
+  db.prepare("DELETE FROM rs_state WHERE key='split_discovery:nasdaq_eca'").run();
+  splitDiscoveryEvidence(db,[event],candidates,late);
+  assert.equal(candidates[0].sec_split_terms,null);
+  assert.ok(verifiedSecSplitTerms(event,[{...alert,observed_at:late}],late));
+});
 
 test('isolated newsroom reads preserve the fetch receipt and reject an individual failed site',async()=>{
   const receipt='2026-11-25T14:31:01.000Z';

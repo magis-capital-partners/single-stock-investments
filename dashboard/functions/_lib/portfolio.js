@@ -1,6 +1,6 @@
 import { requireDatabase } from "./http.js";
 import { normalizeMatches, rememberContracts } from "./contracts.js";
-import { drewSymbolsFromSleeveRows, lsUniverseSymbols, michaelResidualPositions } from "./owner_residual.js";
+import { RS_SYSTEM, drewSymbolsFromSleeveRows, lsUniverseSymbols, michaelResidualPositions } from "./owner_residual.js";
 
 const DECIMAL = /^-?[0-9]+(?:\.[0-9]+)?$/;
 const OWNERS = new Set(["all", "drew", "michael", "unallocated"]);
@@ -168,7 +168,7 @@ export async function storeAccountSnapshot(env, payload, bytes) {
   const digest = await sha256Hex(bytes);
   const ownership = validateSnapshotOwnership(payload);
   if (!ownership && payload.complete && payload.completeness?.feed === 'flex_eod') {
-    const current = await db.prepare("SELECT completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1").bind(payload.account_alias).first();
+    const current = await db.prepare("SELECT completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1").bind(payload.account_alias).first();
     if (parseCompleteness(current?.completeness_json).ownership_required) throw new TypeError("Verified lot ownership cannot be replaced by a legacy snapshot");
   }
   const objectKey = `portfolio/account/${payload.account_alias}/${payload.as_of.slice(0, 10)}/${payload.source_run_id}.json`;
@@ -317,7 +317,7 @@ export async function storeAllocationProjection(env, payload, bytes) {
   }
   const source = await db.prepare("SELECT account_alias,completeness_json FROM portfolio_source_runs WHERE source_run_id=? AND source='ibkr' AND complete=1").bind(payload.source_run_id).first();
   if (!source || source.account_alias !== payload.account_alias) throw new TypeError("projection does not reference a matching complete broker snapshot");
-  const current = await db.prepare("SELECT source_run_id,completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1").bind(payload.account_alias).first();
+  const current = await db.prepare("SELECT source_run_id,completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1").bind(payload.account_alias).first();
   if (parseCompleteness(current?.completeness_json).ownership_required && current.source_run_id !== payload.source_run_id) {
     throw new TypeError("Older allocation projection cannot replace verified lot ownership");
   }
@@ -392,7 +392,7 @@ export function ownerScope(url) {
 export async function loadPortfolio(env, owner = "all", { now = Date.now() } = {}) {
   const db = requireDatabase(env);
   const run = await db.prepare(`SELECT * FROM portfolio_source_runs
-    WHERE source='ibkr' AND complete=1 ORDER BY as_of DESC LIMIT 1`).first();
+    WHERE source='ibkr' AND complete=1 ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1`).first();
   if (!run) return { schema_version: "portfolio_read_model.v1", status: "unknown", reason: "no complete broker snapshot", scope: owner, account_values: [], positions: [], reconciliation_breaks: [] };
   const completeness = parseCompleteness(run.completeness_json);
   const [values, rows, breaks, cash, openOrders, brokerPositions, allocationStatus] = await db.batch([
@@ -461,6 +461,9 @@ export async function loadPortfolio(env, owner = "all", { now = Date.now() } = {
     const drewSymbols = drewSymbolsFromSleeveRows(await sleeveOwnerRows(db));
     positions = michaelResidualPositions(brokerRows?.results || [], {
       lsSymbols: lsUniverseSymbols(), drewSymbols,
+      // The claims the hub attributed this snapshot against; the edge cannot
+      // read reverse-split's file on NY4.
+      rsClaims: completeness.symbol_claims?.[RS_SYSTEM] || null,
     });
     allocationState = "residual_fallback";
   }

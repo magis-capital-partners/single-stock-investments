@@ -24,6 +24,7 @@ from _system.trading.rs_evidence.store import EvidenceStore
 from _system.trading.rs_paper_executor.engine import Executor
 from _system.trading.rs_paper_executor.ibkr import PaperIBKR
 from _system.trading.rs_paper_executor.inbox import proposals
+from _system.trading.rs_paper_executor.policy import Calendar, Policy
 from _system.trading.rs_paper_executor.safety import SafetyError, fresh, integer, number
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -309,6 +310,34 @@ def test_identity_without_review_is_written_unverified_with_proposed_terms():
     assert row["action_source_sha256"] == SHA_A
 
 
+def test_sec_terms_automate_approval_and_the_live_inbox_rechecks_the_current_proof():
+    source = "https://www.sec.gov/Archives/edgar/data/12345/000110465926123456/0001104659-26-123456.txt"
+    row = candidate(effective_date="2026-11-24", legal_effective_date="2026-11-24",
+                    trading_date="2026-11-24", ratio=10,
+                    source_urls=[{"url": source, "sha256": SHA_A}])
+    proof = {
+        "schema": "rs_sec_split_terms.v1", "cik": row["cik"], "ticker": "TEST", "ratio": 10,
+        "legal_effective_date": "2026-11-24", "trading_date": "2026-11-24",
+        "accession": "0001104659-26-123456", "source_url": source, "source_sha256": SHA_A,
+        "security_class": "common shares", "new_cusip": "52187K309",
+        "published_at": row["published_at"], "received_at": row["first_seen_at"], "captured_at": NOW,
+    }
+    row["sec_split_terms"] = proof
+    ops = {"candidates": [row], "generated_at": NOW}
+    identities, _ = build_identities(ops, refs(), Reviews([]), NOW, terms_mode="sec_verified")
+    identity = identities["TEST"]
+    assert identity["verified"] and identity["conditions_resolved"]
+    assert identity["terms_basis"] == "sec_verified"
+    assert identity["proof"]["sec_terms"] == proof
+    assert proposals(ops, {"identities": identities}, NOW)[0]["expected_conid"] == 1001
+    for invalid in (None, {**proof, "ratio": 20}, {**proof, "security_class": "class b common shares"},
+                    {**proof, "source_sha256": "b" * 64}, {**proof, "captured_at": "2026-11-18T15:01:00Z"}):
+        row["sec_split_terms"] = invalid
+        assert proposals(ops, {"identities": identities}, NOW) == []
+        changed, _ = build_identities(ops, refs(), Reviews([]), NOW, terms_mode="sec_verified")
+        assert not changed["TEST"]["verified"]
+
+
 def test_identity_with_bound_review_is_verified():
     rows, _ = build_identities(
         {"candidates": [candidate()]}, refs(), Reviews([review_row()]), NOW, terms_mode="owner_review"
@@ -393,6 +422,23 @@ def test_identity_skips_old_unscheduled_and_unsourced_candidates():
     }
     rows, _ = build_identities(ops, refs(), None, NOW, terms_mode="owner_review")
     assert rows == {}
+
+
+def test_premarket_identity_is_retained_until_the_configured_cutoff():
+    event = candidate(published_at="2026-11-18T13:00:00Z", first_seen_at="2026-11-18T13:01:00Z",
+                      analyzed_at="2026-11-18T13:02:00Z", ratio=10)
+    operations = {"candidates": [event]}
+    options = {"terms_mode": "box_r_auto", "opening_calendar": Calendar()}
+    between_cutoffs = "2026-11-18T14:50:00Z"
+    legacy, _ = build_identities(operations, refs(), Reviews([]), between_cutoffs, **options)
+    assert not legacy
+    new_policy = Policy(premarket_entry_window_seconds=1800)
+    open_rows, _ = build_identities(operations, refs(), Reviews([]), between_cutoffs,
+                                    opening_policy=new_policy, **options)
+    assert open_rows["TEST"]["verified"]
+    closed_rows, _ = build_identities(operations, refs(), Reviews([]), NOW,
+                                      opening_policy=new_policy, **options)
+    assert not closed_rows
 
 
 def test_identity_at_is_kept_while_content_is_unchanged():

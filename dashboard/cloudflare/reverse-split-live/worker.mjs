@@ -1,5 +1,5 @@
-import {completedSplitEvidence,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
-import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,scoreFundamentals,screen} from './core.mjs';
+import {canonicalCik,completedSplitEvidence,issuerHistoryQuery,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
+import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,screen} from './core.mjs';
 import {shadowAPI} from './shadow-api.mjs';
 import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
@@ -13,6 +13,8 @@ import {permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs
 import {issuerSplitDisclosure} from './split-review.mjs';
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
+import {buildFinancialProfile} from './financials-core.mjs';
+import {changesFinancialStatements,transactionContext} from './financial-context.mjs';
 
 const stamp=()=>new Date().toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const json=(value,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store, private','x-content-type-options':'nosniff'}});
@@ -23,6 +25,12 @@ export const SOURCES=[
   {id:'globenewswire',kind:'news',url:'https://rss.globenewswire.com/RssFeed/subjectcode/13-Change%20in%20Share%20Capital/feedTitle/GlobeNewswire%20-%20Change%20in%20Share%20Capital'},
   {id:'businesswire',kind:'news',url:'https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJcFVJYWQ==',maximum_bytes:8*1024*1024},
 ];
+const PRIORITY_RETRY_MS = 5 * 60_000;
+const FETCH_TIMEOUT_MS = 18_000;
+// Leave room for SEC fair-access spacing before the full request timeout.
+const FAST_SOURCE_POLL_BUDGET_MS = 30_000;
+const SOURCE_DEADLINE = 'Collector source deadline reached; work will retry';
+const transientSourceTimeout = message => /^(?:The operation (?:was aborted )?due to timeout|The operation timed out|Source request timed out)\.?$/i.test(message || '');
 const SEC_HOSTS=new Set(['www.sec.gov','data.sec.gov','efts.sec.gov']);
 const NEWS_HOSTS=new Set(['www.prnewswire.com','www.globenewswire.com','rss.globenewswire.com','www.businesswire.com','businesswire.com','feed.businesswire.com']);
 export function sourceURL(value){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||(!SEC_HOSTS.has(u.hostname)&&!NEWS_HOSTS.has(u.hostname)&&!permittedExchangeURL(u)&&!ISSUER_NEWSROOMS.some(site=>site.url===u.href||site.article.test(u.href))))throw new Error('Unsupported source URL');return u;}
@@ -37,7 +45,7 @@ export async function boundedBody(response,maximum){
 async function state(env,key,value){if(value===undefined)return env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first().then(r=>r?.value);await env.DB.prepare('INSERT INTO rs_state(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,String(value),stamp()).run();}
 export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}={}){
   const url=sourceURL(value),sec=SEC_HOSTS.has(url.hostname);
-  if(env.deadline&&Date.now()>=env.deadline)throw new Error('Collector source deadline reached; work will retry');
+  if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
   // An explicitly pinned local primary-source capture uses the same archival and
   // analysis path. It does not retry or route around an upstream access denial.
   if(env.recoveryDocument&&env.recoveryCapture&&env.recoveryCapture===env.recoveryBundle?.sha256){const captured=await env.recoveryDocument(url.href,{maximum});if(captured)return captured;}
@@ -45,15 +53,31 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0}=
     if(Number(await state(env,'sec_cooldown'))>Date.now())throw new Error('SEC access is in backoff');
     await env.DB.prepare("INSERT OR IGNORE INTO rs_state(key,value,updated_at) VALUES('sec_slot','0',?)").bind(stamp()).run();
     let slot=false;
-    for(let i=0;i<40&&!slot;i++){const now=Date.now();slot=await env.DB.prepare("UPDATE rs_state SET value=?,updated_at=? WHERE key='sec_slot' AND CAST(value AS INTEGER)<=? RETURNING value").bind(String(now+650),stamp(),now).first();if(!slot)await sleep(250);}
+    for(let i=0;i<40&&!slot;i++){
+      const now=Date.now();
+      if(env.deadline&&now>=env.deadline)throw new Error(SOURCE_DEADLINE);
+      slot=await env.DB.prepare("UPDATE rs_state SET value=?,updated_at=? WHERE key='sec_slot' AND CAST(value AS INTEGER)<=? RETURNING value").bind(String(now+650),stamp(),now).first();
+      if(!slot)await sleep(250);
+    }
+    if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
     if(!slot)throw new Error('SEC request budget occupied');
   }
-  const remaining=env.deadline?env.deadline-Date.now():18000;
-  if(remaining<=0)throw new Error('Collector source deadline reached; work will retry');
-  const response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal:AbortSignal.timeout(Math.min(18000,remaining))});
+  const remaining=env.deadline?env.deadline-Date.now():Infinity;
+  if(remaining<=0)throw new Error(SOURCE_DEADLINE);
+  const signal=AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS,remaining));
+  let response,bytes;
+  try{
+    response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal});
+    if(response.ok)bytes=await boundedBody(response,maximum);
+  }catch(error){
+    if(remaining<FETCH_TIMEOUT_MS&&signal.aborted&&(error===signal.reason||['AbortError','TimeoutError'].includes(error.name))){
+      throw new Error(SOURCE_DEADLINE,{cause:error});
+    }
+    throw error;
+  }
   if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1});}
   if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1});}if(sec&&[403,429].includes(response.status))await state(env,'sec_cooldown',Date.now()+Math.min(3600000,Math.max(300000,Number(response.headers.get('retry-after')||0)*1000)));throw new Error(`Source returned HTTP ${response.status}`);}
-  return {bytes:await boundedBody(response,maximum),content_type:response.headers.get('content-type')||'',url:url.href};
+  return {bytes,content_type:response.headers.get('content-type')||'',url:url.href};
 }
 async function archive(env,doc){
   const url=sourceURL(doc.url).href,hash=await sha(doc.bytes),capturedAt=stamp();
@@ -95,7 +119,10 @@ export async function poll(env,source){
   await env.DB.prepare('INSERT OR IGNORE INTO rs_sources(id,kind,url) VALUES(?,?,?)').bind(source.id,source.kind,source.url).run();
   let saved=await env.DB.prepare('SELECT * FROM rs_sources WHERE id=?').bind(source.id).first();
   if(saved.url!==source.url){await env.DB.prepare("UPDATE rs_sources SET url=?,next_attempt=0,failures=0,status='new',error=NULL WHERE id=?").bind(source.url,source.id).run();saved={...saved,url:source.url,next_attempt:0,failures:0};}
-  if(saved.next_attempt>Date.now())return;
+  const prioritySource = source.kind === 'news' || ['sec-6-K','sec-8-K'].includes(source.id);
+  const legacyTimeout = prioritySource && transientSourceTimeout(saved.error) && Date.parse(saved.last_attempt);
+  const nextAttempt = legacyTimeout ? Math.min(saved.next_attempt, legacyTimeout + PRIORITY_RETRY_MS) : saved.next_attempt;
+  if (nextAttempt > Date.now()) return;
   try{
     let count=0,complete=false,newest=null,oldest=null;const observed=[];
     const cutoff=saved.watermark||new Date(Date.now()-3*DAY).toISOString();
@@ -133,15 +160,52 @@ export async function poll(env,source){
     const feedRaw=JSON.stringify({source_id:source.id,items:observed}),feedHash=await sha(feedRaw),feedKey='source-polls/'+source.id+'/'+feedHash+'.json';if(await state(env,'source_poll_digest:'+source.id)!==feedHash){await env.EVIDENCE.put(feedKey,new TextEncoder().encode(feedRaw),{httpMetadata:{contentType:'application/json'}});await state(env,'source_poll_digest:'+source.id,feedHash);}await state(env,'source_poll_evidence:'+source.id,JSON.stringify({observed_at:stamp(),object_key:feedKey,sha256:feedHash,oldest,newest,complete_to_watermark:complete}));
     const gap=await env.DB.prepare('SELECT id FROM rs_source_gaps WHERE source_id=? AND resolved_at IS NULL LIMIT 1').bind(source.id).first();
     await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,last_success=?,watermark=?,status=?,error=NULL,failures=0,next_attempt=0,coverage_gap=?,items=? WHERE id=?").bind(stamp(),stamp(),[newest,saved.watermark].filter(Boolean).sort().at(-1)||null,gap?'catching_up':'healthy',gap?1:0,count,source.id).run();
-  }catch(e){const failures=saved.failures+1;await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?").bind(stamp(),e.message,failures,Date.now()+Math.min(3600000,30000*2**Math.min(failures,7)),source.id).run();log('source_failure',{source:source.id,error:e.message});}
+  }catch(e){
+    if (e.message === SOURCE_DEADLINE) {
+      log('source_deferred',{source:source.id,error:e.message});
+      return;
+    }
+    const failures = saved.failures + 1;
+    const timedOut = e.name === 'TimeoutError' || transientSourceTimeout(e.message);
+    const cap = prioritySource && timedOut ? PRIORITY_RETRY_MS : 3600000;
+    const message = timedOut ? 'Source request timed out' : e.message;
+    const retryAt = Date.now() + Math.min(cap, 30000 * 2 ** Math.min(failures, 7));
+    await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?")
+      .bind(stamp(),message,failures,retryAt,source.id).run();
+    log('source_failure',{source:source.id,error:message});
+  }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false}={}){
   const now=Date.now();
-  await repairNewsBindingFailures(env);
-  if(!await state(env,'primary_document_fallback_retry.v1')){await env.DB.prepare("UPDATE rs_jobs SET state='pending',attempts=0,token=NULL,available_at=?,updated_at=? WHERE kind IN ('filing','history_filing') AND state='failed' AND error='Source exceeds document size limit'").bind(now,stamp()).run();await state(env,'primary_document_fallback_retry.v1',stamp());}
-  await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
-  await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
-  const rows=(await env.DB.prepare("SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=? AND priority>=? AND priority<=? ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?").bind(now,minimumPriority,maximumPriority,Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
+  if(enrichment===true){
+    const marker='repair:recent_enrichment_retries.v1';
+    const previous=await state(env,marker);
+    if(!previous){
+      const cutoff=new Date(now-DAY).toISOString();
+      await env.DB.prepare(
+        "UPDATE rs_jobs SET kind='enrich',payload=json_remove(json_set(payload,'$.published_at',"+
+        "(SELECT published_at FROM rs_events WHERE id=json_extract(rs_jobs.payload,'$.id'))),'$.refresh') "+
+        "WHERE kind='rescore' AND state='pending' AND id LIKE 'retry-score:%' AND created_at>=?"
+      ).bind(cutoff).run();
+      await state(env,marker,JSON.stringify({at:stamp()}));
+    }else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(previous)){
+      // Normalize checkpoints from the first rollout. The dashboard's repair
+      // catalog reads JSON objects, and this marker must retain its first clock.
+      await state(env,marker,JSON.stringify({at:previous}));
+    }
+  }else{
+    await repairNewsBindingFailures(env);
+    if(!await state(env,'primary_document_fallback_retry.v1')){await env.DB.prepare("UPDATE rs_jobs SET state='pending',attempts=0,token=NULL,available_at=?,updated_at=? WHERE kind IN ('filing','history_filing') AND state='failed' AND error='Source exceeds document size limit'").bind(now,stamp()).run();await state(env,'primary_document_fallback_retry.v1',stamp());}
+    await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
+    await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
+  }
+  const selectedEnrichment=enrichment===null?null:Number(enrichment);
+  const rows=(await env.DB.prepare(`SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=?
+    AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
+    AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
+    ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
+    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),
+      Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
   }
@@ -166,18 +230,46 @@ async function issuer(env,cik,{refresh=false}={}){
   row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();return {row,submissions};
 }
 async function financials(env,cik,cutoff,refresh=false){
-  let recovered=env.scoreFinancialProfile?.(cik,cutoff);if(recovered)return recovered;
-  if(env.ensureFinancialProfile)try{await env.ensureFinancialProfile(cik);recovered=env.scoreFinancialProfile?.(cik,stamp());if(recovered)return recovered;}catch(e){log('urgent_financial_lookup_deferred',{cik,error:e.message});}
-  const row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();let raw,hash;
-  if(!refresh&&row?.cache_key&&Date.now()-Date.parse(row.facts_captured_at)<6*3600000){const object=await env.EVIDENCE.get(row.cache_key);if(object){raw=await object.json();hash=row.cache_key.split('/').at(-1);}}
-  if(!raw){const doc=await archive(env,await limitedFetch(env,`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik.padStart(10,'0')}.json`));raw=JSON.parse(doc.text);if(String(Number(raw.cik))!==cik)throw new Error('Companyfacts issuer identity mismatch');hash=doc.hash;await env.DB.prepare('UPDATE rs_issuers SET cache_key=?,facts_captured_at=? WHERE cik=?').bind(doc.key,stamp(),cik).run();}
-  return {...scoreFundamentals(raw,cutoff,cik),source_sha256:hash,source_url:`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik.padStart(10,'0')}.json`};
+  let recovered=env.scoreFinancialProfile?.(cik,cutoff);
+  if(recovered)return recovered;
+  if(env.ensureFinancialProfile)try{
+    await env.ensureFinancialProfile(cik);
+    recovered=env.scoreFinancialProfile?.(cik,stamp());
+    if(recovered)return recovered;
+  }catch(e){log('urgent_financial_lookup_deferred',{cik,error:e.message});}
+  const row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();
+  const url='https://data.sec.gov/api/xbrl/companyfacts/CIK'+cik.padStart(10,'0')+'.json';
+  let raw,hash,capturedAt;
+  if(!refresh&&row?.cache_key&&Date.now()-Date.parse(row.facts_captured_at)<6*3600000){
+    const object=await env.EVIDENCE.get(row.cache_key);
+    if(object){raw=await object.json();hash=row.cache_key.split('/').at(-1);capturedAt=row.facts_captured_at;}
+  }
+  if(!raw){
+    const doc=await archive(env,await limitedFetch(env,url));
+    raw=JSON.parse(doc.text);
+    if(String(Number(raw.cik))!==cik)throw new Error('Companyfacts issuer identity mismatch');
+    hash=doc.hash;capturedAt=doc.captured_at;
+    await env.DB.prepare('UPDATE rs_issuers SET cache_key=?,facts_captured_at=? WHERE cik=?').bind(doc.key,capturedAt,cik).run();
+  }
+  const at=stamp(),profile=buildFinancialProfile({cik,companyfacts:raw,as_of:at});
+  const score={...profile.policy_financials,source_sha256:hash,source_url:url,issuer_financials:profile.issuer_financials};
+  return env.cacheFinancialFallback ? env.cacheFinancialFallback(cik,score,at,capturedAt) : score;
 }
-export async function recordEvent(env,event,{refresh=false,preserveEventId=false}={}){
+export async function recordEvent(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true}={}){
   env.eventSerial ||= new Map();const key=event.cik||event.id,previous=env.eventSerial.get(key)||Promise.resolve();let release;const completed=new Promise(resolve=>{release=resolve;});env.eventSerial.set(key,completed);
-  await previous;try{return await recordEventSerial(env,event,{refresh,preserveEventId});}finally{release();if(env.eventSerial.get(key)===completed)env.eventSerial.delete(key);}
+  await previous;
+  try{
+    if(!queueEnrichment){
+      // A queued retry can wait behind a newer announcement for this issuer.
+      // Read the current revision only after acquiring the issuer lock.
+      const current=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(event.id).first();
+      if(!current)return null;
+      event=JSON.parse(current.payload);
+    }
+    return await recordEventSerial(env,event,{refresh,preserveEventId,queueEnrichment});
+  }finally{release();if(env.eventSerial.get(key)===completed)env.eventSerial.delete(key);}
 }
-async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}={}){
+async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true}={}){
   // News may identify an issuer before it supplies a date. Node SQLite rejects
   // undefined bindings, so retain an explicit unknown instead of losing detection.
   event={...event,effective_date:event.effective_date??null,published_at:event.published_at??null,first_seen_at:event.first_seen_at||stamp()};
@@ -209,9 +301,32 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
   // Persist detection before external enrichment: even an outage cannot hide a company.
   const {revision}=await env.DB.prepare("INSERT INTO rs_events(id,cik,ticker,company,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET effective_date=excluded.effective_date,published_at=excluded.published_at,first_seen_at=excluded.first_seen_at,payload=excluded.payload,revision=rs_events.revision+1 RETURNING revision").bind(event.id,event.cik||null,event.ticker||null,event.company||null,event.effective_date,event.published_at,event.first_seen_at,JSON.stringify(event)).first();
   if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
-  let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null;
-  if(event.cik){try{const {row,submissions}=await issuer(env,event.cik);event.company ||= row.company;event.ticker ||= row.ticker;if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);event.multiple_securities=(submissions.tickers||[]).length>1;f=await financials(env,event.cik,now,refresh);prior=(await env.DB.prepare('SELECT payload FROM rs_history WHERE cik=? AND effective_date<?').bind(event.cik,etDay(now)).all()).results.map(r=>JSON.parse(r.payload));await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);}catch(e){metadataError=e.message;f={...f,status:'financial_source_unavailable',error:e.message};}}
-  const completed=stamp(),decision=screen(event,f,prior,completed);if(event.multiple_securities){decision.result='needs_review';decision.checks.security={state:'unknown',reason:'Multiple issuer securities require instrument reconciliation'};}
+  let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null,identityUnavailable=false;
+  if(event.cik){
+    try{
+      const {row,submissions}=await issuer(env,event.cik);
+      event.company ||= row.company;event.ticker ||= row.ticker;
+      if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
+      if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
+      event.multiple_securities=(submissions.tickers||[]).length>1;
+    }catch(e){metadataError=e.message;identityUnavailable=true;}
+    try{
+      f=await financials(env,event.cik,now,refresh);
+    }catch(e){
+      metadataError ||= e.message;
+      const pending=env.pendingFinancialDisclosure?.(event.cik,stamp());
+      f={...f,status:pending?'financial_disclosure_pending':'financial_source_unavailable',
+        pending_financial_filing:pending||null,error:e.message};
+    }
+    const history=issuerHistoryQuery(event.cik,etDay(now));
+    prior=(await env.DB.prepare(history.sql).bind(...history.args).all()).results.map(r=>JSON.parse(r.payload));
+    await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);
+  }
+  const completed=stamp(),decision=screen(event,f,prior,completed);
+  if(event.multiple_securities||identityUnavailable){
+    decision.result='needs_review';
+    decision.checks.security={state:'unknown',reason:identityUnavailable?'Issuer identity source unavailable':'Multiple issuer securities require instrument reconciliation'};
+  }
   if (event.issuer_disclosure && !event.issuer_disclosure.ticker && !metadataError && !event.multiple_securities) {
     event.issuer_disclosure = {...event.issuer_disclosure, ticker: event.ticker||null};
   }
@@ -223,7 +338,9 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false}
     env.DB.prepare('INSERT OR IGNORE INTO rs_decisions(id,event_id,recorded_at,policy,payload) VALUES(?,?,?,?,?)').bind(id,event.id,completed,POLICY.id,JSON.stringify(payload)),
   ]);
   if(decision.result==='passes_screen')await env.DB.prepare('INSERT OR IGNORE INTO rs_alerts(id,event_id,created_at,kind,payload) VALUES(?,?,?,?,?)').bind(POLICY.id+':'+event.id,event.id,now,'research_screen_pass',JSON.stringify({ticker:event.ticker,score:f.score,ordinal_min:decision.ordinal_min,execution_ready:false})).run();
-  if(metadataError)await enqueue(env,'rescore',{id:event.id,refresh:true},8,'retry-score:'+event.id+':'+Math.floor(Date.now()/3600000));
+  if(metadataError&&queueEnrichment)await enqueue(env,'enrich',{
+    id:event.id,published_at:event.published_at,
+  },8,'retry-score:'+event.id+':'+Math.floor(Date.now()/3600000));
   if(env.onShadowDecision)await env.onShadowDecision(payload);
   return payload;
 }
@@ -242,8 +359,9 @@ export async function replayAnnouncement(env,id){
   const text=[];
   for(const source of sources){sourceURL(source.url);if(!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(source.representation))throw new Error('Announcement replay source is not an original primary document');const object=await env.EVIDENCE.get('documents/'+source.sha256);if(!object)throw new Error('Archived primary announcement is missing');const bytes=new Uint8Array(await object.arrayBuffer());if(bytes.length>96*1024*1024||await sha(bytes)!==source.sha256)throw new Error('Archived announcement integrity check failed');text.push(new TextDecoder().decode(bytes.slice(0,5))==='%PDF-'?await env.extractAnnouncementText(bytes,{pdfProfile:env.COLLECTOR_MODE==='external_collector'?'external_primary_report':'standard'}):filingText(new TextDecoder().decode(bytes),{includeCertificates:true}));}
   const parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
-  if(original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256});}
-  if(!parsed||['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k]))return {changed:false};
+  if(original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256,changes_financial_statements:changesFinancialStatements(source.form,text.join(' '))});}
+  if(!parsed||(['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k])
+    &&JSON.stringify(parsed.implementation_conditions||[])===JSON.stringify(original.implementation_conditions||[])))return {changed:false};
   const at=stamp(),raw=JSON.stringify({schema:'reverse_split_announcement_repair.v1',version:ANNOUNCEMENT_TERMS_VERSION,recorded_at:at,original_event:original,corrected_terms:parsed,not_original_clock_fill:true}),key='review/repairs/'+await sha(raw)+'.json';
   await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
   await recordEvent(env,{...original,...parsed,published_at:original.latest_publication_at||original.published_at,classification_repair:{version:ANNOUNCEMENT_TERMS_VERSION,at,original_object_key:key}},{preserveEventId:true});
@@ -287,10 +405,16 @@ async function filingJob(env,p){
         .bind('sec-split-discovery:'+p.accession+':'+source.hash,'sec:'+p.accession,at,'sec_split_discovery',JSON.stringify(alert)).run();
     }
   }
-  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),source_sha256:source.hash});
+  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),published_at:publishedAt,source_sha256:source.hash,changes_financial_statements:changesFinancialStatements(p.form,text)});
   let event=null;
   if(parsed){
-    event=await recordEvent(env,{...parsed,issuer_disclosure:disclosure,id:'sec:'+p.accession,cik:p.cik,ticker:ticker||null,company:/COMPANY CONFORMED NAME:\s*([^\r\n]+)/i.exec(raw)?.[1]?.trim()||null,published_at:publishedAt,first_seen_at:receivedAt,discovery_path:p.discovery_path||'sec_current_feed',publication_clock:p.publication_clock||'timestamp',sources:captured.map(d=>({url:d.url,sha256:d.hash,accession:p.accession,form:d.form,filed:p.filed||etDay(publishedAt||receivedAt),representation:downloaded.representation,index_url:downloaded.index_url})),clock_basis:p.publication_clock==='date_only_next_day'?'SEC daily index: conservative next-day availability; first public release time is unknown':'SEC feed publication; separately recorded first observation'});
+    const financial_transaction=downloaded.texts.map((body,i)=>transactionContext(filingText(body),{
+      url:captured[i].url,sha256:captured[i].hash,published_at:publishedAt
+    })).filter(Boolean).sort((a,b)=>
+      Number(b.merger_linked)+Number(b.cash_distribution_disclosed)-
+      Number(a.merger_linked)-Number(a.cash_distribution_disclosed)
+    )[0];
+    event=await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'sec:'+p.accession,cik:p.cik,ticker:ticker||null,company:/COMPANY CONFORMED NAME:\s*([^\r\n]+)/i.exec(raw)?.[1]?.trim()||null,published_at:publishedAt,first_seen_at:receivedAt,discovery_path:p.discovery_path||'sec_current_feed',publication_clock:p.publication_clock||'timestamp',sources:captured.map(d=>({url:d.url,sha256:d.hash,accession:p.accession,form:d.form,filed:p.filed||etDay(publishedAt||receivedAt),representation:downloaded.representation,index_url:downloaded.index_url})),clock_basis:p.publication_clock==='date_only_next_day'?'SEC daily index: conservative next-day availability; first public release time is unknown':'SEC feed publication; separately recorded first observation'});
   }
   if(/^10-[KQ]|20-F|40-F/.test(p.form||'')){
     const active=(await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? AND effective_date>=?').bind(p.cik,etDay(Date.now())).all()).results;
@@ -342,7 +466,9 @@ async function newsJob(env,p){
       action_day:parsed.trading_date||parsed.effective_date,source_sha256:source.hash,baseline:false,
     });
   }
-  await recordEvent(env,{...parsed,issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
+  const financial_transaction=representation==='original_release'
+    ? transactionContext(source.text,{url:source.url||p.url,sha256:source.hash,published_at:capturedPublication}) : null;
+  await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
 }
 async function historyJob(env,p){
   const end=p.end||etDay(Date.now()),start=p.start||new Date(Date.now()-10*365*DAY).toISOString().slice(0,10),offset=p.offset||0;
@@ -353,6 +479,8 @@ async function historyJob(env,p){
   if(page.next!==null)await enqueue(env,'history',{cik:p.cik,start,end,offset:page.next,urgent:!!p.urgent},p.urgent?12:3,'history:v2:'+p.cik+':'+end+':'+page.next);
 }
 async function historyFiling(env,p){
+  const cik=canonicalCik(p.cik);
+  if(!cik)throw new Error('Invalid historical issuer identity');
   const downloaded=await loadFilingDocuments(env,p,(url,options)=>limitedFetch(env,url,options)),captured=[];for(const doc of downloaded.documents)captured.push({...await archive(env,doc),url:doc.url});const source=captured[0],text=plain(filingText(downloaded.raw));
   // Only an explicit completed action, with a single bound date, establishes a prior split.
   if(p.expected_sha256&&source.hash!==p.expected_sha256)throw new Error('Reviewed historical source hash mismatch');
@@ -361,8 +489,12 @@ async function historyFiling(env,p){
   const completion=completedSplitEvidence(text,{published_at:p.published_at,filed_on:filedOn}),dates=completion.map(r=>r.date);
   const uniqueDates=new Set(dates);
   if(p.expected_effective_date&&(uniqueDates.size!==1||!uniqueDates.has(p.expected_effective_date)))throw new Error('Reviewed split date was not confirmed by the primary filing');
-  if(uniqueDates.size===1){const d=dates[0],record={cik:p.cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',ratio:p.reviewed_ratio,repair_version:p.repair_version,observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(p.cik+':'+d,p.cik,d,p.published_at,JSON.stringify(record)).run();
-    for(const r of (await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? AND effective_date>=?').bind(p.cik,etDay(Date.now())).all()).results)await enqueue(env,'rescore',{id:r.id},7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
+  if(uniqueDates.size===1){const d=dates[0],record={cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',ratio:p.reviewed_ratio,repair_version:p.repair_version,observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};
+    await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(cik+':'+d,cik,d,p.published_at,JSON.stringify(record)).run();
+    const active=(await env.DB.prepare('SELECT id,published_at,result FROM rs_events WHERE cik IN (?,?) AND effective_date>?')
+      .bind(cik,cik.padStart(10,'0'),etDay(Date.now())).all()).results;
+    for(const r of active)await enqueue(env,'rescore',{id:r.id,published_at:r.published_at},
+      r.result==='needs_review'?12:7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
   }
 }
 export async function reconcile(env){
@@ -395,7 +527,7 @@ export function reconciliationDays(now,gaps=[]){
 }
 export async function consume(batch,env){
   for(const message of batch.messages){const {id,token}=message.body||{},now=Date.now();const row=await env.DB.prepare("UPDATE rs_jobs SET state='running',attempts=attempts+1,lease_until=?,updated_at=? WHERE id=? AND token=? AND state='queued' RETURNING *").bind(now+600000,stamp(),id,token).first();if(!row){message.ack();continue;}
-    try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){const result=await recordEvent(env,JSON.parse(e.payload),p);if(result.metadata_error)throw new Error(result.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
+    try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'||row.kind==='enrich'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){const result=await recordEvent(env,JSON.parse(e.payload),{...p,queueEnrichment:false,preserveEventId:true});if(result?.metadata_error)throw new Error(result.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
       await env.DB.prepare("UPDATE rs_jobs SET state='complete',error=NULL,updated_at=? WHERE id=? AND token=?").bind(stamp(),id,token).run();message.ack();
     }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Date.now()+delay,stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
   }
@@ -435,7 +567,8 @@ export async function scheduled(event,env){
   }
   const financialDue=!env.FAST_MONITOR||Date.now()-Number(await state(env,'financial_poll_at')||0)>300000;
   const selected=SOURCES.filter(s=>financialDue||['sec-8-K','sec-6-K'].includes(s.id)||s.kind==='news');
-  const results=await Promise.allSettled(selected.map(source=>poll({...env,deadline:env.FAST_MONITOR?Date.now()+12000:env.deadline},source)));for(const result of results)if(result.status==='rejected')throw result.reason;
+  const sourceEnv={...env,deadline:env.FAST_MONITOR?Date.now()+FAST_SOURCE_POLL_BUDGET_MS:env.deadline};
+  const results=await Promise.allSettled(selected.map(source=>poll(sourceEnv,source)));for(const result of results)if(result.status==='rejected')throw result.reason;
   if(financialDue)await state(env,'financial_poll_at',Date.now());
   if(await state(env,'daily_rescore')!==etDay(Date.now())){for(const e of (await env.DB.prepare("SELECT id FROM rs_events WHERE first_seen_at>=? AND result IN ('passes_screen','needs_review') ORDER BY first_seen_at DESC LIMIT 300").bind(new Date(Date.now()-30*DAY).toISOString()).all()).results)await enqueue(env,'rescore',{id:e.id},6,'daily-rescore:'+etDay(Date.now())+':'+e.id);await state(env,'daily_rescore',etDay(Date.now()));}
   if(env.COLLECTOR_MODE==='external_collector')await schedulePublisherRecovery(env,(k,p,priority,id)=>enqueue(env,k,p,priority,id));
