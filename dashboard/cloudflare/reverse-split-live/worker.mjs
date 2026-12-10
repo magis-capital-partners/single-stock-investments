@@ -446,6 +446,17 @@ async function tickerCIK(env,ticker){
   if(!raw){const source=await archive(env,await limitedFetch(env,'https://www.sec.gov/files/company_tickers.json',{maximum:5*1024*1024}));raw=JSON.parse(source.text);await state(env,'ticker_map_key',source.key);await state(env,'ticker_map_at',stamp());}
   const matches=Object.values(raw).filter(x=>x.ticker===ticker);return matches.length===1?String(Number(matches[0].cik_str)):null;
 }
+async function reviewedNewsCIK(env,ticker,expected){
+  if(!ticker||ticker!==expected.ticker)return null;
+  const cik=canonicalCik(expected.cik);
+  if(!cik)return null;
+  const url=`https://data.sec.gov/submissions/CIK${cik.padStart(10,'0')}.json`;
+  const doc=await limitedFetch(env,url,{maximum:5*1024*1024,timeoutMs:10_000});
+  const identity=JSON.parse(new TextDecoder().decode(doc.bytes));
+  if(canonicalCik(identity.cik)!==cik||!Array.isArray(identity.tickers)||!identity.tickers.includes(ticker))return null;
+  await archive(env,doc);
+  return cik;
+}
 async function newsJob(env,p){
   let source,representation='original_release';
   // An owner-reviewed, checksum-bound issuer original can supplement a publisher
@@ -465,7 +476,8 @@ async function newsJob(env,p){
   if(!parsed){validateReviewedReplay(p,parsed,null);return;}
   if((p.discovery_path==='publisher_archive_catchup'&&!capturedPublication)||(capturedPublication&&Date.parse(capturedPublication)>Date.now()+2000)){parsed.status='needs_review';parsed.reason='Archive discovery has no valid original publication timestamp';}
   const text=plain(article),ticker=/\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|OTCQ[BX])\s*[:：]\s*([A-Z][A-Z0-9.-]{0,11})\b/i.exec(text)?.[1]?.toUpperCase();let cik=null;
-  if(ticker)try{cik=await tickerCIK(env,ticker);}catch(e){log('news_identity_pending',{ticker,error:e.message});}
+  if(p.reviewed_replay)cik=await reviewedNewsCIK(env,ticker,p.reviewed_replay);
+  else if(ticker)try{cik=await tickerCIK(env,ticker);}catch(e){log('news_identity_pending',{ticker,error:e.message});}
   if(supplement&&cik!==supplement.cik)throw new Error('Reviewed issuer original does not match the independently resolved ticker CIK');
   validateReviewedReplay(p,parsed,ticker,cik);
   parsed.primary_content_complete=representation!=='primary_publisher_rss_excerpt';
