@@ -55,6 +55,40 @@ test('bounded in-process repair archives and analyzes a captured body through th
  db.prepare("INSERT INTO rs_jobs(id,kind,payload,state,created_at,updated_at) VALUES('unrelated','news','{}','pending',?,?)").run(at,at);
  assert.equal((await drainRecoveryBodies(env)).jobs,1);assert.equal(db.prepare("SELECT state FROM rs_jobs WHERE id LIKE 'publisher-article:%'").get().state,'complete');assert.equal(db.prepare("SELECT state FROM rs_jobs WHERE id='unrelated'").get().state,'pending');assert.equal(db.prepare('SELECT count(*) n FROM rs_documents WHERE url=?').get(article).n,1);assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
 });
+test('reviewed publisher replay verifies the exact issuer from SEC submissions when the archive read is unavailable',async t=>{
+ const {db,env}=setup(t),pin='b'.repeat(64),received=new Date().toISOString();
+ const identityURL='https://data.sec.gov/submissions/CIK0001211805.json';
+ const release=Buffer.from('<section class="release-body">My Size, Inc. (NASDAQ: MYSZ) announced a 1-for-2.65 reverse stock split of its common stock, effective after trading closes on December 10, 2026. Beginning on December 11, 2026, the common stock will trade on a split adjusted basis.</section>');
+ const savedFetch=globalThis.fetch;
+ t.after(()=>{globalThis.fetch=savedFetch;});
+ let identityTicker='OTHER',identityReads=0;
+ globalThis.fetch=async url=>{
+  if(String(url)===identityURL){
+   identityReads++;
+   return Response.json({cik:'0001211805',tickers:[identityTicker],name:'My Size, Inc.'});
+  }
+  throw new Error('Unexpected request: '+url);
+ };
+ db.prepare("INSERT INTO rs_state VALUES('ticker_map_at',?,?)").run(received,received);
+ db.prepare("INSERT INTO rs_state VALUES('ticker_map_key',?,?)").run('documents/'+'c'.repeat(64),received);
+ env.EVIDENCE.get=async()=>{throw new Error('The operation was aborted due to timeout');};
+ env.recoveryBundle={sha256:pin};
+ env.recoveryDocument=async url=>url===article?{url,bytes:release,content_type:'text/html'}:null;
+ const payload={url:article,title:'My Size announces reverse stock split',published_at:'2026-11-20T14:15:00Z',first_seen_at:received,
+  discovery_path:'publisher_archive_catchup',recovery_bundle_sha256:pin,reviewed_replay:{ticker:'MYSZ',cik:'1211805',ratio:2.65,action_day:'2026-12-11'}};
+ db.prepare("INSERT INTO rs_jobs(id,kind,payload,state,priority,created_at,updated_at) VALUES('reviewed','news',?,'pending',9,?,?)").run(JSON.stringify(payload),received,received);
+ await drainRecoveryBodies(env);
+ assert.match(db.prepare("SELECT error FROM rs_jobs WHERE id='reviewed'").get().error,/terms or issuer/);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM rs_events").get().n,0);
+
+ identityTicker='MYSZ';
+ db.prepare("UPDATE rs_jobs SET available_at=0 WHERE id='reviewed'").run();
+ await drainRecoveryBodies(env);
+ assert.equal(db.prepare("SELECT state FROM rs_jobs WHERE id='reviewed'").get().state,'complete');
+ assert.equal(db.prepare("SELECT cik FROM rs_events WHERE ticker='MYSZ'").get().cik,'1211805');
+ assert.ok(identityReads>=2);
+ assert.ok(db.prepare('SELECT object_key FROM rs_documents WHERE url=?').get(identityURL)?.object_key);
+});
 test('repair yields to fresh disclosures and never claims a job after losing the collector lease',async t=>{
  const {bundle,db,env}=setup(t);await installRecoveryBundle(env,bundle,{now:at});env.recoveryBundle=bundle;env.recoveryDocument=bundle.fetchDocument;
  db.prepare("INSERT INTO rs_jobs(id,kind,payload,state,priority,created_at,updated_at) VALUES('urgent','filing','{}','pending',15,?,?)").run(new Date().toISOString(),new Date().toISOString());
