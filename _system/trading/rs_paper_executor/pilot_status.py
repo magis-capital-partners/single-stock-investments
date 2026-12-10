@@ -12,7 +12,7 @@ import sqlite3
 
 from _system.trading.rs_evidence.identity import duplicate_records
 
-from .arm import arm_state
+from .arm import arm_mode
 from .book import et_day
 from .flat_receipt import matches
 from .inbox import candidate_proposal, read_json, require_fresh_operations, require_local_market_evidence
@@ -127,7 +127,8 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
     if attempt and attempt.get("id") == row.get("id"):
         if attempt.get("block_reason"):
             return {**item, "outcome": "blocked", "reason": attempt["block_reason"], "qualified_at": attempt.get("at")}
-        return {**item, "outcome": "qualified", "reason": "Reached the supervised ticket checks", "qualified_at": attempt.get("at")}
+        mode = "automatic" if attempt.get("launch_mode") == "automatic" else "supervised"
+        return {**item, "outcome": "qualified", "reason": f"Reached the {mode} ticket checks", "qualified_at": attempt.get("at")}
 
     opening_blocker = opening_research_blocker(row, window, now) if window.kind == "premarket" else None
     reason = opening_blocker
@@ -203,7 +204,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
     endpoint = endpoint_from_config(config["endpoint"])
     policy = Policy(**config["policy"]).validate()
     arm_file = Path(config["live"]["arm_file"])
-    armed, arm_reason = arm_state(arm_file, endpoint, policy, now)
+    mode, arm_reason = arm_mode(arm_file, endpoint, policy, now)
     approved_host = LIVE_APPROVAL.exists()
     try:
         operations, meta = read_local(operations_file)
@@ -272,7 +273,8 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
         "schema": "rs_pilot_status.v1",
         "observed_at": now, "session_day": day, "account": endpoint.account[0] + "***" + endpoint.account[-4:],
         "client_id": endpoint.client_id, "target_notional": policy.target_notional,
-        "max_names": policy.max_names, "armed": armed and approved_host, "host_approved": approved_host,
+        "max_names": policy.max_names, "armed": bool(mode and approved_host), "host_approved": approved_host,
+        "launch_mode": mode if approved_host else None,
         "arm_reason": arm_reason, "policy_hash": policy.digest,
         "entry_window_seconds": policy.entry_window_seconds,
         "premarket_entry_window_seconds": policy.opening_window_seconds,

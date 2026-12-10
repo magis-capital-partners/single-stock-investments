@@ -1,6 +1,7 @@
 """Exercise the actual live CLI with a simulated broker and local files."""
 
 from datetime import timedelta
+import hashlib
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -8,13 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 from _system.trading.rs_paper_executor import __main__ as cli, pilot, protected_state, safety
+from _system.trading.rs_paper_executor.arm import AUTOMATIC_SCHEMA, AUTOMATIC_GATEWAY_RULES
 from _system.trading.rs_paper_executor.book import BookMargin
 from _system.trading.rs_paper_executor.ibkr import LiveIBKR
 from _system.trading.rs_paper_executor.pilot_status import candidate_status, read_ticket
 from _system.trading.rs_paper_executor.pilot_timing import entry_window
 from _system.trading.rs_paper_executor.policy import Calendar, Policy
 from _system.trading.rs_paper_executor import watchdog
-from _system.trading.rs_paper_executor.journal import Journal
+from _system.trading.rs_paper_executor.journal import Journal, acquire_file_lock
 from _system.trading.rs_paper_executor.pilot_telemetry import alert_state
 from _system.trading.tests.test_rs_live_guards import (
     LIVE, NOW, LiveBroker, live_config, no_network, run, signal, spx_file, write_arm,
@@ -170,9 +172,12 @@ def ticket(tmp_path, monkeypatch):
     approval = tmp_path / "rs-live-approved"
     approval.touch()
     monkeypatch.setattr(safety, "LIVE_APPROVAL", approval)
+    lock = tmp_path / "client-60.lock"
+    monkeypatch.setattr(cli, "LIVE_GATEWAY_LOCK", lock)
     broker = TicketBroker()
     monkeypatch.setattr(cli, "LiveIBKR", lambda *args, **kwargs: broker)
     monkeypatch.setattr(pilot, "require_local_ib_listener", lambda port: broker.calls.append("listener"))
+    monkeypatch.setattr(pilot, "require_protected_gateway_listener", lambda *args: None)
 
     root = tmp_path / "book_margin_root"
     spx_file(root, 1_000_000)
@@ -210,8 +215,23 @@ def ticket(tmp_path, monkeypatch):
     state = tmp_path / "pilot.sqlite"
     meta = tmp_path / "operations.meta.json"
     meta.write_text(json.dumps({"publish_receipt": {"publication_id": "test"}}))
+    operations_file = tmp_path / "operations.json"
+    monkeypatch.setattr(cli, "NY4_AUTOMATIC_PATHS", {
+        "config": tmp_path / "config.json", "arm_file": tmp_path / "arm_file",
+        "state": state, "operations_file": operations_file, "evidence": tmp_path / "evidence.json",
+        "kill_file": tmp_path / "kill",
+    })
 
-    def launch(*, recover_only=False, ticket_id=name['id']):
+    def publish_generation():
+        body = json.dumps(operations).encode()
+        digest = hashlib.sha256(body).hexdigest()
+        location = f"versions/{digest}.json"
+        (tmp_path / "versions").mkdir(exist_ok=True)
+        (tmp_path / location).write_bytes(body)
+        meta.write_text(json.dumps({"generation_file": location, "sha256": digest,
+                                    "publish_receipt": {"publication_id": "test", "report_sha256": digest}}))
+
+    def launch(*, recover_only=False, ticket_id=name['id'], automatic=False):
         (tmp_path / "evidence.json").write_text(json.dumps(evidence))
         args = ["run", "--once", "--connect-live", "--config", str(tmp_path / "config.json"),
                 "--state", str(state), "--evidence", str(tmp_path / "evidence.json"),
@@ -219,15 +239,17 @@ def ticket(tmp_path, monkeypatch):
         if recover_only:
             args.append("--recover-only")
         else:
-            operations_file = tmp_path / "operations.json"
             operations_file.write_text(json.dumps(operations))
             args.extend(("--operations-file", str(operations_file)))
-            if ticket_id is not None:
+            if automatic:
+                args.append("--automatic-ticket")
+            elif ticket_id is not None:
                 args.extend(("--live-ticket", ticket_id))
         return cli.main(args)
 
     return SimpleNamespace(launch=launch, broker=broker, state=state, meta=meta,
-                           evidence=evidence, operations=operations, root=root)
+                           evidence=evidence, operations=operations, root=root,
+                           publish_generation=publish_generation, gateway_lock=lock)
 
 
 @pytest.mark.parametrize("blocked_by", ["no-name", "ssr", "freshness", "receipt", "spx", "tsla", "reservation"])
@@ -298,6 +320,125 @@ def test_pilot_requires_the_selected_ticket_even_if_another_is_ready(ticket, tic
     assert ticket.launch(ticket_id=ticket_id) == exit_code
     assert ticket.broker.calls == []
     assert ticket.broker.sent == []
+
+
+def arm_automatic(ticket, ceiling=10_000, **changes):
+    base = ticket.root.parent
+    config_path = base / "config.json"
+    config = json.loads(config_path.read_text())
+    names = ("target_notional", "max_name_notional", "max_gross_notional")
+    config["policy"].update(dict.fromkeys(names, ceiling))
+    config_path.write_text(json.dumps(config))
+    authorization = {"schema": AUTOMATIC_SCHEMA, "launch_mode": "automatic",
+                     "gateway_rules": AUTOMATIC_GATEWAY_RULES, "max_names": 1,
+                     **dict.fromkeys(names, ceiling), **changes}
+    write_arm(base / "arm_file", Policy(**config["policy"]), **authorization)
+    row = ticket.operations["candidates"][0]
+    row["result"] = "passes_screen"
+    row["checks"]["fundamentals"] = {"state": "pass"}
+    row["financials"]["score"] = 65
+    ticket.publish_generation()
+
+
+def test_automatic_ticket_uses_exact_cap_and_one_attempt_without_an_operator(ticket):
+    arm_automatic(ticket)
+    assert ticket.launch(automatic=True) == 0
+    sell, cover = ticket.broker.sent
+    assert sell["side"] == "SELL" and cover["side"] == "BUY"
+    assert sell["shares"] * ticket.broker.book["ask"] <= 10_000
+    assert cover["shares"] == sell["shares"]
+    assert ticket.broker.calls.count("connect") == 1
+    assert ticket.broker.calls[-1] == "disconnect"
+
+
+def test_automatic_ticket_selects_first_verified_receipt_from_an_unordered_feed(ticket):
+    arm_automatic(ticket)
+    first = ticket.operations["candidates"][0]
+    later = {**first, "id": "sec:later", "cik": "58732", "ticker": "LATER",
+             "first_seen_at": (safety.timestamp(first["first_seen_at"]) + timedelta(seconds=2)).isoformat()}
+    ticket.operations["candidates"].insert(0, later)
+    ticket.evidence["identities"]["LATER"] = {**ticket.evidence["identities"]["TEST"], "cik": "58732", "conid": 1002}
+    for key in ("eligibility", "borrow"):
+        ticket.evidence[key]["1002"] = {**ticket.evidence[key]["1001"], "conid": 1002}
+    ticket.publish_generation()
+    assert ticket.launch(automatic=True) == 0
+    with sqlite3.connect(ticket.state) as database:
+        value = database.execute("SELECT value FROM meta WHERE key='live_pilot_checked:2026-11-18'").fetchone()[0]
+    attempt = json.loads(value)
+    assert attempt["id"] == first["id"] and attempt["launch_mode"] == "automatic"
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+@pytest.mark.parametrize("block", ["supervised-arm", "rule-mismatch", "expired-arm", "after-hours",
+                                  "missing-receipt", "screen", "score", "ssr", "listener", "cap"])
+def test_automatic_ticket_refuses_before_connect(ticket, monkeypatch, block):
+    arm_automatic(ticket, ceiling=10_001 if block == "cap" else 10_000)
+    base = ticket.root.parent
+    if block == "supervised-arm":
+        config = json.loads((base / "config.json").read_text())
+        write_arm(base / "arm_file", Policy(**config["policy"]))
+    elif block == "rule-mismatch":
+        arm_automatic(ticket, gateway_rules="wrong")
+    elif block == "expired-arm":
+        arm_automatic(ticket, valid_until=NOW)
+    elif block == "after-hours":
+        ticket.broker.clock = "2026-11-18T21:00:01Z"
+    elif block == "missing-receipt":
+        ticket.meta.unlink()
+    elif block == "screen":
+        ticket.operations["candidates"][0]["result"] = "needs_review"
+        ticket.publish_generation()
+    elif block == "score":
+        ticket.operations["candidates"][0]["financials"]["score"] = 59
+        ticket.publish_generation()
+    elif block == "ssr":
+        ticket.evidence["eligibility"]["1001"]["ssr"] = True
+    elif block == "listener":
+        def changed_listener(*_):
+            raise safety.SafetyError("local Gateway listener ownership is missing or changed")
+        monkeypatch.setattr(pilot, "require_protected_gateway_listener", changed_listener)
+    assert ticket.launch(automatic=True) == (2 if block == "cap" else 0)
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
+
+
+def test_automatic_and_supervised_share_one_client_lock(ticket):
+    arm_automatic(ticket)
+    with acquire_file_lock(ticket.gateway_lock, "held"):
+        assert ticket.launch(automatic=True) == 2
+    assert ticket.broker.calls == []
+    assert ticket.launch() == 2  # An automatic arm only opens automatic entries.
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+def test_automatic_rechecks_changed_financial_screen_after_margin(ticket, monkeypatch):
+    arm_automatic(ticket)
+
+    async def change_during_preview(conid, shares, price):
+        ticket.operations["candidates"][0]["result"] = "needs_review"
+        ticket.publish_generation()
+        return ticket.broker.preview
+
+    monkeypatch.setattr(ticket.broker, "margin", change_during_preview)
+    assert ticket.launch(automatic=True) == 2
+    assert ticket.broker.calls.count("connect") == 1
+    assert ticket.broker.sent == []
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+def test_automatic_lost_order_ack_uses_the_attempt_and_requires_recovery(ticket):
+    arm_automatic(ticket)
+    ticket.broker.fail_submit = True
+    assert ticket.launch(automatic=True) == 2
+    assert ticket.broker.calls.count("connect") == 1
+    assert [order["side"] for order in ticket.broker.sent] == ["SELL"]
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+    with sqlite3.connect(ticket.state) as database:
+        assert database.execute("SELECT state FROM orders").fetchone()[0] == "uncertain"
 
 
 def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):

@@ -80,6 +80,8 @@ def bot_summary(report, *, now=None):
         "session_day": report["session_day"],
         "current": fresh,
         "armed_at_observation": report["armed"],
+        "launch_mode": (report.get("launch_mode")
+                        if report.get("launch_mode") in ("automatic", "supervised") else None),
         "feed_fresh_at_observation": feed.get("fresh") is True,
         "recent_announcements": count(feed.get("recent_count")),
         "halt_clear_count": count(evidence.get("halt_clear_current")),

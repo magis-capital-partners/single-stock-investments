@@ -5,7 +5,8 @@ After=local-fs.target
 [Service]
 Type=oneshot
 User=spx
-Group=rs-live
+Group=spx
+SupplementaryGroups=rs-live
 WorkingDirectory=/srv/rs-live/protected-publisher
 ExecStart=/srv/rs-live/venv/bin/python -B -m _system.trading.rs_paper_executor.protected_state
 TimeoutStartSec=10

@@ -25,9 +25,8 @@ import subprocess
 from types import SimpleNamespace
 
 from .engine import Executor
+from .gateway_listener import IB_PROCESS
 from .safety import SafetyError, fresh, number
-
-IB_PROCESS = re.compile(r"^(java|javaw|ibgateway|tws)(\.exe)?$", re.I)
 
 
 def listener_processes(port, *, run=subprocess.run, system=os.name):

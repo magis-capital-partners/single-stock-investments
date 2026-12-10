@@ -33,6 +33,11 @@ ACCOUNT = "U1234567"
 LIVE = LiveEndpoint(ACCOUNT, 60, 7496)
 
 
+@pytest.fixture(autouse=True)
+def isolate_gateway_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "LIVE_GATEWAY_LOCK", tmp_path / "client-60.lock")
+
+
 class LiveBroker(Broker):
     def __init__(self, claims=None):
         super().__init__()

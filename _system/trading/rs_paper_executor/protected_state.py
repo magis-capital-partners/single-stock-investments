@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
 
+from .gateway_listener import gateway_listener_proof, require_gateway_listener_proof
 from .inbox import read_json
 from .policy import Calendar
 from .safety import SafetyError, fresh, number, timestamp
@@ -121,6 +122,11 @@ def require_protected_health(root, now):
         raise SafetyError("SPX has an outstanding entry reservation")
 
 
+def require_protected_gateway_listener(root, port, now):
+    snapshot = read_snapshot(root, et_day(now), now)
+    require_gateway_listener_proof(port, (snapshot or {}).get("gateway_listener"))
+
+
 def tsla_off_session(source, day, calendar, verdict):
     opens, reason = verdict(day)
     if opens or reason != "no_expiry":
@@ -206,7 +212,9 @@ def main():
     def verdict(day):
         return stock.session_verdict("TSLA", day, is_market_day=lambda d: calendar.for_day(d.isoformat()) is not None)
 
-    publish(MIRROR / FILENAME, capture(SOURCE / "data/live", now, calendar, verdict))
+    snapshot = capture(SOURCE / "data/live", now, calendar, verdict)
+    snapshot["gateway_listener"] = gateway_listener_proof()
+    publish(MIRROR / FILENAME, snapshot)
 
 
 if __name__ == "__main__":
