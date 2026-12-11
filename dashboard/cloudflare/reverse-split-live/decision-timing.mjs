@@ -19,7 +19,7 @@ function passed(row) {
 export function openingResearch(db, event, now) {
   if (event.publication_clock !== 'timestamp' || !Number.isFinite(clock(event.published_at)) || !passed(event)) return null;
   const day = etDay(event.published_at), session = sessionsByDay.get(day), received = clock(event.first_seen_at);
-  if (!session || new Date(day + 'T12:00:00Z').getUTCDay() === 5 ||
+  if (!session ||
       !(clock(event.published_at) >= clock(easternTime(day, '04:00:00')) &&
         clock(event.published_at) < clock(session.open) && received < clock(session.open))) return null;
 

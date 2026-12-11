@@ -162,7 +162,8 @@ def test_mirror_requires_a_scheduled_tsla_skip_and_verified_zero_delivery(tmp_pa
 
 
 @pytest.fixture
-def ticket(tmp_path, monkeypatch):
+def ticket(tmp_path, monkeypatch, request):
+    session_day = getattr(request, "param", NOW[:10])
     config = live_config(
         tmp_path, target_notional=2500, max_name_notional=2500,
         max_gross_notional=2500, max_names=1,
@@ -180,15 +181,15 @@ def ticket(tmp_path, monkeypatch):
     monkeypatch.setattr(pilot, "require_protected_gateway_listener", lambda *args: None)
 
     root = tmp_path / "book_margin_root"
-    spx_file(root, 1_000_000)
+    spx_file(root, 1_000_000, today=session_day)
     hb = {
-        "ts": "2026-11-18T10:00:00", "state": "trading", "fill_state": "verified",
+        "ts": f"{session_day}T10:00:00", "state": "trading", "fill_state": "verified",
         "connection_health": {
             "upstream_down": False, "resubscribe_required": False, "farm_degraded": False,
         },
     }
     for path in [root, *(root / product for product in ("spy", "qqq", "tsla"))]:
-        day = path / "2026-11-18"
+        day = path / session_day
         day.mkdir(parents=True, exist_ok=True)
         (day / "heartbeat.json").write_text(json.dumps(hb))
 
@@ -206,7 +207,8 @@ def ticket(tmp_path, monkeypatch):
         "identities": {"TEST": {
             "cik": name["cik"], "source_url": "https://example.com", "source_sha256": "b" * 64,
             "action_source_sha256": name["source_sha256"], "at": name["identity_known_at"],
-            "valid_until": "2026-11-19T00:00:00Z", "conid": 1001, "type": "CS",
+            "valid_until": (safety.timestamp(f"{session_day}T00:00:00Z") + timedelta(days=1)).isoformat(),
+            "conid": 1001, "type": "CS",
             "verified": True, "conditions_resolved": True, "currency": "USD",
             "ratio": name["ratio"], "action_day": name["action_day"], "action_id": name["action_id"],
         }},
@@ -482,9 +484,10 @@ def test_live_regular_ticket_rechecks_automatic_sec_approval_after_margin(ticket
 
 def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
     candidate = ticket.operations["candidates"][0]
-    published = "2026-11-18T13:00:00Z"
-    received = "2026-11-18T13:01:31.670Z"
-    analyzed = "2026-11-18T13:01:58.385Z"
+    day = now[:10]
+    published = f"{day}T13:00:00Z"
+    received = f"{day}T13:01:31.670Z"
+    analyzed = f"{day}T13:01:58.385Z"
     candidate.update(published_at=published, first_seen_at=received, publication_clock="timestamp",
                      analyzed_at=analyzed, effective_date=candidate["action_day"],
                      trading_date=candidate["action_day"], result="passes_screen")
@@ -612,8 +615,33 @@ def test_later_headline_cannot_reset_an_unattempted_window_after_restart(ticket)
     assert ticket.broker.calls == []
 
 
-@pytest.mark.parametrize("day", ["2026-12-04", "2026-12-05", "2026-11-26"])
-def test_friday_weekend_and_holiday_premarket_releases_have_no_window(day):
+@pytest.mark.parametrize("ticket", ["2026-11-20"], indirect=True)
+@pytest.mark.parametrize(("research_time", "sides"), [
+    ("2026-11-20T14:29:59Z", ["SELL", "BUY"]),
+    ("2026-11-20T14:30:00Z", []),
+])
+def test_friday_premarket_automatic_ticket_requires_pre_open_research(ticket, research_time, sides):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    config["policy"].update(premarket_entry_window_seconds=21600, entry_cutoff_et="15:30")
+    config_path.write_text(json.dumps(config))
+    candidate = set_opening_case(ticket, now="2026-11-20T15:50:00Z")
+    candidate["opening_research"]["completed_at"] = research_time
+    arm_automatic(ticket)
+
+    assert ticket.launch(automatic=True) == 0
+    assert [order["side"] for order in ticket.broker.sent] == sides
+    assert ticket.broker.calls.count("connect") == int(bool(sides))
+    if sides:
+        short, cover = ticket.broker.sent
+        assert short["shares"] * ticket.broker.book["ask"] <= 10_000
+        assert cover["shares"] == short["shares"]
+        assert ticket.broker.calls[-1] == "disconnect"
+        assert read_ticket(ticket.state, "2026-11-20")["broker_confirmed_flat"]
+
+
+@pytest.mark.parametrize("day", ["2026-12-05", "2026-11-26"])
+def test_weekend_and_holiday_premarket_releases_have_no_window(day):
     candidate = {"published_at": f"{day}T13:00:00Z", "first_seen_at": f"{day}T13:01:00Z",
                  "publication_clock": "timestamp"}
     with pytest.raises(safety.SafetyError):
