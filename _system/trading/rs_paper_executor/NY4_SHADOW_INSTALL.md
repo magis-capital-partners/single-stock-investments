@@ -49,12 +49,16 @@ exists, preserve it and review its owned orders, fills, and liabilities.
 A weekend or pre-session report can have old inputs. Check the timestamps before
 treating a missing observation as a feed failure. In SSI use **Strategies →
 Reverse-split short → Execution** for candidate outcomes, evidence gaps, and
-the last update time.
+the last update time. NY4 uses a 240-second limit for both the report's
+generation time and its saved-state time. Box R typically publishes every ten
+seconds and uses a 195-second publication deadline. NY4 verifies the original
+JSON against Box R's receipt after decoding the compressed report.
 
 Box R's Slack relay waits for two minutes of degraded source observations
 before alerting. Each source alerts again after three minutes of observed
 recovery followed by a new issue. A stale overall feed is reported immediately
-and provides no evidence of source recovery. Check each source's last
+and provides no evidence of source recovery. A feed recovery does not send a
+new armed notice. Check each source's last
 successful read in SSI. A reachable publisher can still have an unresolved
 gap in earlier announcements. Leave the gap open until the original release
 inventory and documents establish coverage.
@@ -79,13 +83,16 @@ immediate priority.
    drop-ins, and pause the three RS observation/reporting timers. Verify no
    related one-shots are active. Change the release links atomically, apply the
    checked-in `deploy/ny4-observation` drop-ins when they changed, and reload
-   systemd. The only persistent RS service to restart is the local watchdog.
-   Verify its working directory and deny rules, then restore the read-only
-   timers. Keep the previously functioning releases for rollback.
+   systemd. Restart the local watchdog and restart any running read-only
+   observer whose code changed. Activate readers that support both formats
+   before enabling compressed publication on Box R. Verify working directories
+   and deny rules, then restore the read-only timers. Keep readers that support
+   both formats in service while Box R's latest report is compressed.
 4. Verify the active links, timer schedule, status output, and absent arm file.
    During the next session, confirm incoming Box R receipts in NY4's
-   observation and the private dashboard update. A report older than 120
-   seconds is a dated observation. Review underlying evidence ages as well.
+   observation and the private dashboard update. The NY4 status display
+   labels status observations older than 120 seconds as dated. Check the saved
+   state age and the publication receipt in the Feed timing panel.
 5. If a check fails, restore the previous links and drop-ins, then repeat the
    same read-only checks. Roll back the RS observation/reporting services only.
 

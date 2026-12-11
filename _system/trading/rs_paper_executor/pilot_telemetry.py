@@ -25,6 +25,7 @@ MAX_PILOT_TARGET_NOTIONAL = 10_000
 MAX_AGE = 180
 SOURCE_ALERT_DELAY = timedelta(minutes=2)
 SOURCE_RECOVERY_DELAY = timedelta(minutes=3)
+ARMED_ALERT = "RS pilot armed for the approved session. Check SSI for gates and ticket status."
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -141,7 +142,7 @@ def alert_state(report):
     if (report.get("post_close_review") and any(row.get("unmatched_count", 0) for row in report.get("reconciliation", []))):
         return "RS daily reconciliation found unmatched source notices. Review SSI Execution."
     if report.get("armed") is True:
-        return "RS pilot armed for the approved session. Check SSI for gates and ticket status."
+        return ARMED_ALERT
 
 
 def read_alert_state(path, day):
@@ -214,9 +215,22 @@ def notify_slack(report, webhook, state_path, *, opener=None):
     state["observed_at"] = observed.isoformat()
     names = sustained_source_issues(report, state, observed)
     primary = alert_state(report)
-    source_alert = (not primary or primary == state["last_alert"]) and bool(names)
-    message = f"RS sources need attention. Check SSI Execution for {', '.join(names)}." if source_alert else primary
-    if message and (source_alert or message != state["last_alert"]):
+    armed = report.get("armed") is True
+    if "arm_announced" not in state:
+        # An older relay's last message may have replaced its armed notice.
+        state["arm_announced"] = armed and (bool(last_observed) or state["last_alert"] == ARMED_ALERT)
+    if not armed:
+        state["arm_announced"] = False
+
+    if primary in (None, ARMED_ALERT):
+        state["last_alert"] = None
+    health_alert = primary not in (None, ARMED_ALERT) and primary != state["last_alert"]
+    arm_alert = primary == ARMED_ALERT and not state["arm_announced"]
+    source_alert = not (health_alert or arm_alert) and bool(names)
+    message = primary if health_alert or arm_alert else None
+    if source_alert:
+        message = f"RS sources need attention. Check SSI Execution for {', '.join(names)}."
+    if message:
         request = Request(webhook, data=json.dumps({"text": message}).encode(),
                           headers={"Content-Type": "application/json"}, method="POST")
         opener = opener or build_opener(NoRedirect)
@@ -231,6 +245,8 @@ def notify_slack(report, webhook, state_path, *, opener=None):
             if source_alert:
                 for name in names:
                     state["sources"][name]["notified"] = True
+            elif arm_alert:
+                state["arm_announced"] = True
             else:
                 state["last_alert"] = message
             print("RS Slack transition acknowledged")
