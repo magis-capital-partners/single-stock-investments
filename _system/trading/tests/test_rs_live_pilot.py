@@ -262,7 +262,7 @@ def test_armed_pilot_does_not_even_probe_the_listener_without_local_qualificatio
     elif blocked_by == "ssr":
         ticket.evidence["eligibility"]["1001"] = {**ticket.broker.proof, "ssr": None}
     elif blocked_by == "freshness":
-        ticket.operations["state_at"] = "2026-11-18T14:57:00Z"
+        ticket.operations["state_at"] = (safety.timestamp(NOW) - timedelta(seconds=121)).isoformat()
     elif blocked_by == "receipt":
         ticket.meta.unlink()
     elif blocked_by == "reservation":
@@ -853,7 +853,8 @@ def test_crash_after_terminal_fill_requires_independent_flat_confirmation_on_lat
     assert watchdog.observe(config, ticket.state, stop, owner_present=lambda _: False, now=NOW)["state"] == "idle"
 
 @pytest.mark.parametrize("ticket", ["2026-12-11"], indirect=True)
-def test_dec11_verified_friday_ticket_enters_and_covers(ticket):
+@pytest.mark.parametrize("stale_clock", [None, "state_at", "generated_at"])
+def test_dec11_verified_friday_ticket_enters_and_covers(ticket, stale_clock):
     config_path = ticket.root.parent / "config.json"
     config = json.loads(config_path.read_text())
     config["policy"].update(premarket_entry_window_seconds=21600, entry_cutoff_et="15:30")
@@ -872,8 +873,14 @@ def test_dec11_verified_friday_ticket_enters_and_covers(ticket):
     candidate["source_urls"] = [{"sha256": digest}]
     candidate["opening_research"]["source_sha256s"] = [digest]
     ticket.evidence["identities"]["TEST"].update(action_day=candidate["action_day"], action_source_sha256=digest)
+    if stale_clock:
+        ticket.operations[stale_clock] = "2026-12-11T15:05:43Z"  # 121 seconds at pilot start
     ticket.publish_generation()
     assert ticket.launch(automatic=True) == 0
+    if stale_clock:
+        assert ticket.broker.calls == []
+        assert ticket.broker.sent == []
+        return
     short, cover = ticket.broker.sent
     assert (short["side"], cover["side"]) == ("SELL", "BUY")
     ask = ticket.broker.book["ask"]

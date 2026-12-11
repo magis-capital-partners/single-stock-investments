@@ -42,13 +42,14 @@ test('guard is rechecked after queue wait, before the actual object upload',asyn
 });
 
 test('upload completion is recorded after acknowledgement and bound to the exact report bytes',async()=>{
- let now=T+10000;const objects=new Map();
- const env={RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'75',EVIDENCE:{put:async(key,bytes)=>{objects.set(key,Buffer.from(bytes));now+=key===OPERATIONS_STAGING_KEY?2000:500;}}};
+ let now=T+10000;const objects=new Map(),types=new Map();
+ const env={RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'75',EVIDENCE:{put:async(key,bytes,options)=>{objects.set(key,Buffer.from(bytes));types.set(key,options.httpMetadata.contentType);now+=key===OPERATIONS_STAGING_KEY?2000:500;}}};
  const channel=operationsChannel(env,{clock:()=>now});
  const result=await channel.publish({text:text(),stateAt:iso(T),generatedAt:iso(T),kind:'full_checkpoint'});
  assert.equal(result.published,true);
- const body=objects.get(OPERATIONS_KEY),report=JSON.parse(body);
- assert.deepEqual(gunzipSync(objects.get(OPERATIONS_STAGING_KEY)),body);
+ const stored=objects.get(OPERATIONS_KEY),body=gunzipSync(stored),report=JSON.parse(body);
+ assert.equal(types.get(OPERATIONS_KEY),'application/gzip');
+ assert.deepEqual(objects.get(OPERATIONS_STAGING_KEY),stored);
  assert.ok(report.publication?.receipt_key,'report must identify its immutable upload receipt');
  const receipt=JSON.parse(objects.get(report.publication.receipt_key));
  assert.equal(receipt.publication_id,report.publication.id);
@@ -58,6 +59,8 @@ test('upload completion is recorded after acknowledgement and bound to the exact
  assert.equal(receipt.state_age_at_upload_completion_seconds,12);
  assert.equal(receipt.kind,'full_checkpoint');
  assert.equal(receipt.accepted,true);
+ assert.equal(receipt.stored_report_bytes,stored.length);
+ assert.equal(receipt.report_bytes,body.length);
 });
 
 test('a receipt that exhausts the age budget leaves the previous report visible',async()=>{
@@ -98,9 +101,9 @@ test('December 11 staging ACK and final timeout retry the same receipt inside th
   assert.deepEqual(attempts[0], attempts[1]);
   assert.equal(objects.size, 3);
   const id = result.receipt.publication_id;
-  const proof = JSON.parse(objects.get(JSON.parse(attempts[1]).publication.receipt_key));
+  const proof = JSON.parse(objects.get(JSON.parse(gunzipSync(attempts[1])).publication.receipt_key));
   assert.equal(proof.publication_id, id);
-  assert.equal(proof.report_sha256, createHash('sha256').update(attempts[1]).digest('hex'));
+  assert.equal(proof.report_sha256, createHash('sha256').update(gunzipSync(attempts[1])).digest('hex'));
   const visible = audit.find(row => row.event === 'publication_visible');
   assert.equal(visible.publication_id, id);
   assert.deepEqual(visible.timings_ms, {render:1823, queue:0, encode:0, compression:0,
@@ -119,10 +122,46 @@ test('a session-sized operations body survives compression, staging and final pu
   const prepared=JSON.stringify({...body,state_at:stateAt,generated_at:stateAt});
   const result=await channel.publish({text:prepared,stateAt,generatedAt:stateAt,renderMs:Math.round(performance.now()-start)});
   assert.equal(result.published,true);
-  assert.deepEqual(gunzipSync(objects.get(OPERATIONS_STAGING_KEY)),objects.get(OPERATIONS_KEY));
+  assert.deepEqual(objects.get(OPERATIONS_STAGING_KEY),objects.get(OPERATIONS_KEY));
   assert.ok(result.receipt.report_bytes>=7500000);
-  assert.equal(createHash('sha256').update(objects.get(OPERATIONS_KEY)).digest('hex'),result.receipt.report_sha256);
+  assert.equal(createHash('sha256').update(gunzipSync(objects.get(OPERATIONS_KEY))).digest('hex'),result.receipt.report_sha256);
   const measured=audit.find(r=>r.event==='publication_visible').timings_ms;
   assert.ok(Object.values(measured).every(ms=>Number.isFinite(ms)&&ms>=0));
   t.diagnostic(JSON.stringify({report_bytes:result.receipt.report_bytes,compressed_bytes:objects.get(OPERATIONS_STAGING_KEY).length,timings_ms:measured}));
+});
+
+test('a lost response at any publication phase can be confirmed by exact readback',async()=>{
+ const objects=new Map(),writes=[],audit=[];
+ const env={onOperationsAudit:row=>audit.push(row),EVIDENCE:{
+   async put(key,bytes){
+     writes.push(key);
+     objects.set(key,Buffer.from(bytes));
+     throw new DOMException('Lost acknowledgement','TimeoutError');
+   },
+   async get(key,{urgent,signal}){
+     assert.equal(urgent,true);
+     assert.ok(signal instanceof AbortSignal);
+     const body=objects.get(key);
+     return body?{size:body.length,arrayBuffer:async()=>Uint8Array.from(body).buffer}:null;
+   },
+ }};
+ const channel=operationsChannel(env,{clock:()=>T+90000});
+ const result=await channel.publish({text:text(T,T+89000),stateAt:iso(T),generatedAt:iso(T+89000)});
+ assert.equal(result.published,true);
+ assert.equal(result.receipt.upload_confirmation,'readback');
+ assert.equal(result.receipt.max_state_age_seconds,120);
+ assert.deepEqual(writes,[OPERATIONS_STAGING_KEY,...[...objects.keys()].filter(k=>k.includes('/operations-receipts/')),OPERATIONS_KEY]);
+ assert.deepEqual(audit.filter(row=>row.event==='publication_write_confirmed').map(row=>row.phase),['staging','receipt','visibility']);
+});
+
+test('a timeout with different staged bytes cannot write a receipt or publish',async()=>{
+ const previous=Buffer.from(text(T,T+30000)),writes=[];
+ const env={EVIDENCE:{
+   async put(key){writes.push(key);throw new DOMException('No acknowledgement','TimeoutError');},
+   async get(){return {arrayBuffer:async()=>Uint8Array.from(previous).buffer};},
+ }};
+ const channel=operationsChannel(env,{clock:()=>T+35000});
+ await assert.rejects(channel.publish({text:text(T,T+35000),stateAt:iso(T),generatedAt:iso(T+35000)}),{name:'TimeoutError'});
+ assert.deepEqual(writes,[OPERATIONS_STAGING_KEY]);
+ assert.equal(channel.last(),null);
 });

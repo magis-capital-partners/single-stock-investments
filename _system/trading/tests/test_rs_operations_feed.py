@@ -1,5 +1,7 @@
 """Box R operations feed: pinned R2 S3 read, out-of-process fetcher, cadence."""
 
+from datetime import datetime, timedelta, timezone
+import gzip
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
@@ -12,7 +14,7 @@ import pytest
 from _system.trading.rs_paper_executor import __main__ as cli
 from _system.trading.rs_paper_executor import operations_feed as feed
 from _system.trading.rs_paper_executor.safety import SafetyError
-from _system.trading.rs_paper_executor.inbox import proposals
+from _system.trading.rs_paper_executor.inbox import proposals, require_fresh_operations
 
 def fetch_at(source,directory,now,**kwargs):
     kwargs.setdefault('clock',lambda:now)
@@ -22,7 +24,7 @@ def fetch_at(source,directory,now,**kwargs):
 ENDPOINT = "https://" + "0123456789abcdef" * 2 + ".r2.cloudflarestorage.com"
 
 
-@pytest.mark.parametrize("state_at", ["2026-11-19T14:57:59Z", None, "invalid"])
+@pytest.mark.parametrize("state_at", ["2026-11-19T14:55:59Z", None, "invalid"])
 def test_freshly_republished_feed_rejects_stale_or_invalid_underlying_state(state_at):
     snapshot = {"generated_at": "2026-11-19T14:59:55Z", "state_at": state_at,
                 "candidates": []}
@@ -35,6 +37,17 @@ def test_feed_accepts_fresh_underlying_state_and_the_legacy_single_clock():
     assert proposals(snapshot, {}, "2026-11-19T15:00:00Z") == []
     snapshot["state_at"] = "2026-11-19T14:59:00Z"
     assert proposals(snapshot, {}, "2026-11-19T15:00:00Z") == []
+
+
+@pytest.mark.parametrize("clock", ["state_at", "generated_at"])
+def test_both_operations_clocks_are_limited_to_120_seconds(clock):
+    now = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    snapshot = {"generated_at": now.isoformat(), "state_at": now.isoformat()}
+    snapshot[clock] = (now - timedelta(seconds=120)).isoformat()
+    require_fresh_operations(snapshot, now.isoformat())
+    snapshot[clock] = (now - timedelta(seconds=121)).isoformat()
+    with pytest.raises(SafetyError):
+        require_fresh_operations(snapshot, now.isoformat())
 
 
 def test_sigv4_matches_aws_published_get_object_example():
@@ -156,7 +169,8 @@ def test_slow_r2_response_hits_total_deadline_and_next_get_succeeds(monkeypatch)
             thread.join()
 
 
-def test_receipt_time_is_after_download_and_bound_to_publisher_ack(tmp_path):
+@pytest.mark.parametrize("compress", [False, True])
+def test_receipt_time_is_after_download_and_bound_to_publisher_ack(tmp_path, compress):
     import hashlib
     key = 'collector-dashboard/operations-receipts/2026-11-23/11111111-1111-4111-8111-111111111111.json'
     payload = json.dumps({'generated_at':'2026-11-23T14:30:00Z',
@@ -170,15 +184,17 @@ def test_receipt_time_is_after_download_and_bound_to_publisher_ack(tmp_path):
                           'state_at':'2026-11-23T14:29:30Z',
                           'upload_started_at':'2026-11-23T14:30:01Z',
                           'upload_completed_at':'2026-11-23T14:30:02Z',
-                          'max_state_age_seconds':75,
+                          'max_state_age_seconds':120 if compress else 75,
                           'accepted':True}).encode()
-    source = feed.R2Object(ENDPOINT,'id','secret',opener=Opener(payload,receipt))
+    stored = gzip.compress(payload) if compress else payload
+    source = feed.R2Object(ENDPOINT,'id','secret',opener=Opener(stored,receipt))
     fetch_at(source,tmp_path,'2026-11-23T14:30:10Z',clock=lambda:'2026-11-23T14:30:13Z')
     _,meta=feed.read_local(tmp_path/'operations.json')
     assert meta['request_started_at']=='2026-11-23T14:30:10Z'
     assert meta['received_at']=='2026-11-23T14:30:13Z'
     assert meta['publish_receipt']['upload_completed_at']=='2026-11-23T14:30:02Z'
     assert meta['publication_to_receipt_seconds']==11
+    assert (tmp_path / "operations.json").read_bytes() == payload
 
 
 def test_reader_keeps_previous_committed_generation_during_report_metadata_swap(tmp_path,monkeypatch):
@@ -219,7 +235,7 @@ def test_duplicate_download_does_not_retime_the_first_receipt(tmp_path):
 
 
 @pytest.mark.parametrize('change',[{'accepted':False},{'report_sha256':'0'*64},
-                                  {'max_state_age_seconds':180},{'state_at':'2026-11-23T14:20:00Z'}])
+                                  {'max_state_age_seconds':121},{'state_at':'2026-11-23T14:20:00Z'}])
 def test_invalid_publisher_receipt_never_replaces_a_good_local_generation(tmp_path,change):
     import hashlib
     identifier='11111111-1111-4111-8111-111111111111'
@@ -240,6 +256,20 @@ def test_invalid_publisher_receipt_never_replaces_a_good_local_generation(tmp_pa
 def body(generated_at, candidates=2):
     return json.dumps({"generated_at": generated_at,
                        "candidates": [{} for _ in range(candidates)]}).encode()
+
+
+@pytest.mark.parametrize("bad", [
+    gzip.compress(b'{}')[:-2],
+    gzip.compress(b'{}') + b'extra',
+    gzip.compress(b' ' * (feed.MAX_BYTES + 1)),
+], ids=['truncated', 'trailing-data', 'oversize-decoded'])
+def test_invalid_compressed_data_cannot_replace_a_good_local_report(tmp_path, bad):
+    previous = body('2026-11-23T14:29:20Z')
+    source = feed.R2Object(ENDPOINT, 'id', 'secret', opener=Opener(previous, bad))
+    fetch_at(source, tmp_path, '2026-11-23T14:29:21Z')
+    with pytest.raises(SafetyError):
+        fetch_at(source, tmp_path, '2026-11-23T14:29:22Z')
+    assert (tmp_path / "operations.json").read_bytes() == previous
 
 
 def test_signed_get_of_the_pinned_object_with_conditional_refetch():

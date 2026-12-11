@@ -26,6 +26,7 @@ from .engine import Executor
 from .ibkr import LiveIBKR, PaperIBKR, ShadowIBKR
 from .inbox import proposals, read_https, read_json, require_fresh_operations
 from .journal import Journal, acquire_file_lock
+from .operations_payload import OPERATIONS_FRESH_SECONDS
 from .notify import deliver_alerts
 from .operations_feed import read_local
 from .pilot import run_pilot
@@ -319,6 +320,15 @@ async def run_session(args, endpoint, policy, config):
         journal.close()
 
 
+def operations_freshness(data, now):
+    try:
+        require_fresh_operations(data, now)
+        fresh = True
+    except SafetyError:
+        fresh = False
+    return {"max_age_seconds": OPERATIONS_FRESH_SECONDS, "fresh": fresh, "fresh_within_120s": fresh}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["preflight", "run", "status", "probe", "integration-test",
@@ -451,18 +461,14 @@ def main(argv=None):
             except OSError as exc:  # network or file error: report, never a traceback
                 raise SafetyError("operations read failed: " + type(exc).__name__ + ": " + str(exc))
             now = datetime.now(ZoneInfo("UTC")).isoformat()
-            try:
-                require_fresh_operations(data, now)
-                ok = True
-            except SafetyError:
-                ok = False
+            freshness = operations_freshness(data, now)
             print(json.dumps({
                 "generated_at": data.get("generated_at"), "state_at": data.get("state_at"), "checked_at": now,
-                "fresh_within_120s": ok,
+                **freshness,
                 "candidates": len(data.get("candidates") or []),
                 "broker_connection_opened": False,
             }))
-            return 0 if ok else 3
+            return 0 if freshness["fresh"] else 3
         elif args.command == "status":
             # A read-only status process does not compete for the writer lock.
             import sqlite3
@@ -519,13 +525,12 @@ def main(argv=None):
                 raise SafetyError("operations fetch failed: " + type(exc).__name__ + ": " + str(exc))
             try:
                 downloaded, _ = read_local(Path(args.feed_dir) / "operations.json")
-                require_fresh_operations(downloaded, utc_now())
-                ok = True
             except SafetyError:
-                ok = False
-            print(json.dumps({**result, "fetched_at": now, "fresh_within_120s": ok,
+                downloaded = {}
+            freshness = operations_freshness(downloaded, utc_now())
+            print(json.dumps({**result, "fetched_at": now, **freshness,
                               "broker_connection_opened": False}))
-            return 0 if ok else 3
+            return 0 if freshness["fresh"] else 3
         elif args.command == "claims-init":
             # Install step: create RS's (empty) claims file so the spx user's read
             # can be verified BEFORE ls-algo's claims reader is deployed. No socket.

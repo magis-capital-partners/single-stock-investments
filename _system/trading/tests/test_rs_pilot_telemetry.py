@@ -68,6 +68,42 @@ def test_slack_transition_uses_only_redacted_text_and_deduplicates(tmp_path):
         telemetry.notify_slack(report, webhook, tmp_path / "last", opener=MemorySlack())
     assert calls == [{"text": "RS pilot needs attention. The NY4 watchdog flagged the local journal."}]
 
+@pytest.mark.parametrize("existing_state", [False, True])
+def test_slack_arm_alert_does_not_repeat_after_feed_recovers(tmp_path, existing_state):
+    start = datetime(2026, 12, 11, 14, 35, tzinfo=timezone.utc)
+    webhook = "https://hooks.slack.com/services/TTEST/BTEST/synthetic"
+    path = tmp_path / "last"
+    calls = []
+
+    class MemorySlack:
+        def open(self, request, timeout):
+            calls.append(json.loads(request.data)["text"])
+            return BytesIO(b"ok")
+
+    if existing_state:
+        path.write_text(json.dumps({
+            "day": start.date().isoformat(), "observed_at": start.isoformat(), "sources": {},
+            "last_alert": "RS announcement feed is overdue. Check SSI Execution for the saved and received times.",
+        }))
+
+    def observe(minute, *, armed=True, fresh=True):
+        report = {**sample(start + timedelta(minutes=minute)), "ticket": {},
+                  "armed": armed, "feed": {"fresh": fresh}}
+        telemetry.notify_slack(report, webhook, path, opener=MemorySlack())
+
+    observe(1)
+    observe(2, fresh=False)
+    observe(3, fresh=False)
+    observe(4)
+    observe(5, fresh=False)
+    observe(6)
+    assert calls.count(telemetry.ARMED_ALERT) == (0 if existing_state else 1)
+    assert sum("feed is overdue" in message for message in calls) == 2
+    observe(7, armed=False)
+    observe(8)
+    assert calls.count(telemetry.ARMED_ALERT) == (1 if existing_state else 2)
+
+
 def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_path):
     start = datetime(2026, 12, 7, 14, 5, tzinfo=timezone.utc)
     webhook = "https://hooks.slack.com/services/TTEST/BTEST/synthetic"

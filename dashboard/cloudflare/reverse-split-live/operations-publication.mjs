@@ -18,11 +18,14 @@ import {mkdtempSync,rmSync,realpathSync,mkdirSync,appendFileSync,readFileSync,ex
 import {tmpdir} from 'node:os';
 import {join,dirname,basename} from 'node:path';
 import {compressCheckpoint} from './checkpoint-codec.mjs';
+import {OPERATIONS_KEY, OPERATIONS_GZIP_TYPE} from './operations-wire.mjs';
 
-export const OPERATIONS_KEY='collector-dashboard/operations.json';
+export {OPERATIONS_KEY};
 export const OPERATIONS_STAGING_KEY='collector-dashboard/operations-upload.json.gz';
 const MARKER='snapshot:operations.json',encoder=new TextEncoder();
 const PUBLICATION_WRITE_TIMEOUT_MS=15_000;
+const OPERATIONS_MAX_AGE_MS=120_000;
+const READBACK_TIMEOUT_MS=3_000;
 export const operationsDigest=text=>createHash('sha256').update(text).digest('hex');
 export const operationsText=(value,stateAt)=>JSON.stringify({...value,state_at:stateAt});
 const clockOf=value=>{const ms=Date.parse(value);if(!Number.isFinite(ms))throw new Error('Operations publication requires ISO state and generation times');return ms;};
@@ -40,7 +43,7 @@ async function compressReport(bytes) {
 // RS_OPERATIONS_PUBLISH_SECONDS: refresh target while collecting (default 30; 0 disables).
 // RS_OPERATIONS_MAX_STATE_AGE_SECONDS: stop refreshing once the last committed
 // checkpoint is older than this (default and maximum 120), so a stalled checkpoint cannot be
-// kept looking fresh; the executor's own 120-second rule then fails closed.
+// kept looking fresh; the executor independently checks the source clocks.
 export function operationsRefreshSettings(source=process.env){
   const read=(name,fallback,min,max)=>{const raw=source?.[name];if(raw===undefined||raw===null||String(raw).trim()==='')return fallback;const n=Number(raw);if(!Number.isFinite(n)||n<0)return fallback;return n===0?0:Math.min(max,Math.max(min,n));};
   const interval=read('RS_OPERATIONS_PUBLISH_SECONDS',30,5,110),maxAge=read('RS_OPERATIONS_MAX_STATE_AGE_SECONDS',120,30,120)||120;
@@ -55,7 +58,7 @@ const publicationHeadroom=ageMs=>Math.min(8000,Math.floor(ageMs/8));
 // state never moves back to an older checkpoint.
 export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=operationsRefreshSettings({...process.env,...env}).maxStateAgeMs}={}){
   let tail=Promise.resolve(),last=null;
-  maxStateAgeMs=Math.min(120000,Math.max(1000,maxStateAgeMs));
+  maxStateAgeMs=Math.min(OPERATIONS_MAX_AGE_MS,Math.max(1000,maxStateAgeMs));
   const minimumHeadroomMs=publicationHeadroom(maxStateAgeMs);
   const auditDir=env.RS_OPERATIONS_AUDIT_DIR||process.env.RS_OPERATIONS_AUDIT_DIR;
   const record=row=>{env.onOperationsAudit?.(row);if(auditDir){mkdirSync(auditDir,{recursive:true});appendFileSync(join(auditDir,row.at.slice(0,10)+'.jsonl'),JSON.stringify(row)+'\n',{flush:true});}};
@@ -71,7 +74,7 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
       await env.EVIDENCE.put('collector-dashboard/operations-audit/'+day+'.jsonl',data,{httpMetadata:{contentType:'application/x-ndjson'}});
     },
     idle:()=>tail.catch(()=>{}),
-    publish({text,digest=null,stateAt,generatedAt,urgent=false,kind=urgent?'refresh':'full_checkpoint',renderMode=null,renderMs=null}){
+    publish({text,digest=null,stateAt,generatedAt,urgent=false,kind=urgent?'refresh':'full_checkpoint',renderMode=null,renderMs=null,encode=compressReport}){
       const queuedAt=clock();
       const task=tail.catch(()=>{}).then(async()=>{
         const state=clockOf(stateAt),generated=clockOf(generatedAt),seen={state,generated,stateAt,generatedAt};
@@ -97,22 +100,55 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
         const bytes=encoder.encode(content);
         timings.encode=clock()-started;
         const remaining=()=>maxStateAgeMs-(clock()-state);
-        const write=async(key,body,contentType,timeout=PUBLICATION_WRITE_TIMEOUT_MS)=>{
+        const write=async(phase,key,body,contentType,timeout=PUBLICATION_WRITE_TIMEOUT_MS)=>{
           env.assertCollectorLease?.();
           const budget=Math.min(timeout,remaining());
           if(budget<=0)throw new Error('Operations publication freshness budget expired');
-          await env.EVIDENCE.put(key,body,{httpMetadata:{contentType},urgent:true,signal:AbortSignal.timeout(budget)});
+          try{
+            await env.EVIDENCE.put(key,body,{httpMetadata:{contentType},urgent:true,signal:AbortSignal.timeout(budget)});
+            return 'put_response';
+          }catch(error){
+            const readBudget=Math.min(READBACK_TIMEOUT_MS,remaining());
+            if(!['TimeoutError','AbortError'].includes(error.name)||!env.EVIDENCE.get||readBudget<=0)throw error;
+            // A lost PUT response is not a failed write. Confirm exact bytes before advancing.
+            const matches=await (async()=>{
+              const stored=await env.EVIDENCE.get(key,{urgent:true,signal:AbortSignal.timeout(readBudget)});
+              if(!stored)return false;
+              if(stored.size!=null && stored.size!==body.byteLength){
+                await stored.body?.cancel();
+                return false;
+              }
+              const current=new Uint8Array(await stored.arrayBuffer());
+              return current.byteLength===body.byteLength&&operationsDigest(current)===operationsDigest(body);
+            })().catch(()=>false);
+            if(!matches||remaining()<0)throw error;
+            env.assertCollectorLease?.();
+            record({event:'publication_write_confirmed',at:new Date(clock()).toISOString(),phase,
+              publication_id:id,report_sha256:reportHash,error_type:error.name});
+            return 'readback';
+          }
         };
+        receipt.queue_wait_ms=started-queuedAt;
+        const compressionStarted=clock();
+        receipt.preparation_ms=compressionStarted-started;
+        let stored;
+        try{
+          stored=await encode(bytes);
+        }catch(error){
+          record({event:'publication_compression_failed',at:new Date(clock()).toISOString(),
+            publication_id:id,compression_ms:clock()-compressionStarted,error_type:error.name});
+          throw error;
+        }
+        receipt.compression_ms=clock()-compressionStarted;
+        timings.compression=receipt.compression_ms;
+        receipt.stored_report_bytes=stored.byteLength;
         try{
           // Stage the complete report in a private, reusable slot. The receipt
           // timestamps the acknowledged upload of this exact report (gzip on
           // the wire), and binds the original bytes delivered to readers.
-          const compressionStarted=clock();
-          const staged=await compressReport(bytes);
-          timings.compression=clock()-compressionStarted;
           receipt.upload_started_at=new Date(clock()).toISOString();
           receipt.visibility_mode='after_receipt';
-          try { await write(OPERATIONS_STAGING_KEY,staged,'application/gzip'); }
+          try { receipt.upload_confirmation=await write('staging',OPERATIONS_STAGING_KEY,stored,OPERATIONS_GZIP_TYPE); }
           finally { timings.staging=clock()-Date.parse(receipt.upload_started_at); }
           const completed=clock();receipt.upload_completed_at=new Date(completed).toISOString();
           receipt.state_age_at_upload_completion_seconds=(completed-state)/1000;
@@ -127,12 +163,12 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
         if(!receipt.accepted)return {published:false,reason:'state_too_old_at_ack',receipt};
         const receiptStarted=clock();
         try{
-          await write(receiptKey,encoder.encode(JSON.stringify(receipt)),'application/json');
+          await write('receipt',receiptKey,encoder.encode(JSON.stringify(receipt)),'application/json');
         }catch(error){record({event:'receipt_archive_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name,timings_ms:{...timings,receipt:clock()-receiptStarted}});throw error;}
         timings.receipt=clock()-receiptStarted;
         const finalStarted=clock();
-        // Preserve the existing report key and JSON format. A reader can only
-        // see these new bytes after the corresponding receipt is durable.
+        let visibilityConfirmation;
+        // Publish the staged gzip bytes only after the decoded JSON receipt is durable.
         try{
           // When there is room for two writes, reserve one full retry. A late
           // timeout can still exhaust that reserve, so recheck it after failure.
@@ -141,16 +177,16 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
             ?Math.min(PUBLICATION_WRITE_TIMEOUT_MS,remaining()-reserve):PUBLICATION_WRITE_TIMEOUT_MS;
           record({event:'publication_visibility_started',at:new Date(finalStarted).toISOString(),
             publication_id:id,timeout_ms:Math.min(budget,remaining()),timings_ms:{...timings}});
-          await write(OPERATIONS_KEY,bytes,'application/json',budget).catch(error=>{
+          visibilityConfirmation=await write('visibility',OPERATIONS_KEY,stored,OPERATIONS_GZIP_TYPE,budget).catch(error=>{
             if(error.name!=='TimeoutError'||remaining()<PUBLICATION_WRITE_TIMEOUT_MS)throw error;
             // The receipt already exists. Retry only visibility, with the exact same bytes.
             record({event:'publication_visibility_retry',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name,elapsed_ms:clock()-finalStarted,remaining_ms:remaining()});
-            return write(OPERATIONS_KEY,bytes,'application/json');
+            return write('visibility',OPERATIONS_KEY,stored,OPERATIONS_GZIP_TYPE);
           });
         }catch(error){record({event:'publication_visibility_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name,timings_ms:{...timings,final:clock()-finalStarted}});throw error;}
         const visibleAt=clock();
         timings.final=visibleAt-finalStarted;
-        record({event:'publication_visible',timings_ms:timings,at:new Date(visibleAt).toISOString(),publication_id:id,report_sha256:reportHash,state_age_at_visibility_ack_seconds:(visibleAt-state)/1000});
+        record({event:'publication_visible',timings_ms:timings,at:new Date(visibleAt).toISOString(),receipt_write_ms:timings.receipt,visibility_write_ms:timings.final,visibility_confirmation:visibilityConfirmation,publication_id:id,report_sha256:reportHash,state_age_at_visibility_ack_seconds:(visibleAt-state)/1000});
         if(visibleAt-state>maxStateAgeMs)return {published:false,reason:'state_too_old_at_visibility_ack',receipt};
         last={...seen,visibleAt,uploadCompletedAt:receipt.upload_completed_at,receiptKey,reportHash};
         writeMarker(hash,generatedAt);return {published:true,receipt};
@@ -232,8 +268,12 @@ function workingOperationsRefresher({channel,workingFile,intervalMs,maxStateAgeM
       channel.record({event:'refresh_refused',at:new Date(clock()).toISOString(),kind:'feed_checkpoint',reason:result.reason,
         state_at:result.stateAt??null,max_state_age_seconds:maxStateAgeMs/1000});
     }
+    const encode=async bytes=>{
+      const reply=await worker.call({type:'compress',bytes},{transfer:[bytes.buffer],timeout});
+      return reply.compressed;
+    };
     const publication=result.text
-      ?await channel.publish({text:result.text,digest:result.digest,stateAt:result.stateAt,generatedAt:at,urgent:true,kind:'feed_checkpoint',renderMode:'persistent_working_copy',renderMs:result.renderMs})
+      ?await channel.publish({text:result.text,digest:result.digest,stateAt:result.stateAt,generatedAt:at,urgent:true,kind:'feed_checkpoint',renderMode:'persistent_working_copy',renderMs:result.renderMs,encode})
       :{published:false,reason:result.reason};
     health.refreshes++;
     if(publication.published){
@@ -258,7 +298,7 @@ function workingOperationsRefresher({channel,workingFile,intervalMs,maxStateAgeM
   };
 }
 
-export function operationsRefresher({checkpoint,intervalMs=30000,maxStateAgeMs=120000,clock=Date.now,timeoutMs=60000,workerURL=new URL('./operations-worker.mjs',import.meta.url)}={}){
+export function operationsRefresher({checkpoint,intervalMs=30000,maxStateAgeMs=OPERATIONS_MAX_AGE_MS,clock=Date.now,timeoutMs=60000,workerURL=new URL('./operations-worker.mjs',import.meta.url)}={}){
   if(checkpoint?.workingFile)return workingOperationsRefresher({channel:checkpoint.operations,workingFile:checkpoint.workingFile,intervalMs,maxStateAgeMs,clock,timeoutMs,workerURL});
   if(!checkpoint?.operations||!checkpoint.durable)throw new Error('Operations refresh requires a durable-checkpoint publisher');
   const channel=checkpoint.operations,tickMs=Math.max(250,Math.min(1000,Math.floor(intervalMs/4)));

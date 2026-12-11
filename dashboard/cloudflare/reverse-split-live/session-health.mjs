@@ -1,4 +1,5 @@
 import {etDay} from './core.mjs';
+import {OPERATIONS_KEY, readOperationsObject} from './operations-wire.mjs';
 import {sessionAt,sessions} from './shadow-core.mjs';
 import {sha} from './worker.mjs';
 async function recordSessionHealth(env,runtime,now){
@@ -48,7 +49,7 @@ export async function archiveDailyHealth(env,now=new Date().toISOString()){
  const health=(await env.DB.prepare('SELECT value FROM rs_state WHERE key>=? AND key<? ORDER BY key').bind('session_health:'+day+':','session_health:'+day+';').all()).results.map(r=>JSON.parse(r.value));
  const gaps=(await env.DB.prepare('SELECT * FROM rs_source_gaps WHERE start_at<=? AND end_at>=?').bind(validation.plan.end_at,validation.plan.start_at).all()).results;
  const failures=(await env.DB.prepare("SELECT id,error,created_at,updated_at FROM rs_jobs WHERE state='failed'").all()).results;
- const operationsObject=await env.EVIDENCE.get('collector-dashboard/operations.json'),operations=operationsObject?await operationsObject.json():null;
+ const operations=await readOperationsObject(await env.EVIDENCE.get(OPERATIONS_KEY));
  const session=sessions.find(s=>s.day===day),expectedMinutes=session?(Date.parse(session.close)-Date.parse(session.open))/60000:null,healthCoverage={observed_minutes:health.length,expected_minutes:expectedMinutes,complete:expectedMinutes!==null&&health.length>=expectedMinutes};
  const marketDataPassed=validation.summary.status==='passed_market_data_checks';
  const report={schema:'reverse_split_daily_operating_review.v1',day,generated_at:now,status:marketDataPassed?'market_data_checks_passed_operating_review_pending':'failed_or_incomplete_operating_session',health_coverage:healthCoverage,evaluation_scope:'supplementary_evidence_original_review_criteria_unchanged',validation:{key:completed.key,sha256:await sha(JSON.stringify(validation)),summary:validation.summary},health_samples:health,gaps,failures,operations,criteria_unchanged:true,quiet_session_is_not_profitability:true,actual_broker_fills:0,actual_pnl:null,research_only:true,authority:'none',orders:0,broker_connections:0};

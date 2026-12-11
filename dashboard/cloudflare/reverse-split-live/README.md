@@ -159,7 +159,7 @@ The saved-state clock advances after successful collector evaluation. See the
 
 Between checkpoints an ephemeral collector refreshes `collector-dashboard/operations.json`
 at a 30-second target (`RS_OPERATIONS_PUBLISH_SECONDS`; `0` disables), independently
-of full dashboard publications. The executor still enforces its 120-second age rules.
+of full dashboard publications. The executor limits both the saved state age and the report age to 120 seconds.
 A refresh itself never checkpoints and makes no D1 call: a worker
 thread re-evaluates the operations snapshot over a copy of the last committed
 checkpoint (its SHA-256 must match the receipt) at the publication time. Candidates,
@@ -167,13 +167,13 @@ counts and decisions therefore come only from durable state and cannot regress
 across a restart. `generated_at` is the evaluation time and `state_at` names the
 checkpoint, so clock-relative checks (source and heartbeat ages, entry windows)
 can correctly read stale late in a long interval. A separate serialized,
-checkpoint-only save runs when state reaches half its allowed age (60 seconds by
-default), independently of slow filing jobs in the main loop. It uses the existing
+checkpoint-only save runs at one third of the allowed age, capped at 60 seconds,
+independently of slow filing jobs in the main loop. It uses the existing
 checkpoint upload and pointer commit, skips derived dashboard pages, and backs off
 after an error. Full dashboard publication retains its own cadence and is not
 starved by these saves. Refreshes stop once the committed checkpoint is older than
-`RS_OPERATIONS_MAX_STATE_AGE_SECONDS` (default and maximum 120). The executor,
-one-shot feed checks, and shadow coverage report check the underlying `state_at`
+`RS_OPERATIONS_MAX_STATE_AGE_SECONDS` (default and maximum 120). The executor and
+one-shot feed checks both use the underlying `state_at`
 clock as well as `generated_at`; a stalled checkpoint cannot be made healthy by
 republication. One queue orders refreshes
 and checkpoint publications of the object; it never moves back to an older
@@ -497,19 +497,25 @@ The Node collector is research-only. Its serialized operations channel applies
 the configured state-age guard to both full-checkpoint and refresh writes,
 after queue wait and again at acknowledgement. Fresh checkpoint uploads bypass
 the background research-object pacer. Operations uploads have a bounded total
-deadline, including retry waits; a timeout has an unknown outcome and never
-gets a manufactured completion timestamp.
+deadline, including retry waits. After a timeout, a short readback can verify
+that storage holds the exact bytes. The publisher records when verification
+completed and otherwise leaves the outcome unconfirmed.
 
 The collector uploads a gzipped copy of the complete report to a reusable
-private staging object. It then saves the immutable
+private staging object. Box R compresses the report on its operations worker
+thread. It then saves the immutable
 `operations-receipts/<UTC-day>/<id>.json` record with the staging upload
 acknowledgement, original clocks, exact uncompressed report SHA-256, release
 and guard settings. Only after the receipt is acknowledged does it write the
-same report bytes to the existing reader-facing JSON key. The three writes
+same compressed bytes to the existing reader-facing key. The dashboard decodes
+them as it serves JSON, and NY4 verifies the decoded bytes against the receipt.
+Both readers accept older uncompressed reports. The three writes
 share the original state-age deadline. The staging upload ACK to download
 receipt interval includes receipt storage and the write to the reader-facing key.
 The publisher separately journals that final write's acknowledgement so the
-session report can distinguish pending visibility from a delayed download.
+session report can distinguish pending visibility from a delayed download. The
+journal tracks queue wait, preparation, compression, stored bytes, and the
+receipt and visibility write durations.
 
 `RS_OPERATIONS_AUDIT_DIR` enables a local fsynced publication/checkpoint journal;
 the collector mirrors the current UTC-day journal to `operations-audit/` during
@@ -541,7 +547,9 @@ separately. `downloaded_at` now means complete-body receipt; use
 publisher receipts cannot replace a good local generation. An atomic metadata
 pointer selects an immutable local report, so a concurrent report replacement
 does not create a transient mismatched pair. Duplicate downloads do not retime
-the first receipt. Original source clocks and the consumer's 120s rule remain.
+the first receipt. NY4 measures its 120-second limit from both original source
+clocks. Box R uses a 195-second publication limit to leave 45 seconds for the
+handoff. The dated coverage report still tracks its original 120-second benchmark.
 
 The observer module has no broker adapter:
 

@@ -17,6 +17,7 @@ from .book import et_day
 from .flat_receipt import matches
 from .inbox import candidate_proposal, read_json, require_fresh_operations, require_local_market_evidence
 from .operations_feed import read_local
+from .operations_payload import OPERATIONS_FRESH_SECONDS
 from .pilot_timing import entry_window, opening_research_blocker, require_opening_research
 from .policy import Calendar, Policy
 from .safety import LIVE_APPROVAL, endpoint_from_config, fresh, integer, number, timestamp
@@ -280,6 +281,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now):
         "premarket_entry_window_seconds": policy.opening_window_seconds,
         "entry_cutoff_et": policy.entry_cutoff_et,
         "feed": {"fresh": feed_fresh, "receipt_verified": bool(receipt),
+                 "max_age_seconds": OPERATIONS_FRESH_SECONDS,
                  "generated_at": operations.get("generated_at"), "state_at": operations.get("state_at"),
                  "upload_completed_at": receipt.get("upload_completed_at"), "received_at": meta.get("received_at"),
                  "catalog_count": len(rows), "recent_count": sum(c["outcome"] in {"ready", "waiting"} for c in candidates)},

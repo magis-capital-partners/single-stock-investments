@@ -25,6 +25,7 @@ MAX_PILOT_TARGET_NOTIONAL = 10_000
 MAX_AGE = 180
 SOURCE_ALERT_DELAY = timedelta(minutes=2)
 SOURCE_RECOVERY_DELAY = timedelta(minutes=3)
+ARMED_ALERT = "RS pilot armed for the approved session. Check SSI for gates and ticket status."
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -117,7 +118,6 @@ def receive(body, destination=PENDING):
     return True
 
 
-ARMED = "RS pilot armed for the approved session. Check SSI for gates and ticket status."
 OVERDUE = "RS announcement feed is overdue. Check SSI Execution for the saved and received times."
 RECOVERED = "RS announcement feed recovered. NY4 has a fresh verified report."
 
@@ -230,9 +230,11 @@ def notify_slack(report, webhook, state_path, *, opener=None):
 
     # Migrate the old per-day message without treating an ongoing incident
     # or an already acknowledged arm as a new transition.
+    if "arm_announced" in state:
+        state.setdefault("armed", state.pop("arm_announced"))
     previous = state.get("last_alert")
-    if previous in (ARMED, OVERDUE):
-        state.setdefault("armed", previous == ARMED or report.get("armed") is True)
+    if previous in (ARMED_ALERT, OVERDUE):
+        state.setdefault("armed", previous == ARMED_ALERT or report.get("armed") is True)
         if previous == OVERDUE:
             state.setdefault("feed_fresh", False)
         state["last_alert"] = None
@@ -241,7 +243,7 @@ def notify_slack(report, webhook, state_path, *, opener=None):
     if primary != state.get("last_alert") and (not primary or deliver(primary)):
         state["last_alert"] = primary
     armed = report.get("armed")
-    if isinstance(armed, bool) and armed != state.get("armed") and (not armed or deliver(ARMED)):
+    if isinstance(armed, bool) and armed != state.get("armed") and (not armed or deliver(ARMED_ALERT)):
         state["armed"] = armed
     fresh = (report.get("feed") or {}).get("fresh")
     if not report.get("post_close_review") and isinstance(fresh, bool) and fresh != state.get("feed_fresh"):
