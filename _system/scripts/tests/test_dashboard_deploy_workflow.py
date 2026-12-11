@@ -185,6 +185,30 @@ def test_build_steps_after_the_recheck_are_gated():
         ), step.get("name")
 
 
+def test_a_superseded_build_runs_nothing_after_the_stand_down():
+    build = load(WORKFLOW)["jobs"]["build"]
+    assert build["concurrency"] == {
+        "group": "dashboard-deploy",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+    steps = build["steps"]
+    ids = [step.get("id") for step in steps]
+    supersede = ids.index("supersede")
+    assert supersede == 1, "stand down right after the bootstrap checkout"
+    assert "workflow_run_deploy_gate.py superseded" in steps[supersede]["run"]
+    assert "if" not in steps[supersede]
+    proceed = ids.index("proceed")
+    for step in steps[supersede + 1 : proceed + 1]:
+        assert "steps.supersede.outputs.superseded != 'true'" in str(step.get("if", "")), (
+            step.get("name") or step.get("uses")
+        )
+    # Everything after the decision already waits on should_deploy, which a
+    # skipped decision leaves empty.
+    for step in steps[proceed + 1 :]:
+        assert "steps.proceed.outputs.should_deploy == 'true'" in str(step.get("if", ""))
+
+
 def test_action_outputs_come_from_the_d1_step():
     action = load(ACTION)
     ids = {step.get("id") for step in action["runs"]["steps"]}

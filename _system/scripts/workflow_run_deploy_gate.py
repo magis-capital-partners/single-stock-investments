@@ -31,17 +31,34 @@ own content checks. One race remains, and heals itself: a revert that lands
 while the reverted-from content is still deploying can be judged "already
 deployed" by its gate; the next trigger of any kind compares against the
 finished deploy and ships it.
+
+* ``superseded`` runs first in the build job, once it holds the
+  ``dashboard-deploy`` queue slot. Every build deploys the tip of main, not
+  its trigger's commit, and main moves with nearly every upstream run, so the
+  fingerprint re-check alone never matched: with ``queue: max`` serving the
+  oldest first, each of ~48 queued runs spent ~3 hours shipping a tip that a
+  newer queued run would ship again (2026-12-10..11). A build now stands
+  down when a newer run of this workflow on main already has its build job
+  waiting in that queue: that run deploys the newer tip. Manual dispatches
+  never stand down (they can name another ref or force a D1 resync), and the
+  daily schedule stands down only for a newer schedule or dispatch, the
+  runs that cover the same retention and recovery work. Any API doubt
+  deploys, as before.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable, Iterable
 
 FINGERPRINT_VERSION = "dashboard-deploy-inputs-v1"
 
@@ -120,6 +137,22 @@ DEPLOY_INPUTS = (
 DEPLOY_INPUTS += tuple(f"{ticker}/research/cvr_terms.json" for ticker in ("ABMD.CVR","MRTX.CVR","PRVL.CVR"))
 
 ALWAYS_DEPLOY_EVENTS = {"workflow_dispatch"}
+
+DEPLOY_BRANCH = "main"
+BUILD_JOB = "build"
+# Which newer runs make a queued build redundant, by this run's event. A
+# schedule run owes D1 retention even when the inputs are unchanged, which a
+# push or workflow_run would skip, so only runs that also cover it count.
+SUPERSEDED_BY = {
+    "push": frozenset({"push", "workflow_run", "schedule", "workflow_dispatch"}),
+    "workflow_run": frozenset({"push", "workflow_run", "schedule", "workflow_dispatch"}),
+    "schedule": frozenset({"schedule", "workflow_dispatch"}),
+}
+# Run statuses that can still hold a build job that has not started.
+ACTIVE_RUN_STATUSES = ("pending", "queued", "waiting", "requested", "in_progress")
+# A build job in one of these has passed its `if` and waits for the
+# dashboard-deploy slot (pending), a runner (queued) or an approval (waiting).
+WAITING_JOB_STATUSES = frozenset({"pending", "queued", "waiting", "requested"})
 
 
 def object_ids(
@@ -220,6 +253,146 @@ def is_synced(fingerprint: str, last: str | None) -> bool:
     return bool(fingerprint) and last == fingerprint
 
 
+def queued_build(jobs: Iterable[dict]) -> dict | None:
+    """The run's build job when it is waiting to start, else None.
+
+    Only once every other job has finished has the build's `if` been
+    evaluated; before that a listed build may still be skipped by its gate.
+    """
+    jobs = list(jobs)
+    build = next((job for job in jobs if job.get("name") == BUILD_JOB), None)
+    if build is None or build.get("status") not in WAITING_JOB_STATUSES:
+        return None
+    if any(
+        job.get("status") != "completed" for job in jobs if job is not build
+    ):
+        return None
+    return build
+
+
+def find_superseding_run(
+    *,
+    event: str,
+    ref: str,
+    run_id: int,
+    run_number: int,
+    runs: Callable[[], Iterable[dict]],
+    jobs_of: Callable[[int], Iterable[dict]],
+) -> tuple[dict | None, str]:
+    """(newer run whose queued build makes this one redundant, reason).
+
+    ``runs()`` lists this workflow's runs that have not completed; it is not
+    called for exempt runs. The newest eligible run wins; jobs are fetched
+    only for candidates.
+    """
+    eligible = SUPERSEDED_BY.get(event)
+    if eligible is None:
+        return None, f"{event} builds never stand down for a newer run"
+    if ref != f"refs/heads/{DEPLOY_BRANCH}":
+        return None, f"this run deploys {ref!r}, not {DEPLOY_BRANCH}"
+    candidates = sorted(
+        (
+            run
+            for run in runs()
+            if run.get("id") != run_id
+            and int(run.get("run_number") or 0) > run_number
+            and run.get("head_branch") == DEPLOY_BRANCH
+            and run.get("event") in eligible
+        ),
+        key=lambda run: int(run.get("run_number") or 0),
+        reverse=True,
+    )
+    for run in candidates:
+        if queued_build(jobs_of(int(run["id"]))) is not None:
+            return run, (
+                f"newer {run.get('event')} run #{run.get('run_number')} "
+                f"({run.get('id')}) is queued to deploy the tip of {DEPLOY_BRANCH}"
+            )
+    return None, f"no newer run of this workflow has a build queued on {DEPLOY_BRANCH}"
+
+
+class GitHubApi:
+    def __init__(self, repo: str, token: str, api_url: str = "https://api.github.com"):
+        self.repo = repo
+        self.token = token
+        self.api_url = api_url.rstrip("/")
+
+    def get(self, path: str, **params: object) -> dict:
+        query = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+        url = f"{self.api_url}/repos/{self.repo}/{path}" + (f"?{query}" if query else "")
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {self.token}",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "dashboard-deploy-gate",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+
+    def active_runs(self, workflow: str, max_pages: int = 5) -> list[dict]:
+        runs: dict[int, dict] = {}
+        for status in ACTIVE_RUN_STATUSES:
+            for page in range(1, max_pages + 1):
+                batch = self.get(
+                    f"actions/workflows/{urllib.parse.quote(workflow)}/runs",
+                    branch=DEPLOY_BRANCH,
+                    status=status,
+                    per_page=100,
+                    page=page,
+                ).get("workflow_runs") or []
+                for run in batch:
+                    runs[int(run["id"])] = run
+                if len(batch) < 100:
+                    break
+        return list(runs.values())
+
+    def jobs_of(self, run_id: int) -> list[dict]:
+        return self.get(
+            f"actions/runs/{run_id}/jobs", filter="latest", per_page=100
+        ).get("jobs") or []
+
+
+def check_superseded(
+    *,
+    event: str,
+    ref: str,
+    run_id: int,
+    run_number: int,
+    workflow: str,
+    api: GitHubApi | None,
+) -> dict[str, str]:
+    """Workflow outputs for the ``superseded`` command; fails open."""
+
+    def runs() -> list[dict]:
+        if api is None:
+            raise RuntimeError("no GitHub token or repository")
+        return api.active_runs(workflow)
+
+    def jobs_of(run: int) -> list[dict]:
+        assert api is not None
+        return api.jobs_of(run)
+
+    try:
+        newer, reason = find_superseding_run(
+            event=event,
+            ref=ref,
+            run_id=run_id,
+            run_number=run_number,
+            runs=runs,
+            jobs_of=jobs_of,
+        )
+    except Exception as exc:  # noqa: BLE001 - any doubt deploys
+        newer, reason = None, f"could not list newer runs ({exc}); deploying to be safe"
+    return {
+        "superseded": "true" if newer else "false",
+        "superseded_by": str(newer["id"]) if newer else "",
+        "reason": reason,
+    }
+
+
 def _flag(value: str | None) -> bool:
     return str(value or "").strip().lower() == "true"
 
@@ -239,6 +412,20 @@ def main(argv: list[str] | None = None) -> int:
     fp = sub.add_parser("fingerprint", help="hash the deploy inputs at a commit")
     fp.add_argument("--rev", default="HEAD")
     fp.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
+
+    sp = sub.add_parser(
+        "superseded", help="stand down when a newer run's build is already queued"
+    )
+    sp.add_argument("--event", default=os.environ.get("GITHUB_EVENT_NAME", ""))
+    sp.add_argument("--ref", default=os.environ.get("GITHUB_REF", ""))
+    sp.add_argument("--run-id", type=int, default=int(os.environ.get("GITHUB_RUN_ID") or 0))
+    sp.add_argument(
+        "--run-number", type=int, default=int(os.environ.get("GITHUB_RUN_NUMBER") or 0)
+    )
+    sp.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    sp.add_argument("--workflow", default="dashboard-pages.yml")
+    sp.add_argument("--api-url", default=os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+    sp.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
 
     dc = sub.add_parser("decide", help="turn cache lookups into should_deploy")
     dc.add_argument("--event", required=True)
@@ -269,6 +456,21 @@ def main(argv: list[str] | None = None) -> int:
                 "hash": fingerprint(args.rev),
                 "utc_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
             },
+        )
+        return 0
+    if args.command == "superseded":
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+        api = GitHubApi(args.repo, token, args.api_url) if token and args.repo else None
+        _write_outputs(
+            args.github_output,
+            check_superseded(
+                event=args.event,
+                ref=args.ref,
+                run_id=args.run_id,
+                run_number=args.run_number,
+                workflow=args.workflow,
+                api=api,
+            ),
         )
         return 0
     last = last_deployed(args.last_file)
