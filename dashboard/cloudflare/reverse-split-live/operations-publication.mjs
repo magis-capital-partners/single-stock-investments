@@ -172,7 +172,9 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
         try{
           // When there is room for two writes, reserve one full retry. A late
           // timeout can still exhaust that reserve, so recheck it after failure.
-          const reserve=PUBLICATION_WRITE_TIMEOUT_MS+1000;
+          // A lost response can spend another three seconds checking the stored bytes.
+          const readbackBudget=env.EVIDENCE.get ? READBACK_TIMEOUT_MS : 0;
+          const reserve=PUBLICATION_WRITE_TIMEOUT_MS+readbackBudget+1000;
           const budget=remaining()>=reserve+minimumHeadroomMs
             ?Math.min(PUBLICATION_WRITE_TIMEOUT_MS,remaining()-reserve):PUBLICATION_WRITE_TIMEOUT_MS;
           record({event:'publication_visibility_started',at:new Date(finalStarted).toISOString(),

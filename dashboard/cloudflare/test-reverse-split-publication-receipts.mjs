@@ -76,11 +76,16 @@ test('a receipt that exhausts the age budget leaves the previous report visible'
  assert.equal(channel.last(),null);
 });
 
-test('December 11 staging ACK and final timeout retry the same receipt inside the remaining 75s budget', async () => {
+for (const readbackMs of [0,3000]) test(`December 11 staging ACK and final timeout retry one receipt with ${readbackMs} ms readback`, async () => {
   const state = Date.parse('2026-12-11T15:05:19.802Z');
   let now = state + 41032;
   const objects = new Map(), attempts = [], audit = [];
   const channel = operationsChannel({onOperationsAudit: row => audit.push(row), EVIDENCE: {
+    ...(readbackMs ? {async get(key) {
+      assert.equal(key, OPERATIONS_KEY);
+      now += readbackMs;
+      return null;
+    }} : {}),
     async put(key, bytes) {
       if (key === OPERATIONS_STAGING_KEY) now += 824;
       else if (key !== OPERATIONS_KEY) now += 5730;

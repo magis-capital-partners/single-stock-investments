@@ -53,7 +53,7 @@ The publisher now records render, queue wait, encoding, compression, staging, re
 
 Two measurements distinguish the effect of the fix from the limits of the original logs.
 
-- In the deterministic timeout replay, staging took the recorded 824 ms. The test assigned 5,730 ms of the observed 20,730 ms to receipt persistence and 15,000 ms to the old final timeout. That split is a test input. Under the patch, the first final write timed out at 11,414 ms and the identical retry succeeded in 7,000 ms. The final-write phase took 18,414 ms and the acknowledgment arrived with source age 66.000 seconds.
+- In the deterministic timeout replay, staging took the recorded 824 ms. The test assigned 5,730 ms of the observed 20,730 ms to receipt persistence and 15,000 ms to the old final timeout. That split is a test input. Under the patch, the first final write timed out at 11,414 ms and the identical retry succeeded in 7,000 ms. With the full 3,000 ms readback timeout configured, the first final write had 8,414 ms and the identical retry still succeeded. The final-write phase took 18,414 ms and the acknowledgment arrived with source age 66.000 seconds.
 - A separate local run serialized a saved session operations body to 7,530,840 bytes and staged and published 979,555 identical gzip bytes after integrating PR #1930. Timings in milliseconds were render/serialize 41, queue 2, encode 142, compression 118, staging 1, receipt 0 and final 0. The storage target was in memory. The original timed-out body was identifiable by its digest and byte count. This measurement used a different saved body of comparable size. [Publication tests](../test-reverse-split-publication-receipts.mjs)
 
 ## SEC requests and filing deadlines
@@ -125,7 +125,7 @@ python -m pytest -q _system/trading/tests/test_rs_pilot_telemetry.py -k dec11
 Pop-Location
 ```
 
-The comparison program has **17 checks**. Fourteen fail on the base and all pass on the patch. The baseline alert replay separately reports armed on both recoveries. The full regression run passed **394 Node tests and 573 Python tests** with the English OCR language data configured. The registry’s version and hash validation passed. The optional `--scan-ssi` step reports that its scanner module is absent from this revision. The pilot ran the existing production entry and cover logic with its $10,000 cap, 120-second freshness gate and timing checks. All validation ran locally. The branch is ready for deployment review.
+The comparison program has **17 checks**. Fourteen fail on the base and all pass on the patch. The baseline alert replay separately reports armed on both recoveries. The full regression run passed **395 Node tests and 573 Python tests** with the English OCR language data configured. The registry’s version and hash validation passed. The optional `--scan-ssi` step reports that its scanner module is absent from this revision. The pilot ran the existing production entry and cover logic with its $10,000 cap, 120-second freshness gate and timing checks. All validation ran locally. The branch is ready for deployment review.
 
 ## Review follow-up
 
