@@ -1,6 +1,6 @@
 {
   "schema_version": "desk_briefs.v1",
-  "generated_at": "2026-12-09T13:49:18Z",
+  "generated_at": "2026-12-11T13:30:50Z",
   "caption": "Ranked output from the Magis desk bots, one brief per desk per day, filed by pull request and checked by schema. A brief is research only: it carries no authority, sizes nothing, and never enters a base IRR. The one number on each row is the dashboard's or the filing's, not the bot's.",
   "desks": [
     {
@@ -9,7 +9,7 @@
       "owner": "drew",
       "author": "grok-drew-special-situations",
       "as_of": "2026-10-29",
-      "age_hours": 997.8,
+      "age_hours": 1045.5,
       "stale": true,
       "path": "_system/data/desk_briefs/special_situations/2026-10-29.json",
       "items": [
@@ -141,25 +141,46 @@
       "desk_label": "Activism",
       "owner": "drew",
       "author": "grok-drew-activism",
-      "as_of": "2026-12-09",
-      "age_hours": 13.8,
+      "as_of": "2026-12-11",
+      "age_hours": 13.5,
       "stale": false,
-      "path": "_system/data/desk_briefs/activism/2026-12-09.json",
+      "path": "_system/data/desk_briefs/activism/2026-12-11.json",
       "items": [
         {
-          "ticker": "APP",
-          "headline": "Culper Research is short AppLovin (report 2026-12-08): says 65% of AXON pixel storefronts are shells, scams, low-trust, dead or hijacked sites",
-          "one_number": "14,062 of 21,727 AXON-pixel sites (65%) as of 2026-11-27",
+          "ticker": "PCYO",
+          "headline": "Proxy contest: Pure Cycle filed a contested PREC14A against Maran's 5-nominee control slate for the 8-seat board at the 2027 annual meeting (date TBD)",
+          "one_number": "3,549,000 sh = 14.7% (13D/A No.3, event 2026-08-04); 5 vs 8",
+          "lane": "activist_13d",
+          "evidence": [
+            {
+              "kind": "filing",
+              "ref": "PREC14A by registrant, filed 2026-12-10. Maran noticed 5 nominees (Roller, Civitella, Malhotra, McAnnar, Patel) on 2026-08-04; Roller said Maran was seeking control. WHITE universal proxy.",
+              "url": "https://www.sec.gov/Archives/edgar/data/276720/000110465926136255/0001104659-26-136255-index.htm"
+            },
+            {
+              "kind": "filing",
+              "ref": "13D/A No.3 filed 2026-08-06, event 2026-08-04. Maran Capital Management 3,549,000 sh (14.7%); Partners Fund 469,000 (1.9%); SPV1 480,000 (2.0%); Plaisance SPV I 2,600,000 (10.8%).",
+              "url": "https://www.sec.gov/Archives/edgar/data/276720/000199937126017231/primary_doc.xml"
+            }
+          ],
+          "confidence": "filing",
+          "next": "Dec 9 offer: 1 incumbent retires, 1 Maran appointee (Plaisance LP approval), budget to buybacks, standstill. Maran est. $620k, will seek reimbursement; MacKenzie ~$275k. First seen 2026-12-11; noticed 2026-08-04, not in the feed. No Maran record; Roller, Malhotra, McAnnar sat on Scott's Liquid Gold.",
+          "handoff": null
+        },
+        {
+          "ticker": "SMCI",
+          "headline": "Morpheus Research is short Super Micro (report 2026-12-10): says CEO Charles Liang is likely a subject of the $2.5B AI-chip smuggling probe",
+          "one_number": "Beyond the 3 charged Mar 19, 2026; FBI raid alleged March 2026",
           "lane": "short_report",
           "evidence": [
             {
               "kind": "web",
-              "ref": "Culper Research X thread 2026-12-08: 14,062 of 21,727 AXON-pixel sites (65%); 79% of pixel growth since June; 789 tied to Prince Group, Huione, 14K Triad.",
-              "url": "https://x.com/CulperResearch/status/2130367389359657080"
+              "ref": "Published 2026-12-10. Morpheus holds a short in SMCI. Raid claim sourced to neighbors (allegation). Unindicted co-conspirator language is from the October Liaw filing, per the report.",
+              "url": "https://www.morpheus-research.com/supermicro/"
             }
           ],
           "confidence": "web",
-          "next": "Watch for an AppLovin response, e-commerce or AXON disclosure changes, and any regulatory inquiry. Scorable under the 180-day rule on 2027-06-06.",
+          "next": "No Morpheus record file. Disclosed short, caught the next morning. The publisher page calls the raid an allegation.",
           "handoff": null
         }
       ],
@@ -167,36 +188,42 @@
         {
           "path": "dashboard/data/activist_feed.json",
           "generated_at": "2026-11-06T15:33:24Z",
-          "age_hours_at_read": 800.4,
+          "age_hours_at_read": 848.4,
           "exists": true
         },
         {
           "path": "_system/portfolio/registry.json",
-          "generated_at": "2026-12-09T00:15:45Z",
-          "age_hours_at_read": 23.7,
-          "exists": true
-        },
-        {
-          "path": "dashboard/data/agent_shards/APP.json",
-          "generated_at": null,
+          "generated_at": "2026-12-09 copy; 986 holdings, 787 CIKs",
           "age_hours_at_read": null,
           "exists": true
         },
         {
-          "path": "APP/research/latest.json",
-          "generated_at": "2026-07-28",
-          "age_hours_at_read": 3240.0,
+          "path": "dashboard/data/agent_shards/PCYO.json",
+          "generated_at": "stub: 17 entries, 12 documents",
+          "age_hours_at_read": null,
           "exists": true
         },
         {
-          "path": "_system/data/activist_records/culper.md",
-          "generated_at": null,
+          "path": "PCYO/research/latest.json",
+          "generated_at": "as_of 2026-06-03",
+          "age_hours_at_read": null,
+          "exists": true
+        },
+        {
+          "path": "PCYO/research/thesis_card.json",
+          "generated_at": "2026-10-16T20:26:09+00:00",
+          "age_hours_at_read": 1347.6,
+          "exists": true
+        },
+        {
+          "path": "_system/data/activist_records/muddy_waters.md",
+          "generated_at": "built 2026-10-29",
           "age_hours_at_read": null,
           "exists": true
         }
       ],
       "screens_empty": [],
-      "notes": "Dropped: ACHR Boeing 13D 0001193125-26-491269, 19.8% as acquisition consideration with a 12-month lock-up, strategic not a campaign. BN Partners Value 13D 0001104659-26-135691 on Brookfield Corp Ltd (CIK 2161815), 7.8%, restructuring exchange; registry BN still lists CIK 1001085. Muddy Waters: nothing new. activist_feed stale, build 2026-11-06, gap already reported. Culper record gained the APP row; CBRS 2026-10-28 is too recent to score. No rule B claim: the posted item is a web short report, not an EDGAR filing."
+      "notes": "Dropped: CSCO PX14A6G 0001214659-26-015345 (Azzad ESG, not a campaign); EQPT shortreport.fyi 2026-12-10 is Umibozu's 2026-10-07 report; Goldenwise DFAN14A 0001989386-26-000024 on PHUN, not in registry; Wolfpack EROC short 2026-12-10, not in registry; TPL Royalty King lead is fundamentals, no activism. MW nothing new (NVDA 2026-11-17; @muddywatersre reply 2026-12-10). Feed stale (build 2026-11-06, last_scan 2026-10-27); no PCYO/Maran rows despite 13D/As 2026-07-09 and 2026-08-06. Pending claims 0001999371-26-017231 and 0001104659-26-136255. No record updates. Weekly replay not run."
     },
     {
       "desk": "fundamentals",
@@ -204,7 +231,7 @@
       "owner": "drew",
       "author": "codex-core-compounders",
       "as_of": "2026-10-27",
-      "age_hours": 1045.8,
+      "age_hours": 1093.5,
       "stale": true,
       "path": "_system/data/desk_briefs/fundamentals/2026-10-27.json",
       "items": [
@@ -418,7 +445,7 @@
       "owner": "drew",
       "author": "grok-drew-nol-tax-assets",
       "as_of": "2026-10-30",
-      "age_hours": 973.8,
+      "age_hours": 1021.5,
       "stale": true,
       "path": "_system/data/desk_briefs/nol_tax_assets/2026-10-30.json",
       "items": [
@@ -660,7 +687,7 @@
       "owner": "drew",
       "author": "grok-drew-tape-index",
       "as_of": "2026-12-09",
-      "age_hours": 13.8,
+      "age_hours": 61.5,
       "stale": false,
       "path": "_system/data/desk_briefs/tape_index/2026-12-09.json",
       "items": [
@@ -909,23 +936,49 @@
       "stale": true
     },
     {
-      "ticker": "APP",
-      "headline": "Culper Research is short AppLovin (report 2026-12-08): says 65% of AXON pixel storefronts are shells, scams, low-trust, dead or hijacked sites",
-      "one_number": "14,062 of 21,727 AXON-pixel sites (65%) as of 2026-11-27",
+      "ticker": "PCYO",
+      "headline": "Proxy contest: Pure Cycle filed a contested PREC14A against Maran's 5-nominee control slate for the 8-seat board at the 2027 annual meeting (date TBD)",
+      "one_number": "3,549,000 sh = 14.7% (13D/A No.3, event 2026-08-04); 5 vs 8",
+      "lane": "activist_13d",
+      "evidence": [
+        {
+          "kind": "filing",
+          "ref": "PREC14A by registrant, filed 2026-12-10. Maran noticed 5 nominees (Roller, Civitella, Malhotra, McAnnar, Patel) on 2026-08-04; Roller said Maran was seeking control. WHITE universal proxy.",
+          "url": "https://www.sec.gov/Archives/edgar/data/276720/000110465926136255/0001104659-26-136255-index.htm"
+        },
+        {
+          "kind": "filing",
+          "ref": "13D/A No.3 filed 2026-08-06, event 2026-08-04. Maran Capital Management 3,549,000 sh (14.7%); Partners Fund 469,000 (1.9%); SPV1 480,000 (2.0%); Plaisance SPV I 2,600,000 (10.8%).",
+          "url": "https://www.sec.gov/Archives/edgar/data/276720/000199937126017231/primary_doc.xml"
+        }
+      ],
+      "confidence": "filing",
+      "next": "Dec 9 offer: 1 incumbent retires, 1 Maran appointee (Plaisance LP approval), budget to buybacks, standstill. Maran est. $620k, will seek reimbursement; MacKenzie ~$275k. First seen 2026-12-11; noticed 2026-08-04, not in the feed. No Maran record; Roller, Malhotra, McAnnar sat on Scott's Liquid Gold.",
+      "handoff": null,
+      "desk": "activism",
+      "owner": "drew",
+      "as_of": "2026-12-11",
+      "author": "grok-drew-activism",
+      "stale": false
+    },
+    {
+      "ticker": "SMCI",
+      "headline": "Morpheus Research is short Super Micro (report 2026-12-10): says CEO Charles Liang is likely a subject of the $2.5B AI-chip smuggling probe",
+      "one_number": "Beyond the 3 charged Mar 19, 2026; FBI raid alleged March 2026",
       "lane": "short_report",
       "evidence": [
         {
           "kind": "web",
-          "ref": "Culper Research X thread 2026-12-08: 14,062 of 21,727 AXON-pixel sites (65%); 79% of pixel growth since June; 789 tied to Prince Group, Huione, 14K Triad.",
-          "url": "https://x.com/CulperResearch/status/2130367389359657080"
+          "ref": "Published 2026-12-10. Morpheus holds a short in SMCI. Raid claim sourced to neighbors (allegation). Unindicted co-conspirator language is from the October Liaw filing, per the report.",
+          "url": "https://www.morpheus-research.com/supermicro/"
         }
       ],
       "confidence": "web",
-      "next": "Watch for an AppLovin response, e-commerce or AXON disclosure changes, and any regulatory inquiry. Scorable under the 180-day rule on 2027-06-06.",
+      "next": "No Morpheus record file. Disclosed short, caught the next morning. The publisher page calls the raid an allegation.",
       "handoff": null,
       "desk": "activism",
       "owner": "drew",
-      "as_of": "2026-12-09",
+      "as_of": "2026-12-11",
       "author": "grok-drew-activism",
       "stale": false
     },
@@ -1627,26 +1680,26 @@
   },
   "counts": {
     "briefs": 5,
-    "items": 37,
-    "files": 41,
+    "items": 38,
+    "files": 42,
     "by_desk": {
       "special_situations": 4,
-      "activism": 1,
+      "activism": 2,
       "fundamentals": 12,
       "nol_tax_assets": 12,
       "tape_index": 8
     },
     "by_owner": {
-      "drew": 37
+      "drew": 38
     }
   },
   "health": {
     "status": "degraded",
     "structural_errors": [],
     "problems": [
-      "special_situations brief is 42 days old (2026-10-29)",
-      "fundamentals brief is 44 days old (2026-10-27)",
-      "nol_tax_assets brief is 41 days old (2026-10-30)"
+      "special_situations brief is 44 days old (2026-10-29)",
+      "fundamentals brief is 46 days old (2026-10-27)",
+      "nol_tax_assets brief is 43 days old (2026-10-30)"
     ],
     "warnings": [
       "_system/data/desk_briefs/activism/2026-10-29.json: items[0].evidence[2] (MGM): filing without a URL",
@@ -1698,7 +1751,7 @@
       "_system/data/desk_briefs/tape_index/2026-10-29.json: inputs_read[5] (_system/data/desk_briefs/schema.json) carries no stamp"
     ],
     "stale_days": 7,
-    "checked_at": "2026-12-09T13:49:18Z"
+    "checked_at": "2026-12-11T13:30:50Z"
   },
   "research_only": true,
   "in_base_irr": false,
@@ -1706,10 +1759,10 @@
   "_envelope": {
     "schema_version": "magis.feed.v2",
     "feed_id": "dashboard-desk-briefs",
-    "generated_at": "2026-12-09T13:49:18Z",
-    "as_of": "2026-12-09",
-    "content_sha256": "sha256:a357ca37be100ed03c82a45a17cc0d08fdd0e7a2b986291e0557144593453c37",
-    "row_count": 37,
+    "generated_at": "2026-12-11T13:30:50Z",
+    "as_of": "2026-12-11",
+    "content_sha256": "sha256:c462627dca0294f60a78e889e225b8a3530df1a451d03ccd7dabfcf8f218ee66",
+    "row_count": 38,
     "upstream_inputs": [],
     "health": {
       "status": "degraded",
