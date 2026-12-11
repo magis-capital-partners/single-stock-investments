@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {gzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
@@ -47,3 +48,13 @@ test('a fresh transport heartbeat cannot conceal a stale quote',async t=>{let no
 test('daily borrow coverage uses the whole universe rather than the last incremental pass',t=>{const {db}=setup(t),at='2026-11-09T15:00:00Z';for(const ticker of ['QA','QB'])db.prepare('INSERT INTO rs_events(id,ticker,first_seen_at,payload) VALUES(?,?,?,?)').run(ticker,ticker,at,JSON.stringify({id:ticker,ticker,first_seen_at:at}));db.prepare('INSERT INTO rs_borrow_observations VALUES(?,?,?,?,?,?,?)').run('a','QA','2026-11-09','indicative',at,at,JSON.stringify({ticker:'QA',kind:'indicative',status:'quoted',observed_at:at}));const result=operationalEvidence(db,at);assert.equal(result.borrow_daily.universe,2);assert.equal(result.borrow_daily.quoted,1);assert.deepEqual(result.borrow_daily.missing,['QB']);assert.equal(result.actual_pnl,null);});
 test('readiness dashboard escapes issuer input and exposes unresolved evidence',()=>{const context={};vm.runInNewContext(readFileSync(new URL('../reverse-split-shadow.js',import.meta.url),'utf8'),context);const html=context.ReverseSplitShadowViz.operationsPanel({operations:{status:'needs_attention',generated_at:'2026-11-09T15:00:00Z',dependencies:[{id:'quotes',status:'blocked',detail:'<script>bad</script>'}],borrow_daily:{quoted:0,universe:1,missing:['QA']},open_liabilities:[],failed_jobs:[],unresolved_gaps:[],candidates:[],candidate_count:0}});assert.ok(!html.includes('<script>bad'));assert.match(html,/&lt;script&gt;/);assert.match(html,/Download complete readiness/);});
 test('owner proxy routes the detailed audit and streams it without parsing or querying D1',async()=>{const body=JSON.stringify({authority:'none',research_only:true,candidates:[{id:'qa'}]}),env={DB:{prepare(){assert.fail('No D1 dependency');}},EVIDENCE:{get:async key=>{assert.equal(key,'collector-dashboard/operations.json');return {body:new Response(body).body,json:async()=>assert.fail('Free Worker must stream the detailed document')};}}};let routed;const response=await onRequestGet({request:new Request('https://dashboard/api/v1/reverse-splits/shadow/operations'),data:{humanViewer:{role:'owner'}},env:{REVERSE_SPLITS:{fetch:request=>{routed=request.url;return readSnapshotAPI(new URL(request.url),env);}}}});assert.equal(response.status,200);assert.equal(routed,'https://reverse-split.internal/shadow/operations');assert.equal(await response.text(),body);const denied=await onRequestGet({request:new Request('https://dashboard/api/v1/reverse-splits/shadow/operations'),data:{humanViewer:{role:'viewer'}},env:{}});assert.equal(denied.status,403);});
+
+test('the detailed audit serves the original JSON from compressed storage', async () => {
+  const report=JSON.stringify({authority:'none',candidates:[{id:'compressed-test'}]});
+  const env={EVIDENCE:{async get(){
+    return {body:new Response(gzipSync(report)).body,httpMetadata:{contentType:'application/gzip'}};
+  }}};
+  const response=await readSnapshotAPI(new URL('https://reverse-split.internal/shadow/operations'),env);
+  assert.equal(response.headers.get('content-type'),'application/json');
+  assert.equal(await response.text(),report);
+});

@@ -178,6 +178,8 @@ def report(rows,start,end,*,events=(),publisher=(),expected=None):
         'state_age_at_publish_seconds':percentiles([(timestamp(r['upload_completed_at'])-timestamp(r['state_at'])).total_seconds() for r in acknowledged if r.get('state_at')]),
         'upload_duration_seconds':percentiles([(timestamp(r['upload_completed_at'])-timestamp(r['upload_started_at'])).total_seconds() for r in acknowledged if r.get('upload_started_at')]),
         'queue_wait_seconds':percentiles([(timestamp(r['upload_started_at'])-timestamp(r['queued_at'])).total_seconds() for r in acknowledged if r.get('queued_at')]),
+        'serialized_queue_wait_seconds':percentiles([r['queue_wait_ms']/1000 for r in acknowledged if 'queue_wait_ms' in r]),
+        'compression_seconds':percentiles([r['compression_ms']/1000 for r in acknowledged if 'compression_ms' in r]),
         'upload_ack_to_visibility_ack_seconds':percentiles([(at-timestamp(r['upload_completed_at'])).total_seconds()
                                                            for at,r in published if r.get('visibility_mode')=='after_receipt'])}
     if all_rows and timestamp(all_rows[0]['checked_at'])>begin:

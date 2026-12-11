@@ -73,6 +73,7 @@
     ];
     const ready = feed.receipt_verified === true && segments.every(([, value]) => value !== null);
     const total = age(observed, feed.state_at);
+    const maxAge = Number.isFinite(feed.max_age_seconds) ? feed.max_age_seconds : 120;
     return `<section class="rse-panel rse-pilot-clock"><h3>Feed timing</h3>
       <div><dl class="rse-clocks">
         ${[["State saved", feed.state_at], ["Upload complete", feed.upload_completed_at],
@@ -80,10 +81,10 @@
             `<div><dt>${label}</dt><dd>${date(stamp)}</dd></div>`).join("")}
       </dl>
       ${ready ? `<div class="rse-age-track" role="img" aria-label="${esc(segments.map(([label, value]) => label + " " + seconds(value)).join(", "))}">
-          ${segments.map(([, value, key]) => `<span class="rse-age-${key}" style="width:${100 * value / Math.max(total, 120)}%"></span>`).join("")}
+          ${segments.map(([, value, key]) => `<span class="rse-age-${key}" style="width:${100 * value / Math.max(total, maxAge)}%"></span>`).join("")}
         </div>
         <p class="rse-note">${segments.map(([label, value]) => `${label} ${seconds(value)}`).join(" · ")}</p>` : ""}
-      <p class="rse-note">Saved-state age at check ${seconds(total)} · 120 s limit
+      <p class="rse-note">Saved-state age at check ${seconds(total)} · ${seconds(maxAge)} limit
         · ${feed.receipt_verified === true ? "Upload receipt verified" : "Awaiting verified upload receipt"}</p></div>
     </section>`;
   }

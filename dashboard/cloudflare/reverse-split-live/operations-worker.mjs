@@ -3,6 +3,7 @@
 // event loop. It never opens the live working database and makes no network call.
 import {parentPort,workerData} from 'node:worker_threads';
 import {DatabaseSync} from 'node:sqlite';
+import {gzipSync} from 'node:zlib';
 import {writeFileSync,rmSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {operationalEvidence} from './operational-evidence.mjs';
@@ -59,6 +60,11 @@ parentPort.on('message',message=>{
       const text=operationsText(operationalEvidence(db,message.now),message.stateAt);
       parentPort.postMessage({id,ok:true,text,digest:operationsDigest(text)});
     }else if(type==='evaluate_working'){parentPort.postMessage({id,ok:true,...evaluateWorking(message.now,message.maxStateAgeMs)});}
+    else if(type==='compress'){
+      // This worker keeps live report compression off the collector and shared zlib queue.
+      const compressed=new Uint8Array(gzipSync(message.bytes,{level:1}));
+      parentPort.postMessage({id,ok:true,compressed},[compressed.buffer]);
+    }
     else if(type==='close'){release();working?.close();parentPort.postMessage({id,ok:true});parentPort.close();}
     else throw new Error('Unknown operations worker request');
   }catch(error){parentPort.postMessage({id,ok:false,error:error.message});}

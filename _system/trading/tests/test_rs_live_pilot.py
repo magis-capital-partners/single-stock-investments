@@ -261,7 +261,7 @@ def test_armed_pilot_does_not_even_probe_the_listener_without_local_qualificatio
     elif blocked_by == "ssr":
         ticket.evidence["eligibility"]["1001"] = {**ticket.broker.proof, "ssr": None}
     elif blocked_by == "freshness":
-        ticket.operations["state_at"] = "2026-11-18T14:57:00Z"
+        ticket.operations["state_at"] = (safety.timestamp(NOW) - timedelta(seconds=241)).isoformat()
     elif blocked_by == "receipt":
         ticket.meta.unlink()
     elif blocked_by == "reservation":

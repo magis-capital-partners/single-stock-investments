@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { localAdapter, openCheckpoint } from './reverse-split-live/checkpoint.mjs';
 import { OPERATIONS_KEY, operationsRefresher } from './reverse-split-live/operations-publication.mjs';
 
@@ -21,7 +22,8 @@ test('a committed decision reaches the receipt-verified feed while the full chec
   const env = {
     controlDB, pending: [], CHECKPOINT_COMPRESSION: 'gzip',
     EVIDENCE: {
-      async get(key) { return bytes(key) ? { arrayBuffer: async () => bytes(key).slice().buffer } : null; },
+      async get(key) { return bytes(key) ? { arrayBuffer: async () => bytes(key).slice().buffer,
+        httpMetadata: key === OPERATIONS_KEY ? {contentType:'application/gzip'} : undefined } : null; },
       async put(key, body) {
         if (archiveBlocked&&key.startsWith('collector-state/checkpoints/')) {
           archiveEntered();
@@ -35,7 +37,7 @@ test('a committed decision reaches the receipt-verified feed while the full chec
   let clock = Date.parse('2026-11-30T15:00:00.000Z');
   const options = { workingDirectory, operationsOptions: { clock: () => clock, maxStateAgeMs: 75000 } };
   let checkpoint, refresher;
-  const read = key => JSON.parse(Buffer.from(bytes(key)).toString('utf8'));
+  const read = key => JSON.parse(key === OPERATIONS_KEY ? gunzipSync(bytes(key)) : Buffer.from(bytes(key)));
   t.after(async () => {
     releaseArchive();
     await refresher?.close();
@@ -71,7 +73,7 @@ test('a committed decision reaches the receipt-verified feed while the full chec
     assert.equal(proof.kind, 'feed_checkpoint');
     assert.equal(proof.state_at, report.state_at);
     assert.equal(proof.accepted, true);
-    assert.equal(proof.report_sha256, createHash('sha256').update(bytes(OPERATIONS_KEY)).digest('hex'));
+    assert.equal(proof.report_sha256, createHash('sha256').update(gunzipSync(bytes(OPERATIONS_KEY))).digest('hex'));
     assert.equal((await controlDB.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").first()), null);
   } finally {
     releaseArchive();

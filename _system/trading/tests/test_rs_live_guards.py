@@ -413,7 +413,12 @@ def test_operations_check_reports_feed_age_without_a_connection(tmp_path, capsys
     argv = ["operations-check", "--config", str(path), "--operations-file", str(ops)]
     assert cli.main(argv) == 0
     out = json.loads(capsys.readouterr().out)
+    assert out["fresh"] is True and out["max_age_seconds"] == 240
     assert out["fresh_within_120s"] is True and out["candidates"] == 2
+    ops.write_text(json.dumps({"generated_at": (now - timedelta(seconds=195)).isoformat()}))
+    assert cli.main(argv) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["fresh"] is True and out["fresh_within_120s"] is False
     assert out["broker_connection_opened"] is False
     ops.write_text(json.dumps({"generated_at": (now - timedelta(seconds=300)).isoformat()}))
     assert cli.main(argv) == 3
