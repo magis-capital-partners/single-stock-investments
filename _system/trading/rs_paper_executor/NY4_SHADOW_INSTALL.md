@@ -221,11 +221,12 @@ the same split do not count. Keep the pilot disarmed throughout.
 
 ## Opening window and live-ticket readiness
 
-A verified Monday–Thursday announcement published from 04:00 ET until the open
-can enter from 09:30 until 15:30 ET when a passing research decision was
-recorded before the open. Earlier closes shorten the window to preserve the
-same-day cover budget. A regular-session release expires 15 minutes after the
-earlier of publication and first receipt, capped by the same 15:30 deadline.
+On Monday–Friday exchange sessions, a verified announcement published from
+04:00 ET until the open can enter from 09:30 until 15:30 ET when a passing
+research decision was recorded before the open. Earlier closes shorten the
+window to preserve the same-day cover budget. A regular-session release expires
+15 minutes after the earlier of publication and first receipt, capped by the
+same 15:30 deadline.
 A duplicate or rescore keeps the original clocks. Set
 `premarket_entry_window_seconds` to 21600 and `entry_cutoff_et` to `"15:30"`
 in both the live policy and the evidence producer configuration. A policy

@@ -66,8 +66,6 @@ def entry_window(candidate, calendar, policy):
     if time(4) <= local.time() and published < opens:
         if clock != "timestamp":
             raise SafetyError("Original premarket publication time is unverified")
-        if local.weekday() == 4:
-            raise SafetyError("Friday premarket announcements are outside the pilot policy")
         return EntryWindow("premarket", opens, min(opens + timedelta(seconds=policy.opening_window_seconds), latest))
     if not opens <= published < timestamp(session["close"]):
         raise SafetyError("Publication was outside the pilot announcement periods")
