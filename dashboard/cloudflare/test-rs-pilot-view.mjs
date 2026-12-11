@@ -6,7 +6,8 @@ const observedAt = "2026-12-02T17:15:00.000Z";
 const report = {
   schema: "rs_pilot_status.v1", observed_at: observedAt, session_day: "2026-12-02",
   account: "U***5366", client_id: 60, max_names: 1, target_notional: 2500,
-  armed: false, host_approved: false, feed: {fresh: true, receipt_verified: true, recent_count: 0},
+  armed: false, host_approved: false,
+  feed: {fresh: true, max_age_seconds: 240, receipt_verified: true, recent_count: 0},
   evidence: {ssr_clear_current: 0}, candidates: [],
   ticket: {orders: [], fills: [], events: [], shares_short: null, broker_confirmed_flat: false},
 };
