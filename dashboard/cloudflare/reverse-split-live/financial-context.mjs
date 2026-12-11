@@ -28,9 +28,11 @@ function issuerFiling(source) {
 // SEC complete-submission headers carry acceptance in Eastern wall time. The feed
 // clock or a date from an index cannot upgrade an unbound document to intraday use.
 export function exactFilingClock(raw, source, capturedAt) {
-  if (!issuerFiling({...source, sha256:source.source_sha256}) ||
+  if (!issuerFiling({...source, sha256:source.source_sha256}) || !source.url.endsWith('/'+source.accession+'.txt') ||
       !Number.isFinite(Date.parse(capturedAt))) return null;
-  const header = raw.slice(0, 16384).split('<DOCUMENT>', 1)[0];
+  const preamble = raw.slice(0, 16384).split('<DOCUMENT>', 1)[0];
+  const header = /^\s*<SEC-DOCUMENT>[^\r\n]*\r?\n<SEC-HEADER>([\s\S]*?)(?:<\/SEC-HEADER>|$)/.exec(preamble)?.[1];
+  if (!header) return null;
   const acceptance = /<ACCEPTANCE-DATETIME>(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(header);
   if (!acceptance || /ACCESSION NUMBER:\s*([\d-]+)/.exec(header)?.[1] !== source.accession ||
       Number(/CENTRAL INDEX KEY:\s*(\d+)/.exec(header)?.[1]) !== Number(source.cik)) return null;

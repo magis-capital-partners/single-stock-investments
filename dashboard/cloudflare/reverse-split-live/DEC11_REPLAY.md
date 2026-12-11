@@ -125,4 +125,8 @@ python -m pytest -q _system/trading/tests/test_rs_pilot_telemetry.py -k dec11
 Pop-Location
 ```
 
-The comparison program has **17 checks**. Fourteen fail on the base and all pass on the patch. The baseline alert replay separately reports armed on both recoveries. The full regression run passed **388 Node tests and 563 Python tests** with the English OCR language data configured. The registry’s version and hash validation passed. The optional `--scan-ssi` step reports that its scanner module is absent from this revision. The pilot ran the existing production entry and cover logic with its $10,000 cap, 120-second freshness gate and timing checks. All validation ran locally. The branch is ready for deployment review.
+The comparison program has **17 checks**. Fourteen fail on the base and all pass on the patch. The baseline alert replay separately reports armed on both recoveries. The full regression run passed **391 Node tests and 563 Python tests** with the English OCR language data configured. The registry’s version and hash validation passed. The optional `--scan-ssi` step reports that its scanner module is absent from this revision. The pilot ran the existing production entry and cover logic with its $10,000 cap, 120-second freshness gate and timing checks. All validation ran locally. The branch is ready for deployment review.
+
+## Review follow-up
+
+Three additional regressions failed on the initial PR head `c9790f7b06a3`. A PDF exhibit fetched at 11:00 ET inherited the parent's 08:59:15.356 capture. An owner-reviewed fact could supply its own exact acceptance clock and accession. A failed durable write followed by retry and restart lost the material-filing watermark and its block on earlier scores. The tests now check each document's observation time and header, the reviewed fact's source provenance, and persistence across a simulated storage failure. [Broker-free regression cases](../test-reverse-split-dec11-financials.mjs)

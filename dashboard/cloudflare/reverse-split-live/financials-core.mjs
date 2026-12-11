@@ -98,7 +98,8 @@ export function validateReviewedFacts(input,sources,now){
   return input.facts.map(r=>{
     const source=sources.find(s=>s.sha256===r.source_sha256);if(!source)throw new Error('Review source is not a captured issuer document');
     if(!finite(r.value))throw new Error('Review values must be finite numeric amounts');
-    const fact={...r,cik:String(Number(input.cik)),scope:'consolidated',confidence:'verified',kind:'owner_review',owner_reviewed:true,observed_at:now,source_url:source.url,published_at:source.published_at,filed:source.filed,form:source.form};
+    const fact={...r,cik:String(Number(input.cik)),scope:'consolidated',confidence:'verified',kind:'owner_review',owner_reviewed:true,observed_at:now,source_url:source.url,published_at:source.published_at,filed:source.filed,form:source.form,
+      accession:source.accession,publication_clock:source.publication_clock||'date_only_next_day'};
     if(!eligibleFact(fact,input.cik,now))throw new Error('Review has invalid periods, units, source clocks or locator');
     return fact;
   });

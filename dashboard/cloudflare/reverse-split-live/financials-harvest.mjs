@@ -152,11 +152,12 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   for(const source of reports){
     if(work.processed[source.url]||work.errors[source.url]?.terminal||work.errors[source.url]?.next_attempt>Date.now())continue;if(processed>=maximumDocuments)break;processed++;
     try{
-      let doc;if(source.source_sha256)doc={bytes:Buffer.from(await(await env.EVIDENCE.get('documents/'+source.source_sha256)).arrayBuffer()),sha256:source.source_sha256,url:source.url};else if(source.accession&&/\.txt$/i.test(source.url)){const loaded=await loadFilingDocuments(env,{...source,cik},async(url,opts={})=>{try{const d=await client.get(url,{origins:source.origins||[],maximum:opts.maximum||24000000});return {...d,content_type:d.content_type||'application/octet-stream'};}catch(e){if(/Financial document size limit/.test(e.message))throw new Error('Source exceeds document size limit');throw e;}});doc=loaded.documents[0];for(const extra of loaded.documents.slice(1)){if(!reports.some(r=>r.url===extra.url)){const attachment={...source,url:extra.url,source_sha256:extra.sha256,form:extra.form||'EX-99',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}}}else doc=await client.get(source.url,{origins:source.origins||[],maximum:24000000});
+      let doc;if(source.source_sha256)doc={bytes:Buffer.from(await(await env.EVIDENCE.get('documents/'+source.source_sha256)).arrayBuffer()),sha256:source.source_sha256,url:source.url};else if(source.accession&&/\.txt$/i.test(source.url)){const loaded=await loadFilingDocuments(env,{...source,cik},async(url,opts={})=>{try{const d=await client.get(url,{origins:source.origins||[],maximum:opts.maximum||24000000});return {...d,content_type:d.content_type||'application/octet-stream'};}catch(e){if(/Financial document size limit/.test(e.message))throw new Error('Source exceeds document size limit');throw e;}});doc=loaded.documents[0];for(const extra of loaded.documents.slice(1)){if(!reports.some(r=>r.url===extra.url)){const attachment={...source,url:extra.url,source_sha256:extra.sha256,captured_at:extra.captured_at,form:extra.form||'EX-99',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}}}else doc=await client.get(source.url,{origins:source.origins||[],maximum:24000000});
       if(source.source_sha256&&hash(doc.bytes)!==source.source_sha256)throw new Error('Financial recovery document hash mismatch');
-      const capturedAt=source.captured_at||doc.captured_at||now();
+      const capturedAt=doc.captured_at||(source.source_sha256 && source.captured_at)||now();
       const binding=exactFilingClock(doc.bytes.toString('utf8',0,16384),{...source,cik,source_sha256:doc.sha256},capturedAt);
-      if(binding)Object.assign(source,binding);
+      source.publication_clock=binding?.publication_clock||'date_only_next_day';
+      if(binding)source.published_at=binding.published_at;
       // Retain the captured document for owner review even if extraction fails.
       work.sources.push({sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,observed_at:capturedAt,accession:source.accession,publication_clock:binding?.publication_clock,publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null});
       observeFinancialContext(doc,source);
@@ -170,10 +171,10 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
       const meta={...source,cik,company:name,issuer_names:(sub.formerNames||[]).map(r=>r.name).filter(n=>typeof n==='string'),require_table_identity:true,require_company_identity:source.form==='IR_RELEASE'||doc.bytes.subarray(0,5).toString()==='%PDF-',currency_hint:currency,source_url:source.url,source_sha256:doc.sha256,observed_at:capturedAt};
       if(!parsed){parsed=await extract(doc.bytes,meta);await put(env,parsedKey,parsed);}
       // PDF exhibits may be separate files in the same SEC accession. Keep the
-      // parent's CIK and disclosure clock; never follow an arbitrary document URL.
+      // parent's identity. Each exhibit must establish its own capture and acceptance.
       if(source.accession){for(const m of doc.bytes.toString('utf8').matchAll(/<FILENAME>\s*([^\s<>]+\.pdf)\b/gi)){
         if(!/^[a-zA-Z0-9._-]+\.pdf$/i.test(m[1]))continue;const url=new URL(m[1],source.url).href;
-        if(!reports.some(r=>r.url===url)){const attachment={...source,url,source_sha256:undefined,form:'EX-99.PDF',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}
+        if(!reports.some(r=>r.url===url)){const attachment={...source,url,source_sha256:undefined,captured_at:undefined,form:'EX-99.PDF',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}
       }}
       work.facts.push(...parsed.facts);work.candidates.push(...parsed.candidates.map(r=>({...r,source_sha256:doc.sha256,source_url:source.url})));work.issues.push(...parsed.issues.map(r=>({...r,source_sha256:doc.sha256})));work.processed[source.url]={sha256:doc.sha256,at:now()};delete work.errors[source.url];
     }catch(e){const cooldown=isSourceCooldown(e),attempt=(work.errors[source.url]?.attempts||0)+(cooldown?0:1);work.errors[source.url]={attempts:attempt,next_attempt:Math.max(Number(e.retryAt)||0,Date.now()+Math.min(86400000,60000*2**Math.min(attempt,10))),terminal:!cooldown&&(e.status===404||attempt>=3),reason:e.message};work.issues.push({source_url:source.url,reason:e.message,at:now()});if(cooldown)break;}

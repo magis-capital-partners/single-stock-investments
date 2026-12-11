@@ -493,7 +493,7 @@ export async function handoffFiling(env, filing, source, raw, text, representati
     captured_at:archived?.captured_at||source.captured_at,
     changes_financial_statements:changesFinancialStatements(filing.form,text)};
   const clock=exactFilingClock(raw,disclosure,disclosure.captured_at);
-  await env.onFinancialDisclosure({...disclosure,...clock});
+  await env.onFinancialDisclosure({...disclosure,publication_clock:clock?.publication_clock||'date_only_next_day',...clock});
 }
 
 async function filingJob(env,p){

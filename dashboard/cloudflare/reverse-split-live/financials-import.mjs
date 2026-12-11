@@ -120,8 +120,14 @@ export function installFinancialImport(env){
       if(!old||Date.parse(disclosure.published_at)>Date.parse(old.published_at)){
         const filing={cik,accession:disclosure.accession,published_at:disclosure.published_at,observed_at:disclosure.captured_at||at};
         env.financialMaterialFilings.set(cik,filing);
-        await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(filingKey(cik),JSON.stringify(filing),at).run();
       }
+      // Keep blocking the cached score in memory if storage fails. A retried
+      // disclosure must persist the newest watermark before acknowledging it.
+      const latest=env.financialMaterialFilings.get(cik);
+      await env.DB.prepare(`INSERT INTO rs_state VALUES(?,?,?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
+        WHERE julianday(json_extract(excluded.value,'$.published_at')) >
+              julianday(json_extract(rs_state.value,'$.published_at'))`).bind(filingKey(cik),JSON.stringify(latest),at).run();
     }
     const key='financial_need:'+cik;
     const previous=(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first())?.value;
