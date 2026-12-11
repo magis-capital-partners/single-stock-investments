@@ -1,1362 +1,1486 @@
 {
-  "built": "2026-10-29",
-  "desk": "Technical Analyst (tape_index)",
-  "metric": "Index catch rate: index events on book names I flagged before the provider announcement, divided by all such events announced; false flags count against me. Secondary: tape-flag persistence (share of tape flags still over threshold in the next stored technical_summary) and held-name verdict accuracy.",
-  "scoring": "Weekly, Fridays. Each correction becomes one of: a memory note, a threshold or hold-rule change in the digest routine, or a new test case here.",
-  "backtest_known_answers": [
-    {
-      "id": "RX.V-tsxv-2026-10-18",
-      "ticker": "RX.V",
-      "known_answer": "S&P/TSX Venture Composite add, not the main TSX Composite",
-      "lesson": "feed mistags TSXV adds as TSX Composite",
-      "grade": "correct after relabel"
-    },
-    {
-      "id": "XP-sp400-stale-mcap",
-      "ticker": "XP",
-      "known_answer": "S&P 400 near-miss -0.91% was computed on the pre-crash $8.13B market cap",
-      "lesson": "reprice near-miss distance after a >10% gap before posting",
-      "grade": "partial: posted, then held"
-    },
-    {
-      "ticker": "APLD",
-      "index": "sp400",
-      "event": "S&P DJI quarterly 2026-09-19",
-      "flagged_as": "inclusion_candidate (feed 2026-09-04)",
-      "known_answer": "not added (outside current_memberships 2026-09-23)",
-      "grade": "miss",
-      "answer_source": "index_backfill_2026-10-29.json, PR #1363",
-      "outcome_class": "false_flag",
-      "backfill_ref": "index_backfill_2026-10-30.json"
-    },
-    {
-      "ticker": "DMLP",
-      "index": "sp600",
-      "event": "S&P DJI quarterly 2026-09-19",
-      "flagged_as": "inclusion_candidate (feed 2026-09-04)",
-      "known_answer": "not added (outside current_memberships 2026-09-23)",
-      "grade": "miss",
-      "answer_source": "index_backfill_2026-10-29.json, PR #1363",
-      "outcome_class": "false_flag",
-      "backfill_ref": "index_backfill_2026-10-30.json"
-    },
-    {
-      "ticker": "XP",
-      "index": "sp400",
-      "event": "S&P DJI quarterly 2026-09-19",
-      "flagged_as": "inclusion_candidate (feed 2026-09-04)",
-      "known_answer": "not added (outside current_memberships 2026-09-23)",
-      "grade": "miss",
-      "answer_source": "index_backfill_2026-10-29.json, PR #1363",
-      "outcome_class": "false_flag",
-      "backfill_ref": "index_backfill_2026-10-30.json"
-    },
-    {
-      "id": "BF-BE-sp500-2026-09-04",
-      "ticker": "BE",
-      "index": "sp500",
-      "event": "S&P DJI quarterly rebalance Sep 2026",
-      "action": "add",
-      "announced_on": "2026-09-04",
-      "flagged_as": null,
-      "known_answer": "add announced 2026-09-04",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-09-04 (83ff91a9, pre-19:15 ET)",
-      "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-P-sp500-2026-09-04",
-      "ticker": "P",
-      "index": "sp500",
-      "event": "S&P DJI quarterly rebalance Sep 2026",
-      "action": "add (from sp400)",
-      "announced_on": "2026-09-04",
-      "flagged_as": null,
-      "known_answer": "add (from sp400) announced 2026-09-04",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-09-04",
-      "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-TAP-sp600-2026-09-04",
-      "ticker": "TAP",
-      "index": "sp600",
-      "event": "S&P DJI quarterly rebalance Sep 2026",
-      "action": "migration from sp500",
-      "announced_on": "2026-09-04",
-      "flagged_as": null,
-      "known_answer": "migration from sp500 announced 2026-09-04",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-09-04",
-      "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-TTD-sp600-2026-09-04",
-      "ticker": "TTD",
-      "index": "sp600",
-      "event": "S&P DJI quarterly rebalance Sep 2026",
-      "action": "migration from sp500",
-      "announced_on": "2026-09-04",
-      "flagged_as": null,
-      "known_answer": "migration from sp500 announced 2026-09-04",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-09-04",
-      "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-BLDR-sp600-2026-09-04",
-      "ticker": "BLDR",
-      "index": "sp600",
-      "event": "S&P DJI quarterly rebalance Sep 2026",
-      "action": "migration from sp500",
-      "announced_on": "2026-09-04",
-      "flagged_as": null,
-      "known_answer": "migration from sp500 announced 2026-09-04",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-09-04",
-      "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-AXTI-sp600-2026-09-04",
-      "ticker": "AXTI",
-      "index": "sp600",
-      "event": "S&P DJI quarterly rebalance Sep 2026",
-      "action": "add",
-      "announced_on": "2026-09-04",
-      "flagged_as": null,
-      "known_answer": "add announced 2026-09-04",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-09-04",
-      "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-RDDT-sp500-2026-08-13",
-      "ticker": "RDDT",
-      "index": "sp500",
-      "event": "S&P DJI off-cycle changes Jul-Oct 2026",
-      "action": "add",
-      "announced_on": "2026-08-13",
-      "flagged_as": null,
-      "known_answer": "add announced 2026-08-13",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11 (0e8d81e2)",
-      "answer_source": "S&P DJI announcement 2026-08-13 (web search)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-FORM-sp400-2026-10-01",
-      "ticker": "FORM",
-      "index": "sp400",
-      "event": "S&P DJI off-cycle changes Jul-Oct 2026",
-      "action": "migration from sp600",
-      "announced_on": "2026-10-01",
-      "flagged_as": null,
-      "known_answer": "migration from sp600 announced 2026-10-01",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-10-01 (b355a88c)",
-      "answer_source": "https://www.prnewswire.com/news-releases/302896675 (S&P DJI 2026-10-01 changes)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-SNDK-msci_usa-2026-08-12",
-      "ticker": "SNDK",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "add",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "add announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-ALLE-msci_usa-2026-08-12",
-      "ticker": "ALLE",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-APTV-msci_usa-2026-08-12",
-      "ticker": "APTV",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-AVY-msci_usa-2026-08-12",
-      "ticker": "AVY",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-CLX-msci_usa-2026-08-12",
-      "ticker": "CLX",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-CSGP-msci_usa-2026-08-12",
-      "ticker": "CSGP",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-DPZ-msci_usa-2026-08-12",
-      "ticker": "DPZ",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-ERIE-msci_usa-2026-08-12",
-      "ticker": "ERIE",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-PODD-msci_usa-2026-08-12",
-      "ticker": "PODD",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-IONQ-msci_usa-2026-08-12",
-      "ticker": "IONQ",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-LULU-msci_usa-2026-08-12",
-      "ticker": "LULU",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-PNR-msci_usa-2026-08-12",
-      "ticker": "PNR",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-TRMB-msci_usa-2026-08-12",
-      "ticker": "TRMB",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-TYL-msci_usa-2026-08-12",
-      "ticker": "TYL",
-      "index": "msci_usa",
-      "event": "MSCI August 2026 Index Review",
-      "action": "delete",
-      "announced_on": "2026-08-12",
-      "flagged_as": null,
-      "known_answer": "delete announced 2026-08-12",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-08-11",
-      "answer_source": "MSCI Aug 2026 review announcement",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "BF-MRNA-nasdaq_100-2026-10-01",
-      "ticker": "MRNA",
-      "index": "nasdaq_100",
-      "event": "Nasdaq-100 changes Jul-Oct 2026",
-      "action": "add",
-      "announced_on": "2026-10-01",
-      "flagged_as": null,
-      "known_answer": "add announced 2026-10-01",
-      "grade": "miss",
-      "outcome_class": "miss",
-      "pit_feed_version": "2026-10-01",
-      "answer_source": "Nasdaq press release 2026-10-01 20:00 EDT, effective 2026-10-09 (replaces WBD)",
-      "backfill_ref": "index_backfill_2026-10-30.json",
-      "added": "2026-10-30"
-    },
-    {
-      "id": "MSTR-msci_usa-2026-11-11",
-      "ticker": "MSTR",
-      "index": "msci_usa",
-      "action": "delete",
-      "announced_on": "2026-11-11",
-      "effective": "2026-11-30",
-      "flagged_before": false,
-      "result": "miss",
-      "note": "Underlying of short ETF MSTZ; never flagged. Source MSCI Nov26 STPublicList."
-    },
-    {
-      "id": "LV-WCN-russell_3000-2026-11-13",
-      "ticker": "WCN",
-      "index": "russell_3000",
-      "action": "add (preliminary)",
-      "announced_on": "2026-11-13",
-      "flagged_before": false,
-      "result": "miss",
-      "note": "FTSE Russell prelim addition; first logged 2026-11-18, after announcement. Final after Dec 11 close.",
-      "added": "2026-11-27"
-    },
-    {
-      "id": "LV-FER-russell_3000-2026-11-13",
-      "ticker": "FER",
-      "index": "russell_3000",
-      "action": "add (preliminary)",
-      "announced_on": "2026-11-13",
-      "flagged_before": false,
-      "result": "miss",
-      "note": "FTSE Russell prelim addition; first logged 2026-11-18, after announcement. Final after Dec 11 close.",
-      "added": "2026-11-27"
-    }
-  ],
-  "forward_index_cases": [
-    {
-      "id": "ACMR-russell_2000-2026H2",
-      "ticker": "ACMR",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-29",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5550460000.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "APLD-sp400-2026H2",
-      "ticker": "APLD",
-      "index": "sp400",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-29",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 8936010000.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "LB-russell_1000-2026H2",
-      "ticker": "LB",
-      "index": "russell_1000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-29",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5908740000.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
-      "note": "2026-12-07: LB remains a Russell 3000 addition on the Dec 4 list; 1000 vs 2000 band still not published in the 3000 PDFs; known_answer stays null. 2026-12-11: still on the Dec 4 Russell 3000 additions list (latest public list); band still unpublished; known_answer stays null until a provider source states it."
-    },
-    {
-      "id": "RIG-russell_1000-2026H2",
-      "ticker": "RIG",
-      "index": "russell_1000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-29",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 6536760000.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "RYN-russell_1000-2026H2",
-      "ticker": "RYN",
-      "index": "russell_1000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-29",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5979200000.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "XP-sp400-2026H2",
-      "ticker": "XP",
-      "index": "sp400",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-29",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 8133580000.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "LGND-russell_1000-2026H2",
-      "ticker": "LGND",
-      "index": "russell_1000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 6355073437.0199995,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "BB-russell_2000-2026H2",
-      "ticker": "BB",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5518103422.6,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "VNOM-sp400-2026H2",
-      "ticker": "VNOM",
-      "index": "sp400",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 9032058576.54,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "BLDR-russell_1000-2026H2",
-      "ticker": "BLDR",
-      "index": "russell_1000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 6012490017.16,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "RIOT-russell_2000-2026H2",
-      "ticker": "RIOT",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5422491610.75,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "DUOL-russell_2000-2026H2",
-      "ticker": "DUOL",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5460727892.52,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "PBT-sp600-2026H2",
-      "ticker": "PBT",
-      "index": "sp600",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 1556733786.3999999,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "KRP-sp600-2026H2",
-      "ticker": "KRP",
-      "index": "sp600",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 1712204848.4799998,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "SHC-russell_2000-2026H2",
-      "ticker": "SHC",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5322239926.75,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "OKLO-russell_2000-2026H2",
-      "ticker": "OKLO",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5044798668.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "EXP-russell_2000-2026H2",
-      "ticker": "EXP",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5328917459.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "TTD-russell_2000-2026H2",
-      "ticker": "TTD",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5482799421.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "SRPT-sp600-2026H2",
-      "ticker": "SRPT",
-      "index": "sp600",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 2040714045.72,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "ETOR-sp600-2026H2",
-      "ticker": "ETOR",
-      "index": "sp600",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 1577304062.1,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "JOBY-russell_2000-2026H2",
-      "ticker": "JOBY",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 5061174769.68,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "HL-sp400-2026H2",
-      "ticker": "HL",
-      "index": "sp400",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 10007029052.76,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "S&P DJI rebalance eff. Dec 19 2026"
-    },
-    {
-      "id": "PL-russell_2000-2026H2",
-      "ticker": "PL",
-      "index": "russell_2000",
-      "feed_status": "inclusion_candidate",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 4877275585.69,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "ENPH-russell_1000-2026H2",
-      "ticker": "ENPH",
-      "index": "russell_1000",
-      "feed_status": "deletion_risk",
-      "logged": "2026-10-30",
-      "feed_as_of": "2026-10-29",
-      "mcap_at_log": 3293637517.7999997,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
-    },
-    {
-      "id": "APLD-russell_1000-2026H2",
-      "ticker": "APLD",
-      "index": "russell_1000",
-      "feed_status": "deletion_risk",
-      "logged": "2026-11-04",
-      "feed_as_of": "2026-11-04",
-      "mcap_at_log": 5385514496.0,
-      "known_answer": null,
-      "answer_source": null,
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026 (prelim lists Nov 13)"
-    },
-    {
-      "id": "WCN-russell_3000-2026H2-prelim",
-      "ticker": "WCN",
-      "index": "russell_3000",
-      "feed_status": "provider_preliminary_addition",
-      "logged": "2026-11-18",
-      "feed_as_of": "2026-11-18",
-      "known_answer": "add (preliminary, FTSE Russell 2026-11-13; still listed on the Dec 4 update; final after Dec 11 close)",
-      "answer_source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261204.pdf",
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
-      "reconfirmed_on": "2026-12-11"
-    },
-    {
-      "id": "FER-russell_3000-2026H2-prelim",
-      "ticker": "FER",
-      "index": "russell_3000",
-      "feed_status": "provider_preliminary_addition",
-      "logged": "2026-11-18",
-      "feed_as_of": "2026-11-18",
-      "known_answer": "add (preliminary, FTSE Russell 2026-11-13; still listed on the Dec 4 update; final after Dec 11 close)",
-      "answer_source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261204.pdf",
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
-      "reconfirmed_on": "2026-12-11"
-    },
-    {
-      "id": "LB-russell_3000-2026H2-prelim",
-      "ticker": "LB",
-      "index": "russell_3000",
-      "feed_status": "provider_preliminary_addition",
-      "logged": "2026-11-18",
-      "feed_as_of": "2026-11-18",
-      "known_answer": "add (preliminary, FTSE Russell 2026-11-13; still listed on the Dec 4 update; final after Dec 11 close)",
-      "answer_source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261204.pdf",
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
-      "reconfirmed_on": "2026-12-11"
-    },
-    {
-      "id": "QDEL-sp600-2026Q4",
-      "ticker": "QDEL",
-      "index": "sp600",
-      "feed_status": "provider_announced_deletion",
-      "logged": "2026-12-07",
-      "feed_as_of": "2026-12-07",
-      "known_answer": "delete (S&P DJI 2026-12-04 quarterly rebalance, effective prior to the open 2026-12-21)",
-      "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
-      "grade_window": "S&P DJI Dec quarterly rebalance eff. open Dec 21 2026"
-    },
-    {
-      "id": "WCN-russell_1000-2026H2-press",
-      "ticker": "WCN",
-      "index": "russell_1000",
-      "feed_status": "provider_press_addition",
-      "logged": "2026-12-07",
-      "feed_as_of": "2026-12-07",
-      "known_answer": "add (named as a Russell 1000 addition in the FTSE Russell Nov 13 preliminary results press, from outside the Russell US Indexes; still on the Dec 4 Russell 3000 additions PDF; final after Dec 11 close)",
-      "answer_source": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution",
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
-      "reconfirmed_on": "2026-12-11"
-    },
-    {
-      "id": "FER-russell_1000-2026H2-press",
-      "ticker": "FER",
-      "index": "russell_1000",
-      "feed_status": "provider_press_addition",
-      "logged": "2026-12-07",
-      "feed_as_of": "2026-12-07",
-      "known_answer": "add (named as a Russell 1000 addition in the FTSE Russell Nov 13 preliminary results press, from outside the Russell US Indexes; still on the Dec 4 Russell 3000 additions PDF; final after Dec 11 close)",
-      "answer_source": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution",
-      "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
-      "reconfirmed_on": "2026-12-11"
-    }
-  ],
-  "held_names": [
-    {
-      "ticker": "XP",
-      "held_on": "2026-10-27..30",
-      "reason": "self-contradictory print after Brazil gap-down",
-      "verdict": null
-    },
-    {
-      "ticker": "NU",
-      "held_on": "2026-10-27..30",
-      "reason": "self-contradictory print after Brazil gap-down",
-      "verdict": null
-    },
-    {
-      "ticker": "B3SA3.SA",
-      "held_on": "2026-10-27..30",
-      "reason": "self-contradictory print after Brazil gap-down",
-      "verdict": null
-    },
-    {
-      "ticker": "HUBB",
-      "held_on": "2026-10-27..29",
-      "reason": "self-contradictory print",
-      "verdict": null,
-      "released_on": "2026-10-30",
-      "release_note": "row refreshed as_of 2026-10-29; no longer self-contradictory"
-    },
-    {
-      "ticker": "HKHC",
-      "held_on": "2026-10-27..30",
-      "reason": "standing HKHC hold",
-      "verdict": null
-    },
-    {
-      "ticker": "GOOGL",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap -11.73% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "GOOG",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap -11.83% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "NOW",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap -19.47% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "FTNT",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap -26.66% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "CAT",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap -10.8% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "MRVL",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap -11.57% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "GEN",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap 11.12% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "PURR",
-      "held_on": "2026-10-30",
-      "reason": "TAPE-06: open gap 12.84% on 2026-10-29; hold until next close shows whether gap held",
-      "verdict": null
-    },
-    {
-      "ticker": "LAND",
-      "held_on": "2026-10-30",
-      "reason": "thin dollar volume (FLOW-06); not ranked",
-      "verdict": null
-    },
-    {
-      "ticker": "STHO",
-      "held_on": "2026-10-30",
-      "reason": "thin dollar volume (FLOW-06); not ranked",
-      "verdict": null
-    },
-    {
-      "ticker": "SOEZ",
-      "held_on": "2026-10-30",
-      "reason": "thin dollar volume (FLOW-06); not ranked",
-      "verdict": null
-    },
-    {
-      "ticker": "SUM",
-      "held_on": "2026-10-30",
-      "reason": "thin dollar volume (FLOW-06); not ranked",
-      "verdict": null
-    },
-    {
-      "ticker": "LIF.TO",
-      "held_on": "2026-10-30",
-      "reason": "thin dollar volume (FLOW-06); not ranked",
-      "verdict": null
-    },
-    {
-      "ticker": "INTC",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -25.8%",
-      "verdict": null
-    },
-    {
-      "ticker": "RDDT",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -22.7%",
-      "verdict": null
-    },
-    {
-      "ticker": "DELL",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -11.9%",
-      "verdict": null
-    },
-    {
-      "ticker": "HPQ",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -14.2%",
-      "verdict": null
-    },
-    {
-      "ticker": "RBLX",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -12.8%",
-      "verdict": null
-    },
-    {
-      "ticker": "AMD",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -10.2%",
-      "verdict": null
-    },
-    {
-      "ticker": "AEHR",
-      "held_on": "2026-11-02",
-      "reason": "TAPE-06 gap -11.5%",
-      "verdict": null
-    },
-    {
-      "ticker": "FRMO",
-      "held_on": "2026-11-02",
-      "reason": "thin dollar volume (FLOW-06); Fundamentals desk name",
-      "verdict": null
-    },
-    {
-      "ticker": "XP",
-      "held_on": "2026-11-02",
-      "reason": "Brazil cluster; sp400 mcap stale, prop-e4cf81d09cfaeff1 pending",
-      "verdict": null
-    },
-    {
-      "ticker": "NU",
-      "held_on": "2026-11-02",
-      "reason": "Brazil cluster self-contradictory print",
-      "verdict": null
-    },
-    {
-      "ticker": "B3SA3.SA",
-      "held_on": "2026-11-02",
-      "reason": "Brazil cluster self-contradictory print",
-      "verdict": null
-    },
-    {
-      "ticker": "LIF.TO",
-      "held_on": "2026-11-02",
-      "reason": "thin dollar volume (FLOW-06)",
-      "verdict": null
-    },
-    {
-      "ticker": "SUM",
-      "held_on": "2026-11-02",
-      "reason": "thin dollar volume (FLOW-06)",
-      "verdict": null
-    },
-    {
-      "ticker": "HKHC",
-      "held_on": "2026-11-02",
-      "reason": "standing HKHC hold",
-      "verdict": null
-    },
-    {
-      "ticker": "AENA.MC",
-      "held_on": "2026-11-04",
-      "reason": "partial-session row (rvol 0.05, as_of 2026-11-04 mid-session); wait for close",
-      "verdict": null
-    },
-    {
-      "ticker": "LSEG",
-      "held_on": "2026-11-04",
-      "reason": "partial-session row (rvol 0.06, as_of 2026-11-04 mid-session); wait for close",
-      "verdict": null
-    },
-    {
-      "ticker": "TBBK",
-      "held_on": "2026-11-04",
-      "reason": "FLOW-06: index feed lists no S&P membership for TBBK; candidate row self-contradictory until membership verified",
-      "verdict": null
-    },
-    {
-      "ticker": "AAOI",
-      "held_on": "2026-11-04",
-      "reason": "FLOW-06: index feed has blank exchange and no memberships for AAOI; Russell 2000 candidate row unreliable",
-      "verdict": null
-    },
-    {
-      "ticker": "BN",
-      "held_on": "2026-11-18",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "TBBK",
-      "held_on": "2026-11-18",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "IBIT",
-      "held_on": "2026-11-18",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "MSTR",
-      "held_on": "2026-11-18",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "PLTR",
-      "held_on": "2026-11-18",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "SNDK",
-      "held_on": "2026-11-18",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "LSEG",
-      "held_on": "2026-11-20",
-      "reason": "FLOW-06 partial-session row (rvol 0.06)",
-      "verdict": null
-    },
-    {
-      "ticker": "RMS.PA",
-      "held_on": "2026-11-20",
-      "reason": "FLOW-06 partial-session row (rvol 0.28)",
-      "verdict": null
-    },
-    {
-      "ticker": "DB1.DE",
-      "held_on": "2026-11-20",
-      "reason": "FLOW-06 partial-session row (rvol 0.19)",
-      "verdict": null
-    },
-    {
-      "ticker": "ASML",
-      "held_on": "2026-11-20",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "CSU",
-      "held_on": "2026-11-20",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "V",
-      "held_on": "2026-11-20",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "LB",
-      "held_on": "2026-11-20",
-      "reason": "line cap 8",
-      "verdict": null
-    },
-    {
-      "ticker": "8697.T",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7 (cmf)",
-      "verdict": null
-    },
-    {
-      "ticker": "DRR.AX",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7 (rsi<35)",
-      "verdict": null
-    },
-    {
-      "ticker": "MA",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7",
-      "verdict": null
-    },
-    {
-      "ticker": "MKL",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7",
-      "verdict": null
-    },
-    {
-      "ticker": "MSCI",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7",
-      "verdict": null
-    },
-    {
-      "ticker": "WCN",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7",
-      "verdict": null
-    },
-    {
-      "ticker": "V",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7",
-      "verdict": null
-    },
-    {
-      "ticker": "MCO",
-      "held_on": "2026-11-25",
-      "reason": "line cap 7",
-      "verdict": null
-    },
-    {
-      "ticker": "DB1.DE",
-      "held_on": "2026-11-25",
-      "reason": "partial session at build",
-      "verdict": null
-    },
-    {
-      "ticker": "LSEG",
-      "held_on": "2026-11-25",
-      "reason": "partial session at build",
-      "verdict": null
-    },
-    {
-      "ticker": "RMS.PA",
-      "held_on": "2026-11-25",
-      "reason": "partial session at build",
-      "verdict": null
-    },
-    {
-      "ticker": "SNDK",
-      "held_on": "2026-11-25",
-      "reason": "FLOW-06 stale row as_of 2026-11-19 after 8-for-1 split",
-      "verdict": null
-    },
-    {
-      "ticker": "TOI.V",
-      "held_on": "2026-12-04",
-      "reason": "FLOW-06 thin row (prior hold); new CMF -0.116; RSI 30.6 below 35",
-      "verdict": null
-    },
-    {
-      "ticker": "CSU",
-      "held_on": "2026-12-04",
-      "reason": "FLOW-06 thin row (prior hold); RSI 30.2 still below 35",
-      "verdict": null
-    },
-    {
-      "ticker": "LSEG",
-      "held_on": "2026-12-04",
-      "reason": "as_of 2026-12-02 missing Dec 3 close; would have been new breakout",
-      "verdict": null
-    },
-    {
-      "ticker": "SNDK",
-      "held_on": "2026-12-04",
-      "reason": "technical_summary row rolled back to as_of 2026-11-19 after 8-for-1 split (Dec 1 feed had as_of 2026-12-01); data-correction proposal",
-      "verdict": null
-    },
-    {
-      "ticker": "TOI.V",
-      "held_on": "2026-12-07",
-      "reason": "FLOW-06 thin row (prior hold); RSI tightened to 19.5 <25; rvol 0.73",
-      "verdict": null
-    },
-    {
-      "ticker": "CSU",
-      "held_on": "2026-12-07",
-      "reason": "FLOW-06 thin row (prior hold); new stress_building and CMF -0.109; RSI 30.3 still below 35; rvol 0.71",
-      "verdict": null
-    },
-    {
-      "ticker": "LSEG",
-      "held_on": "2026-12-07",
-      "reason": "partial session: as_of 2026-12-07 at feed generated_at 2026-12-07T11:54:20Z (London not yet closed); rvol 0.09 also thin",
-      "verdict": null
-    },
-    {
-      "ticker": "DB1.DE",
-      "held_on": "2026-12-07",
-      "reason": "partial session: as_of 2026-12-07 at feed generated_at 2026-12-07T11:54:20Z (Frankfurt not yet closed); rvol 0.10 also thin",
-      "verdict": null
-    },
-    {
-      "ticker": "IBIT",
-      "held_on": "2026-12-11",
-      "reason": "partial session: US row as_of 2026-12-10 at feed generated_at 2026-12-10T17:17:38Z (12:17 ET); capitulation panic new",
-      "verdict": null
-    },
-    {
-      "ticker": "ICE",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; RSI 71.9 > 70 new",
-      "verdict": null
-    },
-    {
-      "ticker": "MCO",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; stress_building new, CMF -0.186",
-      "verdict": null
-    },
-    {
-      "ticker": "BRK.B",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; stress_building new, CMF -0.162",
-      "verdict": null
-    },
-    {
-      "ticker": "GOOGL",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; trend_z -1.398 new",
-      "verdict": null
-    },
-    {
-      "ticker": "MA",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; RSI 74.3 > 70 new",
-      "verdict": null
-    },
-    {
-      "ticker": "V",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; RSI 74.1 > 70 new",
-      "verdict": null
-    },
-    {
-      "ticker": "ASML",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; trend_z -1.44 new",
-      "verdict": null
-    },
-    {
-      "ticker": "META",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; stress_building new",
-      "verdict": null
-    },
-    {
-      "ticker": "FER",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; stress_building new",
-      "verdict": null
-    },
-    {
-      "ticker": "COST",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; CMF -0.185 new",
-      "verdict": null
-    },
-    {
-      "ticker": "MIAX",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; CMF -0.165 new",
-      "verdict": null
-    },
-    {
-      "ticker": "TBBK",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; CMF -0.126 new",
-      "verdict": null
-    },
-    {
-      "ticker": "RACE",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; CMF 0.12 new",
-      "verdict": null
-    },
-    {
-      "ticker": "MKL",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; CMF -0.17 new",
-      "verdict": null
-    },
-    {
-      "ticker": "RGLD",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; RSI 70.2 > 70 new",
-      "verdict": null
-    },
-    {
-      "ticker": "TFPM",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; RSI 70.2 > 70 new",
-      "verdict": null
-    },
-    {
-      "ticker": "PSK.TO",
-      "held_on": "2026-12-11",
-      "reason": "partial session: TSX row as_of 2026-12-10 at feed generated_at 2026-12-10T17:17:38Z; RSI 77.8 > 70 new",
-      "verdict": null
-    },
-    {
-      "ticker": "QDEL",
-      "held_on": "2026-12-11",
-      "reason": "partial US session; stored close -22.4% vs Dec 7 close; position detail kept in the DM only",
-      "verdict": null
-    }
-  ]
+ "built": "2026-10-29",
+ "desk": "Technical Analyst (tape_index)",
+ "metric": "Index catch rate: index events on book names I flagged before the provider announcement, divided by all such events announced; false flags count against me. Secondary: tape-flag persistence (share of tape flags still over threshold in the next stored technical_summary) and held-name verdict accuracy.",
+ "scoring": "Weekly, Fridays. Each correction becomes one of: a memory note, a threshold or hold-rule change in the digest routine, or a new test case here.",
+ "backtest_known_answers": [
+  {
+   "id": "RX.V-tsxv-2026-10-18",
+   "ticker": "RX.V",
+   "known_answer": "S&P/TSX Venture Composite add, not the main TSX Composite",
+   "lesson": "feed mistags TSXV adds as TSX Composite",
+   "grade": "correct after relabel"
+  },
+  {
+   "id": "XP-sp400-stale-mcap",
+   "ticker": "XP",
+   "known_answer": "S&P 400 near-miss -0.91% was computed on the pre-crash $8.13B market cap",
+   "lesson": "reprice near-miss distance after a >10% gap before posting",
+   "grade": "partial: posted, then held"
+  },
+  {
+   "ticker": "APLD",
+   "index": "sp400",
+   "event": "S&P DJI quarterly 2026-09-19",
+   "flagged_as": "inclusion_candidate (feed 2026-09-04)",
+   "known_answer": "not added (outside current_memberships 2026-09-23)",
+   "grade": "miss",
+   "answer_source": "index_backfill_2026-10-29.json, PR #1363",
+   "outcome_class": "false_flag",
+   "backfill_ref": "index_backfill_2026-10-30.json"
+  },
+  {
+   "ticker": "DMLP",
+   "index": "sp600",
+   "event": "S&P DJI quarterly 2026-09-19",
+   "flagged_as": "inclusion_candidate (feed 2026-09-04)",
+   "known_answer": "not added (outside current_memberships 2026-09-23)",
+   "grade": "miss",
+   "answer_source": "index_backfill_2026-10-29.json, PR #1363",
+   "outcome_class": "false_flag",
+   "backfill_ref": "index_backfill_2026-10-30.json"
+  },
+  {
+   "ticker": "XP",
+   "index": "sp400",
+   "event": "S&P DJI quarterly 2026-09-19",
+   "flagged_as": "inclusion_candidate (feed 2026-09-04)",
+   "known_answer": "not added (outside current_memberships 2026-09-23)",
+   "grade": "miss",
+   "answer_source": "index_backfill_2026-10-29.json, PR #1363",
+   "outcome_class": "false_flag",
+   "backfill_ref": "index_backfill_2026-10-30.json"
+  },
+  {
+   "id": "BF-BE-sp500-2026-09-04",
+   "ticker": "BE",
+   "index": "sp500",
+   "event": "S&P DJI quarterly rebalance Sep 2026",
+   "action": "add",
+   "announced_on": "2026-09-04",
+   "flagged_as": null,
+   "known_answer": "add announced 2026-09-04",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-09-04 (83ff91a9, pre-19:15 ET)",
+   "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-P-sp500-2026-09-04",
+   "ticker": "P",
+   "index": "sp500",
+   "event": "S&P DJI quarterly rebalance Sep 2026",
+   "action": "add (from sp400)",
+   "announced_on": "2026-09-04",
+   "flagged_as": null,
+   "known_answer": "add (from sp400) announced 2026-09-04",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-09-04",
+   "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-TAP-sp600-2026-09-04",
+   "ticker": "TAP",
+   "index": "sp600",
+   "event": "S&P DJI quarterly rebalance Sep 2026",
+   "action": "migration from sp500",
+   "announced_on": "2026-09-04",
+   "flagged_as": null,
+   "known_answer": "migration from sp500 announced 2026-09-04",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-09-04",
+   "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-TTD-sp600-2026-09-04",
+   "ticker": "TTD",
+   "index": "sp600",
+   "event": "S&P DJI quarterly rebalance Sep 2026",
+   "action": "migration from sp500",
+   "announced_on": "2026-09-04",
+   "flagged_as": null,
+   "known_answer": "migration from sp500 announced 2026-09-04",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-09-04",
+   "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-BLDR-sp600-2026-09-04",
+   "ticker": "BLDR",
+   "index": "sp600",
+   "event": "S&P DJI quarterly rebalance Sep 2026",
+   "action": "migration from sp500",
+   "announced_on": "2026-09-04",
+   "flagged_as": null,
+   "known_answer": "migration from sp500 announced 2026-09-04",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-09-04",
+   "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-AXTI-sp600-2026-09-04",
+   "ticker": "AXTI",
+   "index": "sp600",
+   "event": "S&P DJI quarterly rebalance Sep 2026",
+   "action": "add",
+   "announced_on": "2026-09-04",
+   "flagged_as": null,
+   "known_answer": "add announced 2026-09-04",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-09-04",
+   "answer_source": "https://www.prnewswire.com/news-releases/302870517 (S&P DJI quarterly rebalance press release)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-RDDT-sp500-2026-08-13",
+   "ticker": "RDDT",
+   "index": "sp500",
+   "event": "S&P DJI off-cycle changes Jul-Oct 2026",
+   "action": "add",
+   "announced_on": "2026-08-13",
+   "flagged_as": null,
+   "known_answer": "add announced 2026-08-13",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11 (0e8d81e2)",
+   "answer_source": "S&P DJI announcement 2026-08-13 (web search)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-FORM-sp400-2026-10-01",
+   "ticker": "FORM",
+   "index": "sp400",
+   "event": "S&P DJI off-cycle changes Jul-Oct 2026",
+   "action": "migration from sp600",
+   "announced_on": "2026-10-01",
+   "flagged_as": null,
+   "known_answer": "migration from sp600 announced 2026-10-01",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-10-01 (b355a88c)",
+   "answer_source": "https://www.prnewswire.com/news-releases/302896675 (S&P DJI 2026-10-01 changes)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-SNDK-msci_usa-2026-08-12",
+   "ticker": "SNDK",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "add",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "add announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-ALLE-msci_usa-2026-08-12",
+   "ticker": "ALLE",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-APTV-msci_usa-2026-08-12",
+   "ticker": "APTV",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-AVY-msci_usa-2026-08-12",
+   "ticker": "AVY",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-CLX-msci_usa-2026-08-12",
+   "ticker": "CLX",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-CSGP-msci_usa-2026-08-12",
+   "ticker": "CSGP",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-DPZ-msci_usa-2026-08-12",
+   "ticker": "DPZ",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-ERIE-msci_usa-2026-08-12",
+   "ticker": "ERIE",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-PODD-msci_usa-2026-08-12",
+   "ticker": "PODD",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-IONQ-msci_usa-2026-08-12",
+   "ticker": "IONQ",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-LULU-msci_usa-2026-08-12",
+   "ticker": "LULU",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-PNR-msci_usa-2026-08-12",
+   "ticker": "PNR",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-TRMB-msci_usa-2026-08-12",
+   "ticker": "TRMB",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-TYL-msci_usa-2026-08-12",
+   "ticker": "TYL",
+   "index": "msci_usa",
+   "event": "MSCI August 2026 Index Review",
+   "action": "delete",
+   "announced_on": "2026-08-12",
+   "flagged_as": null,
+   "known_answer": "delete announced 2026-08-12",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-08-11",
+   "answer_source": "MSCI Aug 2026 review announcement",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "BF-MRNA-nasdaq_100-2026-10-01",
+   "ticker": "MRNA",
+   "index": "nasdaq_100",
+   "event": "Nasdaq-100 changes Jul-Oct 2026",
+   "action": "add",
+   "announced_on": "2026-10-01",
+   "flagged_as": null,
+   "known_answer": "add announced 2026-10-01",
+   "grade": "miss",
+   "outcome_class": "miss",
+   "pit_feed_version": "2026-10-01",
+   "answer_source": "Nasdaq press release 2026-10-01 20:00 EDT, effective 2026-10-09 (replaces WBD)",
+   "backfill_ref": "index_backfill_2026-10-30.json",
+   "added": "2026-10-30"
+  },
+  {
+   "id": "MSTR-msci_usa-2026-11-11",
+   "ticker": "MSTR",
+   "index": "msci_usa",
+   "action": "delete",
+   "announced_on": "2026-11-11",
+   "effective": "2026-11-30",
+   "flagged_before": false,
+   "result": "miss",
+   "note": "Underlying of short ETF MSTZ; never flagged. Source MSCI Nov26 STPublicList."
+  },
+  {
+   "id": "LV-WCN-russell_3000-2026-11-13",
+   "ticker": "WCN",
+   "index": "russell_3000",
+   "action": "add (preliminary)",
+   "announced_on": "2026-11-13",
+   "flagged_before": false,
+   "result": "miss",
+   "note": "FTSE Russell prelim addition; first logged 2026-11-18, after announcement. Final after Dec 11 close.",
+   "added": "2026-11-27"
+  },
+  {
+   "id": "LV-FER-russell_3000-2026-11-13",
+   "ticker": "FER",
+   "index": "russell_3000",
+   "action": "add (preliminary)",
+   "announced_on": "2026-11-13",
+   "flagged_before": false,
+   "result": "miss",
+   "note": "FTSE Russell prelim addition; first logged 2026-11-18, after announcement. Final after Dec 11 close.",
+   "added": "2026-11-27"
+  },
+  {
+   "id": "LV-QDEL-sp600-2026-12-04",
+   "ticker": "QDEL",
+   "index": "sp600",
+   "action": "delete",
+   "announced_on": "2026-12-04",
+   "effective": "2026-12-21",
+   "flagged_before": false,
+   "result": "miss",
+   "note": "S&P DJI Dec quarterly rebalance; first logged 2026-12-07, after announcement. Source: https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-APLD-sp400-2026H2",
+   "ticker": "APLD",
+   "index": "sp400",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-29",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-XP-sp400-2026H2",
+   "ticker": "XP",
+   "index": "sp400",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-29",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-VNOM-sp400-2026H2",
+   "ticker": "VNOM",
+   "index": "sp400",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-30",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-PBT-sp600-2026H2",
+   "ticker": "PBT",
+   "index": "sp600",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-30",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-KRP-sp600-2026H2",
+   "ticker": "KRP",
+   "index": "sp600",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-30",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-SRPT-sp600-2026H2",
+   "ticker": "SRPT",
+   "index": "sp600",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-30",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-ETOR-sp600-2026H2",
+   "ticker": "ETOR",
+   "index": "sp600",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-30",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  },
+  {
+   "id": "LV-FF-HL-sp400-2026H2",
+   "ticker": "HL",
+   "index": "sp400",
+   "event": "S&P DJI Dec 2026 quarterly rebalance (announced 2026-12-04)",
+   "flagged_as": "inclusion_candidate",
+   "flagged_on": "2026-10-30",
+   "known_answer": "not added",
+   "outcome_class": "false_flag",
+   "result": "false_flag",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "added": "2026-12-11"
+  }
+ ],
+ "forward_index_cases": [
+  {
+   "id": "ACMR-russell_2000-2026H2",
+   "ticker": "ACMR",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-29",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5550460000.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "APLD-sp400-2026H2",
+   "ticker": "APLD",
+   "index": "sp400",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-29",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 8936010000.0,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "LB-russell_1000-2026H2",
+   "ticker": "LB",
+   "index": "russell_1000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-29",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5908740000.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
+   "note": "2026-12-07: LB remains a Russell 3000 addition on the Dec 4 list; 1000 vs 2000 band still not published in the 3000 PDFs; known_answer stays null. 2026-12-11: still on the Dec 4 Russell 3000 additions list (latest public list); band still unpublished; known_answer stays null until a provider source states it."
+  },
+  {
+   "id": "RIG-russell_1000-2026H2",
+   "ticker": "RIG",
+   "index": "russell_1000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-29",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 6536760000.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "RYN-russell_1000-2026H2",
+   "ticker": "RYN",
+   "index": "russell_1000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-29",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5979200000.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "XP-sp400-2026H2",
+   "ticker": "XP",
+   "index": "sp400",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-29",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 8133580000.0,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "LGND-russell_1000-2026H2",
+   "ticker": "LGND",
+   "index": "russell_1000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 6355073437.0199995,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "BB-russell_2000-2026H2",
+   "ticker": "BB",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5518103422.6,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "VNOM-sp400-2026H2",
+   "ticker": "VNOM",
+   "index": "sp400",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 9032058576.54,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "BLDR-russell_1000-2026H2",
+   "ticker": "BLDR",
+   "index": "russell_1000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 6012490017.16,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "RIOT-russell_2000-2026H2",
+   "ticker": "RIOT",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5422491610.75,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "DUOL-russell_2000-2026H2",
+   "ticker": "DUOL",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5460727892.52,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "PBT-sp600-2026H2",
+   "ticker": "PBT",
+   "index": "sp600",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 1556733786.3999999,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "KRP-sp600-2026H2",
+   "ticker": "KRP",
+   "index": "sp600",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 1712204848.4799998,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "SHC-russell_2000-2026H2",
+   "ticker": "SHC",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5322239926.75,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "OKLO-russell_2000-2026H2",
+   "ticker": "OKLO",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5044798668.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "EXP-russell_2000-2026H2",
+   "ticker": "EXP",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5328917459.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "TTD-russell_2000-2026H2",
+   "ticker": "TTD",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5482799421.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "SRPT-sp600-2026H2",
+   "ticker": "SRPT",
+   "index": "sp600",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 2040714045.72,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "ETOR-sp600-2026H2",
+   "ticker": "ETOR",
+   "index": "sp600",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 1577304062.1,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "JOBY-russell_2000-2026H2",
+   "ticker": "JOBY",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 5061174769.68,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "HL-sp400-2026H2",
+   "ticker": "HL",
+   "index": "sp400",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 10007029052.76,
+   "known_answer": "not added in the S&P DJI Dec 4 2026 quarterly rebalance (eff. prior to open Dec 21); false flag for this review",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI rebalance eff. Dec 19 2026",
+   "note": "2026-12-11 weekly scorecard: graded false_flag against the Dec 4 quarterly rebalance list; an ad hoc S&P change before Dec 21 would be logged separately."
+  },
+  {
+   "id": "PL-russell_2000-2026H2",
+   "ticker": "PL",
+   "index": "russell_2000",
+   "feed_status": "inclusion_candidate",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 4877275585.69,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "ENPH-russell_1000-2026H2",
+   "ticker": "ENPH",
+   "index": "russell_1000",
+   "feed_status": "deletion_risk",
+   "logged": "2026-10-30",
+   "feed_as_of": "2026-10-29",
+   "mcap_at_log": 3293637517.7999997,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026"
+  },
+  {
+   "id": "APLD-russell_1000-2026H2",
+   "ticker": "APLD",
+   "index": "russell_1000",
+   "feed_status": "deletion_risk",
+   "logged": "2026-11-04",
+   "feed_as_of": "2026-11-04",
+   "mcap_at_log": 5385514496.0,
+   "known_answer": null,
+   "answer_source": null,
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026 (prelim lists Nov 13)"
+  },
+  {
+   "id": "WCN-russell_3000-2026H2-prelim",
+   "ticker": "WCN",
+   "index": "russell_3000",
+   "feed_status": "provider_preliminary_addition",
+   "logged": "2026-11-18",
+   "feed_as_of": "2026-11-18",
+   "known_answer": "add (preliminary, FTSE Russell 2026-11-13; still listed on the Dec 4 update; final after Dec 11 close)",
+   "answer_source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261204.pdf",
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
+   "reconfirmed_on": "2026-12-11"
+  },
+  {
+   "id": "FER-russell_3000-2026H2-prelim",
+   "ticker": "FER",
+   "index": "russell_3000",
+   "feed_status": "provider_preliminary_addition",
+   "logged": "2026-11-18",
+   "feed_as_of": "2026-11-18",
+   "known_answer": "add (preliminary, FTSE Russell 2026-11-13; still listed on the Dec 4 update; final after Dec 11 close)",
+   "answer_source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261204.pdf",
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
+   "reconfirmed_on": "2026-12-11"
+  },
+  {
+   "id": "LB-russell_3000-2026H2-prelim",
+   "ticker": "LB",
+   "index": "russell_3000",
+   "feed_status": "provider_preliminary_addition",
+   "logged": "2026-11-18",
+   "feed_as_of": "2026-11-18",
+   "known_answer": "add (preliminary, FTSE Russell 2026-11-13; still listed on the Dec 4 update; final after Dec 11 close)",
+   "answer_source": "https://www.lseg.com/content/dam/ftse-russell/en_us/documents/other/ru3000-additions-20261204.pdf",
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
+   "reconfirmed_on": "2026-12-11"
+  },
+  {
+   "id": "QDEL-sp600-2026Q4",
+   "ticker": "QDEL",
+   "index": "sp600",
+   "feed_status": "provider_announced_deletion",
+   "logged": "2026-12-07",
+   "feed_as_of": "2026-12-07",
+   "known_answer": "delete (S&P DJI 2026-12-04 quarterly rebalance, effective prior to the open 2026-12-21)",
+   "answer_source": "https://press.spglobal.com/2026-12-04-Cheniere-Energy-and-Roivant-Sciences-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+   "grade_window": "S&P DJI Dec quarterly rebalance eff. open Dec 21 2026"
+  },
+  {
+   "id": "WCN-russell_1000-2026H2-press",
+   "ticker": "WCN",
+   "index": "russell_1000",
+   "feed_status": "provider_press_addition",
+   "logged": "2026-12-07",
+   "feed_as_of": "2026-12-07",
+   "known_answer": "add (named as a Russell 1000 addition in the FTSE Russell Nov 13 preliminary results press, from outside the Russell US Indexes; still on the Dec 4 Russell 3000 additions PDF; final after Dec 11 close)",
+   "answer_source": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution",
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
+   "reconfirmed_on": "2026-12-11"
+  },
+  {
+   "id": "FER-russell_1000-2026H2-press",
+   "ticker": "FER",
+   "index": "russell_1000",
+   "feed_status": "provider_press_addition",
+   "logged": "2026-12-07",
+   "feed_as_of": "2026-12-07",
+   "known_answer": "add (named as a Russell 1000 addition in the FTSE Russell Nov 13 preliminary results press, from outside the Russell US Indexes; still on the Dec 4 Russell 3000 additions PDF; final after Dec 11 close)",
+   "answer_source": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution",
+   "grade_window": "Russell semi-annual recon eff. Dec 11 2026",
+   "reconfirmed_on": "2026-12-11"
+  }
+ ],
+ "held_names": [
+  {
+   "ticker": "XP",
+   "held_on": "2026-10-27..30",
+   "reason": "self-contradictory print after Brazil gap-down",
+   "verdict": null
+  },
+  {
+   "ticker": "NU",
+   "held_on": "2026-10-27..30",
+   "reason": "self-contradictory print after Brazil gap-down",
+   "verdict": null
+  },
+  {
+   "ticker": "B3SA3.SA",
+   "held_on": "2026-10-27..30",
+   "reason": "self-contradictory print after Brazil gap-down",
+   "verdict": null
+  },
+  {
+   "ticker": "HUBB",
+   "held_on": "2026-10-27..29",
+   "reason": "self-contradictory print",
+   "verdict": null,
+   "released_on": "2026-10-30",
+   "release_note": "row refreshed as_of 2026-10-29; no longer self-contradictory"
+  },
+  {
+   "ticker": "HKHC",
+   "held_on": "2026-10-27..30",
+   "reason": "standing HKHC hold",
+   "verdict": null
+  },
+  {
+   "ticker": "GOOGL",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap -11.73% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "GOOG",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap -11.83% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "NOW",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap -19.47% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "FTNT",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap -26.66% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "CAT",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap -10.8% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "MRVL",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap -11.57% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "GEN",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap 11.12% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "PURR",
+   "held_on": "2026-10-30",
+   "reason": "TAPE-06: open gap 12.84% on 2026-10-29; hold until next close shows whether gap held",
+   "verdict": null
+  },
+  {
+   "ticker": "LAND",
+   "held_on": "2026-10-30",
+   "reason": "thin dollar volume (FLOW-06); not ranked",
+   "verdict": null
+  },
+  {
+   "ticker": "STHO",
+   "held_on": "2026-10-30",
+   "reason": "thin dollar volume (FLOW-06); not ranked",
+   "verdict": null
+  },
+  {
+   "ticker": "SOEZ",
+   "held_on": "2026-10-30",
+   "reason": "thin dollar volume (FLOW-06); not ranked",
+   "verdict": null
+  },
+  {
+   "ticker": "SUM",
+   "held_on": "2026-10-30",
+   "reason": "thin dollar volume (FLOW-06); not ranked",
+   "verdict": null
+  },
+  {
+   "ticker": "LIF.TO",
+   "held_on": "2026-10-30",
+   "reason": "thin dollar volume (FLOW-06); not ranked",
+   "verdict": null
+  },
+  {
+   "ticker": "INTC",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -25.8%",
+   "verdict": null
+  },
+  {
+   "ticker": "RDDT",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -22.7%",
+   "verdict": null
+  },
+  {
+   "ticker": "DELL",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -11.9%",
+   "verdict": null
+  },
+  {
+   "ticker": "HPQ",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -14.2%",
+   "verdict": null
+  },
+  {
+   "ticker": "RBLX",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -12.8%",
+   "verdict": null
+  },
+  {
+   "ticker": "AMD",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -10.2%",
+   "verdict": null
+  },
+  {
+   "ticker": "AEHR",
+   "held_on": "2026-11-02",
+   "reason": "TAPE-06 gap -11.5%",
+   "verdict": null
+  },
+  {
+   "ticker": "FRMO",
+   "held_on": "2026-11-02",
+   "reason": "thin dollar volume (FLOW-06); Fundamentals desk name",
+   "verdict": null
+  },
+  {
+   "ticker": "XP",
+   "held_on": "2026-11-02",
+   "reason": "Brazil cluster; sp400 mcap stale, prop-e4cf81d09cfaeff1 pending",
+   "verdict": null
+  },
+  {
+   "ticker": "NU",
+   "held_on": "2026-11-02",
+   "reason": "Brazil cluster self-contradictory print",
+   "verdict": null
+  },
+  {
+   "ticker": "B3SA3.SA",
+   "held_on": "2026-11-02",
+   "reason": "Brazil cluster self-contradictory print",
+   "verdict": null
+  },
+  {
+   "ticker": "LIF.TO",
+   "held_on": "2026-11-02",
+   "reason": "thin dollar volume (FLOW-06)",
+   "verdict": null
+  },
+  {
+   "ticker": "SUM",
+   "held_on": "2026-11-02",
+   "reason": "thin dollar volume (FLOW-06)",
+   "verdict": null
+  },
+  {
+   "ticker": "HKHC",
+   "held_on": "2026-11-02",
+   "reason": "standing HKHC hold",
+   "verdict": null
+  },
+  {
+   "ticker": "AENA.MC",
+   "held_on": "2026-11-04",
+   "reason": "partial-session row (rvol 0.05, as_of 2026-11-04 mid-session); wait for close",
+   "verdict": null
+  },
+  {
+   "ticker": "LSEG",
+   "held_on": "2026-11-04",
+   "reason": "partial-session row (rvol 0.06, as_of 2026-11-04 mid-session); wait for close",
+   "verdict": null
+  },
+  {
+   "ticker": "TBBK",
+   "held_on": "2026-11-04",
+   "reason": "FLOW-06: index feed lists no S&P membership for TBBK; candidate row self-contradictory until membership verified",
+   "verdict": null
+  },
+  {
+   "ticker": "AAOI",
+   "held_on": "2026-11-04",
+   "reason": "FLOW-06: index feed has blank exchange and no memberships for AAOI; Russell 2000 candidate row unreliable",
+   "verdict": null
+  },
+  {
+   "ticker": "BN",
+   "held_on": "2026-11-18",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "TBBK",
+   "held_on": "2026-11-18",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "IBIT",
+   "held_on": "2026-11-18",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "MSTR",
+   "held_on": "2026-11-18",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "PLTR",
+   "held_on": "2026-11-18",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "SNDK",
+   "held_on": "2026-11-18",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "LSEG",
+   "held_on": "2026-11-20",
+   "reason": "FLOW-06 partial-session row (rvol 0.06)",
+   "verdict": null
+  },
+  {
+   "ticker": "RMS.PA",
+   "held_on": "2026-11-20",
+   "reason": "FLOW-06 partial-session row (rvol 0.28)",
+   "verdict": null
+  },
+  {
+   "ticker": "DB1.DE",
+   "held_on": "2026-11-20",
+   "reason": "FLOW-06 partial-session row (rvol 0.19)",
+   "verdict": null
+  },
+  {
+   "ticker": "ASML",
+   "held_on": "2026-11-20",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "CSU",
+   "held_on": "2026-11-20",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "V",
+   "held_on": "2026-11-20",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "LB",
+   "held_on": "2026-11-20",
+   "reason": "line cap 8",
+   "verdict": null
+  },
+  {
+   "ticker": "8697.T",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7 (cmf)",
+   "verdict": null
+  },
+  {
+   "ticker": "DRR.AX",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7 (rsi<35)",
+   "verdict": null
+  },
+  {
+   "ticker": "MA",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7",
+   "verdict": null
+  },
+  {
+   "ticker": "MKL",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7",
+   "verdict": null
+  },
+  {
+   "ticker": "MSCI",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7",
+   "verdict": null
+  },
+  {
+   "ticker": "WCN",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7",
+   "verdict": null
+  },
+  {
+   "ticker": "V",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7",
+   "verdict": null
+  },
+  {
+   "ticker": "MCO",
+   "held_on": "2026-11-25",
+   "reason": "line cap 7",
+   "verdict": null
+  },
+  {
+   "ticker": "DB1.DE",
+   "held_on": "2026-11-25",
+   "reason": "partial session at build",
+   "verdict": null
+  },
+  {
+   "ticker": "LSEG",
+   "held_on": "2026-11-25",
+   "reason": "partial session at build",
+   "verdict": null
+  },
+  {
+   "ticker": "RMS.PA",
+   "held_on": "2026-11-25",
+   "reason": "partial session at build",
+   "verdict": null
+  },
+  {
+   "ticker": "SNDK",
+   "held_on": "2026-11-25",
+   "reason": "FLOW-06 stale row as_of 2026-11-19 after 8-for-1 split",
+   "verdict": null
+  },
+  {
+   "ticker": "TOI.V",
+   "held_on": "2026-12-04",
+   "reason": "FLOW-06 thin row (prior hold); new CMF -0.116; RSI 30.6 below 35",
+   "verdict": null
+  },
+  {
+   "ticker": "CSU",
+   "held_on": "2026-12-04",
+   "reason": "FLOW-06 thin row (prior hold); RSI 30.2 still below 35",
+   "verdict": null
+  },
+  {
+   "ticker": "LSEG",
+   "held_on": "2026-12-04",
+   "reason": "as_of 2026-12-02 missing Dec 3 close; would have been new breakout",
+   "verdict": null
+  },
+  {
+   "ticker": "SNDK",
+   "held_on": "2026-12-04",
+   "reason": "technical_summary row rolled back to as_of 2026-11-19 after 8-for-1 split (Dec 1 feed had as_of 2026-12-01); data-correction proposal",
+   "verdict": null
+  },
+  {
+   "ticker": "TOI.V",
+   "held_on": "2026-12-07",
+   "reason": "FLOW-06 thin row (prior hold); RSI tightened to 19.5 <25; rvol 0.73",
+   "verdict": null
+  },
+  {
+   "ticker": "CSU",
+   "held_on": "2026-12-07",
+   "reason": "FLOW-06 thin row (prior hold); new stress_building and CMF -0.109; RSI 30.3 still below 35; rvol 0.71",
+   "verdict": null
+  },
+  {
+   "ticker": "LSEG",
+   "held_on": "2026-12-07",
+   "reason": "partial session: as_of 2026-12-07 at feed generated_at 2026-12-07T11:54:20Z (London not yet closed); rvol 0.09 also thin",
+   "verdict": null
+  },
+  {
+   "ticker": "DB1.DE",
+   "held_on": "2026-12-07",
+   "reason": "partial session: as_of 2026-12-07 at feed generated_at 2026-12-07T11:54:20Z (Frankfurt not yet closed); rvol 0.10 also thin",
+   "verdict": null
+  },
+  {
+   "ticker": "IBIT",
+   "held_on": "2026-12-11",
+   "reason": "partial session: US row as_of 2026-12-10 at feed generated_at 2026-12-10T17:17:38Z (12:17 ET); capitulation panic new",
+   "verdict": null
+  },
+  {
+   "ticker": "ICE",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; RSI 71.9 > 70 new",
+   "verdict": null
+  },
+  {
+   "ticker": "MCO",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; stress_building new, CMF -0.186",
+   "verdict": null
+  },
+  {
+   "ticker": "BRK.B",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; stress_building new, CMF -0.162",
+   "verdict": null
+  },
+  {
+   "ticker": "GOOGL",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; trend_z -1.398 new",
+   "verdict": null
+  },
+  {
+   "ticker": "MA",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; RSI 74.3 > 70 new",
+   "verdict": null
+  },
+  {
+   "ticker": "V",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; RSI 74.1 > 70 new",
+   "verdict": null
+  },
+  {
+   "ticker": "ASML",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; trend_z -1.44 new",
+   "verdict": null
+  },
+  {
+   "ticker": "META",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; stress_building new",
+   "verdict": null
+  },
+  {
+   "ticker": "FER",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; stress_building new",
+   "verdict": null
+  },
+  {
+   "ticker": "COST",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; CMF -0.185 new",
+   "verdict": null
+  },
+  {
+   "ticker": "MIAX",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; CMF -0.165 new",
+   "verdict": null
+  },
+  {
+   "ticker": "TBBK",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; CMF -0.126 new",
+   "verdict": null
+  },
+  {
+   "ticker": "RACE",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; CMF 0.12 new",
+   "verdict": null
+  },
+  {
+   "ticker": "MKL",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; CMF -0.17 new",
+   "verdict": null
+  },
+  {
+   "ticker": "RGLD",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; RSI 70.2 > 70 new",
+   "verdict": null
+  },
+  {
+   "ticker": "TFPM",
+   "held_on": "2026-12-11",
+   "reason": "partial US session; RSI 70.2 > 70 new",
+   "verdict": null
+  },
+  {
+   "ticker": "PSK.TO",
+   "held_on": "2026-12-11",
+   "reason": "partial session: TSX row as_of 2026-12-10 at feed generated_at 2026-12-10T17:17:38Z; RSI 77.8 > 70 new",
+   "verdict": null
+  },
+  {
+   "ticker": "QDEL",
+   "held_on": "2026-12-11",
+   "reason": "DM-only short-option proximity (detail withheld) (partial US session); stored close -22.4% vs Dec 7 close",
+   "verdict": null
+  }
+ ]
 }
