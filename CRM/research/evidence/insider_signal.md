@@ -1,4 +1,4 @@
-# CRM — Insider conviction (2026-09-21)
+# CRM — Insider conviction (2026-12-09)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -12,7 +12,7 @@
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| Kirk David Blair | 2026-09-18 | 4176 | $239.3321 | $999450.85 | 2.528 |
+| Kirk David Blair | 2026-09-18 | 4176 | $239.3321 | $999450.85 | 2.466 |
 | ALBER LAURA | 2026-03-19 | 2080 | $194.5899 | $404746.99 | 2.228 |
 | Kirk David Blair | 2026-03-18 | 2570 | $194.6219 | $500178.28 | 2.184 |
 | Kirk David Blair | 2025-12-17 | 1936 | $258.6375 | $500722.2 | 2.174 |
