@@ -166,24 +166,31 @@ missing heartbeat continues to block entry.
 
 ## Deploy the telemetry reporter independently
 
-For a reporting-only fix, stage the verified archive at
-`/srv/rs-live/telemetry-releases/<commit>`. Compare its Gateway registry to
-the active pilot release. From the staged directory, run the read-only
-`pilot_status` command from the service check above. Confirm the pilot is
-disarmed and its journal has no orders.
+The network-isolated watchdog publishes masked ticket details from the same
+SQLite read transaction it uses to check the journal. The reporter uses that
+snapshot for SSI and Slack. It accepts a snapshot from the current ET session
+up to 40 seconds old. If the view is unavailable, it reports unknown position
+state and blocks a displayed readiness decision until the view returns.
 
-Set only `WorkingDirectory=` in
+Stage the tested archive at `/srv/rs-live/telemetry-releases/<commit>`. Compare
+its Gateway registry with the active release and run the read-only status
+check from the staged directory. Record the current arm and the previous
+reporting pins.
+
+When both the ticket snapshot and the reporter change, set `WorkingDirectory=`
+in `/etc/systemd/system/rs-live-watchdog.service.d/30-report-release.conf` and
 `/etc/systemd/system/rs-pilot-telemetry.service.d/30-report-release.conf`.
-Reload systemd and let the existing timer send the next report. The service
-keeps its read-only filesystem protections, low resource limits, and
-Box R as its only permitted IP destination. Verify the next NY4 send and
-the corresponding Box R upload, and confirm the active pilot and observer
-release links and watchdog process are unchanged.
+Wait for an idle watchdog and inactive ticket service before restarting the
+network-isolated watchdog. Keep the existing arm in place. Reload systemd
+and verify a current ticket snapshot before the next reporter run. The timer
+uses the existing read-only reporter with Box R as its permitted IP destination.
 
-Restore the prior drop-in, or remove it if this was the first pin, to roll
-back the reporter. Reload systemd and verify the next report. At the next
-off-hours cutover that includes this reporter code, include the drop-in in
-the rollback record and remove it so the unit follows the new shared release.
+Check several timer runs. Match each NY4 send to the Box R upload and the
+latest stored report. Verify the active pilot and observer release links and
+the original arm. To roll back reporting, restore the prior pins, reload
+systemd, and restart the local watchdog if its working directory changed.
+Include both pins in the rollback record when moving these services back to
+the shared release.
 
 ## Portfolio Hub ownership and protection
 

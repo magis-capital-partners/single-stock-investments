@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import json
+import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
-from _system.trading.rs_paper_executor import pilot_telemetry as telemetry
+from _system.trading.rs_paper_executor import pilot_status, pilot_telemetry as telemetry, watchdog
 
 
 def sample(now):
@@ -133,6 +135,52 @@ def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_pa
     for minute in range(16, 19):
         observe(minute, wires)
     assert len(calls) == 3 and "businesswire" in calls[2] and "prnewswire" not in calls[2]
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_sender_uses_the_local_watchdog_ticket_even_when_its_sandbox_cannot_open_wal(tmp_path, monkeypatch, stale):
+    from _system.trading.tests.test_rs_live_guards import live_config, signal
+    from _system.trading.rs_paper_executor.journal import Journal
+    from _system.trading.rs_paper_executor.policy import Policy
+
+    config = live_config(tmp_path, target_notional=10_000, max_name_notional=10_000,
+                         max_gross_notional=10_000, max_names=1)
+    state_path = tmp_path / "state.sqlite"
+    checked = datetime.now(timezone.utc) - timedelta(seconds=90 if stale else 2)
+    journal = Journal(state_path, Policy(**config["policy"]).validate().digest, "RSLIVE|")
+    journal.set("endpoint", {key: config["endpoint"][key] for key in ("account", "client_id", "port")})
+    journal.set("journal_role", "live")
+    journal.intent(signal(conid=1001), "SELL", 25, 10, checked.isoformat())
+    journal.close()
+    status = watchdog.observe(config, state_path, tmp_path / "halt", owner_present=lambda _: True,
+                              now=checked.isoformat())
+
+    def open_wal(*args):
+        raise sqlite3.OperationalError("unable to open database file")
+
+    monkeypatch.setattr(pilot_status, "read_ticket", open_wal)
+    monkeypatch.setattr(pilot_status, "read_json", lambda _: config)
+    monkeypatch.setattr(pilot_status, "read_local", lambda _: ({}, {}))
+    monkeypatch.setattr(pilot_status, "load_if_present",
+                        lambda path: status if str(path).endswith("watchdog.json") else {})
+    sent = []
+
+    def send_to_test_receiver(argv, *, input, **kwargs):
+        sent.append(json.loads(input))
+        return SimpleNamespace(stdout=b"RS report accepted")
+
+    monkeypatch.setattr(telemetry.subprocess, "run", send_to_test_receiver)
+    telemetry.send(force=True)
+
+    [report] = sent
+    assert report["ticket"]["journal_status"] == ("unavailable" if stale else "current")
+    if stale:
+        assert report["ticket"]["shares_short"] is None
+        assert report["ticket"]["orders"] == []
+        assert report["ticket"]["broker_confirmed_flat"] is False
+    else:
+        assert report["ticket"]["orders"][0]["shares"] == 25
+        assert report["watchdog_state"] == "watching_ticket"
 
 
 def test_legacy_candidate_report_only_alerts_for_a_passing_future_action():

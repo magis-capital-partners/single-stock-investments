@@ -27,6 +27,9 @@ def test_watchdog_only_stops_new_sales_when_an_owned_ticket_is_abandoned(tmp_pat
     journal.close()
     result = watchdog.observe(config, path, stop, owner_present=lambda _: writer, now=NOW)
     assert result["orders_unresolved"] == 1
+    assert result["ticket"]["journal_status"] == "current"
+    assert result["ticket"]["orders"][0]["shares"] == 25
+    assert result["ticket"]["broker_confirmed_flat"] is False
     assert result["state"] == ("watching_ticket" if writer else "recovery_required")
     assert stop.exists() is (not writer)
 
@@ -36,6 +39,9 @@ def test_a_foreign_journal_is_not_treated_as_an_rs_liability(tmp_path):
     Journal(path, "paper").close()
     result = watchdog.observe(live_config(), path, stop, owner_present=lambda _: False)
     assert result["state"] == "needs_review"
+    assert result["ticket"]["journal_status"] == "unavailable"
+    assert result["ticket"]["shares_short"] is None
+    assert result["ticket"]["orders"] == []
     assert not stop.exists()
 
 
