@@ -27,6 +27,16 @@ export const operationsDigest=text=>createHash('sha256').update(text).digest('he
 export const operationsText=(value,stateAt)=>JSON.stringify({...value,state_at:stateAt});
 const clockOf=value=>{const ms=Date.parse(value);if(!Number.isFinite(ms))throw new Error('Operations publication requires ISO state and generation times');return ms;};
 
+async function compressReport(bytes) {
+  if (bytes.length < 1024 * 1024) return (await compressCheckpoint(bytes)).stored;
+  const worker = new Worker(new URL('./operations-gzip.mjs', import.meta.url), {workerData: bytes});
+  return new Promise((resolve, reject) => {
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', code => reject(new Error('Report compression exited before delivery (' + code + ')')));
+  });
+}
+
 // RS_OPERATIONS_PUBLISH_SECONDS: refresh target while collecting (default 30; 0 disables).
 // RS_OPERATIONS_MAX_STATE_AGE_SECONDS: stop refreshing once the last committed
 // checkpoint is older than this (default and maximum 120), so a stalled checkpoint cannot be
@@ -61,7 +71,7 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
       await env.EVIDENCE.put('collector-dashboard/operations-audit/'+day+'.jsonl',data,{httpMetadata:{contentType:'application/x-ndjson'}});
     },
     idle:()=>tail.catch(()=>{}),
-    publish({text,digest=null,stateAt,generatedAt,urgent=false,kind=urgent?'refresh':'full_checkpoint',renderMode=null}){
+    publish({text,digest=null,stateAt,generatedAt,urgent=false,kind=urgent?'refresh':'full_checkpoint',renderMode=null,renderMs=null}){
       const queuedAt=clock();
       const task=tail.catch(()=>{}).then(async()=>{
         const state=clockOf(stateAt),generated=clockOf(generatedAt),seen={state,generated,stateAt,generatedAt};
@@ -77,6 +87,7 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
           record({event:'publication_refused',at,reason,kind,state_at:stateAt,generated_at:generatedAt,queue_wait_ms:started-queuedAt,max_state_age_seconds:maxStateAgeMs/1000});
           return {published:false,reason};
         }
+        const timings={render:renderMs,queue:started-queuedAt,encode:null,compression:null,staging:null,receipt:null,final:null};
         const hash=digest||operationsDigest(text);
         if(readMarker()===hash){last=seen;return {published:false,reason:'unchanged'};}
         const id=randomUUID(),receiptKey='collector-dashboard/operations-receipts/'+at.slice(0,10)+'/'+id+'.json';
@@ -84,10 +95,11 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
         const receipt={schema:'rs_operations_publication_receipt.v1',publication_id:id,report_sha256:reportHash,report_bytes:Buffer.byteLength(content),state_at:stateAt,generated_at:generatedAt,kind,queued_at:new Date(queuedAt).toISOString(),upload_started_at:at,upload_completed_at:null,accepted:false,max_state_age_seconds:maxStateAgeMs/1000,publish_interval_seconds:operationsRefreshSettings().intervalMs/1000,pipeline_commit:process.env.RS_PIPELINE_COMMIT||null};
         if(renderMode)receipt.render_mode=renderMode;
         const bytes=encoder.encode(content);
+        timings.encode=clock()-started;
         const remaining=()=>maxStateAgeMs-(clock()-state);
-        const write=async(key,body,contentType)=>{
+        const write=async(key,body,contentType,timeout=PUBLICATION_WRITE_TIMEOUT_MS)=>{
           env.assertCollectorLease?.();
-          const budget=Math.min(PUBLICATION_WRITE_TIMEOUT_MS,remaining());
+          const budget=Math.min(timeout,remaining());
           if(budget<=0)throw new Error('Operations publication freshness budget expired');
           await env.EVIDENCE.put(key,body,{httpMetadata:{contentType},urgent:true,signal:AbortSignal.timeout(budget)});
         };
@@ -95,36 +107,51 @@ export function operationsChannel(env,{db=null,clock=Date.now,maxStateAgeMs=oper
           // Stage the complete report in a private, reusable slot. The receipt
           // timestamps the acknowledged upload of this exact report (gzip on
           // the wire), and binds the original bytes delivered to readers.
-          const staged=await compressCheckpoint(bytes);
+          const compressionStarted=clock();
+          const staged=await compressReport(bytes);
+          timings.compression=clock()-compressionStarted;
           receipt.upload_started_at=new Date(clock()).toISOString();
           receipt.visibility_mode='after_receipt';
-          await write(OPERATIONS_STAGING_KEY,staged.stored,'application/gzip');
+          try { await write(OPERATIONS_STAGING_KEY,staged,'application/gzip'); }
+          finally { timings.staging=clock()-Date.parse(receipt.upload_started_at); }
           const completed=clock();receipt.upload_completed_at=new Date(completed).toISOString();
           receipt.state_age_at_upload_completion_seconds=(completed-state)/1000;
           receipt.accepted=completed>=Date.parse(receipt.upload_started_at)&&completed-state>=-2000&&completed-state<=maxStateAgeMs;
           receipt.outcome=receipt.accepted?'acknowledged':'state_too_old_at_ack';
         }catch(error){
           receipt.outcome='upload_outcome_unknown';receipt.error_type=error.name;
-          record({event:'publication_upload',at:new Date(clock()).toISOString(),...receipt});
+          record({event:'publication_upload',at:new Date(clock()).toISOString(),...receipt,timings_ms:{...timings}});
           throw error;
         }
-        record({event:'publication_upload',at:receipt.upload_completed_at,...receipt});
+        record({event:'publication_upload',at:receipt.upload_completed_at,...receipt,timings_ms:{...timings}});
         if(!receipt.accepted)return {published:false,reason:'state_too_old_at_ack',receipt};
+        const receiptStarted=clock();
         try{
           await write(receiptKey,encoder.encode(JSON.stringify(receipt)),'application/json');
-        }catch(error){record({event:'receipt_archive_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name});throw error;}
+        }catch(error){record({event:'receipt_archive_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name,timings_ms:{...timings,receipt:clock()-receiptStarted}});throw error;}
+        timings.receipt=clock()-receiptStarted;
+        const finalStarted=clock();
         // Preserve the existing report key and JSON format. A reader can only
         // see these new bytes after the corresponding receipt is durable.
         try{
-          await write(OPERATIONS_KEY,bytes,'application/json').catch(error=>{
+          // When there is room for two writes, reserve one full retry. A late
+          // timeout can still exhaust that reserve, so recheck it after failure.
+          const reserve=PUBLICATION_WRITE_TIMEOUT_MS+1000;
+          const budget=remaining()>=reserve+minimumHeadroomMs
+            ?Math.min(PUBLICATION_WRITE_TIMEOUT_MS,remaining()-reserve):PUBLICATION_WRITE_TIMEOUT_MS;
+          record({event:'publication_visibility_started',at:new Date(finalStarted).toISOString(),
+            publication_id:id,timeout_ms:Math.min(budget,remaining()),timings_ms:{...timings}});
+          await write(OPERATIONS_KEY,bytes,'application/json',budget).catch(error=>{
             if(error.name!=='TimeoutError'||remaining()<PUBLICATION_WRITE_TIMEOUT_MS)throw error;
             // The receipt already exists. Retry only visibility, with the exact same bytes.
-            record({event:'publication_visibility_retry',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name});
+            record({event:'publication_visibility_retry',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name,elapsed_ms:clock()-finalStarted,remaining_ms:remaining()});
             return write(OPERATIONS_KEY,bytes,'application/json');
           });
-        }catch(error){record({event:'publication_visibility_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name});throw error;}
+        }catch(error){record({event:'publication_visibility_failed',at:new Date(clock()).toISOString(),publication_id:id,report_sha256:reportHash,error_type:error.name,timings_ms:{...timings,final:clock()-finalStarted}});throw error;}
         const visibleAt=clock();
-        record({event:'publication_visible',at:new Date(visibleAt).toISOString(),publication_id:id,report_sha256:reportHash,state_age_at_visibility_ack_seconds:(visibleAt-state)/1000});
+        timings.final=visibleAt-finalStarted;
+        record({event:'publication_visible',timings_ms:timings,at:new Date(visibleAt).toISOString(),publication_id:id,report_sha256:reportHash,state_age_at_visibility_ack_seconds:(visibleAt-state)/1000});
+        if(visibleAt-state>maxStateAgeMs)return {published:false,reason:'state_too_old_at_visibility_ack',receipt};
         last={...seen,visibleAt,uploadCompletedAt:receipt.upload_completed_at,receiptKey,reportHash};
         writeMarker(hash,generatedAt);return {published:true,receipt};
       });
@@ -206,7 +233,7 @@ function workingOperationsRefresher({channel,workingFile,intervalMs,maxStateAgeM
         state_at:result.stateAt??null,max_state_age_seconds:maxStateAgeMs/1000});
     }
     const publication=result.text
-      ?await channel.publish({text:result.text,digest:result.digest,stateAt:result.stateAt,generatedAt:at,urgent:true,kind:'feed_checkpoint',renderMode:'persistent_working_copy'})
+      ?await channel.publish({text:result.text,digest:result.digest,stateAt:result.stateAt,generatedAt:at,urgent:true,kind:'feed_checkpoint',renderMode:'persistent_working_copy',renderMs:result.renderMs})
       :{published:false,reason:result.reason};
     health.refreshes++;
     if(publication.published){
@@ -321,7 +348,7 @@ export function operationsRefresher({checkpoint,intervalMs=30000,maxStateAgeMs=1
     // committed during this repeated refresh, give the write slot to that one.
     if(channel.last()?.state===state&&Date.parse(checkpoint.durable()?.at)-state>=intervalMs)return skip('superseded');
     if(remaining()<publicationHeadroom(maxStateAgeMs))return outOfTime();
-    const result=await channel.publish({text:evaluated.text,digest:evaluated.digest,stateAt:durable.at,generatedAt:now,urgent:true,renderMode});
+    const result=await channel.publish({text:evaluated.text,digest:evaluated.digest,stateAt:durable.at,generatedAt:now,urgent:true,renderMode,renderMs:evaluated.renderMs});
     if(result.reason==='insufficient_publication_headroom'||result.reason==='paused_checkpoint_too_old'){
       exhaustedGeneration=durable.generation;
     }

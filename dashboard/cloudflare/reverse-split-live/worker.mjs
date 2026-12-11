@@ -14,7 +14,7 @@ import {issuerSplitDisclosure,listedSplitSymbol,verifiedOrdinarySplitSecurity} f
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
 import {buildFinancialProfile} from './financials-core.mjs';
-import {changesFinancialStatements,transactionContext} from './financial-context.mjs';
+import {changesFinancialStatements,exactFilingClock,transactionContext} from './financial-context.mjs';
 
 const stamp=()=>new Date().toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const json=(value,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store, private','x-content-type-options':'nosniff'}});
@@ -50,6 +50,7 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
   // An explicitly pinned local primary-source capture uses the same archival and
   // analysis path. It does not retry or route around an upstream access denial.
   if(env.recoveryDocument&&env.recoveryCapture&&env.recoveryCapture===env.recoveryBundle?.sha256){const captured=await env.recoveryDocument(url.href,{maximum});if(captured)return captured;}
+  const slotStarted=Date.now();
   if(sec){
     if(Number(await state(env,'sec_cooldown'))>Date.now())throw new Error('SEC access is in backoff');
     await env.DB.prepare("INSERT OR IGNORE INTO rs_state(key,value,updated_at) VALUES('sec_slot','0',?)").bind(stamp()).run();
@@ -62,15 +63,20 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
     }
     if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
     if(!slot)throw new Error('SEC request budget occupied');
+    if(Number(await state(env,'sec_cooldown'))>Date.now())throw new Error('SEC access is in backoff');
   }
   const remaining=env.deadline?env.deadline-Date.now():Infinity;
   if(remaining<=0)throw new Error(SOURCE_DEADLINE);
   const signal=AbortSignal.timeout(Math.min(timeoutMs,remaining));
   let response,bytes;
+  const requestStarted=Date.now();
   try{
     response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal});
     if(response.ok)bytes=await boundedBody(response,maximum);
   }catch(error){
+    if(sec)log('sec_request_failed',{path:url.pathname,form:url.searchParams.get('type'),
+      sec_slot_wait_ms:requestStarted-slotStarted,request_ms:Date.now()-requestStarted,
+      timeout_ms:Math.min(timeoutMs,remaining),error_type:error.name});
     if(remaining<timeoutMs&&signal.aborted&&(error===signal.reason||['AbortError','TimeoutError'].includes(error.name))){
       throw new Error(SOURCE_DEADLINE,{cause:error});
     }
@@ -116,6 +122,11 @@ async function addFilings(env,items,priority){
   for(const item of items){if(!item.cik||!/^\d{10}-\d{2}-\d{6}$/.test(item.accession||''))continue;
     const url=`https://www.sec.gov/Archives/edgar/data/${Number(item.cik)}/${item.accession.replaceAll('-','')}/${item.accession}.txt`,payload={...item,url,first_seen_at:now};
     statements.push(env.DB.prepare('INSERT OR IGNORE INTO rs_filings(accession,cik,form,published_at,first_seen_at,source_url) VALUES(?,?,?,?,?,?)').bind(item.accession,item.cik,item.form||null,item.published_at,now,url),env.DB.prepare('INSERT OR IGNORE INTO rs_jobs(id,kind,payload,priority,created_at,updated_at) VALUES(?,?,?,?,?,?)').bind('filing:'+item.accession,'filing',JSON.stringify(payload),priority,now,now));
+    if(env.onFinancialDisclosure&&priority<14&&/^(?:10-[QK]|20-F|40-F)(?:\/A)?$/.test(item.form||'')&&
+        Date.parse(item.published_at)>=Date.now()-DAY){
+      statements.push(env.DB.prepare(`UPDATE rs_jobs SET priority=max(priority,14) WHERE id=? AND state='pending'
+        AND EXISTS (SELECT 1 FROM rs_events WHERE cik=? LIMIT 1)`).bind('filing:'+item.accession,item.cik));
+    }
   }
   for(let i=0;i<statements.length;i+=80)await env.DB.batch(statements.slice(i,i+80));
 }
@@ -176,10 +187,10 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
     const retryAt = Date.now() + Math.min(cap, 30000 * 2 ** Math.min(failures, 7));
     await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?")
       .bind(stamp(),message,failures,retryAt,source.id).run();
-    log('source_failure',{source:source.id,error:message});
+    log('source_failure',{source:source.id,error:message,retry_at:new Date(retryAt).toISOString()});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false,urgentFilings=null}={}){
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
@@ -197,7 +208,7 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
       // catalog reads JSON objects, and this marker must retain its first clock.
       await state(env,marker,JSON.stringify({at:previous}));
     }
-  }else{
+  }else if(urgentFilings!==true){
     await repairNewsBindingFailures(env);
     if(!await state(env,'primary_document_fallback_retry.v1')){await env.DB.prepare("UPDATE rs_jobs SET state='pending',attempts=0,token=NULL,available_at=?,updated_at=? WHERE kind IN ('filing','history_filing') AND state='failed' AND error='Source exceeds document size limit'").bind(now,stamp()).run();await state(env,'primary_document_fallback_retry.v1',stamp());}
     await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
@@ -208,13 +219,27 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
     AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
     AND (?=0 OR kind='publisher_recovery')
+    AND (? IS NULL OR (kind='filing' AND priority>=14)=?)
     ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
     .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),
+      urgentFilings===null?null:Number(urgentFilings),Number(urgentFilings),
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
   }
 }
+
+export async function processUrgentFiling(env) {
+  const pending = [];
+  const lane = {...env, MAX_DISPATCH:1, JOBS:{send:async body => pending.push(body)}};
+  await dispatch(lane, {minimumPriority:14, urgentFilings:true});
+  if (!pending.length) return 0;
+  // This budget covers multiple serial requests in a single filing. All SEC
+  // requests still acquire the shared slot and honor the same 403/429 cooldown.
+  await consume({messages:[{body:pending[0], ack(){}}]}, {...lane, deadline:Date.now()+45000});
+  return 1;
+}
+
 export async function repairNewsBindingFailures(env){
   const marker='repair:news_sql_nulls.2026-11-11.v2';if(await state(env,marker))return;
   // Node 24 includes a terminal period; Node 25 does not. Match the same
@@ -305,6 +330,12 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
   // Persist detection before external enrichment: even an outage cannot hide a company.
   const {revision}=await env.DB.prepare("INSERT INTO rs_events(id,cik,ticker,company,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET effective_date=excluded.effective_date,published_at=excluded.published_at,first_seen_at=excluded.first_seen_at,payload=excluded.payload,revision=rs_events.revision+1 RETURNING revision").bind(event.id,event.cik||null,event.ticker||null,event.company||null,event.effective_date,event.published_at,event.first_seen_at,JSON.stringify(event)).first();
+  if(env.onFinancialDisclosure&&event.cik){
+    // A periodic report can be queued before the first split mention identifies its issuer.
+    await env.DB.prepare(`UPDATE rs_jobs SET priority=max(priority,14) WHERE state='pending' AND id IN
+      (SELECT 'filing:'||accession FROM rs_filings WHERE cik=? AND form IN ('10-Q','10-K','20-F','40-F')
+       AND first_seen_at>=?)`).bind(event.cik,new Date(Date.parse(now)-DAY).toISOString()).run();
+  }
   if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
   let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null,identityUnavailable=false;
   let warrantListingReconciled=false;
@@ -332,7 +363,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   }
   const completed=stamp(),decision=screen(event,f,prior,completed);
   if(event.multiple_securities||identityUnavailable){
-    decision.result='needs_review';
+    if(decision.checks.announcement.state!=='fail')decision.result='needs_review';
     decision.checks.security={state:'unknown',reason:identityUnavailable?'Issuer identity source unavailable':'Multiple issuer securities require instrument reconciliation'};
   }
   else if(warrantListingReconciled)decision.checks.security={state:'pass',reason:'The complete SEC filing identifies the split-adjusted ordinary shares and separately lists the continuing warrants'};
@@ -354,7 +385,35 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   return payload;
 }
 export function filingText(raw,{includeCertificates=false}={}){const docs=[...raw.matchAll(/<DOCUMENT>([\s\S]*?)<\/DOCUMENT>/gi)];if(!docs.length)return raw;return docs.map(x=>x[1]).filter(t=>/<TYPE>\s*(?:8-K|6-K|10-[KQ]|20-F|40-F|EX-99)/i.test(t)||(includeCertificates&&/<TYPE>\s*EX-3/i.test(t))).join('\n');}
-export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-10.v1';
+export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-11.v1';
+function meetingHeadline(text) {
+  return /^.{1,140}\bschedules? (?:an? )?(?:extraordinary |special )?(?:general |shareholder[s']* )?meeting\b.{0,100}\bto authorize (?:a )?potential (?:share consolidation|reverse (?:stock |share )?split)\s*$/i.test(String(text).trim());
+}
+function meetingExcerpt(event) {
+  return event.sources?.length===1&&event.sources[0].representation==='primary_publisher_rss_excerpt'&&
+    event.evidence?.some(meetingHeadline);
+}
+async function verifyCompletedHistory(env, filing, source, raw, text, parsed, representation) {
+  if(!parsed?.historical_date||representation!=='complete_submission')return false;
+  const clock=exactFilingClock(raw,{...filing,url:source.url,source_sha256:source.hash},source.captured_at);
+  if(!clock)return false;
+  const completion=completedSplitEvidence(plain(text),{published_at:clock.published_at,now:source.captured_at});
+  const dates=new Set(completion.map(row=>row.date));
+  if(dates.size!==1||!dates.has(parsed.historical_date))return false;
+  const completedText=plain(text).replace(/\s+/g,' ');
+  // Some filings give a charter action and its later first adjusted trading day
+  // in adjacent sentences. Bind both clocks to the same expressly named action.
+  const paired=/\bOn ([A-Z][a-z]+ \d{1,2}, 20\d{2}), [\w\s.,“”"'()&’–-]{1,140}? effected a 1-for-([\d,]+) reverse (?:stock|share) split\b[^;]{1,260}?\. The Reverse (?:Stock|Share) Split became effective in the marketplace on ([A-Z][a-z]+ \d{1,2}, 20\d{2})\./i.exec(completedText);
+  const aliases={};
+  if(paired&&iso(paired[3])?.slice(0,10)===parsed.historical_date){
+    const legal=iso(paired[1])?.slice(0,10),ratio=Number(paired[2].replaceAll(',',''));
+    if(legal&&legal<=parsed.historical_date&&Number.isSafeInteger(ratio)&&ratio>1)
+      Object.assign(aliases,{legal_effective_date:legal,first_adjusted_trading_date:parsed.historical_date,ratio});
+  }
+  return recordVerifiedHistory(env,{cik:filing.cik,effective_date:parsed.historical_date,...aliases,
+    known_at:source.captured_at,observed_at:source.captured_at,verified:true,source_url:source.url,
+    source_sha256:source.hash,verification:'explicit_completed_primary_clause',completion_evidence:completion});
+}
 export async function replayAnnouncement(env,id){
   const row=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(id).first();if(!row)return;
   const original=JSON.parse(row.payload);let sources=(original.sources||[]).filter(s=>s.sha256&&!/-index\.html(?:$|\?)/i.test(s.url)&&!s.url.startsWith('https://data.sec.gov/'));
@@ -368,12 +427,23 @@ export async function replayAnnouncement(env,id){
     if(!['authorization','needs_review'].includes(original.status))return {changed:false};
   }
   if(!sources.length||sources.length>8)throw new Error('Announcement replay needs bounded archived primary sources');
-  if(sources.some(s=>!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(s.representation))){
+  const excerpt=meetingExcerpt(original);
+  if(!excerpt&&sources.some(s=>!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(s.representation))){
     const at=stamp(),gap={version:ANNOUNCEMENT_TERMS_VERSION,at,event_id:id,status:'blocked_primary_body_missing',original_event:original,requires_original_body:true,not_original_clock_fill:true},raw=JSON.stringify(gap),key='review/repairs/'+await sha(raw)+'.json';
     await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});await state(env,'announcement_replay_gap:'+id,JSON.stringify({at,object_key:key,requires_original_body:true}));return {changed:false,source_gap:'incomplete_primary_representation',object_key:key};
   }
-  const text=[];
-  for(const source of sources){sourceURL(source.url);if(!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(source.representation))throw new Error('Announcement replay source is not an original primary document');const object=await env.EVIDENCE.get('documents/'+source.sha256);if(!object)throw new Error('Archived primary announcement is missing');const bytes=new Uint8Array(await object.arrayBuffer());if(bytes.length>96*1024*1024||await sha(bytes)!==source.sha256)throw new Error('Archived announcement integrity check failed');text.push(new TextDecoder().decode(bytes.slice(0,5))==='%PDF-'?await env.extractAnnouncementText(bytes,{pdfProfile:env.COLLECTOR_MODE==='external_collector'?'external_primary_report':'standard'}):filingText(new TextDecoder().decode(bytes),{includeCertificates:true}));}
+  const text=[],rawBodies=[];
+  for(const source of sources){
+    sourceURL(source.url);
+    const object=await env.EVIDENCE.get('documents/'+source.sha256);
+    if(!object)throw new Error('Archived primary announcement is missing');
+    const bytes=new Uint8Array(await object.arrayBuffer());
+    if(bytes.length>96*1024*1024||await sha(bytes)!==source.sha256)throw new Error('Archived announcement integrity check failed');
+    const raw=new TextDecoder().decode(bytes);
+    if(excerpt&&!meetingHeadline(raw.split('\n',1)[0]))return {changed:false};
+    rawBodies.push(raw);
+    text.push(raw.startsWith('%PDF-')?await env.extractAnnouncementText(bytes,{pdfProfile:env.COLLECTOR_MODE==='external_collector'?'external_primary_report':'standard'}):filingText(raw,{includeCertificates:true}));
+  }
   let parsed;
   if(securityReview){
     const disclosure=issuerSplitDisclosure({
@@ -385,8 +455,20 @@ export async function replayAnnouncement(env,id){
   }else{
     parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
   }
-  if(!securityReview&&original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256,changes_financial_statements:changesFinancialStatements(source.form,text.join(' '))});}
-  if(!parsed||(!securityReview&&['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k])
+  if(excerpt){
+    if(parsed?.status!=='authorization')return {changed:false};
+    Object.assign(parsed,{primary_content_complete:false,ratio:null,effective_date:null,legal_effective_date:null,trading_date:null});
+  }
+  if(!securityReview&&original.cik&&sources.length===1){
+    const source=sources[0],captured=await env.DB.prepare('SELECT captured_at FROM rs_documents WHERE sha256=?').bind(source.sha256).first();
+    const filing={cik:original.cik,ticker:original.ticker,form:source.form,accession:source.accession,
+      filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,url:source.url};
+    const archived={url:source.url,hash:source.sha256,captured_at:captured?.captured_at};
+    await verifyCompletedHistory(env,filing,archived,rawBodies[0],text[0],parsed,source.representation);
+    if(env.onFinancialDisclosure&&source.form)await handoffFiling(env,filing,archived,rawBodies[0],text[0],source.representation);
+  }
+  const decisionNeedsRepair=original.checks?.announcement?.state==='fail'&&original.result==='needs_review';
+  if(!parsed||(!securityReview&&!decisionNeedsRepair&&['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k])
     &&JSON.stringify(parsed.implementation_conditions||[])===JSON.stringify(original.implementation_conditions||[])))return {changed:false};
   const at=stamp(),raw=JSON.stringify({schema:'reverse_split_announcement_repair.v1',version:ANNOUNCEMENT_TERMS_VERSION,recorded_at:at,original_event:original,corrected_terms:parsed,not_original_clock_fill:true}),key='review/repairs/'+await sha(raw)+'.json';
   await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
@@ -400,9 +482,20 @@ async function queueAnnouncementRepairs(env){
     (json_extract(payload,'$.status') IN ('authorization','needs_review') OR
      (json_extract(payload,'$.status')='scheduled' AND json_extract(payload,'$.multiple_securities')=1 AND
       json_extract(payload,'$.issuer_disclosure.source.complete')=1)) ORDER BY first_seen_at DESC`).bind(new Date(Date.now()-2*DAY).toISOString()).all()).results;let queued=0;const skipped=[];
-  for(const row of rows){const event=JSON.parse(row.payload);if(!event.sources?.length||event.sources.some(s=>!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(s.representation))){skipped.push({event_id:row.id,reason:'Original primary representation is incomplete; no automatic relabel.'});continue;}await enqueue(env,'classification_replay',{id:row.id},8,'classification-replay:'+ANNOUNCEMENT_TERMS_VERSION+':'+row.id);queued++;}
+  for(const row of rows){const event=JSON.parse(row.payload);if(!event.sources?.length||!meetingExcerpt(event)&&event.sources.some(s=>!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(s.representation))){skipped.push({event_id:row.id,reason:'Original primary representation is incomplete; no automatic relabel.'});continue;}await enqueue(env,'classification_replay',{id:row.id},8,'classification-replay:'+ANNOUNCEMENT_TERMS_VERSION+':'+row.id);queued++;}
   await state(env,marker,JSON.stringify({at:stamp(),queued,skipped,originals:'review/repairs/',historical_decisions_unchanged:true,not_original_clock_fills:true}));
 }
+
+export async function handoffFiling(env, filing, source, raw, text, representation) {
+  const archived=await env.DB.prepare('SELECT captured_at FROM rs_documents WHERE sha256=?').bind(source.hash).first();
+  const disclosure={...filing,url:source.url,original_submission_url:filing.url,representation,
+    filed:filing.filed||etDay(filing.published_at||stamp()),source_sha256:source.hash,
+    captured_at:archived?.captured_at||source.captured_at,
+    changes_financial_statements:changesFinancialStatements(filing.form,text)};
+  const clock=exactFilingClock(raw,disclosure,disclosure.captured_at);
+  await env.onFinancialDisclosure({...disclosure,...clock});
+}
+
 async function filingJob(env,p){
   const row=await env.DB.prepare('SELECT * FROM rs_filings WHERE accession=?').bind(p.accession).first();
   if(row?.state==='complete'&&!p.reviewed_replay)return;
@@ -418,6 +511,7 @@ async function filingJob(env,p){
   const ticker=parsed ? /<ix:nonNumeric[^>]*name=["']dei:TradingSymbol["'][^>]*>([^<]+)/i.exec(raw)?.[1]?.trim()||
     listedSplitSymbol(text) : null;
   validateReviewedReplay(p,parsed,ticker);
+  await verifyCompletedHistory(env,p,source,raw,text,parsed,downloaded.representation);
   let disclosure = null;
   if (parsed && /^(?:8-K|6-K)(?:\/A)?$/.test(p.form||'')) {
     disclosure = issuerSplitDisclosure({
@@ -438,7 +532,8 @@ async function filingJob(env,p){
         .bind('sec-split-discovery:'+p.accession+':'+source.hash,'sec:'+p.accession,at,'sec_split_discovery',JSON.stringify(alert)).run();
     }
   }
-  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),published_at:publishedAt,source_sha256:source.hash,changes_financial_statements:changesFinancialStatements(p.form,text)});
+  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))
+    await handoffFiling(env,{...p,published_at:publishedAt},source,raw,text,downloaded.representation);
   let event=null;
   if(parsed){
     const financial_transaction=downloaded.texts.map((body,i)=>transactionContext(filingText(body),{
@@ -496,13 +591,14 @@ async function newsJob(env,p){
   const parsed=classifyAnnouncement(article,{published_at:capturedPublication});
   if(!parsed){validateReviewedReplay(p,parsed,null);return;}
   if((p.discovery_path==='publisher_archive_catchup'&&!capturedPublication)||(capturedPublication&&Date.parse(capturedPublication)>Date.now()+2000)){parsed.status='needs_review';parsed.reason='Archive discovery has no valid original publication timestamp';}
-  const text=plain(article),ticker=/\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|OTCQ[BX])\s*[:：]\s*([A-Z][A-Z0-9.-]{0,11})\b/i.exec(text)?.[1]?.toUpperCase();let cik=null;
+  const text=plain(article),ticker=/\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|OTCQ[BX])\s*[:Ã¯Â¼Å¡]\s*([A-Z][A-Z0-9.-]{0,11})\b/i.exec(text)?.[1]?.toUpperCase();let cik=null;
   if(p.reviewed_replay)cik=await reviewedNewsCIK(env,ticker,p.reviewed_replay);
   else if(ticker)try{cik=await tickerCIK(env,ticker);}catch(e){log('news_identity_pending',{ticker,error:e.message});}
   if(supplement&&cik!==supplement.cik)throw new Error('Reviewed issuer original does not match the independently resolved ticker CIK');
   validateReviewedReplay(p,parsed,ticker,cik);
   parsed.primary_content_complete=representation!=='primary_publisher_rss_excerpt';
-  if(representation==='primary_publisher_rss_excerpt'){parsed.status='needs_review';parsed.legal_effective_date=null;parsed.trading_date=null;parsed.reason='Publisher RSS detection saved; complete primary body still required to verify selected terms or corrections';}
+  if(representation==='primary_publisher_rss_excerpt'&&!(parsed.status==='authorization'&&meetingHeadline(p.title))){parsed.status='needs_review';parsed.legal_effective_date=null;parsed.trading_date=null;parsed.reason='Publisher RSS detection saved; complete primary body still required to verify selected terms or corrections';}
+  if(!parsed.primary_content_complete)Object.assign(parsed,{ratio:null,effective_date:null,legal_effective_date:null,trading_date:null});
   const publicationClock = capturedPublication?'timestamp':'unknown';
   const receivedAt = p.first_seen_at||stamp();
   const disclosure = issuerSplitDisclosure({
@@ -533,6 +629,19 @@ async function historyJob(env,p){
   for(const row of page.filings){const payload={cik:p.cik,accession:row.accession,filed_on:row.filed,published_at:dateOnlyAvailable(row.filed),url:`https://www.sec.gov/Archives/edgar/data/${p.cik}/${row.accession.replaceAll('-','')}/${row.accession}.txt`};const id='history-filing:'+row.accession;await enqueue(env,'history_filing',payload,p.urgent?11:2,id);if(p.urgent)await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,11) WHERE id=? AND state='pending'").bind(id).run();}
   if(page.next!==null)await enqueue(env,'history',{cik:p.cik,start,end,offset:page.next,urgent:!!p.urgent},p.urgent?12:3,'history:v2:'+p.cik+':'+end+':'+page.next);
 }
+// Use both canonical representations. Older checkpoints used zero-padded CIKs.
+export async function recordVerifiedHistory(env, record) {
+  const cik=canonicalCik(record.cik), day=record.effective_date;
+  if(!cik||record.verified!==true||!record.completion_evidence?.some(row=>row.date===day))return false;
+  const result=await env.DB.prepare(`INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload)
+    SELECT ?,?,?,?,1,? WHERE NOT EXISTS (SELECT 1 FROM rs_history WHERE cik IN (?,?) AND verified=1
+      AND (effective_date IN (?,?,?) OR json_extract(payload,'$.first_adjusted_trading_date')=?
+           OR json_extract(payload,'$.legal_effective_date')=? OR json_extract(payload,'$.source_sha256')=?))`)
+    .bind(cik+':'+day,cik,day,record.known_at,JSON.stringify(record),cik,cik.padStart(10,'0'),day,record.legal_effective_date||day,
+      record.first_adjusted_trading_date||day,day,day,record.source_sha256).run();
+  return Boolean(result.meta?.changes);
+}
+
 async function historyFiling(env,p){
   const cik=canonicalCik(p.cik);
   if(!cik)throw new Error('Invalid historical issuer identity');
@@ -541,11 +650,20 @@ async function historyFiling(env,p){
   if(p.expected_sha256&&source.hash!==p.expected_sha256)throw new Error('Reviewed historical source hash mismatch');
   const header=downloaded.representation==='complete_submission'?downloaded.raw.slice(0,8192).split('<DOCUMENT>',1)[0]:'';
   const filedOn=p.filed_on||/^FILED AS OF DATE:[ \t]*(\d{4})(\d{2})(\d{2})[ \t]*\r?$/m.exec(header)?.slice(1).join('-');
+  const issuer=/CENTRAL INDEX KEY:\s*(\d+)/.exec(header)?.[1];
+  const accession=/ACCESSION NUMBER:\s*([\d-]+)/.exec(header)?.[1];
+  if((issuer&&canonicalCik(issuer)!==cik)||(accession&&accession!==p.accession))throw new Error('Historical filing identity mismatch');
+  if(env.onFinancialDisclosure&&issuer&&accession){
+    const filing=await env.DB.prepare('SELECT * FROM rs_filings WHERE accession=? AND cik=?').bind(accession,cik).first();
+    if(filing&&changesFinancialStatements(filing.form,text)){
+      await handoffFiling(env,{...filing,url:filing.source_url,filed:filedOn},source,downloaded.raw,text,downloaded.representation);
+    }
+  }
   const completion=completedSplitEvidence(text,{published_at:p.published_at,filed_on:filedOn}),dates=completion.map(r=>r.date);
   const uniqueDates=new Set(dates);
   if(p.expected_effective_date&&(uniqueDates.size!==1||!uniqueDates.has(p.expected_effective_date)))throw new Error('Reviewed split date was not confirmed by the primary filing');
   if(uniqueDates.size===1){const d=dates[0],record={cik,effective_date:d,known_at:p.published_at,verified:true,source_url:source.url,source_sha256:source.hash,sources:captured.map(s=>({url:s.url,sha256:s.hash,representation:downloaded.representation})),verification:'explicit_completed_primary_clause',ratio:p.reviewed_ratio,repair_version:p.repair_version,observed_at:stamp(),completion_evidence:completion.filter(r=>r.date===d)};
-    await env.DB.prepare('INSERT OR IGNORE INTO rs_history(id,cik,effective_date,known_at,verified,payload) VALUES(?,?,?,?,1,?)').bind(cik+':'+d,cik,d,p.published_at,JSON.stringify(record)).run();
+    await recordVerifiedHistory(env,record);
     const active=(await env.DB.prepare('SELECT id,published_at,result FROM rs_events WHERE cik IN (?,?) AND effective_date>?')
       .bind(cik,cik.padStart(10,'0'),etDay(Date.now())).all()).results;
     for(const r of active)await enqueue(env,'rescore',{id:r.id,published_at:r.published_at},
@@ -582,9 +700,12 @@ export function reconciliationDays(now,gaps=[]){
 }
 export async function consume(batch,env){
   for(const message of batch.messages){const {id,token}=message.body||{},now=Date.now();const row=await env.DB.prepare("UPDATE rs_jobs SET state='running',attempts=attempts+1,lease_until=?,updated_at=? WHERE id=? AND token=? AND state='queued' RETURNING *").bind(now+600000,stamp(),id,token).first();if(!row){message.ack();continue;}
+    if(row.kind==='filing'&&row.priority>=14)log('urgent_filing_started',{id,priority:row.priority,
+      queued_ms:now-Date.parse(row.created_at),ready_wait_ms:now-Math.max(Date.parse(row.created_at),row.available_at),
+      deadline_ms:env.deadline?env.deadline-now:null});
     try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'||row.kind==='enrich'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){const result=await recordEvent(env,JSON.parse(e.payload),{...p,queueEnrichment:false,preserveEventId:true});if(result?.metadata_error)throw new Error(result.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
       await env.DB.prepare("UPDATE rs_jobs SET state='complete',error=NULL,updated_at=? WHERE id=? AND token=?").bind(stamp(),id,token).run();message.ack();
-    }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Date.now()+delay,stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
+    }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Date.now()+delay,stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts,backoff_ms:delay,elapsed_ms:Date.now()-now});message.ack();}
   }
 }
 export async function repairReviewedLargePdf(env){

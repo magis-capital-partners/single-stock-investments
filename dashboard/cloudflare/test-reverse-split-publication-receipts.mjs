@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {operationsChannel,OPERATIONS_KEY,OPERATIONS_STAGING_KEY} from './reverse-split-live/operations-publication.mjs';
 
@@ -70,4 +71,58 @@ test('a receipt that exhausts the age budget leaves the previous report visible'
  await assert.rejects(channel.publish({text:text(T,T+64000),stateAt:iso(T),generatedAt:iso(T+64000)}),/freshness budget expired/);
  assert.equal(objects.get(OPERATIONS_KEY),previous);
  assert.equal(channel.last(),null);
+});
+
+test('December 11 staging ACK and final timeout retry the same receipt inside the remaining 75s budget', async () => {
+  const state = Date.parse('2026-12-11T15:05:19.802Z');
+  let now = state + 41032;
+  const objects = new Map(), attempts = [], audit = [];
+  const channel = operationsChannel({onOperationsAudit: row => audit.push(row), EVIDENCE: {
+    async put(key, bytes) {
+      if (key === OPERATIONS_STAGING_KEY) now += 824;
+      else if (key !== OPERATIONS_KEY) now += 5730;
+      else {
+        attempts.push(Buffer.from(bytes));
+        if (attempts.length === 1) {
+          now += audit.find(row => row.event === 'publication_visibility_started').timeout_ms;
+          throw new DOMException('Final write timed out', 'TimeoutError');
+        }
+        now += 7000;
+      }
+      objects.set(key, Buffer.from(bytes));
+    }
+  }}, {clock: () => now, maxStateAgeMs: 75000});
+  const result = await channel.publish({text: text(state,state+18), stateAt: iso(state),
+    generatedAt: iso(state+18), kind: 'feed_checkpoint', renderMs: 1823});
+  assert.equal(result.published, true);
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.equal(objects.size, 3);
+  const id = result.receipt.publication_id;
+  const proof = JSON.parse(objects.get(JSON.parse(attempts[1]).publication.receipt_key));
+  assert.equal(proof.publication_id, id);
+  assert.equal(proof.report_sha256, createHash('sha256').update(attempts[1]).digest('hex'));
+  const visible = audit.find(row => row.event === 'publication_visible');
+  assert.equal(visible.publication_id, id);
+  assert.deepEqual(visible.timings_ms, {render:1823, queue:0, encode:0, compression:0,
+    staging:824, receipt:5730, final:18414});
+  assert.ok(visible.state_age_at_visibility_ack_seconds < 75);
+});
+
+test('a session-sized operations body survives compression, staging and final publication',async t=>{
+  const input=process.env.RS_DEC11_OPERATIONS_REPLAY;
+  const body=input?JSON.parse(readFileSync(input,'utf8')):{candidates:[],padding:'x'.repeat(7534000)};
+  const audit=[],objects=new Map();
+  const channel=operationsChannel({onOperationsAudit:r=>audit.push(r),EVIDENCE:{
+    put:async (key,bytes)=>objects.set(key,Buffer.from(bytes))
+  }},{maxStateAgeMs:75000});
+  const stateAt=new Date().toISOString(),start=performance.now();
+  const prepared=JSON.stringify({...body,state_at:stateAt,generated_at:stateAt});
+  const result=await channel.publish({text:prepared,stateAt,generatedAt:stateAt,renderMs:Math.round(performance.now()-start)});
+  assert.equal(result.published,true);
+  assert.deepEqual(gunzipSync(objects.get(OPERATIONS_STAGING_KEY)),objects.get(OPERATIONS_KEY));
+  assert.ok(result.receipt.report_bytes>=7500000);
+  assert.equal(createHash('sha256').update(objects.get(OPERATIONS_KEY)).digest('hex'),result.receipt.report_sha256);
+  const measured=audit.find(r=>r.event==='publication_visible').timings_ms;
+  assert.ok(Object.values(measured).every(ms=>Number.isFinite(ms)&&ms>=0));
+  t.diagnostic(JSON.stringify({report_bytes:result.receipt.report_bytes,compressed_bytes:objects.get(OPERATIONS_STAGING_KEY).length,timings_ms:measured}));
 });

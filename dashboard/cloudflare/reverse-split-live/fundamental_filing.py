@@ -51,9 +51,9 @@ def metric_for(value):
     return ALIASES.get(clean(label))
 def numeric(value):
     raw = unescape(str(value)).strip().replace('\u2212', '-').replace('\u00a0', '')
-    raw = re.sub(r'[\s$€£¥]', '', raw)
-    raw = re.sub(r'^(?:USD|CAD|HKD|CNY|RMB)|[*†‡]+$', '', raw)
-    if raw in {'', '-', '—', '–', 'N/A', 'n/a', 'nil'}:
+    raw = re.sub(r'[\s$â‚¬Â£Â¥]', '', raw)
+    raw = re.sub(r'^(?:USD|CAD|HKD|CNY|RMB)|[*â€ â€¡]+$', '', raw)
+    if raw in {'', '-', 'â€”', 'â€“', 'N/A', 'n/a', 'nil'}:
         return None
     if re.fullmatch(r'\(?[+-]?\d{1,3}(?:\.\d{3})+,\d{1,2}\)?',raw):raw=raw.replace('.','').replace(',','.')
     elif re.fullmatch(r'\(?[+-]?\d+,\d{1,2}\)?',raw):raw=raw.replace(',','.')
@@ -71,7 +71,7 @@ def currency_in(text, hint=None):
     return found[0] if len(found) == 1 else hint if not found and re.fullmatch(r'[A-Z]{3}', hint or '') else None
 def scale_in(text):
     if re.search(r'(?:in|amounts? in|expressed in)\s+millions', text, re.I): return 1_000_000
-    if re.search(r'(?:in|amounts? in|expressed in)\s+thousands|\(000s?\)|\$[’\']000', text, re.I): return 1_000
+    if re.search(r'(?:in|amounts? in|expressed in)\s+thousands|\(000s?\)|\$[â€™\']000', text, re.I): return 1_000
     return 1
 MONTHS = {name.lower(): i for i, name in enumerate(['January','February','March','April','May','June','July','August','September','October','November','December'], 1)}
 DATE_RE = re.compile(r'(' + '|'.join(MONTHS) + r')\s+(\d{1,2}),?\s+(20\d{2})', re.I)
@@ -149,13 +149,53 @@ class FilingHTML(HTMLParser):
 
 
 def make_fact(meta, metric, value, start, end, currency, locator, kind, **extra):
-    return {k: meta.get(k) for k in ['cik','form','filed','published_at','observed_at','source_url','source_sha256']} | {'metric':metric,'value':value,'start':start,'end':end,'currency':currency,'locator':locator,'kind':kind,'scope':'consolidated','confidence':'verified','explicit_zero':value == 0, **extra}
+    return {k: meta.get(k) for k in ['cik','accession','form','filed','publication_clock','published_at','observed_at','source_url','source_sha256']} | {'metric':metric,'value':value,'start':start,'end':end,'currency':currency,'locator':locator,'kind':kind,'scope':'consolidated','confidence':'verified','explicit_zero':value == 0, **extra}
 
 
 def economic_sign(metric,value,label):
     label=clean(label)
     negative=(metric=='cfo' and label in {'net cash used in operating activities','cash used in operating activities'}) or (metric=='net_income' and label in {'net loss','net loss for the period','loss for the period'})
     return -abs(value) if negative else value
+
+
+def japanese_issuer_statements(parser, part, meta):
+    """Read audited issuer-only Japanese GAAP face statements for the shadow profile."""
+    text = re.sub(r'\s+', ' ', unescape(re.sub('<[^>]+>', ' ', part)))
+    name = re.escape(re.sub(r'\s+', ' ', meta.get('company') or '').strip())
+    if (not name or not re.search(r'accounting principles generally accepted in Japan', text, re.I)
+            or not re.search(r'we have audited the accompanying financial statements.{1,380}?' + name, text, re.I)):
+        return []
+    labels = {
+        'balance sheet': {'total assets': 'total_assets', 'i shareholders equity': 'stockholders_equity',
+                          'long term borrowings': 'long_term_debt', 'current portion of long term borrowings': 'current_debt'},
+        'statement of operations': {'net sales': 'revenues', 'operating loss': 'operating_income',
+                                    'operating income': 'operating_income', 'loss': 'net_income'},
+    }
+    facts = []
+    for index, header in enumerate(parser.tables[:-1]):
+        title = clean(header['context'])
+        if title not in labels or len(header['rows']) != 1:
+            continue
+        caption = ' '.join(cell['text'] for cell in header['rows'][0])
+        dates = dates_in(caption)
+        flow = title == 'statement of operations'
+        if len(dates) != (2 if flow else 1) or not re.search(r'\(thousands of yen\)', caption, re.I):
+            continue
+        table = parser.tables[index + 1]
+        if table['context'].strip():
+            continue
+        for row_number, row in enumerate(table['rows'], 1):
+            cells = [cell['text'].strip() for cell in row if cell['text'].strip()]
+            for label, amount in zip(cells, cells[1:]):
+                metric = labels[title].get(clean(label))
+                value = numeric(amount)
+                if metric and value is not None:
+                    if 'loss' in clean(label):
+                        value = -abs(value)
+                    facts.append(make_fact(meta, metric, value * 1000, dates[0] if flow else None, dates[-1],
+                                           'JPY', f'{title}, table {index + 2}, row {row_number}: {label}',
+                                           'html_table', scope='issuer_only', accounting_basis='Japanese GAAP'))
+    return facts
 
 
 def extract_html(text, meta, labels=None):
@@ -183,6 +223,8 @@ def extract_html(text, meta, labels=None):
         if value is None or not math.isfinite(value): continue
         value=economic_sign(metric,value,caption or tag.split(':')[-1])
         facts.append(make_fact(meta,metric,value,start,end,unit,'iXBRL '+tag+' context '+row.get('contextref',''), 'inline_xbrl',original_tag=tag))
+    if meta.get('form') in ('6-K', '6-K/A'):
+        facts.extend(japanese_issuer_statements(parser, text, meta))
     previous_statement = None
     statement_re = r'\bconsolidated\s+(?:balance\s+sheets?|statements?\s+of\s+(?:cash\s+flows?|operations|income|comprehensive\s+(?:income|loss)|financial\s+position|profit|loss))'
     identity_key = lambda v: re.sub(r'[^a-z0-9]','',re.sub(r'\blimited\b','ltd',re.sub(r'\bincorporated\b','inc',str(v).lower())))
@@ -214,7 +256,7 @@ def extract_html(text, meta, labels=None):
                 issues.append({'reason':'financial_table_issuer_scope_requires_review','table':number+1});continue
         table_context=context+' '+heading
         currency=currency_in(table_context); scale=scale_in(table_context)
-        if scale==1 and re.search(r'thousands|millions|billions|[\'’]000|000s',table_context,re.I):
+        if scale==1 and re.search(r'thousands|millions|billions|[\'â€™]000|000s',table_context,re.I):
             issues.append({'reason':'financial_table_scale_requires_review','table':number+1});continue
         ends={}
         width=max(map(len,grid))

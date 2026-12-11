@@ -117,6 +117,11 @@ def receive(body, destination=PENDING):
     return True
 
 
+ARMED = "RS pilot armed for the approved session. Check SSI for gates and ticket status."
+OVERDUE = "RS announcement feed is overdue. Check SSI Execution for the saved and received times."
+RECOVERED = "RS announcement feed recovered. NY4 has a fresh verified report."
+
+
 def alert_state(report):
     ticket = report.get("ticket") or {}
     if report.get("watchdog_state") == "needs_review" and report.get("watchdog_issue") == "flat_confirmation_missing":
@@ -136,12 +141,8 @@ def alert_state(report):
     if due:
         names = ", ".join(sorted(due)[:8])
         return f"RS review due within five minutes for {names}. Check SSI Execution for the remaining checks."
-    if not report.get("post_close_review") and (report.get("feed") or {}).get("fresh") is False:
-        return "RS announcement feed is overdue. Check SSI Execution for the saved and received times."
     if (report.get("post_close_review") and any(row.get("unmatched_count", 0) for row in report.get("reconciliation", []))):
         return "RS daily reconciliation found unmatched source notices. Review SSI Execution."
-    if report.get("armed") is True:
-        return "RS pilot armed for the approved session. Check SSI for gates and ticket status."
 
 
 def read_alert_state(path, day):
@@ -177,6 +178,7 @@ def sustained_source_issues(report, state, observed):
             if not continuous or ("clear_since" in incident and not incident["notified"]):
                 incident["first_seen"] = clock
             incident.pop("clear_since", None)
+            incident.pop("recovered", None)
         elif not incident["notified"]:
             del sources[name]
         else:
@@ -184,7 +186,7 @@ def sustained_source_issues(report, state, observed):
                 incident.pop("clear_since", None)
             clear_since = incident.setdefault("clear_since", clock)
             if observed - datetime.fromisoformat(clear_since) >= SOURCE_RECOVERY_DELAY:
-                del sources[name]
+                incident["recovered"] = True
     for name in behind:
         sources.setdefault(name, {"first_seen": clock, "notified": False})
     return sorted(name for name in behind if not sources[name]["notified"]
@@ -213,27 +215,46 @@ def notify_slack(report, webhook, state_path, *, opener=None):
         return
     state["observed_at"] = observed.isoformat()
     names = sustained_source_issues(report, state, observed)
-    primary = alert_state(report)
-    source_alert = (not primary or primary == state["last_alert"]) and bool(names)
-    message = f"RS sources need attention. Check SSI Execution for {', '.join(names)}." if source_alert else primary
-    if message and (source_alert or message != state["last_alert"]):
+    def deliver(message):
         request = Request(webhook, data=json.dumps({"text": message}).encode(),
                           headers={"Content-Type": "application/json"}, method="POST")
-        opener = opener or build_opener(NoRedirect)
         try:
-            with opener.open(request, timeout=8) as response:
+            with (opener or build_opener(NoRedirect)).open(request, timeout=8) as response:
                 if response.read(32).strip() != b"ok":
                     raise OSError("Slack did not acknowledge delivery")
         except OSError:
-            # A failed delivery remains pending for the next report.
             print("RS Slack delivery failed", file=sys.stderr)
-        else:
-            if source_alert:
-                for name in names:
-                    state["sources"][name]["notified"] = True
-            else:
-                state["last_alert"] = message
-            print("RS Slack transition acknowledged")
+            return False
+        print("RS Slack transition acknowledged")
+        return True
+
+    # Migrate the old per-day message without treating an ongoing incident
+    # or an already acknowledged arm as a new transition.
+    previous = state.get("last_alert")
+    if previous in (ARMED, OVERDUE):
+        state.setdefault("armed", previous == ARMED or report.get("armed") is True)
+        if previous == OVERDUE:
+            state.setdefault("feed_fresh", False)
+        state["last_alert"] = None
+
+    primary = alert_state(report)
+    if primary != state.get("last_alert") and (not primary or deliver(primary)):
+        state["last_alert"] = primary
+    armed = report.get("armed")
+    if isinstance(armed, bool) and armed != state.get("armed") and (not armed or deliver(ARMED)):
+        state["armed"] = armed
+    fresh = (report.get("feed") or {}).get("fresh")
+    if not report.get("post_close_review") and isinstance(fresh, bool) and fresh != state.get("feed_fresh"):
+        if (fresh and state.get("feed_fresh") is None) or deliver(RECOVERED if fresh else OVERDUE):
+            state["feed_fresh"] = fresh
+    if names and deliver(f"RS sources need attention. Check SSI Execution for {', '.join(names)}."):
+        for name in names:
+            state["sources"][name]["notified"] = True
+    if fresh is True and isinstance(report.get("sources_behind"), list) and not report.get("post_close_review"):
+        recovered = sorted(name for name, incident in state["sources"].items() if incident.get("recovered"))[:8]
+        if recovered and deliver(f"RS sources recovered. Check SSI Execution for {', '.join(recovered)}."):
+            for name in recovered:
+                del state["sources"][name]
     write_alert_state(state_path, state)
 
 

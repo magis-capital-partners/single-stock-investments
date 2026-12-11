@@ -45,9 +45,10 @@ function evaluateWorking(now,maxStateAgeMs){
     const stateAge=Date.parse(now)-Date.parse(stateAt),heartbeatAge=Date.parse(now)-Date.parse(runtime?.heartbeat_at);
     if(!(stateAge>=0)||runtime?.status!=='running'||!(heartbeatAge>=-2000&&heartbeatAge<=180000))return {reason:'local_collector_unhealthy',stateAt};
     if(stateAge>maxStateAgeMs)return {reason:'paused_checkpoint_too_old',stateAt};
+    const started=performance.now();
     const view=operationalEvidence(working,now);
     const text=operationsText({...view,state_checkpoint:{kind:FEED_CHECKPOINT_KIND,working_copy_id:copy.id}},stateAt);
-    return {text,digest:operationsDigest(text),stateAt};
+    return {text,digest:operationsDigest(text),stateAt,renderMs:Math.round(performance.now()-started)};
   }finally{working.exec('ROLLBACK');}
 }
 parentPort.on('message',message=>{
@@ -56,8 +57,9 @@ parentPort.on('message',message=>{
     if(type==='load'){load(message);parentPort.postMessage({id,ok:true,generation});}
     else if(type==='evaluate'){
       if(!db||message.generation!==generation)throw new Error('Committed checkpoint copy is not loaded');
+      const started=performance.now();
       const text=operationsText(operationalEvidence(db,message.now),message.stateAt);
-      parentPort.postMessage({id,ok:true,text,digest:operationsDigest(text)});
+      parentPort.postMessage({id,ok:true,text,digest:operationsDigest(text),renderMs:Math.round(performance.now()-started)});
     }else if(type==='evaluate_working'){parentPort.postMessage({id,ok:true,...evaluateWorking(message.now,message.maxStateAgeMs)});}
     else if(type==='close'){release();working?.close();parentPort.postMessage({id,ok:true});parentPort.close();}
     else throw new Error('Unknown operations worker request');

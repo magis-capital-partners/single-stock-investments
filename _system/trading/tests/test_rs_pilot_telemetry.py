@@ -91,12 +91,13 @@ def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_pa
     observe(9, ["prnewswire"])
     observe(10, ["prnewswire"], fresh=False)
     observe(11, wires)
-    assert len(calls) == 2 and "feed is overdue" in calls[1]
+    assert len(calls) == 3 and "feed is overdue" in calls[1] and "feed recovered" in calls[2]
     for minute in range(12, 16):
         observe(minute, ["prnewswire"])
     for minute in range(16, 19):
         observe(minute, wires)
-    assert len(calls) == 3 and "businesswire" in calls[2] and "prnewswire" not in calls[2]
+    assert len(calls) == 5 and "sources recovered" in calls[3] and "businesswire" in calls[3]
+    assert "need attention" in calls[4] and "businesswire" in calls[4] and "prnewswire" not in calls[4]
 
 
 def test_legacy_candidate_report_only_alerts_for_a_passing_future_action():
@@ -112,3 +113,36 @@ def test_legacy_candidate_report_only_alerts_for_a_passing_future_action():
     assert telemetry.alert_state(report) is None
     report["candidates"].append({**future, "ticker": "READY", "result": "passes_screen", "score": 80})
     assert telemetry.alert_state(report) == "RS review due within five minutes for READY. Check SSI Execution for the remaining checks."
+
+def test_dec11_arm_stays_true_across_two_feed_outages(tmp_path):
+    from _system.trading.rs_paper_executor.inbox import require_fresh_operations
+
+    # Masked report clocks from the upload journal, paired with the newest
+    # locally committed state at that instant in the NY4 fetch journal.
+    records = [
+        ("14:49:42.994949", "14:48:19.364", "14:48:19.366"),
+        ("14:51:44.173849", "14:49:17.553", "14:49:19.304"),
+        ("14:52:45.793144", "14:51:13.827", "14:51:15.561"),
+        ("15:05:43.351427", "15:04:15.907", "15:04:19.731"),
+        ("15:06:43.860784", "15:04:15.907", "15:04:19.731"),
+        ("15:07:44.682531", "15:06:18.796", "15:06:22.388"),
+    ]
+    messages = []
+
+    class Receiver:
+        def open(self, request, timeout):
+            messages.append(json.loads(request.data)["text"])
+            return BytesIO(b"ok")
+
+    for observed, state, generated in records:
+        at, state, generated = ["2026-12-11T" + value + "Z" for value in (observed, state, generated)]
+        try:
+            require_fresh_operations({"state_at": state, "generated_at": generated}, at)
+            fresh = True
+        except ValueError:
+            fresh = False
+        report = {**sample(datetime.fromisoformat(at)), "armed": True, "ticket": {}, "feed": {"fresh": fresh}}
+        telemetry.notify_slack(report, "https://hooks.slack.com/services/TTEST/BTEST/synthetic",
+                               tmp_path / "last", opener=Receiver())
+    assert [next((word for word in ("armed", "overdue", "recovered") if word in msg), msg)
+            for msg in messages] == ["armed", "overdue", "recovered", "overdue", "recovered"]
