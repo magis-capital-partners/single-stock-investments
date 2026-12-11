@@ -17,7 +17,7 @@ The market may be paying for a long EUV and High-NA upgrade cycle while underpri
 - Base return: pending
 
 ## Key assumptions (stable)
-- Price today: **$1332.5** (source: Yahoo ASML close 2026-12-01)
+- Price today: **$1247.01** (source: Yahoo ASML close 2026-12-10)
 - Normalized owner earnings: **$13,025M** (source: us-gaap:NetCashProvidedByUsedInOperatingActivities; accession 0001628280-26-011378; form 20-F)
 - Cash: **$15,176M** (source: us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents; accession 0001628280-26-011378; form 20-F)
 - Debt: **$3,183M** (source: us-gaap:LongTermDebtNoncurrent; accession 0001628280-26-011378; form 20-F)
@@ -163,11 +163,11 @@ Documents in folder: **9** (all listed below; Tier 1–3 extracted or keyword-sc
 - RevenueFromContractWithCustomerEx
 
 ## Canonical pointers (open only when needed)
-- deep_dive: ASML/research/deep_dive_2026-11-06.md (sha256 sha256:dd60e7b033cb9b42...)
+- deep_dive: ASML/research/deep_dive_2026-11-06.md (sha256 sha256:694909b7921b85a7...)
 - filing_digest: ASML/research/evidence/filing_digest.md (sha256 sha256:e2494a1304738098...)
 - adversarial: ASML/research/adversarial_2026-11-06.md (sha256 sha256:7b7c7186e50b0a3d...)
-- valuation: ASML/research/valuation.json (sha256 sha256:734a33152ee3324e...)
-- thesis_card: ASML/research/thesis_card.json (sha256 sha256:3fdcf90f0a170142...)
+- valuation: ASML/research/valuation.json (sha256 sha256:be6e5832fc3c756e...)
+- thesis_card: ASML/research/thesis_card.json (sha256 sha256:6c7d4e9e5e5b4a99...)
 - cross_check: ASML/research/cross_check_third_party_2026-11-06.md (sha256 sha256:b5cb4dae51bce6f7...)
 
 ## Excluded from this pack
