@@ -1,0 +1,66 @@
+{
+  "schema_version": "desk_briefs.v2",
+  "desk": "tape_index",
+  "as_of": "2026-12-11",
+  "author": "grok-drew-tape-index",
+  "owner": "drew",
+  "inputs_read": [
+    {
+      "path": "dashboard/data/technical_summary.json",
+      "generated_at": "2026-12-10T17:17:38Z"
+    },
+    {
+      "path": "dashboard/data/capitulation_daily.json",
+      "generated_at": "2026-12-10T17:19:33.317106+00:00"
+    },
+    {
+      "path": "dashboard/data/index_membership.json",
+      "generated_at": "2026-11-19T13:42:45Z"
+    },
+    {
+      "path": "dashboard/data/portfolio_news.json",
+      "generated_at": "2026-12-10T23:55:45.995594+00:00"
+    }
+  ],
+  "items": [
+    {
+      "ticker": "AENA.MC",
+      "headline": "AENA.MC RSI14 is 75.9, newly above 70 since the Dec 9 digest; CMF -0.379.",
+      "one_number": "RSI 75.9 (new >70)",
+      "lane": "tape",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "dashboard/data/technical_summary.json generated_at 2026-12-10T17:17:38Z; as_of 2026-12-10 close; CMF -0.379",
+          "as_of": "2026-12-10",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TA-RSI-OB-5D: 5-session close-to-close return trails SPY.",
+      "handoff": null
+    },
+    {
+      "ticker": "RMS.PA",
+      "headline": "RMS.PA capitulation state is stress_building, new since the Dec 9 digest (was normal).",
+      "one_number": "stress_building (new)",
+      "lane": "tape",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "dashboard/data/technical_summary.json generated_at 2026-12-10T17:17:38Z; as_of 2026-12-10 close; RSI 52.6",
+          "as_of": "2026-12-10",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TA-CAP-5D: 5-session close-to-close return beats SPY.",
+      "handoff": null
+    }
+  ],
+  "notes": "technical_summary generated 2026-12-10T17:17:38Z (12:17 ET Dec 10): US/Canada rows as_of 2026-12-10 are intraday, held as partial; Europe rows completed. index_membership generated 2026-11-19T13:42:45Z stale. Compounders unchanged (46). Russell Dec 11 close: WCN, FER, LB still adds on Dec 4 lists (posted Dec 7). QDEL S&P 600 deletion eff. open Dec 21 (posted Dec 7). Held partial: IBIT, ICE, MCO, BRK.B, GOOGL, MA, V, ASML, META, FER, COST, MIAX, TBBK, RACE, MKL, RGLD, TFPM, PSK.TO. Capitulation live 10/24 vs baseline 47.5%, under_review_candidate; daily graded 0.",
+  "screens_empty": [],
+  "research_only": true,
+  "in_base_irr": false,
+  "authority": "none"
+}
