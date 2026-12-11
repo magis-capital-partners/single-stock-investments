@@ -299,6 +299,7 @@ def send(*, force=False):
     report = snapshot(
         "/etc/rs-live/config.json", "/var/lib/rs-feed-check/feed/operations.json",
         "/var/lib/rs-feed-check/evidence.json", "/var/lib/rs-live/state.sqlite", now,
+        use_watchdog_ticket=True,
     )
     body = json.dumps(report, separators=(",", ":"), allow_nan=False).encode()
     checked(body)

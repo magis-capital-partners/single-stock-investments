@@ -12,8 +12,10 @@ import sqlite3
 from tempfile import NamedTemporaryFile
 import time
 
+from .book import et_day
 from .inbox import read_json
 from .flat_receipt import matches
+from .pilot_journal import empty_ticket, ticket_view
 from .policy import CANCEL_CONFIRM_SECONDS, Policy
 from .safety import timestamp
 
@@ -121,7 +123,13 @@ def exposure(path, config, checked):
                 deadlines.append(timestamp(ticket["finish_by"]))
                 position_deadline_known = True
         missing = missing_flat_receipts(db, checked) if not orders and not shares else []
-    return len(orders), shares, min(deadlines) if deadlines else None, position_deadline_known, missing
+        try:
+            ticket = ticket_view(db, et_day(checked.isoformat()))
+            json.dumps(ticket, allow_nan=False)
+        except (sqlite3.Error, IndexError, KeyError, TypeError, ValueError):
+            # A malformed display field must not interfere with containment.
+            ticket = empty_ticket(True, "unavailable")
+    return len(orders), shares, min(deadlines) if deadlines else None, position_deadline_known, missing, ticket
 
 
 def observe(config, journal, stop_file, *, owner_present=journal_owner_present, now=None):
@@ -137,15 +145,16 @@ def observe(config, journal, stop_file, *, owner_present=journal_owner_present, 
         "reason": "Awaiting an RS ticket",
     }
     if not result["journal_present"]:
-        return result
+        return dict(result, ticket=empty_ticket(False, "missing"))
+    result["ticket"] = empty_ticket(True, "unavailable")
     try:
         before = owner_present(journal)
         checked = timestamp(result["checked_at"])
-        orders, shares, deadline, position_deadline_known, missing = exposure(journal, config, checked)
+        orders, shares, deadline, position_deadline_known, missing, ticket = exposure(journal, config, checked)
         writer = owner_present(journal) or before
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError) as error:
         return dict(result, state="needs_review", reason="Journal proof failed (" + type(error).__name__ + ")")
-    result.update(orders_unresolved=orders, shares_open=shares)
+    result.update(orders_unresolved=orders, shares_open=shares, ticket=ticket)
     if not orders and not shares:
         if missing and (not writer or min(missing) + timedelta(seconds=CANCEL_CONFIRM_SECONDS) < checked):
             return dict(result, state="needs_review", issue="flat_confirmation_missing",
