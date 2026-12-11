@@ -321,8 +321,10 @@ jobs:
         needs.deploy-gate.outputs.should_deploy == 'true'
       )
     # One deploy at a time, never killed mid-flight (a D1 import or Pages
-    # upload cut in half helps nobody). Share the queue with D1 maintenance;
-    # queued builds re-check their inputs before deploying.
+    # upload cut in half helps nobody). Share the queue with D1 maintenance.
+    # The queue serves the oldest first and every build deploys the tip of
+    # main, so a build that reaches the front first stands down when a newer
+    # run's build is queued behind it, then re-checks its inputs.
     concurrency:
       group: dashboard-deploy
       cancel-in-progress: false
@@ -349,15 +351,27 @@ jobs:
             _system/scripts/ci_resolve_checkout_ref.sh
             _system/scripts/ci_sparse_checkout_paths.py
             _system/scripts/ci_dashboard_deploy_mode.sh
+            _system/scripts/workflow_run_deploy_gate.py
           sparse-checkout-cone-mode: false
           fetch-depth: ${{ github.event_name == 'push' && 2 || 1 }}
+      # First, before the disk cleanup and the workspace checkout: 48 runs
+      # queued behind one another 2026-12-10..11, each spending ~3 hours on a
+      # tip of main that the newest queued run would ship anyway.
+      - name: Stand down for a newer queued deploy
+        id: supersede
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python _system/scripts/workflow_run_deploy_gate.py superseded | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Resolve deploy mode
         id: mode
+        if: steps.supersede.outputs.superseded != 'true'
         run: |
           bash _system/scripts/ci_dashboard_deploy_mode.sh
           echo "Deploy mode: $(cat "$GITHUB_OUTPUT")"
       # The complete private research cache expands during every deploy mode.
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        if: steps.supersede.outputs.superseded != 'true'
         with:
           tool-cache: false
           android: true
@@ -366,15 +380,19 @@ jobs:
           docker-images: true
           swap-storage: true
       - name: Checkout workspace (deploy mode)
+        if: steps.supersede.outputs.superseded != 'true'
         run: bash _system/scripts/ci_checkout_workspace.sh "${{ steps.mode.outputs.checkout_profile }}"
       # Re-check after queueing behind another deploy: when that deploy
       # already shipped exactly this content, there is nothing left to do.
+      # Pushes too: the gate fingerprints them, and without these restores a
+      # queued push always read "differs from what the site last shipped".
       - name: Fingerprint what this job would deploy
         id: fingerprint
+        if: steps.supersede.outputs.superseded != 'true'
         run: python _system/scripts/workflow_run_deploy_gate.py fingerprint
       - name: Re-check the last fully synced deploy's fingerprint
         id: last
-        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.event_name == 'push')
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-last
@@ -382,7 +400,7 @@ jobs:
           restore-keys: dashboard-deploy-last-v1-
       - name: Re-check the last shipped deploy's fingerprint
         id: shipped
-        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.event_name == 'push')
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-shipped
@@ -390,7 +408,7 @@ jobs:
           restore-keys: dashboard-deploy-shipped-v1-
       - name: Re-check for a D1 deferral of these inputs today
         id: deferred
-        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.event_name == 'push')
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-marker
@@ -398,7 +416,7 @@ jobs:
           lookup-only: true
       - name: Re-check today's D1 retention
         id: pruned
-        if: github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && github.event_name == 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-marker
@@ -406,6 +424,7 @@ jobs:
           lookup-only: true
       - name: Decide whether this job still has work
         id: proceed
+        if: steps.supersede.outputs.superseded != 'true'
         env:
           EVENT: ${{ github.event_name }}
           FINGERPRINT: ${{ steps.fingerprint.outputs.hash }}
