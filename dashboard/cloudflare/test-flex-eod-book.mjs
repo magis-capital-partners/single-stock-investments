@@ -21,6 +21,8 @@ import { dirname, join } from "node:path";
 
 import { loadPortfolio, snapshotFreshness, storeAccountSnapshot, validateAccountSnapshot, validateSnapshotOwnership, storeAllocationProjection } from "../functions/_lib/portfolio.js";
 import { onRequestGet as performance } from "../functions/api/v2/portfolio/performance.js";
+import { onRequestGet as risk } from "../functions/api/v2/portfolio/risk.js";
+import { storeStrategySnapshot } from "../functions/_lib/portfolio.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = JSON.parse(readFileSync(join(HERE, "fixtures", "flex_eod_account_snapshot.json"), "utf8"));
@@ -82,19 +84,23 @@ const positionsOnlyFlexRun = () => ({
 
 const at = (iso) => ({ now: Date.parse(iso) });
 
+function lot(owner, strategy, qty, cost, pnl) {
+  const value = String(Number(qty) * 10);
+  return { conid: 101, model_code: "", owner, strategy, quantity_decimal: qty, confidence: "authoritative",
+    position: { quantity_decimal: qty, average_cost_decimal: cost, average_cost_native_decimal: cost,
+      market_value_decimal: value, market_value_native_decimal: value, market_value_base_decimal: value,
+      unrealized_pnl_decimal: pnl, unrealized_pnl_base_decimal: pnl } };
+}
+
 function sharedSnapshot() {
   const payload = structuredClone(GOLDEN);
   payload.source_run_id = "owned-shared";
   payload.positions = [{ ...payload.positions[0], conid: 101, symbol: "SHARED", model_code: "", quantity: "10",
     average_cost: "6.8", average_cost_native: "6.8", market_value: "100", market_value_native: "100", market_value_base: "100",
     unrealized_pnl: "32", unrealized_pnl_base: "32", currency: "USD", native_currency: "USD" }];
-  const part = (owner, strategy, qty, cost, pnl) => ({ conid: 101, model_code: "", owner, strategy, quantity_decimal: qty,
-    confidence: "authoritative", position: { quantity_decimal: qty, average_cost_decimal: cost, average_cost_native_decimal: cost,
-      market_value_decimal: String(Number(qty) * 10), market_value_native_decimal: String(Number(qty) * 10),
-      market_value_base_decimal: String(Number(qty) * 10), unrealized_pnl_decimal: pnl, unrealized_pnl_base_decimal: pnl } });
   payload.completeness.ownership_required = true;
   payload.completeness.ownership = { version: "a".repeat(64), through: payload.completeness.session_date,
-    allocations: [part("unallocated", "ls_algo", "4", "5", "20"), part("michael", "single_stock", "6", "8", "12")] };
+    allocations: [lot("unallocated", "ls_algo", "4", "5", "20"), lot("michael", "single_stock", "6", "8", "12")] };
   return payload;
 }
 
@@ -122,6 +128,41 @@ test("broker snapshot atomically carries lot ownership and exact owner economics
   assert.equal((await loadPortfolio(env, "michael")).positions[0].quantity_decimal, "6", "legacy publisher cannot overwrite canonical ownership");
   database.exec("DELETE FROM portfolio_allocation_projections; DELETE FROM portfolio_allocations;");
   assert.equal((await loadPortfolio(env, "michael")).positions.length, 0, "no residual fallback when canonical ownership is required");
+});
+
+test("Positions and Risk count only Drew's matched short options on a shared contract", async () => {
+  const { env } = freshEnv();
+  const payload = sharedSnapshot();
+  Object.assign(payload.positions[0], {
+    symbol: "NVDA", local_symbol: "NVDA  260924P00130000", sec_type: "OPT", quantity_unit: "contracts",
+    description: "Test put", expiry: "2026-09-24", strike: "130", right: "P", multiplier: "100",
+    quantity: "-6", average_cost: "12", average_cost_native: "12", market_value: "-60", market_value_native: "-60",
+    market_value_base: "-60", unrealized_pnl: "12", unrealized_pnl_base: "12",
+  });
+  payload.completeness.ownership.allocations = [
+    lot("drew", "letf_option_overlay", "-2", "14", "8"), lot("unallocated", "etf_0dte", "-4", "11", "4"),
+  ];
+  const original = structuredClone(payload);
+  original.source_run_id = "same-statement-before-correction";
+  original.completeness.ownership.allocations = [lot("unallocated", "etf_0dte", "-6", "12", "12")];
+  await store(env, original);
+  assert.deepEqual((await loadPortfolio(env, "drew")).positions, []);
+  await store(env, payload);
+  assert.equal((await store(env, original)).duplicate, true);
+  assert.equal((await store(env, payload)).duplicate, true);
+  const model = { schema_version: "strategy_snapshot.v1", producer: "ls_risk", source_run_id: "model",
+    as_of: payload.as_of, complete: true, rows: [{ conid: 101, metrics: { delta: 60 } }] };
+  await storeStrategySnapshot(env, model, Buffer.from(JSON.stringify(model)));
+  for (const [owner, quantity, value] of [["drew", -2, -20], ["unallocated", -4, -40], ["all", -6, -60]]) {
+    const book = await loadPortfolio(env, owner);
+    assert.deepEqual(book.positions.map(row => [row.conid, Number(row.quantity_decimal)]), [[101, quantity]]);
+    const response = await risk({ env, request: new Request(`http://localhost/api/v2/portfolio/risk?owner=${owner}`) });
+    assert.equal(response.status, 200);
+    const report = await response.json();
+    assert.deepEqual(report.concentration.map(row => [row.conid, row.quantity, row.market_value]), [[101, quantity, value]]);
+    assert.deepEqual([report.gross_exposure, report.net_exposure], [Math.abs(value), value]);
+    assert.equal(report.linear_sensitivities.delta, -quantity * 10);
+  }
 });
 
 test("archiving a complete older Flex book preserves active lot allocations", async () => {

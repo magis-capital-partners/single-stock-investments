@@ -220,10 +220,11 @@ export async function storeAccountSnapshot(env, payload, bytes) {
     ));
   }
   const latestAccountRun = `SELECT source_run_id FROM portfolio_source_runs
-    WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1`;
+    WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1`;
   if (ownership) {
     // Record every verified projection. Refresh active allocations in the
     // same transaction only if this snapshot became the latest complete run.
+    // Match loadPortfolio's receipt ordering when a correction shares its as_of.
     const projectionId = `${payload.source_run_id}:ownership`;
     statements.push(
       db.prepare(`DELETE FROM portfolio_allocations WHERE account_alias=? AND (${latestAccountRun})=?`)
@@ -544,7 +545,7 @@ export function scopeOwnedPosition(position, owner, ownership) {
   const parts = (ownership?.allocations || []).filter(a => a.conid === position.conid
     && (a.model_code || "") === (position.model_code || "") && a.owner === owner);
   if (!parts.length) throw new TypeError("Missing scoped ownership economics");
-  const scoped = { ...position };
+  const scoped = { ...position, broker_quantity_decimal: position.quantity_decimal };
   for (const field of ["quantity_decimal", "market_value_decimal", "market_value_native_decimal", "market_value_base_decimal",
     "unrealized_pnl_decimal", "unrealized_pnl_base_decimal"]) {
     scoped[field] = parts.some(a => a.position[field] == null) ? null : sumDecimals(parts.map(a => a.position[field]));

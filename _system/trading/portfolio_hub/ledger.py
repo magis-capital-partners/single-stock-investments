@@ -219,6 +219,12 @@ class PortfolioLedger:
             completeness = (json.loads(stored[0]) if stored else None) or {}
         ownership = completeness.get("ownership")
         if ownership:
+            latest = db.execute(
+                "SELECT snapshot_id FROM account_snapshots WHERE account_alias=? AND complete=1 "
+                "ORDER BY as_of DESC, rowid DESC LIMIT 1", (account_alias,),
+            ).fetchone()
+            if latest["snapshot_id"] != snapshot_id:
+                return  # An archived run cannot reactivate its lots after a correction.
             # Rebuild this projection from the broker lots atomically. Existing
             # human corrections remain in the audit log; ticker-wide rows may
             # not add a second claim on lots now attributed individually.
