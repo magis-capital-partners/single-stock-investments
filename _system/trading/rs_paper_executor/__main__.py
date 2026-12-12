@@ -321,15 +321,12 @@ async def run_session(args, endpoint, policy, config):
 
 
 def operations_freshness(data, now):
-    result = {"max_age_seconds": OPERATIONS_FRESH_SECONDS}
-    for key, limit in (("fresh", OPERATIONS_FRESH_SECONDS), ("fresh_within_120s", 120)):
-        try:
-            require_fresh_operations(data, now, max_age_seconds=limit)
-        except SafetyError:
-            result[key] = False
-        else:
-            result[key] = True
-    return result
+    try:
+        require_fresh_operations(data, now)
+        fresh = True
+    except SafetyError:
+        fresh = False
+    return {"max_age_seconds": OPERATIONS_FRESH_SECONDS, "fresh": fresh, "fresh_within_120s": fresh}
 
 
 def main(argv=None):

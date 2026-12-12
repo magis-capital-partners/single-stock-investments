@@ -40,12 +40,12 @@ def test_feed_accepts_fresh_underlying_state_and_the_legacy_single_clock():
 
 
 @pytest.mark.parametrize("clock", ["state_at", "generated_at"])
-def test_both_operations_clocks_are_limited_to_240_seconds(clock):
+def test_both_operations_clocks_are_limited_to_120_seconds(clock):
     now = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
     snapshot = {"generated_at": now.isoformat(), "state_at": now.isoformat()}
-    snapshot[clock] = (now - timedelta(seconds=240)).isoformat()
+    snapshot[clock] = (now - timedelta(seconds=120)).isoformat()
     require_fresh_operations(snapshot, now.isoformat())
-    snapshot[clock] = (now - timedelta(seconds=241)).isoformat()
+    snapshot[clock] = (now - timedelta(seconds=121)).isoformat()
     with pytest.raises(SafetyError):
         require_fresh_operations(snapshot, now.isoformat())
 
@@ -184,7 +184,7 @@ def test_receipt_time_is_after_download_and_bound_to_publisher_ack(tmp_path, com
                           'state_at':'2026-11-23T14:29:30Z',
                           'upload_started_at':'2026-11-23T14:30:01Z',
                           'upload_completed_at':'2026-11-23T14:30:02Z',
-                          'max_state_age_seconds':195 if compress else 75,
+                          'max_state_age_seconds':120 if compress else 75,
                           'accepted':True}).encode()
     stored = gzip.compress(payload) if compress else payload
     source = feed.R2Object(ENDPOINT,'id','secret',opener=Opener(stored,receipt))
@@ -235,7 +235,7 @@ def test_duplicate_download_does_not_retime_the_first_receipt(tmp_path):
 
 
 @pytest.mark.parametrize('change',[{'accepted':False},{'report_sha256':'0'*64},
-                                  {'max_state_age_seconds':241},{'state_at':'2026-11-23T14:20:00Z'}])
+                                  {'max_state_age_seconds':121},{'state_at':'2026-11-23T14:20:00Z'}])
 def test_invalid_publisher_receipt_never_replaces_a_good_local_generation(tmp_path,change):
     import hashlib
     identifier='11111111-1111-4111-8111-111111111111'

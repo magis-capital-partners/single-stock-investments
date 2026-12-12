@@ -5,26 +5,41 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {PIPELINE_VERSION} from './pipeline-version.mjs';
 import {financialDisclosureGap} from './disclosure-gaps.mjs';
-import {changesFinancialStatements,preRevenueDisclosure} from './financial-context.mjs';
+import {changesFinancialStatements,earningsReleaseComparison,exactFilingClock,preRevenueDisclosure} from './financial-context.mjs';
 import {appendFileSync,readFileSync} from 'node:fs';
 import {remoteEnvironment,isolatedWriteFailure} from './collector.mjs';
 import {FinancialSources,extractFiling,hash,primaryURL,isSourceCooldown} from './financials-io.mjs';
 import {buildFinancialProfile,FINANCIAL_VERSION} from './financials-core.mjs';
-import {etDay} from './core.mjs';
+import {etDay,dateOnlyAvailable} from './core.mjs';
 import {seedPreparedNeeds} from './financial-preparation.mjs';
 import {WATCHLIST} from './split-history.mjs';
 import {loadFilingDocuments} from './filing-documents.mjs';
 const now=()=>new Date().toISOString(),bytes=v=>new TextEncoder().encode(JSON.stringify(v));
-const PARSER_HASH=hash(Buffer.concat(['fundamental_filing.py','filing-documents.mjs'].map(n=>readFileSync(new URL('./'+n,import.meta.url)))));
+const PARSER_HASH=hash(Buffer.concat(['fundamental_filing.py','filing-documents.mjs','financial-context.mjs'].map(n=>readFileSync(new URL('./'+n,import.meta.url)))));
 const coverageCard=p=>({cik:p.cik,ticker:p.ticker,company:p.company,observed_at:p.observed_at,version:p.version,status:p.coverage.status,period:p.coverage.period,age_days:p.coverage.age_days,score:p.policy_financials.score,available_score:p.coverage.available_score,signal_count:p.coverage.signal_count,verified_inputs:p.coverage.verified_inputs,required_inputs:p.coverage.required_inputs,collection_status:p.collection.status,pending_documents:p.collection.remaining_documents,conflicts:p.coverage.conflicts.length});
 async function coverageCache(env){if(env.financialCoverageCards)return env.financialCoverageCards;const manifest=await read(env,'financials/manifest-latest.json');env.financialCoverageCards=new Map((manifest?.cards||[]).map(r=>[r.cik,r]));if(manifest&&!manifest.cards)for(const r of manifest.profiles||[]){const p=await read(env,`financials/profiles/${r.cik}/latest.json`);if(p)env.financialCoverageCards.set(r.cik,coverageCard(p));}return env.financialCoverageCards;}
 const REPORT_FORMS=new Set(['10-K','10-K/A','10-Q','10-Q/A','20-F','20-F/A','40-F','40-F/A','6-K','6-K/A','8-K','8-K/A']);
 const signalPending=j=>!!j.last_signal&&(j.last_signal!==j.processed_signal||j.signal_coverage_pending===true);
 const needClock=value=>{try{const p=JSON.parse(value);return Math.max(0,...['repair_requested_at','first_seen_at','observed_at','at'].map(k=>Date.parse(p[k])||0));}catch{return 0;}};
 export function applyFinancialNeed(queue,cik,value){
- if(!/^\d{1,10}$/.test(cik))return false;const job=queue.jobs[cik];if(!job||needClock(value)<needClock(job.last_signal))return false;
- try{const request=JSON.parse(value);if(request.request_kind==='reviewed_primary_recovery'&&(job.priority||0)<2000){job.priority=2000;if(!job.error)job.next_attempt=0;}}catch{}
- if(job.last_signal===value)return false;job.last_signal=value;job.next_attempt=0;return true;
+ if(!/^\d{1,10}$/.test(cik))return false;
+ let request;
+ try{request=JSON.parse(value);}catch{return false;}
+ if(!request||typeof request!=='object'||Array.isArray(request))return false;
+ const material=request.changes_financial_statements===true&&/^[a-f0-9]{64}$/.test(request.source_sha256||'');
+ if(!queue.jobs[cik]&&!material&&request.request_kind!=='reviewed_primary_recovery')return false;
+ const job=queue.jobs[cik]||{cik,priority:0,attempts:0,next_attempt:0};
+ if(needClock(value)<needClock(job.last_signal))return false;
+ queue.jobs[cik]=job;
+ if(material)job.priority=Math.max(1500,job.priority||0);
+ if(request.request_kind==='reviewed_primary_recovery'&&(job.priority||0)<2000){
+   job.priority=2000;
+   if(!job.error)job.next_attempt=0;
+ }
+ if(job.last_signal===value)return false;
+ job.last_signal=value;
+ if(!job.error)job.next_attempt=0;
+ return true;
 }
 export function requestedFinancialSources(signal,cik){
  if(!Array.isArray(signal.sources))return signal.url?[signal]:[];
@@ -39,7 +54,7 @@ async function read(env,key,fallback=null){const o=await env.EVIDENCE.get(key);r
 async function put(env,key,value){await env.EVIDENCE.put(key,bytes(value),{httpMetadata:{contentType:'application/json'}});}
 function filingRows(sub,cik){const recent=sub.filings?.recent||sub,rows=[];for(let i=0;i<(recent.form||[]).length;i++){
   const form=recent.form[i],filed=recent.filingDate[i],acc=recent.accessionNumber[i];if(!REPORT_FORMS.has(form)||!/^\d{10}-\d{2}-\d{6}$/.test(acc||'')||!filed)continue;
-  rows.push({form,filed,published_at:recent.acceptanceDateTime?.[i]||filed+'T23:59:59Z',report_end:recent.reportDate?.[i]||null,accession:acc,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});
+  rows.push({form,filed,published_at:recent.acceptanceDateTime?.[i]||dateOnlyAvailable(filed),report_end:recent.reportDate?.[i]||null,accession:acc,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});
 }return rows;}
 async function vendorMeta(env,ticker,cik){
   const key=process.env.POLYGON_API_KEY||process.env.MASSIVE_API_KEY;if(!key||!ticker||!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker))return null;
@@ -80,9 +95,9 @@ async function discoverReports(client,cik,sub){
   // Financial-text search finds foreign-interim exhibits among numerous 6-Ks.
   if(rows.some(r=>r.form.startsWith('6-K')))try{
     const url=new URL('https://efts.sec.gov/LATEST/search-index');url.search=new URLSearchParams({dateRange:'custom',startdt:cutoff,enddt:etDay(now()),ciks:String(Number(cik)).padStart(10,'0'),forms:'6-K',q:'"cash flows"',from:'0',size:'40'});
-    const doc=await client.get(url.href,{mutable:true});for(const hit of JSON.parse(doc.bytes).hits?.hits||[]){const s=hit._source||{},acc=s.adsh||String(hit._id||'').split(':')[0],filed=s.file_date;if(/^\d{10}-\d{2}-\d{6}$/.test(acc)&&filed)rows.push({form:'6-K',filed,published_at:filed+'T23:59:59Z',report_end:s.period_of_report||null,accession:acc,financial_match:true,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});}
+    const doc=await client.get(url.href,{mutable:true});for(const hit of JSON.parse(doc.bytes).hits?.hits||[]){const s=hit._source||{},acc=s.adsh||String(hit._id||'').split(':')[0],filed=s.file_date;if(/^\d{10}-\d{2}-\d{6}$/.test(acc)&&filed)rows.push({form:'6-K',filed,published_at:dateOnlyAvailable(filed),report_end:s.period_of_report||null,accession:acc,financial_match:true,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});}
   }catch{}
-  const unique=new Map();for(const r of rows.filter(r=>r.filed>=cutoff))if(!unique.has(r.url)||r.financial_match)unique.set(r.url,r);
+  const unique=new Map();for(const r of rows.filter(r=>r.filed>=cutoff))if(!unique.has(r.url))unique.set(r.url,r);else if(r.financial_match)unique.set(r.url,{...unique.get(r.url),financial_match:true});
   return [...unique.values()].sort((a,b)=>Number(!!b.financial_match)-Number(!!a.financial_match)||Number(!b.form.startsWith('6-K')&&!b.form.startsWith('8-K'))-Number(!a.form.startsWith('6-K')&&!a.form.startsWith('8-K'))||b.filed.localeCompare(a.filed)).slice(0,120);
 }
 export async function harvestIssuer(env,job,{client=new FinancialSources(env),maximumDocuments=8,offline=false,extract=extractFiling}={}){
@@ -100,12 +115,19 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   if(!instrument&&/^(?:ProShares Trust|iShares Trust|Direxion Shares ETF|ETF Series Solutions|Exchange Traded Concepts Trust)\b/i.test(name||''))instrument={type:'FUND',source_url:`https://data.sec.gov/submissions/CIK${cik.padStart(10,'0')}.json`,basis:'verified_registered_fund_issuer_name'};
   const current=buildFinancialProfile({cik,companyfacts,as_of:now()});const currency=current.coverage.metrics.total_assets.currency||current.coverage.metrics.revenues.currency;
   const issuerResearch=!instrument?.type||['CS','ADRC'].includes(instrument.type);
-  const deferDiscovery=maximumDocuments===0&&issuerResearch;
-  let reports=maximumDocuments===0?[]:[...await discoverReports(client,cik,sub),...(work.discovered||[])],processed=0;
-  if(!issuerResearch)reports=[];
-  if(maximumDocuments>0&&(reports.length<5||current.coverage.status!=='current'))reports.push(...await discoverIR(client,instrument?.homepage_url,name));
-  const requests=job.last_signal||(await env.DB.prepare("SELECT value FROM rs_state WHERE key=?").bind('financial_need:'+cik).first())?.value;
-  if(requests){let signal;try{signal=JSON.parse(requests);}catch{}if(signal){const requested=requestedFinancialSources(signal,cik),urls=new Set(requested.map(r=>r.url));reports=[...requested,...reports.filter(r=>!urls.has(r.url))];}}
+  const request=job.last_signal||(await env.DB.prepare("SELECT value FROM rs_state WHERE key=?").bind('financial_need:'+cik).first())?.value;
+  const requested=request?requestedFinancialSources(JSON.parse(request),cik):[];
+  const archivePending=requested.some(s=>s.source_sha256&&!work.processed[s.url]&&
+    !work.errors[s.url]?.terminal&&!(work.errors[s.url]?.next_attempt>Date.now()));
+  const deferDiscovery=issuerResearch&&(maximumDocuments===0||archivePending);
+  const reports=[...requested];
+  let processed=0;
+  if(issuerResearch&&!deferDiscovery){
+    const routine=[...await discoverReports(client,cik,sub),...(work.discovered||[])];
+    if(routine.length<5||current.coverage.status!=='current')routine.push(...await discoverIR(client,instrument?.homepage_url,name));
+    const urls=new Set(requested.map(s=>s.url));
+    reports.push(...routine.filter(s=>!urls.has(s.url)));
+  }
   work.financial_context ||= [];
   work.context_checked ||= {};
   function observeFinancialContext(doc,source){
@@ -130,20 +152,29 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   for(const source of reports){
     if(work.processed[source.url]||work.errors[source.url]?.terminal||work.errors[source.url]?.next_attempt>Date.now())continue;if(processed>=maximumDocuments)break;processed++;
     try{
-      let doc;if(source.source_sha256)doc={bytes:Buffer.from(await(await env.EVIDENCE.get('documents/'+source.source_sha256)).arrayBuffer()),sha256:source.source_sha256,url:source.url};else if(source.accession&&/\.txt$/i.test(source.url)){const loaded=await loadFilingDocuments(env,{...source,cik},async(url,opts={})=>{try{const d=await client.get(url,{origins:source.origins||[],maximum:opts.maximum||24000000});return {...d,content_type:d.content_type||'application/octet-stream'};}catch(e){if(/Financial document size limit/.test(e.message))throw new Error('Source exceeds document size limit');throw e;}});doc=loaded.documents[0];for(const extra of loaded.documents.slice(1)){if(!reports.some(r=>r.url===extra.url)){const attachment={...source,url:extra.url,source_sha256:extra.sha256,form:extra.form||'EX-99',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}}}else doc=await client.get(source.url,{origins:source.origins||[],maximum:24000000});
+      let doc;if(source.source_sha256)doc={bytes:Buffer.from(await(await env.EVIDENCE.get('documents/'+source.source_sha256)).arrayBuffer()),sha256:source.source_sha256,url:source.url};else if(source.accession&&/\.txt$/i.test(source.url)){const loaded=await loadFilingDocuments(env,{...source,cik},async(url,opts={})=>{try{const d=await client.get(url,{origins:source.origins||[],maximum:opts.maximum||24000000});return {...d,content_type:d.content_type||'application/octet-stream'};}catch(e){if(/Financial document size limit/.test(e.message))throw new Error('Source exceeds document size limit');throw e;}});doc=loaded.documents[0];for(const extra of loaded.documents.slice(1)){if(!reports.some(r=>r.url===extra.url)){const attachment={...source,url:extra.url,source_sha256:extra.sha256,captured_at:extra.captured_at,form:extra.form||'EX-99',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}}}else doc=await client.get(source.url,{origins:source.origins||[],maximum:24000000});
       if(source.source_sha256&&hash(doc.bytes)!==source.source_sha256)throw new Error('Financial recovery document hash mismatch');
+      const capturedAt=doc.captured_at||(source.source_sha256 && source.captured_at)||now();
+      const binding=exactFilingClock(doc.bytes.toString('utf8',0,16384),{...source,cik,source_sha256:doc.sha256},capturedAt);
+      source.publication_clock=binding?.publication_clock||'date_only_next_day';
+      if(binding)source.published_at=binding.published_at;
       // Retain the captured document for owner review even if extraction fails.
-      work.sources.push({sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,observed_at:now(),publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null});
+      work.sources.push({sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,observed_at:capturedAt,accession:source.accession,publication_clock:binding?.publication_clock,publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null});
       observeFinancialContext(doc,source);
+      if(binding&&source.form==='8-K'){
+        const comparison=earningsReleaseComparison(doc.bytes.toString('utf8'),{cik,form:source.form,filed:source.filed,
+          url:source.url,accession:source.accession,sha256:doc.sha256,...binding});
+        if(comparison&&!work.financial_context.some(r=>r.sha256===doc.sha256&&r.kind===comparison.kind))work.financial_context.push(comparison);
+      }
       const disclosureGap=financialDisclosureGap(doc.bytes,{...source,sha256:doc.sha256},now());if(disclosureGap){work.disclosure_gaps||=[];if(!work.disclosure_gaps.some(g=>g.source_sha256===disclosureGap.source_sha256))work.disclosure_gaps.push(disclosureGap);}
-      const parsedKey='financials/parsed/'+doc.sha256+'-'+cik+'-'+PARSER_HASH+'.json';let parsed=await read(env,parsedKey);
-      const meta={...source,cik,company:name,issuer_names:(sub.formerNames||[]).map(r=>r.name).filter(n=>typeof n==='string'),require_table_identity:true,require_company_identity:source.form==='IR_RELEASE'||doc.bytes.subarray(0,5).toString()==='%PDF-',currency_hint:currency,source_url:source.url,source_sha256:doc.sha256,observed_at:now()};
+      const parsedKey='financials/parsed/'+doc.sha256+'-'+cik+'-'+PARSER_HASH+'-'+hash(JSON.stringify([source.published_at,capturedAt,binding?.publication_clock])).slice(0,24)+'.json';let parsed=await read(env,parsedKey);
+      const meta={...source,cik,company:name,issuer_names:(sub.formerNames||[]).map(r=>r.name).filter(n=>typeof n==='string'),require_table_identity:true,require_company_identity:source.form==='IR_RELEASE'||doc.bytes.subarray(0,5).toString()==='%PDF-',currency_hint:currency,source_url:source.url,source_sha256:doc.sha256,observed_at:capturedAt};
       if(!parsed){parsed=await extract(doc.bytes,meta);await put(env,parsedKey,parsed);}
       // PDF exhibits may be separate files in the same SEC accession. Keep the
-      // parent's CIK and disclosure clock; never follow an arbitrary document URL.
+      // parent's identity. Each exhibit must establish its own capture and acceptance.
       if(source.accession){for(const m of doc.bytes.toString('utf8').matchAll(/<FILENAME>\s*([^\s<>]+\.pdf)\b/gi)){
         if(!/^[a-zA-Z0-9._-]+\.pdf$/i.test(m[1]))continue;const url=new URL(m[1],source.url).href;
-        if(!reports.some(r=>r.url===url)){const attachment={...source,url,source_sha256:undefined,form:'EX-99.PDF',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}
+        if(!reports.some(r=>r.url===url)){const attachment={...source,url,source_sha256:undefined,captured_at:undefined,form:'EX-99.PDF',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}
       }}
       work.facts.push(...parsed.facts);work.candidates.push(...parsed.candidates.map(r=>({...r,source_sha256:doc.sha256,source_url:source.url})));work.issues.push(...parsed.issues.map(r=>({...r,source_sha256:doc.sha256})));work.processed[source.url]={sha256:doc.sha256,at:now()};delete work.errors[source.url];
     }catch(e){const cooldown=isSourceCooldown(e),attempt=(work.errors[source.url]?.attempts||0)+(cooldown?0:1);work.errors[source.url]={attempts:attempt,next_attempt:Math.max(Number(e.retryAt)||0,Date.now()+Math.min(86400000,60000*2**Math.min(attempt,10))),terminal:!cooldown&&(e.status===404||attempt>=3),reason:e.message};work.issues.push({source_url:source.url,reason:e.message,at:now()});if(cooldown)break;}

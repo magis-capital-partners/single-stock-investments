@@ -4,7 +4,7 @@ import zlib
 
 from .safety import SafetyError
 
-OPERATIONS_FRESH_SECONDS = 240
+OPERATIONS_FRESH_SECONDS = 120
 MAX_OPERATIONS_BYTES = 16_000_000
 
 

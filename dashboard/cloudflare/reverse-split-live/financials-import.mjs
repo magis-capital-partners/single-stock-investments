@@ -9,7 +9,7 @@ const read=async(env,key,signal,urgent=false)=>{const o=await env.EVIDENCE.get(k
 const validCik=cik=>/^\d{1,10}$/.test(String(cik));
 const cacheKey=cik=>'financial_score_cache:'+cik;
 const filingKey=cik=>'financial_material_filing:'+cik;
-export const FINANCIAL_EVIDENCE_REVISION='primary_source_reconciliation.2026-11-11.v1';
+export const FINANCIAL_EVIDENCE_REVISION='primary_source_reconciliation.2026-12-11.v1';
 const cacheOptions={schema:FINANCIAL_VERSION,revision:FINANCIAL_EVIDENCE_REVISION};
 const usableCache=(env,cik,saved,cutoff)=>usableFinancialScore(saved,cutoff,env.financialMaterialFilings.get(cik),cacheOptions);
 const accessionFromURL=url=>/\/(\d{10}-\d{2}-\d{6})\.(?:txt|html?)$/.exec(url||'')?.[1]||
@@ -77,9 +77,19 @@ export function installFinancialImport(env){
   env.pendingFinancialDisclosure=(cik,cutoff)=>
     unincorporatedFinancialFiling(env.financialScoreCache.get(cik),cutoff,env.financialMaterialFilings.get(cik));
   env.cacheFinancialFallback=async(cik,score,at,capturedAt)=>{
-    const saved=await rememberScore(env,cik,score,at,capturedAt);
-    const newer=unincorporatedFinancialFiling(saved,at,env.financialMaterialFilings.get(cik));
+    const current=env.financialScoreCache.get(cik);
+    const material=env.financialMaterialFilings.get(cik);
+    // A date-only API refresh must not replace a newly normalized primary
+    // statement while a separate material disclosure is being reconciled.
+    const keepPrimary=current?.score?.source_profile_version&&current.computed_at<=at&&
+      unincorporatedFinancialFiling(current,at,material)&&
+      (current.score.issuer_statement_shadow||current.score.period>score.period);
+    const saved=keepPrimary?current:await rememberScore(env,cik,score,at,capturedAt);
+    score=saved.score;
+    const newer=unincorporatedFinancialFiling(saved,at,material);
     if(newer)return {...score,score:null,status:'financial_disclosure_pending',pending_financial_filing:newer,
+      ...(score.source_profile_version?{financial_disclosure_shadow:{period:score.period,score:score.score,
+        source_profile_version:score.source_profile_version,accessions:saved.accessions,shadow_only:true}}:{}),
       issuer_financials:{...score.issuer_financials,score:null,status:'financial_disclosure_pending'},
       pre_revenue_shadow:{...score.pre_revenue_shadow,score:null,status:'financial_disclosure_pending'}};
     return usableCache(env,cik,saved,at)||score;
@@ -90,22 +100,51 @@ export function installFinancialImport(env){
     if(env.financialLoads.has(cik)){let timer;try{return await Promise.race([env.financialLoads.get(cik),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),maximumMs);})]);}finally{clearTimeout(timer);}}
     const signal=AbortSignal.timeout(maximumMs),task=(async()=>{
       if(await loadEnhanced(env,cik,{signal,urgent:true})&&env.scoreFinancialProfile(cik,new Date().toISOString()))return true;
+      if(env.financialProfiles.has(cik)&&env.pendingFinancialDisclosure(cik,new Date().toISOString()))return false;
       const prepared=await loadPreparedFinancial(env,cik,{signal});if(!prepared)return false;
       const at=new Date().toISOString();
       return Boolean(usableCache(env,cik,await rememberScore(env,cik,prepared,at),at));
     })().finally(()=>env.financialLoads.delete(cik));env.financialLoads.set(cik,task);return task;
   };
-  env.onFinancialDisclosure=async disclosure=>{
+  const writing=new Map();
+  env.onFinancialDisclosure=disclosure=>{
+    const cik=String(disclosure.cik);
+    const next=(writing.get(cik)||Promise.resolve()).catch(()=>{}).then(()=>saveDisclosure(disclosure));
+    writing.set(cik,next);
+    return next.finally(()=>{if(writing.get(cik)===next)writing.delete(cik);});
+  };
+  async function saveDisclosure(disclosure){
     const cik=String(disclosure.cik),at=new Date().toISOString();
     if(disclosure.changes_financial_statements===true&&validCik(cik)&&/^\d{10}-\d{2}-\d{6}$/.test(disclosure.accession||'')&&Number.isFinite(Date.parse(disclosure.published_at))){
       const old=env.financialMaterialFilings.get(cik);
       if(!old||Date.parse(disclosure.published_at)>Date.parse(old.published_at)){
-        const filing={cik,accession:disclosure.accession,published_at:disclosure.published_at,observed_at:at};
+        const filing={cik,accession:disclosure.accession,published_at:disclosure.published_at,observed_at:disclosure.captured_at||at};
         env.financialMaterialFilings.set(cik,filing);
-        await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(filingKey(cik),JSON.stringify(filing),at).run();
       }
+      // Keep blocking the cached score in memory if storage fails. A retried
+      // disclosure must persist the newest watermark before acknowledging it.
+      const latest=env.financialMaterialFilings.get(cik);
+      await env.DB.prepare(`INSERT INTO rs_state VALUES(?,?,?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
+        WHERE julianday(json_extract(excluded.value,'$.published_at')) >
+              julianday(json_extract(rs_state.value,'$.published_at'))`).bind(filingKey(cik),JSON.stringify(latest),at).run();
     }
-    await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind('financial_need:'+disclosure.cik,JSON.stringify(disclosure),new Date().toISOString()).run();
+    const key='financial_need:'+cik;
+    const previous=(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first())?.value;
+    const existing=previous?JSON.parse(previous):null;
+    if(existing?.changes_financial_statements&&existing.filed>disclosure.filed)return;
+    let request=disclosure;
+    if(disclosure.changes_financial_statements&&disclosure.source_sha256){
+      // Retain both the periodic and the earnings release when they arrive out of order.
+      const sources=(existing?.sources||[existing]).filter(s=>s?.changes_financial_statements&&
+        s.filed===disclosure.filed&&s.source_sha256!==disclosure.source_sha256);
+      sources.push(disclosure);
+      sources.sort((a,b)=>Number(/^(10-|20-F|40-F)/.test(b.form))-Number(/^(10-|20-F|40-F)/.test(a.form))||
+        b.published_at.localeCompare(a.published_at));
+      request={...sources[0],sources:sources.slice(0,8),
+        observed_at:sources.map(s=>s.observed_at||s.captured_at||s.first_seen_at).filter(Boolean).sort().at(-1)};
+    }else if(existing?.changes_financial_statements)return;
+    await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,JSON.stringify(request),at).run();
   };
 }
 export async function importFinancialProfiles(env,{maximum=12}={}){

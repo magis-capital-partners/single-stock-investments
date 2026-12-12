@@ -10,7 +10,7 @@ The pilot uses the pinned live account ending in 5366 and the registered client 
 | --- | --- | --- |
 | Pilot status | Dated report, arm state, notional cap, count of recent announcements, live order count and short shares | Masked NY4 configuration and read-only SQLite journal |
 | Entry checks | Feed freshness, current reviewed identities and borrow rows, verified halt and short-sale restriction clearance, shared-account safeguards and arm status | NY4's local operations receipt, evidence file, configuration and guard paths |
-| Feed timing | Saved state, upload completion, NY4 receipt and observation. The stacked bar divides age between those steps and shows the live 240-second limit | Box R publication receipt and NY4 downloader metadata |
+| Feed timing | Saved state, upload completion, NY4 receipt and observation. The stacked bar divides age between those steps and shows the live 120-second limit | Box R publication receipt and NY4 downloader metadata |
 | Announcements | Detected names, publication, first receipt, first analysis, deadline, score and pilot outcome | Box R's saved research and NY4's local gates at the report time |
 | Live ticket | Refusals, submission, cancellation request, cover trigger and final broker position. Open orders and fills carry the RS ticket reference | Owned ticket journal on NY4 |
 | Paper sessions | The existing paper order, fill, position and P&L view, expandable on demand | Existing authorized paper snapshot feed |

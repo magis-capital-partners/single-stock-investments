@@ -13,7 +13,7 @@ const waiting=new Map(),encoder=new TextEncoder();let sequence=0;
 function send(object,receipt,core=false,urgent=false){
   const value=object.key==='operations.json'?{...object.value,state_at:receipt.at}:object.value;
   const bytes=encoder.encode(JSON.stringify(value)),digest=createHash('sha256').update(bytes).digest('hex'),id=++sequence;
-  return new Promise(resolve=>{waiting.set(id,resolve);parentPort.postMessage({type:'object',id,key:object.key,bytes:bytes.buffer,digest,core,urgent,stateAt:receipt.at,generatedAt:value?.generated_at},[bytes.buffer]);});
+  return new Promise(resolve=>{waiting.set(id,resolve);parentPort.postMessage({type:'object',id,key:object.key,bytes:bytes.buffer,digest,core,urgent,renderMs:object.renderMs,stateAt:receipt.at,generatedAt:value?.generated_at},[bytes.buffer]);});
 }
 async function run(message){
   const file=join(workerData.dir,'snapshot.sqlite');let db,raw;
@@ -26,8 +26,9 @@ async function run(message){
     // Without a separate refresher, hand off operations before dashboard
     // pages. Otherwise compute only the dashboard's compact operations view.
     const receipt=message.receipt, publishOperations=message.publishOperations!==false;
+    const renderStarted=performance.now();
     const operations=operationalEvidence(db,undefined,{includeCandidates:publishOperations});
-    if(publishOperations)await send({key:'operations.json',value:operations},receipt,true,true);
+    if(publishOperations)await send({key:'operations.json',value:operations,renderMs:Math.round(performance.now()-renderStarted)},receipt,true,true);
     const snapshot=captureReadSnapshot(db,{operations});
     for(let i=0;i<snapshot.objects.length;i++){
       const object=snapshot.objects[i];snapshot.objects[i]=null;
