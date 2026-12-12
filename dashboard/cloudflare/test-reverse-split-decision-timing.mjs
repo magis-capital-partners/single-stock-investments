@@ -34,12 +34,15 @@ test('OPNW conflict at the open stays blocked after an overnight passing rescore
  assert.equal(openingResearch(db,conflict,'2026-12-03T14:30:00Z'),null);
  assert.equal(openingResearch(db,opnw,'2026-12-04T05:12:12Z'),null);
 
- const verified={...opnw,id:'verified-control'};
- insert.run('verified',verified.id,'2026-12-03T14:29:59Z',POLICY.id,JSON.stringify(verified));
- assert.deepEqual(openingResearch(db,verified,'2026-12-03T14:30:01Z'),{
-  decision_id:'verified',completed_at:'2026-12-03T14:29:59Z',source_sha256s:[source.sha256],
- });
- assert.equal(openingResearch(db,{...verified,ratio:20},'2026-12-03T14:30:01Z'),null);
- insert.run('withdrawn',verified.id,'2026-12-03T14:29:59.990Z',POLICY.id,JSON.stringify({...conflict,id:verified.id}));
- assert.equal(openingResearch(db,verified,'2026-12-03T14:30:01Z'),null);
+ for(const day of ['2026-12-03','2026-12-04']){
+  const verified={...opnw,id:'verified-control:'+day,published_at:day+'T13:00:00Z',first_seen_at:day+'T13:01:31.670Z'};
+  const beforeOpen=day+'T14:29:59Z',afterOpen=day+'T14:30:01Z';
+  insert.run('verified:'+day,verified.id,beforeOpen,POLICY.id,JSON.stringify(verified));
+  assert.deepEqual(openingResearch(db,verified,afterOpen),{
+   decision_id:'verified:'+day,completed_at:beforeOpen,source_sha256s:[source.sha256],
+  });
+  assert.equal(openingResearch(db,{...verified,ratio:20},afterOpen),null);
+  insert.run('withdrawn:'+day,verified.id,day+'T14:29:59.990Z',POLICY.id,JSON.stringify({...conflict,id:verified.id}));
+  assert.equal(openingResearch(db,verified,afterOpen),null);
+ }
 });

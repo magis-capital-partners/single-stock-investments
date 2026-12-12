@@ -7,13 +7,14 @@ from pathlib import Path
 import urllib.request
 import urllib.parse
 
+from .operations_payload import MAX_OPERATIONS_BYTES, OPERATIONS_FRESH_SECONDS, decode_operations
 from .safety import SafetyError, fresh, integer, number, timestamp
 from .sec_split_terms import SEC_TERMS_BASIS, verified_sec_terms
 
 
 def read_json(path):
     data = Path(path).read_bytes()
-    if len(data) > 16_000_000:
+    if len(data) > MAX_OPERATIONS_BYTES:
         raise SafetyError("snapshot exceeds input limit")
     return json.loads(data)
 
@@ -41,20 +42,18 @@ def read_https(url, token):
 
     request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
     with urllib.request.build_opener(NoRedirect).open(request, timeout=10) as response:
-        data = response.read(16_000_001)
-    if len(data) > 16_000_000:
-        raise SafetyError("snapshot exceeds input limit")
-    return json.loads(data)
+        data = response.read(MAX_OPERATIONS_BYTES + 1)
+    return json.loads(decode_operations(data))
 
 
-def require_fresh_operations(operations, now):
+def require_fresh_operations(operations, now, *, max_age_seconds=OPERATIONS_FRESH_SECONDS):
     """A recent report cannot make old saved research state fresh."""
-    fresh(operations.get("generated_at"), now, 120)
+    fresh(operations.get("generated_at"), now, max_age_seconds)
     # Legacy snapshots were evaluated at capture and carry a single clock.
     # New publications name their committed state separately; explicit null or
     # invalid state clocks must fail rather than fall back to the report time.
     if "state_at" in operations:
-        fresh(operations["state_at"], now, 120)
+        fresh(operations["state_at"], now, max_age_seconds)
 
 
 def candidate_proposal(candidate, evidence, generated_at, now):

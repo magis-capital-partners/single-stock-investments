@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import json
+import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
-from _system.trading.rs_paper_executor import pilot_telemetry as telemetry
+from _system.trading.rs_paper_executor import pilot_status, pilot_telemetry as telemetry, watchdog
 
 
 def sample(now):
@@ -68,6 +70,42 @@ def test_slack_transition_uses_only_redacted_text_and_deduplicates(tmp_path):
         telemetry.notify_slack(report, webhook, tmp_path / "last", opener=MemorySlack())
     assert calls == [{"text": "RS pilot needs attention. The NY4 watchdog flagged the local journal."}]
 
+@pytest.mark.parametrize("existing_state", [False, True])
+def test_slack_arm_alert_does_not_repeat_after_feed_recovers(tmp_path, existing_state):
+    start = datetime(2026, 12, 11, 14, 35, tzinfo=timezone.utc)
+    webhook = "https://hooks.slack.com/services/TTEST/BTEST/synthetic"
+    path = tmp_path / "last"
+    calls = []
+
+    class MemorySlack:
+        def open(self, request, timeout):
+            calls.append(json.loads(request.data)["text"])
+            return BytesIO(b"ok")
+
+    if existing_state:
+        path.write_text(json.dumps({
+            "day": start.date().isoformat(), "observed_at": start.isoformat(), "sources": {},
+            "last_alert": "RS announcement feed is overdue. Check SSI Execution for the saved and received times.",
+        }))
+
+    def observe(minute, *, armed=True, fresh=True):
+        report = {**sample(start + timedelta(minutes=minute)), "ticket": {},
+                  "armed": armed, "feed": {"fresh": fresh}}
+        telemetry.notify_slack(report, webhook, path, opener=MemorySlack())
+
+    observe(1)
+    observe(2, fresh=False)
+    observe(3, fresh=False)
+    observe(4)
+    observe(5, fresh=False)
+    observe(6)
+    assert calls.count(telemetry.ARMED_ALERT) == (0 if existing_state else 1)
+    assert sum("feed is overdue" in message for message in calls) == 2
+    observe(7, armed=False)
+    observe(8)
+    assert calls.count(telemetry.ARMED_ALERT) == (1 if existing_state else 2)
+
+
 def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_path):
     start = datetime(2026, 12, 7, 14, 5, tzinfo=timezone.utc)
     webhook = "https://hooks.slack.com/services/TTEST/BTEST/synthetic"
@@ -97,6 +135,52 @@ def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_pa
     for minute in range(16, 19):
         observe(minute, wires)
     assert len(calls) == 3 and "businesswire" in calls[2] and "prnewswire" not in calls[2]
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_sender_uses_the_local_watchdog_ticket_even_when_its_sandbox_cannot_open_wal(tmp_path, monkeypatch, stale):
+    from _system.trading.tests.test_rs_live_guards import live_config, signal
+    from _system.trading.rs_paper_executor.journal import Journal
+    from _system.trading.rs_paper_executor.policy import Policy
+
+    config = live_config(tmp_path, target_notional=10_000, max_name_notional=10_000,
+                         max_gross_notional=10_000, max_names=1)
+    state_path = tmp_path / "state.sqlite"
+    checked = datetime.now(timezone.utc) - timedelta(seconds=90 if stale else 2)
+    journal = Journal(state_path, Policy(**config["policy"]).validate().digest, "RSLIVE|")
+    journal.set("endpoint", {key: config["endpoint"][key] for key in ("account", "client_id", "port")})
+    journal.set("journal_role", "live")
+    journal.intent(signal(conid=1001), "SELL", 25, 10, checked.isoformat())
+    journal.close()
+    status = watchdog.observe(config, state_path, tmp_path / "halt", owner_present=lambda _: True,
+                              now=checked.isoformat())
+
+    def open_wal(*args):
+        raise sqlite3.OperationalError("unable to open database file")
+
+    monkeypatch.setattr(pilot_status, "read_ticket", open_wal)
+    monkeypatch.setattr(pilot_status, "read_json", lambda _: config)
+    monkeypatch.setattr(pilot_status, "read_local", lambda _: ({}, {}))
+    monkeypatch.setattr(pilot_status, "load_if_present",
+                        lambda path: status if str(path).endswith("watchdog.json") else {})
+    sent = []
+
+    def send_to_test_receiver(argv, *, input, **kwargs):
+        sent.append(json.loads(input))
+        return SimpleNamespace(stdout=b"RS report accepted")
+
+    monkeypatch.setattr(telemetry.subprocess, "run", send_to_test_receiver)
+    telemetry.send(force=True)
+
+    [report] = sent
+    assert report["ticket"]["journal_status"] == ("unavailable" if stale else "current")
+    if stale:
+        assert report["ticket"]["shares_short"] is None
+        assert report["ticket"]["orders"] == []
+        assert report["ticket"]["broker_confirmed_flat"] is False
+    else:
+        assert report["ticket"]["orders"][0]["shares"] == 25
+        assert report["watchdog_state"] == "watching_ticket"
 
 
 def test_legacy_candidate_report_only_alerts_for_a_passing_future_action():

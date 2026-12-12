@@ -1,19 +1,22 @@
 """Exercise the actual live CLI with a simulated broker and local files."""
 
 from datetime import timedelta
+import hashlib
 import json
 import sqlite3
 from types import SimpleNamespace
 
 import pytest
 
-from _system.trading.rs_paper_executor import __main__ as cli, pilot, safety
+from _system.trading.rs_paper_executor import __main__ as cli, pilot, protected_state, safety
+from _system.trading.rs_paper_executor.arm import AUTOMATIC_SCHEMA, AUTOMATIC_GATEWAY_RULES
+from _system.trading.rs_paper_executor.book import BookMargin
 from _system.trading.rs_paper_executor.ibkr import LiveIBKR
 from _system.trading.rs_paper_executor.pilot_status import candidate_status, read_ticket
 from _system.trading.rs_paper_executor.pilot_timing import entry_window
 from _system.trading.rs_paper_executor.policy import Calendar, Policy
 from _system.trading.rs_paper_executor import watchdog
-from _system.trading.rs_paper_executor.journal import Journal
+from _system.trading.rs_paper_executor.journal import Journal, acquire_file_lock
 from _system.trading.rs_paper_executor.pilot_telemetry import alert_state
 from _system.trading.tests.test_rs_live_guards import (
     LIVE, NOW, LiveBroker, live_config, no_network, run, signal, spx_file, write_arm,
@@ -76,8 +79,91 @@ class TicketBroker(LiveBroker):
             self.connected = False
 
 
+def test_protected_account_mirror_supplies_current_health_and_book_claims(tmp_path):
+    day = "2026-12-10"
+    now = "2026-12-10T15:00:00-05:00"
+    heartbeat = {
+        "ts": now, "state": "trading", "fill_state": "verified",
+        "connection_health": {
+            "upstream_down": False, "resubscribe_required": False, "farm_degraded": False,
+        },
+    }
+    products = ("spx", "spy", "qqq")
+    snapshot = {
+        "schema": "rs_protected_account.v1", "day": day, "captured_at": now,
+        "heartbeats": {product: heartbeat for product in products},
+        "claims": {
+            product: {"schema": 1, "today": day, "product": product, "ts": now,
+                      "claim": claim, "account_nav": 1_000_000}
+            for product, claim in zip(products, (50_000, 20_000, 10_000))
+        },
+        "tsla_off_session": {"reason": "no_expiry", "previous_session": "2026-12-09"},
+    }
+    mirror = tmp_path / "protected_account.json"
+    mirror.write_text(json.dumps(snapshot))
+
+    pilot.require_protected_health(tmp_path, now)
+    book = BookMargin(tmp_path, tmp_path / "owned", Policy(), 0.5)
+    assert book.others(now, for_entry=True) == ({"spx": 50_000, "spy": 20_000, "qqq": 10_000}, 1_000_000)
+
+    snapshot["claims"]["spx"]["entry_reservation"] = True
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="outstanding entry reservation"):
+        pilot.require_protected_health(tmp_path, now)
+    del snapshot["claims"]["spx"]["entry_reservation"]
+
+    snapshot["heartbeats"]["tsla"] = heartbeat
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="TSLA.*margin"):
+        pilot.require_protected_health(tmp_path, now)
+    del snapshot["heartbeats"]["tsla"]
+
+    del snapshot["claims"]["qqq"]
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="QQQ.*margin"):
+        pilot.require_protected_health(tmp_path, now)
+    with pytest.raises(safety.SafetyError, match="QQQ.*margin"):
+        book.others(now, for_entry=True)
+
+    snapshot["tsla_off_session"] = None
+    mirror.write_text(json.dumps(snapshot))
+    with pytest.raises(safety.SafetyError, match="TSLA"):
+        pilot.require_protected_health(tmp_path, now)
+    with pytest.raises(safety.SafetyError, match="stale"):
+        pilot.require_protected_health(tmp_path, "2026-12-10T15:01:00-05:00")
+
+
+def test_mirror_requires_a_scheduled_tsla_skip_and_verified_zero_delivery(tmp_path):
+    calendar = Calendar()
+    day = "2026-12-10"
+    prior = tmp_path / "tsla" / "2026-12-09"
+    prior.mkdir(parents=True)
+    (prior / "heartbeat.json").write_text(json.dumps({
+        "state": "session_end", "fill_state": "verified", "open_count": 0,
+        "ts": "2026-12-09T16:00:45",
+    }))
+    receipt = prior / "expected_delivery_fixture.json"
+    delivery = {"written_at": "2026-12-09T16:00:43", "shares": {"TSLA": 0}, "possible": {"TSLA": [0, 0]}}
+    receipt.write_text(json.dumps(delivery))
+
+    def verdict(date):
+        return (False, "no_expiry") if date == day else (True, "open")
+
+    now = "2026-12-10T15:00:00-05:00"
+    snapshot = protected_state.capture(tmp_path, now, calendar, verdict)
+    assert snapshot["tsla_off_session"] == {"reason": "no_expiry", "previous_session": "2026-12-09"}
+    assert "tsla" not in snapshot["heartbeats"]
+    assert protected_state.capture(tmp_path, now, calendar, lambda _: (True, "open"))["tsla_off_session"] is None
+    assert protected_state.capture(tmp_path, now, calendar, lambda _: (False, "review_lapsed"))["tsla_off_session"] is None
+
+    delivery["possible"]["TSLA"][0] = 100
+    receipt.write_text(json.dumps(delivery))
+    assert protected_state.capture(tmp_path, now, calendar, verdict)["tsla_off_session"] is None
+
+
 @pytest.fixture
-def ticket(tmp_path, monkeypatch):
+def ticket(tmp_path, monkeypatch, request):
+    session_day = getattr(request, "param", NOW[:10])
     config = live_config(
         tmp_path, target_notional=2500, max_name_notional=2500,
         max_gross_notional=2500, max_names=1,
@@ -87,20 +173,23 @@ def ticket(tmp_path, monkeypatch):
     approval = tmp_path / "rs-live-approved"
     approval.touch()
     monkeypatch.setattr(safety, "LIVE_APPROVAL", approval)
+    lock = tmp_path / "client-60.lock"
+    monkeypatch.setattr(cli, "LIVE_GATEWAY_LOCK", lock)
     broker = TicketBroker()
     monkeypatch.setattr(cli, "LiveIBKR", lambda *args, **kwargs: broker)
     monkeypatch.setattr(pilot, "require_local_ib_listener", lambda port: broker.calls.append("listener"))
+    monkeypatch.setattr(pilot, "require_protected_gateway_listener", lambda *args: None)
 
     root = tmp_path / "book_margin_root"
-    spx_file(root, 1_000_000)
+    spx_file(root, 1_000_000, today=session_day)
     hb = {
-        "ts": "2026-11-18T10:00:00", "state": "trading", "fill_state": "verified",
+        "ts": f"{session_day}T10:00:00", "state": "trading", "fill_state": "verified",
         "connection_health": {
             "upstream_down": False, "resubscribe_required": False, "farm_degraded": False,
         },
     }
     for path in [root, *(root / product for product in ("spy", "qqq", "tsla"))]:
-        day = path / "2026-11-18"
+        day = path / session_day
         day.mkdir(parents=True, exist_ok=True)
         (day / "heartbeat.json").write_text(json.dumps(hb))
 
@@ -118,7 +207,8 @@ def ticket(tmp_path, monkeypatch):
         "identities": {"TEST": {
             "cik": name["cik"], "source_url": "https://example.com", "source_sha256": "b" * 64,
             "action_source_sha256": name["source_sha256"], "at": name["identity_known_at"],
-            "valid_until": "2026-11-19T00:00:00Z", "conid": 1001, "type": "CS",
+            "valid_until": (safety.timestamp(f"{session_day}T00:00:00Z") + timedelta(days=1)).isoformat(),
+            "conid": 1001, "type": "CS",
             "verified": True, "conditions_resolved": True, "currency": "USD",
             "ratio": name["ratio"], "action_day": name["action_day"], "action_id": name["action_id"],
         }},
@@ -127,8 +217,23 @@ def ticket(tmp_path, monkeypatch):
     state = tmp_path / "pilot.sqlite"
     meta = tmp_path / "operations.meta.json"
     meta.write_text(json.dumps({"publish_receipt": {"publication_id": "test"}}))
+    operations_file = tmp_path / "operations.json"
+    monkeypatch.setattr(cli, "NY4_AUTOMATIC_PATHS", {
+        "config": tmp_path / "config.json", "arm_file": tmp_path / "arm_file",
+        "state": state, "operations_file": operations_file, "evidence": tmp_path / "evidence.json",
+        "kill_file": tmp_path / "kill",
+    })
 
-    def launch(*, recover_only=False, ticket_id=name['id']):
+    def publish_generation():
+        body = json.dumps(operations).encode()
+        digest = hashlib.sha256(body).hexdigest()
+        location = f"versions/{digest}.json"
+        (tmp_path / "versions").mkdir(exist_ok=True)
+        (tmp_path / location).write_bytes(body)
+        meta.write_text(json.dumps({"generation_file": location, "sha256": digest,
+                                    "publish_receipt": {"publication_id": "test", "report_sha256": digest}}))
+
+    def launch(*, recover_only=False, ticket_id=name['id'], automatic=False):
         (tmp_path / "evidence.json").write_text(json.dumps(evidence))
         args = ["run", "--once", "--connect-live", "--config", str(tmp_path / "config.json"),
                 "--state", str(state), "--evidence", str(tmp_path / "evidence.json"),
@@ -136,15 +241,17 @@ def ticket(tmp_path, monkeypatch):
         if recover_only:
             args.append("--recover-only")
         else:
-            operations_file = tmp_path / "operations.json"
             operations_file.write_text(json.dumps(operations))
             args.extend(("--operations-file", str(operations_file)))
-            if ticket_id is not None:
+            if automatic:
+                args.append("--automatic-ticket")
+            elif ticket_id is not None:
                 args.extend(("--live-ticket", ticket_id))
         return cli.main(args)
 
     return SimpleNamespace(launch=launch, broker=broker, state=state, meta=meta,
-                           evidence=evidence, operations=operations, root=root)
+                           evidence=evidence, operations=operations, root=root,
+                           publish_generation=publish_generation, gateway_lock=lock)
 
 
 @pytest.mark.parametrize("blocked_by", ["no-name", "ssr", "freshness", "receipt", "spx", "tsla", "reservation"])
@@ -154,7 +261,7 @@ def test_armed_pilot_does_not_even_probe_the_listener_without_local_qualificatio
     elif blocked_by == "ssr":
         ticket.evidence["eligibility"]["1001"] = {**ticket.broker.proof, "ssr": None}
     elif blocked_by == "freshness":
-        ticket.operations["state_at"] = "2026-11-18T14:57:00Z"
+        ticket.operations["state_at"] = (safety.timestamp(NOW) - timedelta(seconds=241)).isoformat()
     elif blocked_by == "receipt":
         ticket.meta.unlink()
     elif blocked_by == "reservation":
@@ -217,6 +324,125 @@ def test_pilot_requires_the_selected_ticket_even_if_another_is_ready(ticket, tic
     assert ticket.broker.sent == []
 
 
+def arm_automatic(ticket, ceiling=10_000, **changes):
+    base = ticket.root.parent
+    config_path = base / "config.json"
+    config = json.loads(config_path.read_text())
+    names = ("target_notional", "max_name_notional", "max_gross_notional")
+    config["policy"].update(dict.fromkeys(names, ceiling))
+    config_path.write_text(json.dumps(config))
+    authorization = {"schema": AUTOMATIC_SCHEMA, "launch_mode": "automatic",
+                     "gateway_rules": AUTOMATIC_GATEWAY_RULES, "max_names": 1,
+                     **dict.fromkeys(names, ceiling), **changes}
+    write_arm(base / "arm_file", Policy(**config["policy"]), **authorization)
+    row = ticket.operations["candidates"][0]
+    row["result"] = "passes_screen"
+    row["checks"]["fundamentals"] = {"state": "pass"}
+    row["financials"]["score"] = 65
+    ticket.publish_generation()
+
+
+def test_automatic_ticket_uses_exact_cap_and_one_attempt_without_an_operator(ticket):
+    arm_automatic(ticket)
+    assert ticket.launch(automatic=True) == 0
+    sell, cover = ticket.broker.sent
+    assert sell["side"] == "SELL" and cover["side"] == "BUY"
+    assert sell["shares"] * ticket.broker.book["ask"] <= 10_000
+    assert cover["shares"] == sell["shares"]
+    assert ticket.broker.calls.count("connect") == 1
+    assert ticket.broker.calls[-1] == "disconnect"
+
+
+def test_automatic_ticket_selects_first_verified_receipt_from_an_unordered_feed(ticket):
+    arm_automatic(ticket)
+    first = ticket.operations["candidates"][0]
+    later = {**first, "id": "sec:later", "cik": "58732", "ticker": "LATER",
+             "first_seen_at": (safety.timestamp(first["first_seen_at"]) + timedelta(seconds=2)).isoformat()}
+    ticket.operations["candidates"].insert(0, later)
+    ticket.evidence["identities"]["LATER"] = {**ticket.evidence["identities"]["TEST"], "cik": "58732", "conid": 1002}
+    for key in ("eligibility", "borrow"):
+        ticket.evidence[key]["1002"] = {**ticket.evidence[key]["1001"], "conid": 1002}
+    ticket.publish_generation()
+    assert ticket.launch(automatic=True) == 0
+    with sqlite3.connect(ticket.state) as database:
+        value = database.execute("SELECT value FROM meta WHERE key='live_pilot_checked:2026-11-18'").fetchone()[0]
+    attempt = json.loads(value)
+    assert attempt["id"] == first["id"] and attempt["launch_mode"] == "automatic"
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+@pytest.mark.parametrize("block", ["supervised-arm", "rule-mismatch", "expired-arm", "after-hours",
+                                  "missing-receipt", "screen", "score", "ssr", "listener", "cap"])
+def test_automatic_ticket_refuses_before_connect(ticket, monkeypatch, block):
+    arm_automatic(ticket, ceiling=10_001 if block == "cap" else 10_000)
+    base = ticket.root.parent
+    if block == "supervised-arm":
+        config = json.loads((base / "config.json").read_text())
+        write_arm(base / "arm_file", Policy(**config["policy"]))
+    elif block == "rule-mismatch":
+        arm_automatic(ticket, gateway_rules="wrong")
+    elif block == "expired-arm":
+        arm_automatic(ticket, valid_until=NOW)
+    elif block == "after-hours":
+        ticket.broker.clock = "2026-11-18T21:00:01Z"
+    elif block == "missing-receipt":
+        ticket.meta.unlink()
+    elif block == "screen":
+        ticket.operations["candidates"][0]["result"] = "needs_review"
+        ticket.publish_generation()
+    elif block == "score":
+        ticket.operations["candidates"][0]["financials"]["score"] = 59
+        ticket.publish_generation()
+    elif block == "ssr":
+        ticket.evidence["eligibility"]["1001"]["ssr"] = True
+    elif block == "listener":
+        def changed_listener(*_):
+            raise safety.SafetyError("local Gateway listener ownership is missing or changed")
+        monkeypatch.setattr(pilot, "require_protected_gateway_listener", changed_listener)
+    assert ticket.launch(automatic=True) == (2 if block == "cap" else 0)
+    assert ticket.broker.calls == []
+    assert ticket.broker.sent == []
+
+
+def test_automatic_and_supervised_share_one_client_lock(ticket):
+    arm_automatic(ticket)
+    with acquire_file_lock(ticket.gateway_lock, "held"):
+        assert ticket.launch(automatic=True) == 2
+    assert ticket.broker.calls == []
+    assert ticket.launch() == 2  # An automatic arm only opens automatic entries.
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+def test_automatic_rechecks_changed_financial_screen_after_margin(ticket, monkeypatch):
+    arm_automatic(ticket)
+
+    async def change_during_preview(conid, shares, price):
+        ticket.operations["candidates"][0]["result"] = "needs_review"
+        ticket.publish_generation()
+        return ticket.broker.preview
+
+    monkeypatch.setattr(ticket.broker, "margin", change_during_preview)
+    assert ticket.launch(automatic=True) == 2
+    assert ticket.broker.calls.count("connect") == 1
+    assert ticket.broker.sent == []
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+def test_automatic_lost_order_ack_uses_the_attempt_and_requires_recovery(ticket):
+    arm_automatic(ticket)
+    ticket.broker.fail_submit = True
+    assert ticket.launch(automatic=True) == 2
+    assert ticket.broker.calls.count("connect") == 1
+    assert [order["side"] for order in ticket.broker.sent] == ["SELL"]
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+    with sqlite3.connect(ticket.state) as database:
+        assert database.execute("SELECT state FROM orders").fetchone()[0] == "uncertain"
+
+
 def test_pilot_checks_strict_ssr_again_before_submitting(ticket, monkeypatch):
     async def after_preview(conid, shares, price):
         ticket.broker.proof = {**ticket.broker.proof, "ssr": None}
@@ -258,9 +484,10 @@ def test_live_regular_ticket_rechecks_automatic_sec_approval_after_margin(ticket
 
 def set_opening_case(ticket, *, now="2026-11-18T14:30:05Z"):
     candidate = ticket.operations["candidates"][0]
-    published = "2026-11-18T13:00:00Z"
-    received = "2026-11-18T13:01:31.670Z"
-    analyzed = "2026-11-18T13:01:58.385Z"
+    day = now[:10]
+    published = f"{day}T13:00:00Z"
+    received = f"{day}T13:01:31.670Z"
+    analyzed = f"{day}T13:01:58.385Z"
     candidate.update(published_at=published, first_seen_at=received, publication_clock="timestamp",
                      analyzed_at=analyzed, effective_date=candidate["action_day"],
                      trading_date=candidate["action_day"], result="passes_screen")
@@ -388,8 +615,33 @@ def test_later_headline_cannot_reset_an_unattempted_window_after_restart(ticket)
     assert ticket.broker.calls == []
 
 
-@pytest.mark.parametrize("day", ["2026-12-04", "2026-12-05", "2026-11-26"])
-def test_friday_weekend_and_holiday_premarket_releases_have_no_window(day):
+@pytest.mark.parametrize("ticket", ["2026-11-20"], indirect=True)
+@pytest.mark.parametrize(("research_time", "sides"), [
+    ("2026-11-20T14:29:59Z", ["SELL", "BUY"]),
+    ("2026-11-20T14:30:00Z", []),
+])
+def test_friday_premarket_automatic_ticket_requires_pre_open_research(ticket, research_time, sides):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    config["policy"].update(premarket_entry_window_seconds=21600, entry_cutoff_et="15:30")
+    config_path.write_text(json.dumps(config))
+    candidate = set_opening_case(ticket, now="2026-11-20T15:50:00Z")
+    candidate["opening_research"]["completed_at"] = research_time
+    arm_automatic(ticket)
+
+    assert ticket.launch(automatic=True) == 0
+    assert [order["side"] for order in ticket.broker.sent] == sides
+    assert ticket.broker.calls.count("connect") == int(bool(sides))
+    if sides:
+        short, cover = ticket.broker.sent
+        assert short["shares"] * ticket.broker.book["ask"] <= 10_000
+        assert cover["shares"] == short["shares"]
+        assert ticket.broker.calls[-1] == "disconnect"
+        assert read_ticket(ticket.state, "2026-11-20")["broker_confirmed_flat"]
+
+
+@pytest.mark.parametrize("day", ["2026-12-05", "2026-11-26"])
+def test_weekend_and_holiday_premarket_releases_have_no_window(day):
     candidate = {"published_at": f"{day}T13:00:00Z", "first_seen_at": f"{day}T13:01:00Z",
                  "publication_clock": "timestamp"}
     with pytest.raises(safety.SafetyError):

@@ -2,20 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter,openCheckpoint} from './reverse-split-live/checkpoint.mjs';
 import {operationsChannel,operationsRefresher,operationsRefreshSettings,OPERATIONS_KEY,OPERATIONS_STAGING_KEY} from './reverse-split-live/operations-publication.mjs';
 import {watchCollector} from './reverse-split-live/watch.mjs';
 import {enqueue} from './reverse-split-live/worker.mjs';
 
-const decode=bytes=>JSON.parse(new TextDecoder().decode(bytes));
+const decode=bytes=>JSON.parse(new TextDecoder().decode(bytes[0]===0x1f&&bytes[1]===0x8b?gunzipSync(bytes):bytes));
 const iso=ms=>new Date(ms).toISOString();
 function markerDB(t){const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE rs_state(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL)');t.after(()=>db.close());return db;}
 function storage(t){
   const remote=new DatabaseSync(':memory:');remote.exec('CREATE TABLE rs_state(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL)');t.after(()=>remote.close());
   const adapter=localAdapter(remote),objects=new Map(),puts=[],counter={remote:0};
   const env={pending:[],controlDB:{prepare:sql=>{counter.remote++;return adapter.prepare(sql);},batch:async rows=>{counter.remote++;return adapter.batch(rows);}},
-    EVIDENCE:{put:async(key,bytes,options={})=>{const copy=new Uint8Array(bytes);objects.set(key,copy);puts.push({key,urgent:options.urgent===true,bytes:copy});},get:async key=>objects.has(key)?{arrayBuffer:async()=>objects.get(key).slice().buffer}:null}};
+    EVIDENCE:{put:async(key,bytes,options={})=>{const copy=new Uint8Array(bytes);objects.set(key,copy);puts.push({key,urgent:options.urgent===true,bytes:copy,contentType:options.httpMetadata?.contentType});},get:async key=>objects.has(key)?{arrayBuffer:async()=>objects.get(key).slice().buffer,httpMetadata:{contentType:puts.findLast(p=>p.key===key)?.contentType}}:null}};
   return {env,objects,puts,counter};
 }
 const operationPuts=puts=>puts.filter(p=>p.key===OPERATIONS_KEY).map(p=>({...decode(p.bytes),urgent:p.urgent}));
@@ -268,14 +269,14 @@ async function addEvent(env,id,firstSeen){
 }
 
 test('refresh interval defaults to 30 s, is configurable, and 0 disables it',()=>{
-  assert.deepEqual(operationsRefreshSettings({}),{intervalMs:30000,maxStateAgeMs:120000});
+  assert.deepEqual(operationsRefreshSettings({}),{intervalMs:30000,maxStateAgeMs:240000});
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'15'}).intervalMs,15000);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'0'}).intervalMs,0);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'1'}).intervalMs,5000);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'500'}).intervalMs,110000);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'soon'}).intervalMs,30000);
-  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'240'}).maxStateAgeMs,120000);
-  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'0'}).maxStateAgeMs,120000);
+  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'300'}).maxStateAgeMs,240000);
+  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'0'}).maxStateAgeMs,240000);
 });
 
 test('the operations channel never regresses state, skips unchanged content and asserts the lease before a put',async t=>{
@@ -324,7 +325,7 @@ test('a timed-out final operations upload retries the exact report after its rec
 test('a final operations upload timeout without enough freshness budget is left for the next report', async t => {
   const {env, objects} = storage(t);
   const state = Date.parse('2026-11-24T14:30:00Z');
-  let clock = state + 95000;
+  let clock = state + 215000;
   let attempts = 0;
   const put = env.EVIDENCE.put;
   env.EVIDENCE.put = async (key, bytes, options) => {

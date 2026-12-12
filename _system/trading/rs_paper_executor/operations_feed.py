@@ -6,7 +6,7 @@ A separate fetcher process (``operations-fetch``, unit ``rs-live-operations``) h
 polls the one object, and writes into its feed directory:
 
 * ``operations.json``: Box R's bytes, unchanged. The executor still checks the
-  producer's ``generated_at`` against its 120 s rule.
+  producer's ``generated_at`` against its 240 s rule.
 * ``operations.meta.json``: ``source_generated_at``, the producer's clock, and
   ``downloaded_at``, ours. They are kept apart and never merged.
 * ``cadence/<ET day>.jsonl``: one row per NEW ``generated_at``, holding the
@@ -36,15 +36,18 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
+from .operations_payload import (
+    MAX_OPERATIONS_BYTES as MAX_BYTES,
+    OPERATIONS_FRESH_SECONDS as FRESH_SECONDS,
+    decode_operations,
+)
 from .safety import SafetyError, timestamp
 
 BUCKET = "single-stock-reverse-splits-evidence"
 KEY = "collector-dashboard/operations.json"
 ENDPOINT_RE = re.compile(r"^https://([0-9a-f]{32})\.r2\.cloudflarestorage\.com$")
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
-MAX_BYTES = 16_000_000
 RECEIPT_KEY = re.compile(r'^collector-dashboard/operations-receipts/\d{4}-\d{2}-\d{2}/([a-f0-9-]{36})\.json$')
-FRESH_SECONDS = 120  # the executor's rule (inbox.proposals); reported, never changed here
 ENV = ("RS_OPERATIONS_S3_ENDPOINT", "RS_OPERATIONS_ACCESS_KEY_ID",
        "RS_OPERATIONS_SECRET_ACCESS_KEY")
 
@@ -258,7 +261,7 @@ def publication_receipt(source,data,body,now):
     started,completed=timestamp(proof.get('upload_started_at')),timestamp(proof.get('upload_completed_at'))
     guard=proof.get('max_state_age_seconds')
     age=(completed-timestamp(data['state_at'])).total_seconds()
-    if (isinstance(guard,bool) or not isinstance(guard,(int,float)) or not 0<guard<=120
+    if (isinstance(guard,bool) or not isinstance(guard,(int,float)) or not 0<guard<=FRESH_SECONDS
         or completed<started or not -2<=age<=guard
         or (completed-timestamp(now)).total_seconds()>2):
         raise SafetyError('publication receipt age guard or clocks invalid')
@@ -277,6 +280,7 @@ def fetch_once(source, directory, now, *, clock=None):
         _status(directory, now, last_success_at=received, last_error=None, changed=False)
         _event(directory,received,event='fetch',request_started_at=now,received_at=received,http_status=304,changed=False)
         return {"changed": False, "source_generated_at": meta.get("source_generated_at")}
+    body = decode_operations(body)
     data = json.loads(body)
     generated = data.get("generated_at") if isinstance(data, dict) else None
     timestamp(generated)  # a snapshot without a producer clock is never published
@@ -434,7 +438,8 @@ def cadence_report(directory, day):
         "interval_seconds": {"median": pct(gaps, 0.5), "p90": pct(gaps, 0.9),
                              "max": gaps[-1] if gaps else None},
         "share_within_30s": (sum(g <= 30 for g in gaps) / len(gaps)) if gaps else None,
-        "share_within_120s": (sum(g <= FRESH_SECONDS for g in gaps) / len(gaps)) if gaps else None,
+        "share_within_120s": (sum(g <= 120 for g in gaps) / len(gaps)) if gaps else None,
+        "share_within_240s": (sum(g <= FRESH_SECONDS for g in gaps) / len(gaps)) if gaps else None,
         "download_lag_seconds": {"median": pct(lags, 0.5), "max": lags[-1] if lags else None},
         "note": "Intervals are between the producer's own generated_at clocks; the fetcher "
                 "polls every few seconds, so a publication shorter than the poll can be missed.",

@@ -9,7 +9,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {sha} from './worker.mjs';
 import {captureReadSnapshot,publishReadSnapshot} from './snapshot-publish.mjs';
 import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,MAX_CHECKPOINT_FILE_BYTES,MAX_STORED_CHECKPOINT_BYTES,assembleCheckpoint,createCheckpointCompressor,encodeCheckpointDelta,restoreCheckpoint,restoreCheckpointDelta,restoreDeltaCheckpointFile,restoreFullCheckpointFile,supportsCheckpointDelta} from './checkpoint-codec.mjs';
-import {operationsChannel,OPERATIONS_KEY} from './operations-publication.mjs';
+import {operationsChannel} from './operations-publication.mjs';
+import {OPERATIONS_KEY, readOperationsObject} from './operations-wire.mjs';
 import {publishCheckpointSnapshot} from './snapshot-background.mjs';
 import {captureWorkingCopy,FEED_STATE_KEY,openWorkingCopy} from './working-checkpoint.mjs';
 const GENERATION_KEY=/^collector-state\/checkpoints\/([a-f0-9]{64})-([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.sqlite(\.gz)?$/;
@@ -166,7 +167,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     if(workingDirectory){
       workingCopy=await openWorkingCopy(workingDirectory,receipt,{restore,initialize,getFeed:async()=>{
         const object=await env.EVIDENCE.get(OPERATIONS_KEY,{signal:AbortSignal.timeout(8000),urgent:true});
-        return object?JSON.parse(new TextDecoder().decode(await object.arrayBuffer())):null;
+        return readOperationsObject(object);
       }});
       ({db,path:file}=workingCopy);
     }else{
@@ -284,7 +285,10 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       await commitPointer(next,at);
     }catch(error){
       if((next.part_bytes||indexBytes)&&!uploadCompleted&&env.EVIDENCE.delete)for(const uploadedKey of uploaded)pruneCheckpoint(uploadedKey);
-      operations.record({event:'checkpoint_failed',at:new Date().toISOString(),state_at:at,generation,phase:uploadCompleted?'pointer':'upload',error_type:error.name,upload_started_at:new Date(uploadStarted).toISOString(),upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),transfer_timeout_ms:transferTimeoutMs,stored_bytes:body.length,storage_format:storageFormat});
+      operations.record({event:'checkpoint_failed',at:new Date().toISOString(),state_at:at,generation,phase:uploadCompleted?'pointer':'upload',error_type:error.name,upload_started_at:new Date(uploadStarted).toISOString(),upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),
+        transfer_timeout_ms:transferTimeoutMs,capture_ms:captureMs,compression_ms:compressionCompleted-preparationStarted,
+        hash_and_key_ms:preparationStarted-hashStarted+uploadStarted-compressionCompleted,
+        stored_bytes:body.length,storage_format:storageFormat});
       throw error;
     }
     if(!delta&&writeDeltas)fullBase=encoded?.blocks?{receipt:previousReceipt(next),digests:encoded.blocks.map(block=>block.digest)}:null;

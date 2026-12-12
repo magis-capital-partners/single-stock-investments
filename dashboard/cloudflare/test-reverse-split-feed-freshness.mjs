@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, readFileSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {gunzipSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 
@@ -28,7 +29,7 @@ test('operations remain fresh while the collector waits between full checkpoints
       const copy = new Uint8Array(bytes);
       objects.set(key, copy);
       if (key === 'collector-dashboard/operations.json') {
-        const snapshot = JSON.parse(new TextDecoder().decode(copy));
+        const snapshot = JSON.parse(gunzipSync(copy));
         lastGenerated = Date.parse(snapshot.generated_at);
         lastState = Date.parse(snapshot.state_at || snapshot.generated_at);
         generated.push(lastGenerated);
@@ -45,6 +46,12 @@ test('operations remain fresh while the collector waits between full checkpoints
     operations: {intervalMs: 500, maxStateAgeMs: 2000},
     shouldStop: () => stopped,
     sleep: async () => {
+      // Start measuring steady-state freshness once the checkpoint worker is ready.
+      const startupDeadline = Date.now() + 6000;
+      while (lastGenerated === null && Date.now() < startupDeadline) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      assert.notEqual(lastGenerated, null, 'the first operation report must publish');
       for (let i = 0; i < 9; i++) {
         await new Promise(resolve => setTimeout(resolve, 400));
         if (lastGenerated !== null) ages.push(Date.now() - lastGenerated);
@@ -86,7 +93,7 @@ test('the Box R watch loop keeps advancing state when its archive is blocked', {
           throw new Error('Injected full archive timeout');
         }
         const data=Uint8Array.from(body);objects.set(key,data);
-        if(key==='collector-dashboard/operations.json')reports.push(JSON.parse(new TextDecoder().decode(data)));
+        if(key==='collector-dashboard/operations.json')reports.push(JSON.parse(gunzipSync(data)));
       },
     },
   };
