@@ -13,7 +13,7 @@ export async function onRequestGet(context) {
     const book = await loadPortfolio(context.env, owner);
     const baseCurrency = book?.snapshot?.base_currency || "USD";
     const positions = (book.positions || []).map((row) => {
-      const brokerQty = number(row.quantity_decimal) || 0;
+      const brokerQty = number(row.broker_quantity_decimal ?? row.quantity_decimal) || 0;
       const scopeQty = owner === "all" ? brokerQty : (row.allocations || []).reduce((sum, allocation) => sum + (number(allocation.quantity_decimal) || 0), 0);
       const factor = brokerQty ? scopeQty / brokerQty : 0;
       // null, not 0, when the row cannot be stated in base. A zero would quietly
@@ -25,7 +25,8 @@ export async function onRequestGet(context) {
         sec_type: row.sec_type,
         quantity: scopeQty,
         quantity_unit: ["OPT", "FOP"].includes(String(row.sec_type || "").toUpperCase()) ? "contracts" : "shares",
-        market_value: base == null ? null : base * factor,
+        // Verified Flex values are already summed from this owner's individual lots.
+        market_value: base == null || row.broker_quantity_decimal != null ? base : base * factor,
         native_currency: row.native_currency || row.currency || baseCurrency,
         convertible: base != null,
         factor,

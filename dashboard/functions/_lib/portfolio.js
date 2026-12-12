@@ -545,7 +545,7 @@ export function scopeOwnedPosition(position, owner, ownership) {
   const parts = (ownership?.allocations || []).filter(a => a.conid === position.conid
     && (a.model_code || "") === (position.model_code || "") && a.owner === owner);
   if (!parts.length) throw new TypeError("Missing scoped ownership economics");
-  const scoped = { ...position };
+  const scoped = { ...position, broker_quantity_decimal: position.quantity_decimal };
   for (const field of ["quantity_decimal", "market_value_decimal", "market_value_native_decimal", "market_value_base_decimal",
     "unrealized_pnl_decimal", "unrealized_pnl_base_decimal"]) {
     scoped[field] = parts.some(a => a.position[field] == null) ? null : sumDecimals(parts.map(a => a.position[field]));

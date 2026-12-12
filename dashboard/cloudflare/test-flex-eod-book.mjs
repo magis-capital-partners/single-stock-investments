@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { loadPortfolio, snapshotFreshness, storeAccountSnapshot, validateAccountSnapshot, validateSnapshotOwnership, storeAllocationProjection } from "../functions/_lib/portfolio.js";
 import { onRequestGet as performance } from "../functions/api/v2/portfolio/performance.js";
 import { onRequestGet as risk } from "../functions/api/v2/portfolio/risk.js";
+import { storeStrategySnapshot } from "../functions/_lib/portfolio.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = JSON.parse(readFileSync(join(HERE, "fixtures", "flex_eod_account_snapshot.json"), "utf8"));
@@ -149,6 +150,9 @@ test("Positions and Risk count only Drew's matched short options on a shared con
   await store(env, payload);
   assert.equal((await store(env, original)).duplicate, true);
   assert.equal((await store(env, payload)).duplicate, true);
+  const model = { schema_version: "strategy_snapshot.v1", producer: "ls_risk", source_run_id: "model",
+    as_of: payload.as_of, complete: true, rows: [{ conid: 101, metrics: { delta: 60 } }] };
+  await storeStrategySnapshot(env, model, Buffer.from(JSON.stringify(model)));
   for (const [owner, quantity, value] of [["drew", -2, -20], ["unallocated", -4, -40], ["all", -6, -60]]) {
     const book = await loadPortfolio(env, owner);
     assert.deepEqual(book.positions.map(row => [row.conid, Number(row.quantity_decimal)]), [[101, quantity]]);
@@ -157,6 +161,7 @@ test("Positions and Risk count only Drew's matched short options on a shared con
     const report = await response.json();
     assert.deepEqual(report.concentration.map(row => [row.conid, row.quantity, row.market_value]), [[101, quantity, value]]);
     assert.deepEqual([report.gross_exposure, report.net_exposure], [Math.abs(value), value]);
+    assert.equal(report.linear_sensitivities.delta, -quantity * 10);
   }
 });
 
