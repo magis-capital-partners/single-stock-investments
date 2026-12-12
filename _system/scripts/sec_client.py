@@ -6,8 +6,8 @@ This client targets about 5 requests a second and backs off on 403 and 429.
 """
 from __future__ import annotations
 
-import json
 import gzip
+import json
 import os
 import random
 import time
@@ -29,9 +29,11 @@ def sec_user_agent() -> str:
 
 
 class SecClient:
-    def __init__(self, *, min_interval: float = MIN_INTERVAL_SEC, max_attempts: int = 4) -> None:
+    def __init__(self, *, min_interval: float = MIN_INTERVAL_SEC, max_attempts: int = 4,
+                 user_agent: str | None = None) -> None:
         self.min_interval = min_interval
         self.max_attempts = max_attempts
+        self.user_agent = user_agent
         self._last = 0.0
         self._rate_lock = Lock()
 
@@ -45,7 +47,7 @@ class SecClient:
             self._last = time.monotonic()
 
     def get_bytes(self, url: str, *, accept: str | None = None, timeout: int = 120) -> bytes:
-        headers = {"User-Agent": sec_user_agent(), "Accept-Encoding": "gzip"}
+        headers = {"User-Agent": self.user_agent or sec_user_agent(), "Accept-Encoding": "gzip"}
         if accept:
             headers["Accept"] = accept
         last_error: Exception | None = None

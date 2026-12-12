@@ -223,6 +223,17 @@ SURFACES: list[dict] = [
         "healer": "python _system/scripts/build_special_situations.py",
     },
     {
+        "id": "spac-tracker",
+        "label": "SPAC tracker",
+        "hash": "#/ideas/spac-tracker",
+        "lane": "spac-tracker",
+        "kind": "file",
+        "path": "dashboard/data/spac_tracker.json",
+        "stamp_fields": ["generated_at"],
+        "max_age_hours": 96,
+        "healer": "python -m spac.refresh daily",
+    },
+    {
         "id": "nol",
         "label": "NOL screen",
         "hash": "#/ideas/nol",

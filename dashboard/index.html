@@ -23,6 +23,7 @@
 <link href="workspace-tools.css?v=20261023" rel="stylesheet">
 <link href="aggregates.css?v=20261023" rel="stylesheet">
 <link href="ideas.css?v=20261011-separations" rel="stylesheet">
+<link href="spac-tracker.css" rel="stylesheet">
 <link href="energy-model.css?v=20261015-energy" rel="stylesheet">
 <link href="commodity-resolution.css?v=20261113" rel="stylesheet">
 <link rel="stylesheet" href="btc-model.css?v=20261111-btc2033">
@@ -1875,6 +1876,7 @@
     <a class="view-tab" data-view="watchlist" data-ideas-group="inbox" data-watchlist-route="all" href="#/ideas/all">Inbox</a>
     <a class="view-tab" data-view="watchlist" data-ideas-group="screens" data-watchlist-route="nol" href="#/ideas/nol">Screens</a>
     <a class="view-tab" data-view="situations" href="#/ideas/situations">Special Situations</a>
+    <a class="view-tab" data-view="spac-tracker" href="#/ideas/spac-tracker">SPAC tracker</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="insights-subnav" aria-label="Insights" hidden>
     <a class="view-tab" data-view="insights" href="#/insights/overview">Signals &amp; Synthesis</a>
@@ -1965,6 +1967,10 @@
   <section class="situations-panel" id="situations-panel">
     <div class="loading" id="situations-loading">Loading special situations…</div>
     <div id="situations-content" style="display:none"></div>
+  </section>
+
+  <section class="situations-panel" id="spac-tracker-panel" aria-labelledby="spac-heading">
+    <div class="spac-tracker" id="spac-tracker-content"><h1 id="spac-heading">SPAC tracker</h1><p role="status">Loading tracker…</p></div>
   </section>
 
   <section class="insights-panel" id="insights-panel">
@@ -2059,6 +2065,7 @@
 <script src="reverse-split-execution.js?v=3"></script>
 <script src="reverse-split-strategy.js?v=20261202-pilot"></script>
 <script src="warrant-viz.js"></script>
+<script src="spac-tracker.js"></script>
 <script src="special-situations-viz.js?v=20261018-buyback"></script>
 <script src="buyback-viz.js?v=20261022-radar"></script>
 <script src="separations-viz.js?v=20261011-separations"></script>
@@ -2493,6 +2500,7 @@ function parseRouteFromHashString(hash) {
   if (/^#\/(?:ideas\/)?warrants$/i.test(hash || '')) {
     return { view: 'situations', ticker: null, watchlistSub: null, situationLane: 'warrants', situationFocus: '', situationGatesOpen: true };
   }
+  if (/^#\/ideas\/spac-tracker$/i.test(hash)) return {view: 'spac-tracker', ticker: null, watchlistSub: null};
   const situationsMatch = /^#\/ideas\/situations(?:\/(spinoffs|split-offs|mergers|warrants|restructurings|forced-sellers|buyback-events))?(?:\/([^/?#]+))?$/i.exec(hash || '');
   if (situationsMatch) {
     const slug = (situationsMatch[1] || '').toLowerCase();
@@ -2592,6 +2600,8 @@ function syncRouteHash() {
   } else if (activeView === 'short-alpha') {
     const focusQuery = new URLSearchParams(location.hash.split('?')[1] || '').get('buyback');
     setAppHash(`#/ideas/${activeView}${['backtest','forward','announcement'].includes(shortAlphaSection) ? '/'+shortAlphaSection : ''}${focusQuery ? '?buyback='+encodeURIComponent(focusQuery) : ''}`);
+  } else if (activeView === 'spac-tracker') {
+    setAppHash('#/ideas/spac-tracker');
   } else if (activeView === 'situations') {
     const slug = SITUATION_LANE_SLUG[situationLane] || '';
     const focus = situationFocus ? `/${encodeURIComponent(situationFocus)}` : '';
@@ -2620,6 +2630,10 @@ function applyParsedRouteFromHash() {
   const route = parseRouteFromHash();
   if (!route) return false;
   if (!data) {
+    if (route.view === 'spac-tracker') {
+      setView(route.view, {syncHash: false});
+      return true;
+    }
     if (route.view !== 'reverse-split-strategy' || route.reverseSplitStrategySection !== 'execution') return false;
     reverseSplitStrategySection = 'execution';
     setView(route.view, { syncHash: false });
@@ -4215,7 +4229,7 @@ function setView(view, opts = {}) {
   if(view === 'holdings') Compounders.load().then(()=>{if(activeView==='holdings')renderTable();}).catch(()=>{});
   const parentView = ['reverse-split-strategy', 'spx-0dte', 'letf', 'darwin', 'biotech-quant'].includes(view) ? 'strategies'
     : ['holdings', 'valuation'].includes(view) ? 'research'
-      : ['watchlist', 'short-alpha', 'warrants', 'situations'].includes(view) ? 'ideas'
+      : ['watchlist', 'short-alpha', 'warrants', 'situations', 'spac-tracker'].includes(view) ? 'ideas'
         : ['insights', 'activist'].includes(view) ? 'insights'
           : view === 'risk' ? 'market-risk' : 'portfolio';
   document.querySelectorAll('#view-tabs .view-tab').forEach(b => {
@@ -4249,6 +4263,7 @@ function setView(view, opts = {}) {
   if (warrantsPanel) warrantsPanel.classList.toggle('active', view === 'warrants');
   const situationsPanel = document.getElementById('situations-panel');
   if (situationsPanel) situationsPanel.classList.toggle('active', view === 'situations');
+  document.getElementById('spac-tracker-panel').classList.toggle('active', view === 'spac-tracker');
   const drewPanel = document.getElementById('drew-panel');
   if (drewPanel) drewPanel.classList.toggle('active', view === 'drew');
   const michaelPanel = document.getElementById('michael-panel');
@@ -4262,6 +4277,7 @@ function setView(view, opts = {}) {
   if (view === 'reverse-split-strategy') renderReverseSplitStrategy();
   if (view === 'warrants') renderWarrants();
   if (view === 'situations') renderSituations();
+  if (view === 'spac-tracker') window.SpacTracker?.open(document.getElementById('spac-tracker-content'));
   if (view === 'watchlist') renderWatchlistTab();
   // Lazy-loaded tabs fetch their shards on first open.
   if (view === 'insights') renderInsights();
@@ -6740,7 +6756,8 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', applyRouteFromHash);
 
-if (parseRouteFromHash()?.reverseSplitStrategySection === 'execution') applyRouteFromHash();
+const startupRoute = parseRouteFromHash();
+if (startupRoute?.reverseSplitStrategySection === 'execution' || startupRoute?.view === 'spac-tracker') applyRouteFromHash();
 load().catch(err => {
   const msg = err && err.message ? err.message : String(err);
   document.getElementById('detail').innerHTML = `<div class="loading">Failed to load data/core.json<br><br>${escapeHtml(msg)}</div>`;
