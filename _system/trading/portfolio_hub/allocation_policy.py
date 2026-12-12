@@ -16,6 +16,7 @@ from _system.trading.sleeves.classify_positions import (
     REVERSE_SPLIT_UNVERIFIED,
     RS_SYSTEM,
     classify_position,
+    etf_0dte_owns_lot,
     etf_0dte_root,
     norm_sym,
 )
@@ -221,7 +222,7 @@ def classify_policy_position(
             "secType": row.get("sec_type"),
             "underlying": row.get("underlying"),
             "tradingClass": row.get("trading_class"),
-            "orderRef": row.get("order_ref"),
+            "orderRef": row.get("order_ref") or row.get("orderRef"),
             "quantity": row.get("quantity_decimal", row.get("quantity")),
             "openDateTime": row.get("openDateTime"),
         },
@@ -238,7 +239,8 @@ def classify_policy_position(
             "unallocated", RS_STRATEGY, RS_POLICY_REASONS.get(classification.reason, "reverse_split_symbol_claim"),
             REVERSE_SPLIT,
         )
-    if classification.bucket in ETF_0DTE_POLICY_REASONS:
+    evidence = row.get("_ownership")
+    if etf_0dte_owns_lot(classification, evidence):
         return PolicyAllocation(
             "unallocated", ETF_0DTE_STRATEGY, ETF_0DTE_POLICY_REASONS[classification.bucket], classification.bucket,
         )
@@ -246,8 +248,7 @@ def classify_policy_position(
         return PolicyAllocation("unallocated", "ls_algo", "index_put_hedge", "index_put_hedge")
     if classification.bucket == "spx_0dte":
         return PolicyAllocation("unallocated", "spx_0dte", "spx_option_strategy_exclusion")
-    if row.get("_ownership"):
-        evidence = row["_ownership"]
+    if evidence:
         return PolicyAllocation("unallocated" if evidence["owner"] == "excluded" else evidence["owner"],
                                 evidence["strategy"], evidence["reason"],
                                 REVERSE_SPLIT if evidence["strategy"] == RS_STRATEGY else None)

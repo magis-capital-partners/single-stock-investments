@@ -20,6 +20,7 @@ from _system.trading.portfolio_hub.allocation_policy import (
     load_etf_0dte_expected_delivery,
 )
 from _system.trading.portfolio_hub.ledger import PortfolioLedger
+from _system.trading.sleeves.classify_positions import classify_position
 
 from .test_ledger import snapshot
 
@@ -128,10 +129,8 @@ def test_ls_algos_tsla_shares_become_an_unattributed_lot_in_no_book(ledger, monk
     assert ledger.reconcile_allocations(snapshot_id) == []
 
 
-def test_nvda_and_amzn_options_were_drew_overlays_and_are_now_etf_0dte():
-    # Both roots are ls-algo universe underlyings. Until 2026-11-10 a ref-less
-    # option on either was Drew's letf_option_overlay; it now belongs to no owner.
-    # No book held one at the 2026-08-28 Flex.
+def test_unmatched_nvda_and_amzn_options_stay_etf_0dte():
+    # Both roots are LS universe underlyings. A ticker tag cannot identify an opening lot.
     for root in ("NVDA", "AMZN"):
         got = classify_policy_position(
             {"symbol": root, "local_symbol": f"{root:<6}261113C00200000", "sec_type": "OPT", "underlying": root},
@@ -146,6 +145,24 @@ def test_nvda_and_amzn_options_were_drew_overlays_and_are_now_etf_0dte():
         ls_symbols=LETF | {"MSFT"}, drew_symbols=set(),
     )
     assert (msft.owner, msft.strategy) == ("drew", "letf_option_overlay")
+
+
+@pytest.mark.parametrize(("row_fields", "evidence_fields", "bucket"), [
+    ({"order_ref": "NVDA0DTE|ENTRY|test"}, {}, "etf_0dte"),
+    ({"orderRef": "NVDA0DTE|WATCHDOG|test"}, {}, "etf_0dte"),
+    ({"sec_type": "STK"}, {}, "etf_0dte_delivery_unattributed"),
+    ({}, {"reason": "documented_manual_option_overlay"}, "etf_0dte"),
+    ({}, {"owner": "unallocated", "reason": "mixed_opening_evidence"}, "etf_0dte"),
+    ({}, {"strategy": "single_stock"}, "etf_0dte"),
+])
+def test_only_a_matched_manual_option_lot_overrides_the_root(row_fields, evidence_fields, bucket):
+    evidence = {"owner": "drew", "strategy": "letf_option_overlay",
+                "reason": "broker_matched_opening_order_reference", **evidence_fields}
+    row = {"symbol": "NVDA", "sec_type": "OPT", "quantity_decimal": "-2", "_ownership": evidence, **row_fields}
+    hub = classify_policy_position(row, ls_symbols=LETF, drew_symbols={"NVDA"})
+    sleeve = classify_position(row, blacklist_family=set(), etf_ls_symbols=LETF, drew_symbols={"NVDA"})
+    assert (hub.owner, hub.strategy, hub.bucket) == ("unallocated", "etf_0dte", bucket)
+    assert (sleeve.owner, sleeve.bucket) == (None, bucket)
 
 
 def test_ls_algos_nvda_and_amzn_shares_become_unattributed_lots_in_no_book(ledger, monkeypatch):

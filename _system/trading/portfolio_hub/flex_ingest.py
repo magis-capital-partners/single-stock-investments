@@ -101,13 +101,7 @@ def build_account_snapshot(
     registry = configured_registry(account=account_alias, through=parsed["session_date"])
     snapshot_run = parsed["source_run_id"]
     if registry:
-        # Retrying an evidence version must preserve its snapshot identity.
         parsed["as_of"] = registry.payload["prepared_at"]
-        snapshot_run += "-" + registry.version[:20]
-    if claims_summary:
-        # A previously ingested Flex statement can acquire newer ownership
-        # evidence. Keep retries identical and versions independently auditable.
-        snapshot_run += "-claims-" + digest(claims_summary)[:20]
     rows: list[dict[str, Any]] = []
     untranslated = 0
 
@@ -181,6 +175,11 @@ def build_account_snapshot(
     if registry:
         ownership = {"version": registry.version, "through": registry.payload["through"],
                      "allocations": _owned_allocations(parsed, registry, account_alias, base_currency, claims)}
+        # A policy correction can change allocations for the same statement and
+        # registry. Preserve the old snapshot and give identical retries one ID.
+        snapshot_run += "-" + digest(ownership)[:20]
+    if claims_summary:
+        snapshot_run += "-claims-" + digest(claims_summary)[:20]
     if parsed.get("session_date") is None:
         # Flagged, never papered over: without a readable session date the edge
         # can only judge freshness from ingest time, and says so.

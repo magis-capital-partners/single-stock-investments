@@ -166,6 +166,17 @@ def has_etf_0dte_ref(ref: Any) -> bool:
     return str(ref or "").strip().upper().startswith(ETF_0DTE_REF_PREFIXES)
 
 
+def etf_0dte_owns_lot(classification: Classification, evidence: Mapping[str, Any] | None) -> bool:
+    """Only a matched manual overlay can override the ref-less option root rule."""
+    if classification.reason == "etf_0dte_root" and evidence:
+        return not (
+            evidence.get("owner") == "drew"
+            and evidence.get("strategy") == "letf_option_overlay"
+            and evidence.get("reason") == "broker_matched_opening_order_reference"
+        )
+    return classification.bucket in ETF_0DTE_BUCKETS
+
+
 def has_rs_ref(ref: Any) -> bool:
     """True for an orderRef stamped by the reverse-split executor (RSLIVE|)."""
     return str(ref or "").strip().upper().startswith(RS_REF_PREFIXES)
@@ -376,7 +387,11 @@ def classify_position(
     evidence = pos.get("_ownership")
     # A broker-matched opening ref proves an owner, but never over RS's own
     # stamp or claim: the account nets the two and only RS knows its share.
-    if evidence and classification.bucket not in {"spx_0dte", "index_put_hedge", REVERSE_SPLIT, *ETF_0DTE_BUCKETS}:
+    if (
+        evidence
+        and classification.bucket not in {"spx_0dte", "index_put_hedge", REVERSE_SPLIT}
+        and not etf_0dte_owns_lot(classification, evidence)
+    ):
         if evidence.get("strategy") == REVERSE_SPLIT:
             return Classification(classification.ticker, REVERSE_SPLIT, evidence["reason"], None)
         owner = evidence["owner"]
@@ -438,17 +453,9 @@ def _classify(
             return Classification("XSP", "index_put_hedge", "index_put_hedge", None)
         if index_name in SPX_NAMES or "SPXW" in local:
             return Classification(index_name or "SPX", "spx_0dte", "spxw_option", None)
-        # A ref-less SPY / QQQ / TSLA / NVDA / AMZN option is etf-0dte's.
-        # Positions synced from Flex or the IB API carry no orderRef, so the
-        # root is the only evidence. No other book holds options on these roots
-        # (SPY and QQQ checked 2026-10-27: both sleeve books, ls-algo's XSP-only
-        # bucket 5 and its SPY/QQQ blacklist; TSLA on the 2026-11-05 Flex: none
-        # held; NVDA and AMZN on the 2026-08-28 Flex, the newest this repo has
-        # seen: none held), so the root is not narrowed by expiry. This must run
-        # before the overlay rule: all five are in the LS universe snapshot,
-        # which would otherwise make every etf-0dte contract a Drew overlay. A
-        # row stamped by another system keeps that system's classification, so
-        # an ``ETF_LS|MANUAL|SELLCALL|NVDA`` overlay order stays Drew's.
+        # Positions carry no orderRef. Default these roots to etf-0dte at every
+        # expiry, ahead of the LS universe rule. A Flex lot can still identify
+        # its executed manual overlay through its opening fill.
         if etf_root and not ref:
             return Classification(etf_root, ETF_0DTE, "etf_0dte_root", None)
 

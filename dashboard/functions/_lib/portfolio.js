@@ -220,10 +220,11 @@ export async function storeAccountSnapshot(env, payload, bytes) {
     ));
   }
   const latestAccountRun = `SELECT source_run_id FROM portfolio_source_runs
-    WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1`;
+    WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1`;
   if (ownership) {
     // Record every verified projection. Refresh active allocations in the
     // same transaction only if this snapshot became the latest complete run.
+    // Match loadPortfolio's receipt ordering when a correction shares its as_of.
     const projectionId = `${payload.source_run_id}:ownership`;
     statements.push(
       db.prepare(`DELETE FROM portfolio_allocations WHERE account_alias=? AND (${latestAccountRun})=?`)
