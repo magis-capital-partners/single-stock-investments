@@ -974,6 +974,24 @@ async function check() {
   let err = "";
   try {
     const github = checkGithub();
+    // A tab can span a Pages release. Refresh the build-derived clocks and
+    // reload the matching catalog if the published dashboard changed.
+    if (checked) {
+      try {
+        const latest = await json("catalog.json");
+        if (!latest.jobs || !latest.r) throw Error();
+        D.news = latest.news;
+        D.publicFunds = latest.publicFunds;
+        for (const [key, w] of Object.entries(latest.jobs)) {
+          w.runs = D.jobs[key]?.runs || [];
+        }
+        D.jobs = latest.jobs;
+        D.lanes = latest.lanes;
+      } catch {
+        err =
+          "Catalog unavailable. Showing previous schedules and archive clocks. ";
+      }
+    }
     let registry;
     try {
       registry = await json("../data/feed_status.json");
@@ -981,7 +999,7 @@ async function check() {
         throw Error();
       published = registry.generated_at;
     } catch {
-      err = "Feed registry could not be read. File clocks are unverified.";
+      err += "Feed registry could not be read. File clocks are unverified.";
       registry = {
         surfaces: D.feeds
           .filter(
@@ -990,7 +1008,10 @@ async function check() {
               !["news", "public-funds"].includes(s.id) &&
               !s.id.startsWith("split-feed/"),
           )
-          .map((s) => ({ ...s, error: "Registry unavailable" })),
+          .map((s) => ({
+            ...s,
+            error: s.kind === "api" ? null : "Registry unavailable",
+          })),
       };
     }
     const rows = [
@@ -1027,11 +1048,26 @@ async function check() {
             ? [clock, ...splitSources(doc)]
             : clock;
         } catch (e) {
-          return {
+          const previous = D.feeds.find((s) => s.id === row.id);
+          const failed = {
             ...row,
+            stamp: previous?.stamp || null,
             status: "failed",
-            error: "API check failed · " + e.message,
+            error:
+              "API check failed · " +
+              e.message +
+              (previous?.stamp ? " · last known date" : ""),
           };
+          if (row.id !== "split-monitor") return failed;
+          return [
+            failed,
+            ...D.feeds
+              .filter((s) => s.id.startsWith("split-feed/"))
+              .map((s) => ({
+                ...s,
+                error: "Collector unavailable · last known date",
+              })),
+          ];
         }
       }),
     );

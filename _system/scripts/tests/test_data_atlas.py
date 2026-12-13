@@ -6,6 +6,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_data_atlas as atlas
 
 
+def test_atlas_tab_and_display_contract():
+    dash = atlas.DASH
+    html = (dash / "index.html").read_text(encoding="utf-8")
+    assert 'data-view="atlas" data-parent-view="atlas" href="#/atlas"' in html
+    assert "view === 'atlas' ? 'atlas'" in html
+    display = json.loads((dash / "display-registry.json").read_text(encoding="utf-8"))
+    assert any(view["path"] == "#/atlas" and view["sources"] == ["atlas"] for view in display["views"])
+
+
 def test_build_from_migrations_and_schedules(tmp_path):
     atlas.build(tmp_path)
     data = json.loads((tmp_path / "atlas/catalog.json").read_text(encoding="utf-8"))
