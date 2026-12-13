@@ -69,6 +69,10 @@ _INTAKE = "Nightly intake republishes this surface. This page does not dispatch 
 
 # hash is the operator route. One hash may have several rows.
 SURFACES: list[dict] = [
+    {"id": "atlas", "label": "Data Atlas · registry publication", "hash": "#/atlas",
+     "lane": "deploy", "kind": "file", "path": "dashboard/data/feed_status.json",
+     "stamp_fields": ["generated_at"], "max_age_hours": 54,
+     "healer": "Check the Pages publication and its source registry build."},
     {"id":"buyback-radar","label":"Buyback Radar","hash":"#/research/coverage",
      "lane":"data-pipeline-buyback-radar","kind":"file","data_feed":"buyback_radar",
      "path":"dashboard/data/buyback_manifest.json","stamp_fields":["generated_at"],
@@ -714,7 +718,12 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             exists = True
             status = "api"
         else:
-            doc = load_rel(artifact) if artifact else None
+            # The atlas reads this very registry. Its build time is distinct
+            # from (and never substituted for) the source clocks below.
+            if spec["id"] == "atlas":
+                doc = {"generated_at": moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            else:
+                doc = load_rel(artifact) if artifact else None
             exists = doc is not None
             if exists and resolved.get("embedded_key"):
                 published, actionable = _embedded_counts(
