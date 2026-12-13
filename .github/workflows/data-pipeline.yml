@@ -12,7 +12,7 @@ on:
   # scheduler. Odd minutes keep the same cadence and the same ET windows.
   schedule:
     - cron: "7 3 * * *"     # nightly intake-full
-    - cron: "17 2 * * 1-5"  # weekday technical fear/capitulation refresh
+    - cron: "17 2 * * 2-6"  # Mon–Fri US closes, including Friday on Saturday UTC
     - cron: "11 6 * * *"     # activist scan
     - cron: "23 12 * * 1,2,4,5,6" # light portfolio refresh
     - cron: "23 10 * * 0,3"  # full document harvest twice weekly
@@ -94,7 +94,7 @@ jobs:
             "dispatch:heal-reverse-splits") reverse_splits=true ;;
             "dispatch:heal-activist") activist=true ;;
             "7 3 * * *") intake_full=true ;;
-            "17 2 * * 1-5") technicals=true ;;
+            "17 2 * * 2-6") technicals=true ;;
             "11 6 * * *") activist=true ;;
             "23 12 * * 1,2,4,5,6") downloads=true; download_mode=light ;;
             "23 10 * * 0,3") downloads=true; download_mode=full ;;

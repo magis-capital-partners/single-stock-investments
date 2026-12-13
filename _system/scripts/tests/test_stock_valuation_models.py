@@ -86,6 +86,27 @@ def test_stock_models_are_screening_only_and_never_mutate_capital_fields(tmp_pat
     with pytest.raises(ValueError,match="identity"):
         set_valuation_inputs(tmp_path,{"schema_version":"stock-valuation-inputs.v1","companies":{"WRONG":m}})
 
+def test_verified_shared_schedule_supersedes_an_old_worksheet_but_never_a_quarantine(tmp_path):
+    saved = build(history(series("diluted_eps", 3, "USD/shares")))
+    set_valuation_inputs(tmp_path, {"schema_version": "stock-valuation-inputs.v1", "companies": {"TEST": saved}})
+    forecast = {"ticker": "TEST", "status": "available", "quote": {**QUOTE, "as_of": "2026-12-11"},
+                "reconciliation": {"passed": True}, "market_sync": {"status": "verified"},
+                "required_return_pct": {"base": 12.5}, "calculation_id": "updated",
+                "forward_cashflow_schedule": {c: [{"date": "2028-11-16", "amount_per_share": 100,
+                                                    "proof_node": "exit"}] for c in ("low", "base", "high")}}
+    def worksheet():
+        return model_for_stock(tmp_path, "TEST", {}, history(), {"shared_forecast": forecast})
+    assert worksheet()["method"] == "dated_cashflows"
+    assert worksheet()["inputs"]["discount_rate"] == .125
+    assert worksheet()["inputs"]["entry_date"] == "2026-12-11"
+    assert saved["inputs"]["entry_date"] == "2026-11-18"
+    forecast["reconciliation"]["passed"] = False
+    assert worksheet() == saved
+    forecast["reconciliation"]["passed"] = True
+    saved["invalidate_recorded_model"] = True
+    assert worksheet() == saved
+
+
 def test_valid_dated_issuer_schedule_takes_precedence_and_keeps_future_dates():
     f={"status":"available","model_as_of":"2026-11-16","quote":QUOTE,
        "forward_cashflow_schedule":{c:[{"date":"2027-11-16","amount_per_share":3,"proof_node":"dividend"},{"date":"2028-11-15","amount_per_share":100,"proof_node":"equity_exit"}] for c in ("low","base","high")}}

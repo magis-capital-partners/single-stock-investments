@@ -24,7 +24,7 @@ CALENDARS = {
     'TAI': 'XTAI', 'TWO': 'XTAI', 'KSC': 'XKRX', 'JNB': 'XJSE', 'NZE': 'XNZE',
     'TLV': 'XTAE', 'BSE': 'XBOM', 'NSI': 'XBOM', 'SHH': 'XSHG', 'SHZ': 'XSHG',
     'IST': 'XIST', 'LIS': 'XLIS', 'VIE': 'XWBO', 'ATH': 'ASEX', 'SET': 'XBKK',
-    'MEX': 'XMEX', 'OID': 'XNYS',
+    'MEX': 'XMEX', 'OID': 'XNYS', 'ISE': 'XDUB', 'BUD': 'XBUD',
 }
 
 

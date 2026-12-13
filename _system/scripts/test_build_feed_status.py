@@ -85,7 +85,7 @@ class FixtureTests(unittest.TestCase):
         graph = {
             "lanes": [
                 {"name": "data-pipeline-intake-full", "freshness_hours": 54},
-                {"name": "valuation", "freshness_hours": 56},
+                {"name": "autonomous-compounder-irrs", "freshness_hours": 56},
                 {"name": "deploy", "freshness_hours": 54},
                 {"name": "data-pipeline-technicals", "freshness_hours": 102},
                 {"name": "ls-algo", "freshness_hours": 54},
@@ -108,10 +108,10 @@ class FixtureTests(unittest.TestCase):
         supervisor = {
             "lanes": {
                 "data-pipeline-intake-full": {"stale": True, "persistent": False, "held": None},
-                "valuation": {"stale": False, "persistent": True, "held": None},
+                "autonomous-compounder-irrs": {"stale": False, "persistent": True, "held": None},
             },
             "issues": {
-                "fp": {"state": "open", "lanes": {"valuation": {"fp": "fp"}}},
+                "fp": {"state": "open", "lanes": {"autonomous-compounder-irrs": {"fp": "fp"}}},
             },
         }
         path = self.root / feeds.SUPERVISOR_REL

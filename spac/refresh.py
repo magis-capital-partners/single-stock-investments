@@ -331,6 +331,17 @@ def refresh(args, *, clock=None):
     coverage_preview = not complete or args.limit or args.preview or args.offline
     quote_day = latest if complete or latest != today else session_offset(today, -1)
     cutoff = now if coverage_preview else session_close(today)
+    dashboard_close = getattr(args, "dashboard_close", None)
+    if dashboard_close:
+        if args.limit or args.offline or args.correction or args.preview or args.no_publish:
+            raise ValueError("Dashboard close requires an unrestricted public refresh")
+        if dashboard_close != quote_day or now < session_close(quote_day) + timedelta(minutes=15):
+            raise ValueError("Requested close is no longer the latest completed session")
+        # A delayed run uses the actual collection timestamp. Keep it separate
+        # from the sealed paper book even when we recover the previous Friday.
+        today = quote_day
+        cutoff = session_close(quote_day)
+        coverage_preview = True
     config = load_config(args.config)
     directory = args.output
     ledger_path = directory / "ledger/paper_ledger.jsonl"
@@ -451,6 +462,13 @@ def refresh(args, *, clock=None):
         feed = {**feed, "rows": tracker_rows(feed["rows"])}
 
     validate_feed(feed)
+    if dashboard_close:
+        old_feed = read_json(args.dashboard_feed, {})
+        prices = feed["health"]["prices"]
+        if not feed["rows"] or not prices["responses"] or prices["session"] != dashboard_close:
+            raise ValueError("Missing SPAC close observations. Keeping the last published tracker.")
+        if len(feed["rows"]) < 0.8 * len(old_feed.get("rows", [])):
+            raise ValueError("SPAC coverage fell by over 20%. Review sources before replacing the tracker.")
     if frozen and not args.correction:
         raw, records = journal(ledger_path)
         if any(record["as_of"] > today for record in records):
@@ -579,6 +597,8 @@ def main(argv=None):
     daily.add_argument("--skip-options", action="store_true")
     daily.add_argument("--preview", action="store_true")
     daily.add_argument("--no-publish", action="store_true")
+    daily.add_argument("--dashboard-close", metavar="YYYY-MM-DD",
+                       help="Refresh only the latest completed close without sealing a paper vintage")
     daily.add_argument("--dashboard-feed", type=Path, default=DASHBOARD_FEED)
     daily.add_argument("--correction", type=int)
     repl = modes.add_parser(

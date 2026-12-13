@@ -438,6 +438,35 @@ class TimelinesAndPaper(unittest.TestCase):
 
 
 class RefreshArtifacts(unittest.TestCase):
+    def test_saturday_recovery_uses_fridays_close_without_sealing_a_paper_day(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            args = SimpleNamespace(
+                output=out, cache=out / "cache", config=ROOT / "config.yaml",
+                limit=None, offline=False, workers=1, no_cache=False, skip_options=True,
+                preview=False, no_publish=False, correction=None,
+                dashboard_feed=out / "dashboard/spac_tracker.json", dashboard_close="2026-12-11",
+            )
+            now = datetime(2026, 12, 12, 11, 13, tzinfo=UTC)
+            def collect(_cache, _out, cutoff, _workers, _limit, *, sealed=False):
+                self.assertEqual(cutoff, session_close(args.dashboard_close))
+                return [issuer_state(candidate(), [ipo(), periodic()], cutoff)], [], [], 1
+            def market(_cache, states, day, stamp, workers, skip_options):
+                self.assertEqual(day, args.dashboard_close)
+                return {"TEST": quote("TEST", 10, day)}, [], {}
+            with patch("spac.refresh.collect_states", side_effect=collect), \
+                 patch("spac.refresh.collect_market", side_effect=market):
+                feed = refresh(args, clock=now)
+                self.assertEqual(feed["health"]["prices"]["session"], args.dashboard_close)
+                self.assertEqual(feed["as_of"], args.dashboard_close)
+                self.assertTrue(feed["generated_at"].startswith("2026-12-12"))
+                self.assertTrue(args.dashboard_feed.exists())
+                self.assertFalse((out / "daily_snapshots/2026-12-11.json").exists())
+                self.assertFalse((out / "ledger/paper_ledger.jsonl").exists())
+                args.dashboard_close = "2026-12-10"
+                with self.assertRaisesRegex(ValueError, "latest completed"):
+                    refresh(args, clock=now)
+
     def test_borrow_malformed_stops_and_stale_retained_as_unknown(self):
         cutoff = session_close(DATE)
         with tempfile.TemporaryDirectory() as d:

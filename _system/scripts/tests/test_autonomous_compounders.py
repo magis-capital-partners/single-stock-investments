@@ -11,6 +11,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import autonomous_compounders as ac
 
 
+def test_financial_collection_does_not_download_or_overwrite_prices(tmp_path):
+    target = tmp_path / "fundamentals"
+    target.mkdir()
+    path = target / "TEST.json"
+    original = '{"quote":{"currency":"USD","value":123},"model_anchor":"2026-05-11"}'
+    path.write_text(original)
+    facts = [{"field": "ocf", "currency": "EUR", "value": 60}]
+    with patch.object(ac, "quote", side_effect=AssertionError("duplicate market request")), \
+         patch.object(ac, "provider_facts", return_value=facts):
+        data = ac.collect("TEST", {}, "2026-12-12", tmp_path,
+                          inputs_dir=Path("fundamentals"), financials_only=True)
+    assert data["facts"] == facts
+    assert "quote" not in data and "fx" not in data
+    assert path.read_text() == original
+
+
 def inputs():
     facts = []
     for year, cash in ((2023, 100), (2024, 110), (2025, 120)):

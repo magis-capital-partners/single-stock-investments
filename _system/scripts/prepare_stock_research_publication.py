@@ -1,6 +1,7 @@
 """Prepare stock research in the authenticated publication copy, after libraries are staged."""
 from __future__ import annotations
 import argparse
+from collections import Counter
 import json
 import re
 from pathlib import Path
@@ -14,6 +15,28 @@ from stock_research_explorer import INPUT_PATH as EXPLORER_INPUT_PATH, load_expl
 from vault_paths import research_vault_root
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def served_valuation_summary(core):
+    """Count only served rows after ticker redirects and security quarantines."""
+    rows = core.get("tickers") or []
+    decisions = [row.get("valuation_decision") or {} for row in rows]
+    if not any(d.get("calculation_status") for d in decisions):
+        return
+    summary = core.setdefault("summary", {})
+    summary["valuation_tier_counts"] = dict(Counter(
+        (row.get("valuation_tier") or {}).get("tier_id") or "unknown" for row in rows))
+    summary["valuation_model_level_counts"] = dict(Counter(
+        d.get("model_level") or "unmodeled" for d in decisions))
+    # Full collection diagnostics belong to the source audit. They can include
+    # retired symbols and must not be used as the denominator in this view.
+    statuses = Counter(d.get("calculation_status") or "unknown" for d in decisions)
+    summary["shared_valuation_forecasts"] = {
+        "companies": len(rows), "available": statuses["available"], "statuses": dict(statuses),
+        "gap_counts": dict(Counter(
+            gap.strip().split(":", 1)[0] for d in decisions
+            for gap in (d.get("calculation_reason") or "").split(";") if gap.strip())),
+    }
 
 
 def curate_reading(data: Path):
@@ -67,16 +90,21 @@ def prepare(root: Path, site: Path, vault: Path | None = None) -> dict:
     expected_explorer={r['ticker'] for r in core_snapshot.get('tickers',[])} or {p.stem for p in (data/'tickers').glob('*.json')}
     explorer = stage_explorer(root, data, expected_explorer,links)
     for path in sorted(data.rglob("*.json")):
+        # These publications are authenticated byte-for-byte by the browser.
+        # Source-link repair or a JSON round trip invalidates their manifests.
+        if path.parent in (data / "reverse_split_strategy", data / "reverse_split_research"):
+            continue
         if path.name == "source_links.json" or path.is_relative_to(data/'research-explorer'):
             continue
         raw = path.read_text(encoding="utf-8")
         pilot = path.parent == data / "tickers"
-        if not pilot and "github.com/" not in raw and "raw.githubusercontent.com/" not in raw and not re.search(r'"(?:ref|source_ref|source_refs|evidence_ref|model_ref|source_path)"\s*:', raw):
+        if path != data / "core.json" and not pilot and "github.com/" not in raw and "raw.githubusercontent.com/" not in raw and not re.search(r'"(?:ref|source_ref|source_refs|evidence_ref|model_ref|source_path)"\s*:', raw):
             continue
         value = json.loads(raw)
         if path == data / "core.json":
             for row in value.get("tickers", []):
                 quarantine_prior_valuation(row, valuation_inputs(root).get(row.get("ticker"), {}))
+            served_valuation_summary(value)
         if pilot and isinstance(value, dict) and not value.get("private_snapshot"):
             if value.get("schema_version") == "stock-research-alias.v1":
                 continue

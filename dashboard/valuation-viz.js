@@ -832,7 +832,109 @@
     return true;
   }
 
+  // Derive progress from the same rows and expiry gate as the stock page.
+  // Group by the most substantive blocker so a quote outage cannot mask missing economics.
+  const work = [
+    ['ready','Current IRR','--positive'],
+    ['pricing','Quote only','--accent-cyan'],
+    ['reports','Update financials','--warning'],
+    ['basis','Verify listing or shares','--accent-purple'],
+    ['model','Model or review','--text-muted']
+  ];
+
+  function progressRow(t) {
+    const d = decisionOf(t);
+    const ret = displayReturn(t);
+    const issues = [...new Set(String(d.calculation_reason || '').split(';').map(x=>x.trim()).filter(Boolean))];
+    const ready = d.calculation_status === 'available' && d.research_return_available === true
+      && ret.source === 'shared_valuation_forecast' && Number.isFinite(ret.pct) && Number.isFinite(d.value_per_share?.base);
+    const quote = /^(completed_session_quote_missing|market_sync_expiry_unverified|quote_expired)$/;
+    const basis = /identity|share_basis|listing|split_|corporate_action|diluted_share|currency/;
+    const filing = /new_financial_report|financial_inputs_expired|newer_balance_sheet|new_earnings|disclosure|report_discovery/;
+    const key = ready ? 'ready'
+      : d.calculation_status === 'identity_gap' || issues.some(v=>basis.test(v)) ? 'basis'
+      : issues.some(v=>filing.test(v)) ? 'reports'
+      : issues.length && issues.every(v=>quote.test(v)) ? 'pricing' : 'model';
+    const reason = ready ? 'Current research estimate' : forecastGapLabel(issues.join(';'))
+      || d.next_action || 'Review the forecast inputs.';
+    return {t, d, key, reason, irr:ready ? ret.pct : null};
+  }
+
+  function mountCoverage(host, tickers, esc) {
+    const pageSize = 40;
+    let selected = 'all', page = 0;
+    const rows = tickers.map(progressRow);
+    const latest = rows.map(r=>r.d.dates?.calculation_as_of).filter(Boolean).sort().at(-1);
+    host.innerHTML = `<header class="vc-head"><div><h2>Valuation coverage</h2>
+      <p data-vc-summary></p></div>
+      <small>Latest calculation · ${esc(latest || 'Unavailable')}</small></header>
+      <div class="vc-band" aria-hidden="true"></div>
+      <div class="vc-filters" role="group" aria-label="Valuation status">
+      ${[['all','All stocks',null],...work].map(([id,label,color])=>`
+        <button type="button" data-vc-key="${id}" aria-pressed="${id==='all'}">${color?`<i style="--bucket:var(${color})"></i>`:''}${label}<strong></strong></button>`).join('')}</div>
+      <div class="vc-tools"><input type="search" aria-label="Search valuation coverage" placeholder="Search ticker, company or issue">
+        <select aria-label="Coverage universe"><option value="">All tiers</option><option value="1">Tier 1</option><option value="2">Tier 2</option><option value="3">Tier 3</option><option value="owned">Holdings</option></select>
+        <output role="status"></output>
+      </div>
+      <div data-vc-body></div>
+      <p class="vc-caption">Each stock appears once. Listing and share checks take priority over financial updates. Quote only means no other blocker was reported. Estimates use the stock’s own currency and require a current close. A published IRR does not imply investment approval.</p>`;
+    const input = host.querySelector('input'), select = host.querySelector('select');
+    function show() {
+      const q = input.value.toLowerCase().trim();
+      const scoped = rows.filter(({t,reason}) =>
+        (!select.value || (select.value==='owned' ? t.owned?.role === 'long' : String(t.valuation_tier?.tier)===select.value))
+        && (!q || [t.ticker,t.company,reason].some(v=>String(v || '').toLowerCase().includes(q))));
+      const counts = {all:scoped.length};
+      for (const {key} of scoped) counts[key]=(counts[key] || 0)+1;
+      host.querySelector('[data-vc-summary]').textContent = scoped.length
+        ? `${counts.ready || 0} of ${scoped.length} stocks have a current research estimate. Select a group to inspect its inputs.`
+        : 'No stocks match this search and tier.';
+      host.querySelector('.vc-band').innerHTML = work.filter(([key])=>counts[key])
+        .map(([key,,color])=>`<span style="flex:${counts[key]};background:var(${color})"></span>`).join('');
+      host.querySelectorAll('[data-vc-key]').forEach(b=>{
+        b.querySelector('strong').textContent = counts[b.dataset.vcKey] || 0;
+      });
+      const matches = scoped.filter(row => selected==='all' || selected===row.key);
+      const start = page * pageSize;
+      host.querySelector('output').textContent = matches.length ? (start+1) + '–' + Math.min(matches.length, start+pageSize) + ' of ' + matches.length : 'No matches';
+      host.querySelector('[data-vc-body]').innerHTML = matches.length ? `
+        <div class="vc-scroll"><table aria-label="Stock valuation status"><thead><tr>
+        <th>Stock</th><th>Model</th><th>Price date</th><th>Model date</th><th class="vc-number">Base value</th><th class="vc-number">Forward IRR</th><th>Evidence and next step</th>
+        </tr></thead><tbody>${matches.slice(start,start+pageSize).map(({t,d,key,reason,irr}) => {
+          const price = key==='ready' ? (d.quote_currency || '') + ' ' + d.value_per_share.base.toLocaleString('en-US',{maximumFractionDigits:2}) : '—';
+          return `<tr><td><a href="#/research/coverage/${encodeURIComponent(t.ticker)}?section=valuation">${esc(t.ticker)}</a>
+            <small>${esc(t.company || '')}</small></td>
+            <td>${esc(String(d.model_level || 'Unmodeled').replaceAll('_',' '))}</td>
+            <td>${esc(d.dates?.price_as_of || '—')}</td><td>${esc(d.dates?.model_as_of || '—')}</td>
+            <td class="vc-number">${esc(price)}</td><td class="vc-number">${irr===null?'—':irr.toFixed(1)+'%'}</td>
+            <td>${esc(reason)}</td></tr>`;
+        }).join('')}</tbody></table></div>
+        ${matches.length>pageSize?`<footer><button type="button" data-vc-page="-1" ${page?'':'disabled'}>Previous</button>Page ${page+1} of ${Math.ceil(matches.length/pageSize)}
+        <button type="button" data-vc-page="1" ${start+pageSize>=matches.length?'disabled':''}>Next</button></footer>`:''}` : '<p>No matching stocks. Change the group or clear the search.</p>';
+    }
+    function reset() { page=0; show(); }
+    input.addEventListener('input', reset);
+    select.addEventListener('change', reset);
+    host.addEventListener('click', event=>{
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.vcKey) {
+        selected=button.dataset.vcKey;
+        host.querySelectorAll('[data-vc-key]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+        reset();
+      }
+      if (button.dataset.vcPage) {
+        page+=Number(button.dataset.vcPage);
+        show();
+        host.querySelector('.vc-scroll a')?.focus();
+      }
+    });
+    show();
+  }
+
   global.ValuationViz = {
+    mountCoverage,
+    progressRow,
     decisionOf,
     statusMeta,
     modelLevelMeta,

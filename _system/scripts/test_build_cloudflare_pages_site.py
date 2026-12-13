@@ -14,6 +14,22 @@ def _write_json(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
+def test_oversized_kpi_publication_keeps_all_observations(tmp_path, monkeypatch):
+    source, output = tmp_path / "dashboard", tmp_path / "site"
+    _write_json(source / "data/core.json", {"tickers": []})
+    _write_json(source / "data/insights/manifest.json", {})
+    (source / "index.html").write_text("<!doctype html>")
+    doc = {"by_ticker": {"AAA": [{"text": "KPI   trend", "value": 3}] * 2500}}
+    rel = "data/kpi_trends.json"
+    original = json.dumps(doc, indent=4).encode()
+    (source / rel).write_bytes(original)
+    monkeypatch.setattr(builder, "ROOT", tmp_path)
+    builder.build(source, output, 100_000)
+    assert (output / rel).stat().st_size < 100_000 < len(original)
+    assert (source / rel).read_bytes() == original
+    assert json.loads((output / rel).read_bytes()) == doc
+
+
 def test_pages_uses_compact_ticker_size_without_changing_the_source(tmp_path, monkeypatch):
     source = tmp_path / "dashboard"
     output = tmp_path / "site"

@@ -2,9 +2,9 @@ name: Market Close
 
 on:
   schedule:
-    - cron: "13,43 13,16 * * 1-5"
+    - cron: "43 16 * * 1-5"
       timezone: America/New_York
-    - cron: "19 18 * * 1-5"
+    - cron: "13 6 * * 2-6"
       timezone: America/New_York
   repository_dispatch:
     types: [heal-market-close]
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
@@ -27,35 +27,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
+          sparse-checkout-cone-mode: false
           sparse-checkout: |
-            _system/scripts
-            _system/portfolio/registry.json
-            _system/reference/market-data
-            _system/data/vol_metrics_move_outage_backfill.csv
-            dashboard/data
-            .github/actions/commit-main
-            .github/actions/preserve-private-dashboard
-            .github/actions/checkout-vault
+            /_system/scripts/
+            /_system/portfolio/registry.json
+            /_system/reference/market-data/
+            /_system/data/vol_metrics_move_outage_backfill.csv
+            /_system/data/warrants/
+            /spac/
+            /dashboard/data/spac_tracker.json
+            /dashboard/data/warrants.json
+            /dashboard/data/spx_surface_*
+            /dashboard/data/vol_*
+            /dashboard/data/capitulation_daily*
+            /dashboard/data/technical_*
+            /dashboard/data/criticality_summary.json
+            /dashboard/private-assets.json
+            /.github/actions/
+            /.gitattributes
           fetch-depth: 1
-      - name: Checkout research vault
-        uses: ./.github/actions/checkout-vault
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - id: session
         name: Check completed exchange session
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          python - <<'PY'
-          import json, os, sys
-          sys.path.insert(0, '_system/scripts')
-          from market_sessions import stage_due
-          state = stage_due()
-          print(json.dumps(state))
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f"due={str(state['due']).lower()}\n")
-          PY
+        run: python _system/scripts/dashboard_close.py
+      - name: Restore only publication inputs in this checkout
+        id: inputs
+        if: steps.session.outputs.due == 'true' || steps.session.outputs.warrants == 'true' || steps.session.outputs.spac == 'true'
+        uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
       - if: steps.session.outputs.due == 'true'
         name: Install market model dependencies
         run: pip install -r _system/scripts/requirements-criticality.txt
@@ -69,6 +73,7 @@ jobs:
         name: Publish initial close marks
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore(risk): publish completed-session close marks"
           git_add: >-
             dashboard/data/spx_surface_latest.json dashboard/data/spx_surface_history.jsonl
@@ -89,8 +94,40 @@ jobs:
         name: Publish completed-session breadth
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore(risk): reconcile close breadth and criticality"
           git_add: >-
             dashboard/data/technical_signals.json dashboard/data/technical_summary.json
             dashboard/data/criticality_summary.json
             _system/reference/market-data/fundamentals/index_float_adv.json
+
+      - name: Update listed contracts from delayed public closes
+        id: contracts
+        if: "!cancelled() && steps.inputs.outcome == 'success' && steps.session.outputs.warrants == 'true'"
+        run: |
+          python _system/scripts/refresh_warrant_universe.py --refresh-market --capture-cohort
+          python _system/scripts/resolve_warrant_outcomes.py
+          python _system/scripts/build_warrant_dashboard.py
+      - name: Publish warrant marks and outcomes
+        if: "!cancelled() && steps.contracts.outcome == 'success'"
+        uses: ./.github/actions/commit-main
+        with:
+          preserve-company-cache: "false"
+          message: "chore: refresh warrant closes"
+          git_add: _system/data/warrants/ dashboard/data/warrants.json
+      - name: Refresh public SPAC filings and prices
+        id: tracker
+        if: "!cancelled() && steps.inputs.outcome == 'success' && steps.session.outputs.spac == 'true'"
+        run: |
+          pip install -r spac/requirements.txt
+          python -m spac.refresh daily --dashboard-close "${{ steps.session.outputs.session }}"
+      - name: Publish the validated SPAC view
+        if: "!cancelled() && steps.tracker.outcome == 'success'"
+        uses: ./.github/actions/commit-main
+        with:
+          preserve-company-cache: "false"
+          message: "chore: refresh SPAC tracker"
+          git_add: dashboard/data/spac_tracker.json
+      - name: Report missing observations after preserving successful feeds
+        if: always() && steps.session.outcome == 'success'
+        run: python _system/scripts/dashboard_close.py --verify "${{ steps.session.outputs.session }}"

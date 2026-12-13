@@ -27,6 +27,12 @@
     if (!base) return {id,label:id,status:'unknown',exists:true,kind:'file'};
     const live=observed.get(pathOf(base.artifact?.replace(/^dashboard\//,'') || base.api || ''));
     if (!live) return base;
+    // These views use a calculation or exchange session inside the payload.
+    // Rebuilding its container cannot advance that observation.
+    if (live.exists && !live.private_snapshot &&
+        ['calculation_as_of','quote_date','health.prices.session','market_through'].includes(base.stamp_field)) {
+      return {...base,...live,stamp:base.stamp,status:live.status || base.status};
+    }
     // An explicitly absent observation clock must not inherit an old artifact clock.
     return {...base,...live,status:live.status || base.status,coverage:base.coverage};
   }

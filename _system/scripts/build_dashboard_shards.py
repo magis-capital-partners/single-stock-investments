@@ -234,10 +234,10 @@ def slim_valuation_decision(decision: dict | None) -> dict:
         slim['market_sync'] = {key: market[key] for key in
                               ('status', 'valid_until', 'price_as_of', 'financial_period', 'model_as_of', 'share_basis_as_of')
                               if key in market}
-    # The holdings IRR tooltip reads model_as_of. Fact and price dates render
-    # in the detail strip, which loads the full decision from the ticker shard.
+    # Coverage also lists unmodeled stocks. Their observed quote and calculation
+    # dates remain useful even if the model itself is missing.
     dates = decision.get("dates")
-    if isinstance(dates, dict) and dates.get("model_as_of") is not None:
+    if isinstance(dates, dict) and any(dates.get(key) for key in ("model_as_of", "price_as_of", "calculation_as_of")):
         slim["dates"] = {k: dates[k] for k in ("model_as_of", "price_as_of", "forecast_as_of", "calculation_as_of", "financial_period", "share_basis_as_of", "assumptions_as_of") if dates.get(k) is not None}
     else:
         slim.pop("dates", None)

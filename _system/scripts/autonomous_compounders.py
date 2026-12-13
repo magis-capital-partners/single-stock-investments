@@ -368,7 +368,7 @@ def parse_frmo_report(texts, url, year, as_of, content_hash):
 
 
 @bounded_sources
-def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
+def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_only=False):
     path = root / inputs_dir / (ticker + '.json')
     prior = read(path)
     result = {'schema_version': '1.0', 'ticker': ticker, 'attempted_at': stamp(),
@@ -383,6 +383,8 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
         prior_report = None
     symbol = SYMBOLS.get(ticker, ticker)
     for kind, fn in [('quote', lambda: quote(symbol, as_of)), ('facts', lambda: provider_facts(symbol, as_of))]:
+        if financials_only and kind == 'quote':
+            continue
         try:
             if ticker == 'FRMO' and kind == 'facts':
                 report = frmo_report(as_of)
@@ -492,7 +494,7 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
                 result['primary_documents'] = prior.get('primary_documents') or []
             result['errors'].append({'collector': 'sec_submissions', 'error': str(exc), 'retry': 'next_scheduled_run'})
     currencies = {p['currency'] for p in result['facts'] if p['field'] in {'ocf', 'equity', 'dividends'} and p.get('currency')}
-    if len(currencies) == 1 and result.get('quote'):
+    if not financials_only and len(currencies) == 1 and result.get('quote'):
         source_currency = next(iter(currencies))
         target_currency = result['quote'].get('currency')
         if source_currency != target_currency:
@@ -501,6 +503,11 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
                 result['fx'].update({'from_currency': source_currency, 'to_currency': target_currency})
             except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
                 result['errors'].append({'collector': 'fx', 'error': str(exc), 'retry': 'next_scheduled_run'})
+    if financials_only:
+        # The shared publisher writes its own evidence record once, after
+        # comparing the economic period to the previously saved inputs.
+        result.pop('quote', None)
+        return result
     write_json_if_changed(path, result, volatile_keys={'retrieved_at', 'attempted_at'})
     # An unchanged observation keeps its original on-disk retrieval metadata.
     # Every calculation must use that persisted record, not an ephemeral copy

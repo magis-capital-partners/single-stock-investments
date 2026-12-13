@@ -13,7 +13,7 @@
 <link href="insights-events.css" rel="stylesheet">
 <link href="inflections.css?v=20261110-company-overview" rel="stylesheet">
 <link href="strategy-workbench.css" rel="stylesheet">
-<link href="reverse-split-strategy.css?v=20261104-announcement-v1" rel="stylesheet">
+<link href="reverse-split-strategy.css?v=20261212-results" rel="stylesheet">
 <link href="reverse-split-fundamentals.css?v=20261105-financials-v1" rel="stylesheet">
 <link href="reverse-split-execution.css?v=2" rel="stylesheet">
 <link href="warrants.css" rel="stylesheet">
@@ -23,7 +23,7 @@
 <link href="workspace-tools.css?v=20261023" rel="stylesheet">
 <link href="aggregates.css?v=20261023" rel="stylesheet">
 <link href="ideas.css?v=20261011-separations" rel="stylesheet">
-<link href="spac-tracker.css" rel="stylesheet">
+<link href="spac-tracker.css?v=20261212" rel="stylesheet">
 <link href="energy-model.css?v=20261015-energy" rel="stylesheet">
 <link href="commodity-resolution.css?v=20261113" rel="stylesheet">
 <link rel="stylesheet" href="btc-model.css?v=20261111-btc2033">
@@ -804,7 +804,13 @@
     border-color: var(--border); border-bottom: 1px solid var(--bg-primary); margin-bottom: -1px;
   }
   .view-tab:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: -2px; }
-  .primary-nav { padding-top: 8px; }
+  .primary-nav { padding-top: 8px; flex-wrap: wrap; }
+  @media(max-width: 760px) {
+    #view-tabs.primary-nav { display:grid; grid-template-columns:repeat(15,minmax(0,1fr)); gap:1px; padding:5px; }
+    #view-tabs.primary-nav .view-tab { grid-column:span 3; justify-content:center; padding:8px 1px; font-size:clamp(12px,3vw,13px); white-space:normal; text-align:center; border-radius:4px; }
+    #view-tabs.primary-nav .view-tab:nth-child(-n+3) { grid-column:span 5; }
+    .workspace-subnav .view-tab { white-space:normal; text-align:center; }
+  }
   .workspace-subnav { padding-top: 5px; background: var(--bg-card); }
   .workspace-subnav[hidden] { display: none; }
   .workspace-subnav .view-tab { padding: 7px 13px; font-size:var(--font-caption,12px); }
@@ -1833,6 +1839,7 @@
 <link rel="stylesheet" href="company-research.css?v=20261028">
 <link rel="stylesheet" href="research-desk.css?v=20261028">
 <link rel="stylesheet" href="display-system.css?v=20261029">
+<link rel="stylesheet" href="coverage-results.css?v=20261212">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to dashboard</a>
@@ -1843,7 +1850,7 @@
       <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a></div>
     </div>
     <div class="topbar-actions">
-      <span class="form-hint">Universe intake is automated from LS-algo</span>
+      <a class="form-hint" href="#/research/valuation">Model coverage</a>
     </div>
   </header>
 
@@ -1854,6 +1861,8 @@
 
   <nav class="view-tabs primary-nav" id="view-tabs" aria-label="Primary">
     <a class="view-tab active" data-view="holdings" data-parent-view="research" href="#/research/coverage" aria-current="page">Stock Research</a>
+    <a class="view-tab" data-view="reverse-split-strategy" data-parent-view="reverse-split" href="#/strategies/reverse-split/overview">Reverse Splits</a>
+    <a class="view-tab" data-view="spac-tracker" data-parent-view="securities" href="#/ideas/spac-tracker">Warrants &amp; SPACs</a>
     <a class="view-tab" data-view="watchlist" data-parent-view="ideas" href="#/ideas/all">Ideas</a>
     <a class="view-tab" data-view="insights" data-parent-view="insights" href="#/insights/overview">Insights</a>
     <a class="view-tab" data-view="portfolio" data-parent-view="portfolio" href="#/portfolio/all/positions">Portfolio</a>
@@ -1864,19 +1873,21 @@
     <a class="view-tab" data-view="spx-0dte" href="#/strategies/spx-0dte/overview">SPX 0DTE</a>
     <a class="view-tab" data-view="letf" href="#/strategies/ls-algo/overview">LS Algo</a>
     <a class="view-tab" data-view="darwin" href="#/strategies/darwin/overview">Darwin CC <span class="nav-badge">SIGNAL</span></a>
-    <a class="view-tab" data-view="reverse-split-strategy" href="#/strategies/reverse-split/overview">Reverse-split short <span class="nav-badge">RESEARCH</span></a>
     <a class="view-tab" data-view="biotech-quant" href="#/strategies/biotech-quant/overview">Biotech Quant</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="research-subnav" aria-label="Research" hidden>
     <a class="view-tab" data-view="holdings" data-research-scope="coverage" href="#/research/coverage">All coverage</a>
     <a class="view-tab" data-view="holdings" data-research-scope="changes" href="#/research/changes">What changed?</a>
-    <a class="view-tab" data-view="valuation" href="#/research/valuation">Decision Queue</a>
+    <a class="view-tab" data-view="valuation" href="#/research/valuation">Valuations</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="ideas-subnav" aria-label="Ideas" hidden>
     <a class="view-tab" data-view="watchlist" data-ideas-group="inbox" data-watchlist-route="all" href="#/ideas/all">Inbox</a>
     <a class="view-tab" data-view="watchlist" data-ideas-group="screens" data-watchlist-route="nol" href="#/ideas/nol">Screens</a>
     <a class="view-tab" data-view="situations" href="#/ideas/situations">Special Situations</a>
+  </nav>
+  <nav class="view-tabs workspace-subnav" id="securities-subnav" aria-label="Warrants and SPACs" hidden>
     <a class="view-tab" data-view="spac-tracker" href="#/ideas/spac-tracker">SPAC tracker</a>
+    <a class="view-tab" data-view="warrants" href="#/ideas/warrant-contracts">Warrant contracts</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="insights-subnav" aria-label="Insights" hidden>
     <a class="view-tab" data-view="insights" href="#/insights/overview">Signals &amp; Synthesis</a>
@@ -2043,7 +2054,7 @@
 <script src="strategy-workbench.js?v=20261029"></script>
 <link rel="stylesheet" href="fund-letters/reader.css?v=8">
 <script src="fund-letters/reader.js?v=8"></script>
-<script src="valuation-viz.js?v=20261027-market-sync"></script>
+<script src="valuation-viz.js?v=20261212-coverage"></script>
 <script src="market-sessions.js?v=20261023"></script>
 <script src="market-risk-data.js?v=20261023"></script>
 <script src="criticality-viz.js?v=20261022-session-comparison"></script>
@@ -2063,9 +2074,10 @@
 <script src="reverse-split-fundamentals.js?v=20261105-financials-v1"></script>
 <script src="reverse-split-research.js?v=20261029-research"></script>
 <script src="reverse-split-execution.js?v=3"></script>
-<script src="reverse-split-strategy.js?v=20261202-pilot"></script>
-<script src="warrant-viz.js"></script>
-<script src="spac-tracker.js"></script>
+<script src="reverse-split-results.js?v=20261212"></script>
+<script src="reverse-split-strategy.js?v=20261212-results"></script>
+<script src="warrant-viz.js?v=20261212"></script>
+<script src="spac-tracker.js?v=20261212"></script>
 <script src="special-situations-viz.js?v=20261018-buyback"></script>
 <script src="buyback-viz.js?v=20261022-radar"></script>
 <script src="separations-viz.js?v=20261011-separations"></script>
@@ -2478,7 +2490,7 @@ function parseRouteFromHashString(hash) {
   const researchStrategy = typeof StrategyWorkbench === 'undefined' ? null : StrategyWorkbench.parseRoute(hash);
   if (researchStrategy) return researchStrategy;
   hash = path;
-  const reverseSplitStrategyMatch = /^#\/strategies\/reverse-split(?:\/(overview|trades|research|live|shadow|execution|metrics|assumptions|comparisons|screen|provenance))?$/i.exec(hash);
+  const reverseSplitStrategyMatch = /^#\/strategies\/reverse-split(?:\/(overview|backtest|trades|research|live|shadow|execution|metrics|assumptions|comparisons|screen|provenance))?$/i.exec(hash);
   if (reverseSplitStrategyMatch) return { view:'reverse-split-strategy', reverseSplitStrategySection:(reverseSplitStrategyMatch[1]||'overview').toLowerCase(), ticker:null, watchlistSub:null };
   const portfolioMatch = /^#\/portfolio(?:\/(all|drew|michael))?(?:\/(positions|realized|risk|margin|performance|orders|reconciliation))?$/i.exec(hash || '');
   if (portfolioMatch) {
@@ -2500,6 +2512,7 @@ function parseRouteFromHashString(hash) {
   if (/^#\/(?:ideas\/)?warrants$/i.test(hash || '')) {
     return { view: 'situations', ticker: null, watchlistSub: null, situationLane: 'warrants', situationFocus: '', situationGatesOpen: true };
   }
+  if (hash === '#/ideas/warrant-contracts') return {view:'warrants', ticker:null, watchlistSub:null};
   if (/^#\/ideas\/spac-tracker$/i.test(hash)) return {view: 'spac-tracker', ticker: null, watchlistSub: null};
   const situationsMatch = /^#\/ideas\/situations(?:\/(spinoffs|split-offs|mergers|warrants|restructurings|forced-sellers|buyback-events))?(?:\/([^/?#]+))?$/i.exec(hash || '');
   if (situationsMatch) {
@@ -2600,6 +2613,8 @@ function syncRouteHash() {
   } else if (activeView === 'short-alpha') {
     const focusQuery = new URLSearchParams(location.hash.split('?')[1] || '').get('buyback');
     setAppHash(`#/ideas/${activeView}${['backtest','forward','announcement'].includes(shortAlphaSection) ? '/'+shortAlphaSection : ''}${focusQuery ? '?buyback='+encodeURIComponent(focusQuery) : ''}`);
+  } else if (activeView === 'warrants') {
+    setAppHash('#/ideas/warrant-contracts');
   } else if (activeView === 'spac-tracker') {
     setAppHash('#/ideas/spac-tracker');
   } else if (activeView === 'situations') {
@@ -2630,12 +2645,12 @@ function applyParsedRouteFromHash() {
   const route = parseRouteFromHash();
   if (!route) return false;
   if (!data) {
-    if (route.view === 'spac-tracker') {
+    if (route.view === 'spac-tracker' || route.view === 'warrants') {
       setView(route.view, {syncHash: false});
       return true;
     }
-    if (route.view !== 'reverse-split-strategy' || route.reverseSplitStrategySection !== 'execution') return false;
-    reverseSplitStrategySection = 'execution';
+    if (route.view !== 'reverse-split-strategy') return false;
+    reverseSplitStrategySection = route.reverseSplitStrategySection || 'overview';
     setView(route.view, { syncHash: false });
     return true;
   }
@@ -3746,6 +3761,8 @@ async function load() {
   if (authButton) MarvinOAuth.refreshAuthUi(authButton);
   try {
     data = await fetchShardJson('data/core.json');
+    document.getElementById('meta-updated').textContent =
+      `Updated ${data.generated_at.replace('T', ' ').replace('Z', ' UTC')} · ${data.summary.ticker_count} tickers`;
     try {
       applyOwnedOverlay(await fetchShardJson('data/owned_holdings.json'));
     } catch (_) { /* public overlay is absent until the owned group is synced */ }
@@ -3870,8 +3887,6 @@ async function load() {
     data.market_risk_details = { history: { criticality: [], flow: [] }, health: { status: 'static_fallback' } };
   }
   void loadOperationalData();
-  document.getElementById('meta-updated').textContent =
-    `Updated ${data.generated_at.replace('T', ' ').replace('Z', ' UTC')} · ${data.summary.ticker_count} tickers`;
   restoreHoldingsQuery();
   renderOwnedFilter();
   renderMarketFilters();
@@ -4227,9 +4242,11 @@ function setView(view, opts = {}) {
   }
   activeView = view;
   if(view === 'holdings') Compounders.load().then(()=>{if(activeView==='holdings')renderTable();}).catch(()=>{});
-  const parentView = ['reverse-split-strategy', 'spx-0dte', 'letf', 'darwin', 'biotech-quant'].includes(view) ? 'strategies'
+  const parentView = view === 'reverse-split-strategy' ? 'reverse-split'
+    : ['spac-tracker','warrants'].includes(view) ? 'securities'
+    : ['spx-0dte', 'letf', 'darwin', 'biotech-quant'].includes(view) ? 'strategies'
     : ['holdings', 'valuation'].includes(view) ? 'research'
-      : ['watchlist', 'short-alpha', 'warrants', 'situations', 'spac-tracker'].includes(view) ? 'ideas'
+      : ['watchlist', 'short-alpha', 'situations'].includes(view) ? 'ideas'
         : ['insights', 'activist'].includes(view) ? 'insights'
           : view === 'risk' ? 'market-risk' : 'portfolio';
   document.querySelectorAll('#view-tabs .view-tab').forEach(b => {
@@ -4352,12 +4369,14 @@ function renderValuationQueue() {
   }
   loading.style.display = 'none';
   content.style.display = 'block';
-  content.innerHTML = `${renderOperationalEvidenceQueue()}
-    <section aria-labelledby="decision-queue-title">
+  content.innerHTML = `<section class="vc-panel" data-model-progress aria-label="Valuation coverage"></section>
+    <details class="vc-fold"><summary>Evidence tasks</summary>${renderOperationalEvidenceQueue()}</details>
+    <details class="vc-fold"><summary>Decision queue</summary><section aria-labelledby="decision-queue-title">
       <h2 id="decision-queue-title" style="font-size:16px;margin:0 0 8px">Decision Queue</h2>
       <p class="subhead">Curated names awaiting the next investable decision.</p>
       ${ValuationViz.renderQueuePanel(data.valuation_queue, valuationHelpers())}
-    </section>`;
+    </section></details>`;
+  ValuationViz.mountCoverage(content.querySelector('[data-model-progress]'), data.tickers, escapeHtml);
   content.querySelectorAll('[data-operational-ticker]').forEach((button) => {
     button.addEventListener('click', () => {
       valuationOpenEvidenceTab = true;
@@ -6757,8 +6776,9 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('hashchange', applyRouteFromHash);
 
 const startupRoute = parseRouteFromHash();
-if (startupRoute?.reverseSplitStrategySection === 'execution' || startupRoute?.view === 'spac-tracker') applyRouteFromHash();
+if (['reverse-split-strategy','spac-tracker','warrants'].includes(startupRoute?.view)) applyRouteFromHash();
 load().catch(err => {
+  if (!data?.generated_at) document.getElementById('meta-updated').textContent = 'Stock coverage unavailable';
   const msg = err && err.message ? err.message : String(err);
   document.getElementById('detail').innerHTML = `<div class="loading">Failed to load data/core.json<br><br>${escapeHtml(msg)}</div>`;
 });

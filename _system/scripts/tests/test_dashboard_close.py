@@ -1,0 +1,67 @@
+"""A publication is current only if its data covers the right market session."""
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dashboard_close import plan, valuation_current
+from market_sessions import NEW_YORK
+
+
+@pytest.mark.parametrize("time,expected", [
+    ("2026-12-11T16:19", "2026-12-10"),
+    ("2026-12-11T16:20", "2026-12-11"),
+    ("2026-12-12T06:13", "2026-12-11"),
+    ("2026-12-14T08:05", "2026-12-11"),
+    ("2026-11-27T13:19", "2026-11-25"),
+    ("2026-11-27T13:20", "2026-11-27"),
+    ("2026-12-25T16:43", "2026-12-24"),
+])
+def test_after_close_cutoff_in_exchange_time(tmp_path, time, expected):
+    result = plan(tmp_path, datetime.fromisoformat(time).replace(tzinfo=NEW_YORK))
+    assert result['session'] == expected
+    assert result['due'] and result['warrants'] and result['spac']
+
+
+def test_recover_just_the_missing_feeds(tmp_path):
+    day = '2026-12-11'
+    now = datetime(2026, 12, 12, 6, 13, tzinfo=NEW_YORK)
+    files = {
+        'spx_surface_latest': {'session_date': day},
+        'vol_metrics_latest': {'session_date': day},
+        'capitulation_daily': {'as_of': day},
+        'criticality_summary': {'by_symbol': {'SPY': {'as_of': day}}},
+        'technical_summary': {'market_context': {'internal': {'as_of': day}}},
+        'spac_tracker': {'health': {'prices': {'session': day, 'responses': 3}}},
+        'warrants': {'rows': [{'lifecycle': 'active', 'market': {
+            'common': {'quote_date': day}, 'warrant': {'quote_date': day}}}, {'lifecycle': 'expired'}]},
+    }
+    def publish():
+        for key, value in files.items():
+            (tmp_path / (key+'.json')).write_text(json.dumps(value))
+        return plan(tmp_path, now)
+    assert publish()['missing'] == []
+    files['spac_tracker']['health']['prices']['responses'] = 0
+    files['warrants']['rows'][0]['market']['warrant'] = {}
+    result = publish()
+    assert result['spac'] and result['warrants'] and not result['due']
+    files['technical_summary']['market_context']['internal']['as_of'] = '2026-12-10'
+    assert publish()['due']
+
+
+def test_valuation_uses_market_observations_and_expected_roster():
+    day = '2026-12-11'
+    report = {'companies': {str(i): {'market_sync': {'price_as_of': day}}
+                            for i in range(20)}, 'summary': {'companies': 20}}
+    assert valuation_current(report, day)
+    assert not valuation_current(report, '2026-12-14')
+    report['companies']['1'] = {}
+    assert valuation_current(report, day)
+    report['companies']['2'] = {}
+    assert not valuation_current(report, day)
+    del report['companies']['2']
+    assert not valuation_current(report, day)
+    assert not valuation_current({}, day)

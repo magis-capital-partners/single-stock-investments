@@ -134,10 +134,13 @@
         <span>Borrow ${health.borrow_file?.stale ? 'unknown' : 'from manual CSV'}</span></p>
     </header>
     <dl class="spac-overview">${metric('SPACs', count(stats.spacs))}
+      ${metric('SPAC warrants', count(stats.spac_warrants_listed))}
+      ${metric('De-SPAC warrants', count(stats.despac_warrants_listed))}
       ${metric('With listed rights', count(stats.spac_rights_listed))}
       ${metric('Signed agreements', count(stats.signed_deals))}
       ${metric('Deadlines within 60 days', count(stats.deadline_lt_60))}
     </dl>
+    ${health.prices?.errors || health.prices?.options_errors ? `<p class="spac-muted">Missing observations · ${count(health.prices.errors)} price requests and ${count(health.prices.options_errors)} option chains unavailable. Blank values are unknown.</p>` : ''}
     ${health.edgar_errors ? `<p class="spac-feed-warning">Some SEC records were unavailable during this refresh. Check the filing evidence for individual rows.</p>` : ''}
     <div class="spac-grid"><section class="spac-universe" aria-labelledby="spac-universe">
       <h2 id="spac-universe">Universe</h2>

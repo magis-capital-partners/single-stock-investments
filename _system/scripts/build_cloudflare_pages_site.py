@@ -203,6 +203,14 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         copy_source = restored.get(rel_posix, path)
         size = copy_source.stat().st_size
         compact = None
+        if rel_posix == "data/kpi_trends.json" and size >= max_file_bytes:
+            # Preserve every observation. The pretty-printed file can exceed
+            # Pages' limit even though its compact representation fits.
+            payload = json.loads(copy_source.read_bytes())
+            compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            size = len(compact)
+            if size >= max_file_bytes:
+                raise RuntimeError("KPI trends need sharding before publication")
         if size > TICKER_SHARD_MAX_BYTES and rel.parts[:-1] == ("data", "tickers") and rel.suffix == ".json":
             compact = compact_ticker_shard(copy_source)
             size = len(compact)
