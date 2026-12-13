@@ -110,8 +110,8 @@ Documents in folder: **88** (all listed below; Tier 1–3 extracted or keyword-s
 - deep_dive: CRM/research/deep_dive_2026-09-12.md (sha256 sha256:3e7078020b679fbd...)
 - filing_digest: CRM/research/evidence/filing_digest.md (sha256 sha256:4552c98bf38984c0...)
 - adversarial: CRM/research/adversarial_2026-09-12.md (sha256 sha256:e67ecda36a5792bc...)
-- valuation: CRM/research/valuation.json (sha256 sha256:d436d67f0cee7c69...)
-- thesis_card: CRM/research/thesis_card.json (sha256 sha256:ec5a282c549d41c1...)
+- valuation: CRM/research/valuation.json (sha256 sha256:6f3158d069d7a20c...)
+- thesis_card: CRM/research/thesis_card.json (sha256 sha256:8e29e705c810badb...)
 - cross_check: CRM/research/cross_check_third_party_2026-09-12.md (sha256 sha256:ceeb9fe8b0e7f5b9...)
 
 ## Excluded from this pack
