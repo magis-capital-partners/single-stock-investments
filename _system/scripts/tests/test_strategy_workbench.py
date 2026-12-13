@@ -29,12 +29,19 @@ assert.equal(S.stateFromHash(S.route('biotech-quant','signals',{query:'A & B',pa
 
 def test_five_strategy_navigation_has_the_requested_order_and_active_parent():
     html = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")
+    # Reverse splits has its own primary tab; the other four stay in the Strategies sub-navigation.
+    primary = html.split('id="view-tabs"', 1)[1].split('</nav>', 1)[0]
+    assert ('data-view="reverse-split-strategy" data-parent-view="reverse-split" '
+            'href="#/strategies/reverse-split/overview">Reverse Splits<') in primary
     nav = html.split('id="strategies-subnav"', 1)[1].split('</nav>', 1)[0]
-    labels = ['>SPX 0DTE<', '>LS Algo<', '>Darwin CC ', '>Reverse-split short ', '>Biotech Quant<']
+    labels = ['>SPX 0DTE<', '>LS Algo<', '>Darwin CC ', '>Biotech Quant<']
     assert [nav.index(label) for label in labels] == sorted(nav.index(label) for label in labels)
     assert 'data-view="systematic-shorts"' not in nav
-    parents = html.split("const parentView = [", 1)[1].split("].includes(view)", 1)[0]
-    assert set(re.findall(r"'([^']+)'", parents)) == {"spx-0dte", "letf", "darwin", "reverse-split-strategy", "biotech-quant"}
+    assert 'data-view="reverse-split-strategy"' not in nav
+    parent_logic = html.split("const parentView = ", 1)[1].split("document.querySelectorAll", 1)[0]
+    assert "view === 'reverse-split-strategy' ? 'reverse-split'" in parent_logic
+    strategies = parent_logic.split("? 'strategies'", 1)[0].rsplit("[", 1)[1]
+    assert set(re.findall(r"'([^']+)'", strategies)) == {"spx-0dte", "letf", "darwin", "biotech-quant"}
 
 
 def test_memory_filters_review_scope_and_biotech_extraction():
