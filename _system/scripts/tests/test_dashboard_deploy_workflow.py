@@ -27,6 +27,19 @@ REPO_PATH = re.compile(
 CREATED_AT_RUNTIME = ("node_modules", "/generated", "_cf_project")
 
 
+@pytest.mark.parametrize("action", ["publish-dashboard", "deploy-cloudflare-dashboard"])
+def test_release_checkout_includes_holdings_archive(action):
+    # stage_investor_history reads public-holdings and the letters corpus
+    # independently of the investor history checkpoint and publication manifest.
+    steps = load(ACTION.parents[1] / action / "action.yml")["runs"]["steps"]
+    checkout = next(s for s in steps if s.get("uses") == "./.github/actions/checkout-vault")
+    options = checkout.get("with", {})
+    if str(options.get("publication-only", "false")).lower() != "false":
+        paths = options.get("extra-paths", "").splitlines()
+        assert "/dashboard-private/public-holdings/" in paths
+        assert "/superinvestor-letters/" in paths
+
+
 def load(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 

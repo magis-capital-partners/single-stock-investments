@@ -34,12 +34,6 @@ runs:
     - name: Checkout private inputs for deploy-only validation
       if: inputs.skip_rebuild == 'true' && env.RESEARCH_VAULT_CLONE_TOKEN != ''
       uses: ./.github/actions/checkout-vault
-      with:
-        # The deployment consumes the pinned publication objects and the
-        # current extraction snapshot. Holdings materializes its own receipt.
-        publication-only: "true"
-        source-archive-current: "true"
-        include-investor-history: "false"
 
     - name: Restore full inputs before deploy-only validation
       if: inputs.skip_rebuild == 'true'
