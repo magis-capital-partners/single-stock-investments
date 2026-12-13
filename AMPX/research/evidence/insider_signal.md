@@ -1,18 +1,19 @@
-# AMPX — Insider conviction (2026-12-07)
+# AMPX — Insider conviction (2026-12-11)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 2.24 (weak) · **Bull case support:** none
+**ICS:** 5.51 (moderate) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
-| Bear | 20% | 24% |
-| Base | 55% | 52% |
-| Bull | 25% | 25% |
+| Bear | 20% | 20% |
+| Base | 55% | 51% |
+| Bull | 25% | 29% |
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.946 |
+| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.897 |
+| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.897 |
 
 **Routine / planned sales (context):**
 
