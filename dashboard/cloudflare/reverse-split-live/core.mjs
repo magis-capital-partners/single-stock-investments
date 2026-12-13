@@ -1,4 +1,4 @@
-import {canonicalCik,reviewedPriorHistory} from './split-history.mjs';
+import {canonicalCik,completedSplitEvidence,reviewedPriorHistory} from './split-history.mjs';
 import {selectedAnnouncementTerms} from './announcement-terms.mjs';
 import {financialInputCoverage} from './financial-inputs.mjs';
 // Pure, replayable research rules. No brokerage, market-data seat, or order dependencies.
@@ -35,6 +35,28 @@ export function classifyAnnouncement(raw,{published_at,form}={}){
   if(!passages.length)return null;
   const selected=selectedAnnouncementTerms(text,published_at?etDay(published_at):null);
   if(selected&&!/14[AC]/i.test(form||''))return selected;
+  const day=published_at?etDay(published_at):null;
+  const normalized=text.replace(/\s+/g,' ');
+  const disposition=(status,reason,evidence,extra={})=>({status,reason,evidence,ratio:null,effective_date:null,
+    ratio_candidates:[],date_candidates:[],...extra});
+  // A genuinely selected future implementation takes precedence over its history.
+  // Leave incomplete forward-looking terms in review when both actions are present.
+  const completed=completedSplitEvidence(normalized,{published_at,now:published_at});
+  const completedDays=[...new Set(completed.map(row=>row.date))];
+  const pending=/\b(?:will|may|plans? to|intends? to|propos(?:es|ed) to)\s+(?:effect|implement|conduct)\b.{0,100}(?:split|consolidation)|(?:reverse.{0,15}split|share consolidation).{0,60}will (?:become|take effect|be effective)/i.test(normalized);
+  if(completedDays.length===1&&!pending&&completedDays[0]<day)
+    return disposition('historical','Primary filing reports a completed split',completed.map(row=>row.clause),{historical_date:completedDays[0]});
+  const mentions=[...normalized.matchAll(new RegExp(SPLIT.source,'gi'))];
+  const contexts=mentions.map(m=>
+    normalized.slice(Math.max(0,m.index-100),m.index+m[0].length+160));
+  const incidental=/(?:possibility of (?:a |an )?|subject to adjustment for (?:forward and )?)$/i;
+  if(mentions.length&&mentions.every(m=>incidental.test(normalized.slice(Math.max(0,m.index-80),m.index))))
+    return disposition('incidental','Split mentioned only as a risk or contractual adjustment',contexts.slice(0,4));
+  const conditionalMerger=/reverse (?:stock |share )?split[^.;]{0,120}ratio to be mutually agreed upon/i;
+  const undecidedBoard=/board has not yet determined whether to implement the (?:reverse.{0,15}split|share consolidation)/i;
+  const discretionaryRatio=/consolidat(?:ed|ing)[^.;]{0,110}shares? of the company,? or such lesser.{0,90}board of directors may determine in its sole discretion/i;
+  if([conditionalMerger,undecidedBoard,discretionaryRatio].some(pattern=>pattern.test(normalized)))
+    return disposition('authorization','Implementation or ratio remains subject to a future decision',contexts.slice(0,4));
   const action=passages.filter(p=>/will (?:effect|implement|become|begin)|(?:shall|will) take effect|announces?.{0,140}(?:reverse|consolidation)|has (?:determined|approved)|effective|begin trading/i.test(p));
   const candidates=action.length?action:passages,ratios=new Set(),effective=new Set();
   const words={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,hundred:100};
@@ -44,7 +66,6 @@ export function classifyAnnouncement(raw,{published_at,form}={}){
     for(const m of numbered.matchAll(/\b(\d[\d,]*(?:\.\d+)?)[\s-]*(?:for|to|:)[\s-]*(?:1\b|one\b)/gi)){const n=Number(m[1].replaceAll(',',''));if(n>1)ratios.add(n);}
     for(const m of p.matchAll(/(?:effective|(?:shall|will) take effect|takes? effect|begin(?:s)? trading|commence(?:s)? trading|trading.{0,35}(?:begin|commence))[^\n]{0,230}/gi))for(const d of dates(m[0]))effective.add(d);
   }
-  const day=published_at?etDay(published_at):null;
   const future=[...effective].filter(d=>!day||d>=day),past=effective.size&&future.length===0;
   const cancelled=candidates.some(p=>/(?:cancel(?:led|ed)?|abandon\w*|will not proceed|not to proceed).{0,140}(?:reverse|consolidation)|(?:reverse|consolidation).{0,140}(?:cancel(?:led|ed)?|abandon\w*)/i.test(p));
   const implemented=p=>/(?:will (?:effect|implement|become)|has (?:selected|determined)|approved (?:a )?(?:stock )?split ratio|(?:shall|will) take effect|filed.{0,140}(?:certificate|amendment).{0,140}to effect)/i.test(p)&&!/(?:subject to.{0,100}(?:approval|closing)|if.{0,40}approved|may.{0,30}(?:effect|implement))/i.test(p);
@@ -56,6 +77,19 @@ export function classifyAnnouncement(raw,{published_at,form}={}){
 export const ALIASES={revenues:['RevenueFromContractWithCustomerExcludingAssessedTax','Revenues','SalesRevenueNet','RevenueFromContractWithCustomerIncludingAssessedTax','Revenue'],net_income:['NetIncomeLoss','ProfitLoss','NetIncomeLossAvailableToCommonStockholdersBasic'],operating_income:['OperatingIncomeLoss','ProfitLossFromOperatingActivities'],cfo:['NetCashProvidedByUsedInOperatingActivities','NetCashFlowsFromUsedInOperatingActivities'],cash:['CashAndCashEquivalentsAtCarryingValue','CashAndCashEquivalents'],total_assets:['Assets'],stockholders_equity:['StockholdersEquity','EquityAttributableToOwnersOfParent','StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest','Equity'],long_term_debt:['LongTermDebtNoncurrent','NoncurrentBorrowings','LongTermDebt'],current_debt:['LongTermDebtCurrent','CurrentPortionOfNoncurrentBorrowings']};
 const FLOWS=new Set(['revenues','net_income','operating_income','cfo']);
 const FORMS=new Set(['10-Q','10-K','10-Q/A','10-K/A','20-F','20-F/A','40-F','40-F/A','6-K','6-K/A']);
+export function availableFilingFact(row, cutoff) {
+  const day = etDay(cutoff);
+  if (row.filed < day) return true;
+  if (row.filed !== day || row.publication_clock !== 'sec_acceptance' ||
+      !/^\d{10}-\d{2}-\d{6}$/.test(row.accession || '')) return false;
+  const accepted = Date.parse(row.published_at), captured = Date.parse(row.observed_at);
+  if (!Number.isFinite(accepted) || !Number.isFinite(captured) || accepted > captured ||
+      captured > Date.parse(cutoff) || etDay(accepted) !== day) return false;
+  const prefix = 'https://www.sec.gov/Archives/edgar/data/' + Number(row.cik) + '/' +
+    row.accession.replaceAll('-', '') + '/';
+  return row.source_url?.startsWith(prefix) && /^[a-f0-9]{64}$/.test(row.source_sha256 || '');
+}
+
 export function monetaryFacts(raw,cutoff){
   const candidates=Object.fromEntries(Object.keys(ALIASES).map(k=>[k,[]])),day=etDay(cutoff),currencies={};
   for(const ns of ['us-gaap','ifrs-full','dei'])for(const [metric,aliases] of Object.entries(ALIASES))for(const [rank,tag] of aliases.entries())for(const [unit,rows] of Object.entries(raw.facts?.[ns]?.[tag]?.units||{})){
@@ -65,8 +99,21 @@ export function monetaryFacts(raw,cutoff){
   // Optional, source-verified filing facts. The legacy Company Facts path and
   // numerical formula are unchanged when no evidence layer is supplied.
   for(const r of raw.verified_metric_facts||[]){
-    if(!Object.hasOwn(candidates,r.metric)||r.confidence!=='verified'||r.scope!=='consolidated'||String(Number(r.cik))!==String(Number(raw.cik))||!finite(r.value)||!/^[A-Z]{3}$/.test(r.currency||'')||!r.filed||r.filed.slice(0,10)>=day||!r.end||r.end>day||(FLOWS.has(r.metric)?!r.start:!!r.start)||!Number.isFinite(Date.parse(r.observed_at))||Date.parse(r.observed_at)>Date.parse(cutoff)||!Number.isFinite(Date.parse(r.published_at))||Date.parse(r.published_at)>Date.parse(cutoff)||!r.source_url?.startsWith('https://')||!/^[a-f0-9]{64}$/.test(r.source_sha256||'')||!r.locator)continue;
-    candidates[r.metric].push({...r,val:r.value,unit:r.currency,tag:r.original_tag||'normalized:'+r.metric,rank:-1,known_at:r.filed,source:'primary_filing_fallback'});
+    if(!Object.hasOwn(candidates,r.metric)||r.confidence!=='verified'||r.scope!=='consolidated'||String(Number(r.cik))!==String(Number(raw.cik))||!finite(r.value)||!/^[A-Z]{3}$/.test(r.currency||'')||!r.filed||!availableFilingFact(r,cutoff)||!r.end||r.end>day||(FLOWS.has(r.metric)?!r.start:!!r.start)||!Number.isFinite(Date.parse(r.observed_at))||Date.parse(r.observed_at)>Date.parse(cutoff)||!Number.isFinite(Date.parse(r.published_at))||Date.parse(r.published_at)>Date.parse(cutoff)||!r.source_url?.startsWith('https://')||!/^[a-f0-9]{64}$/.test(r.source_sha256||'')||!r.locator)continue;
+    candidates[r.metric].push({...r,val:r.value,unit:r.currency,tag:r.original_tag||'normalized:'+r.metric,rank:-1,accn:r.accession,known_at:r.publication_clock==='sec_acceptance'?r.observed_at:r.filed,source:'primary_filing_fallback'});
+  }
+  // Some issuers report Cash separately. Two bound zero facts establish a zero
+  // unrestricted balance even when the second tag includes restricted cash.
+  const gaap=raw.facts?.['us-gaap']||{};
+  for(const [unit,rows] of Object.entries(gaap.Cash?.units||{})){
+    if(!/^[A-Z]{3}$/.test(unit))continue;
+    const totals=new Set((gaap.CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents?.units?.[unit]||[])
+      .filter(r=>r.val===0&&!r.start&&r.accn).map(r=>[r.end,r.accn,r.form,r.filed].join('|')));
+    for(const r of rows)if(r.val===0&&!r.start&&r.end&&r.end<=day&&r.filed<day&&FORMS.has(r.form)&&
+      totals.has([r.end,r.accn,r.form,r.filed].join('|'))){
+      candidates.cash.push({...r,metric:'cash',unit,tag:'us-gaap:Cash',rank:ALIASES.cash.length,
+        known_at:r.filed,source:'sec_companyfacts',corroborating_tag:'us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'});
+    }
   }
   for(const rows of Object.values(candidates)){if(!rows.length)continue;const latest=rows.map(r=>r.end).sort().at(-1);for(const unit of new Set(rows.filter(r=>r.end===latest).map(r=>r.unit)))currencies[unit]=(currencies[unit]||0)+1;}
   const currency=Object.keys(currencies).sort((a,b)=>currencies[b]-currencies[a]||a.localeCompare(b))[0]||null,metrics={};
@@ -108,7 +155,7 @@ export function screen(event,financials,prior,now){
   const legalDates=new Map(history.filter(p=>p.first_adjusted_trading_date===p.effective_date&&p.legal_effective_date)
     .map(p=>[p.legal_effective_date,p.effective_date]));
   const ordinal=1+new Set(history.map(p=>legalDates.get(p.effective_date)||p.effective_date)).size;
-  const checks={announcement:{state:event.status==='scheduled'&&!event.implementation_conditions?.length?'pass':['cancelled','historical','authorization'].includes(event.status)?'fail':'unknown',reason:event.reason},repeat:{state:ordinal>=2?'pass':'unknown',reason:ordinal>=2?'At least one prior completed split is documented':'No prior completed split verified yet',ordinal_min:ordinal},fundamentals:{state:financials.score===null?'unknown':financials.score>=60?'pass':'fail',reason:financials.status,score:financials.score},timing:{state:event.effective_date&&event.effective_date<=etDay(now)?'fail':event.effective_date?'pass':'unknown',reason:'Research must precede the effective split date'}};
+  const checks={announcement:{state:event.status==='scheduled'&&!event.implementation_conditions?.length?'pass':['cancelled','historical','authorization','incidental'].includes(event.status)?'fail':'unknown',reason:event.reason},repeat:{state:ordinal>=2?'pass':'unknown',reason:ordinal>=2?'At least one prior completed split is documented':'No prior completed split verified yet',ordinal_min:ordinal},fundamentals:{state:financials.score===null?'unknown':financials.score>=60?'pass':'fail',reason:financials.status,score:financials.score},timing:{state:event.effective_date&&event.effective_date<=etDay(now)?'fail':event.effective_date?'pass':'unknown',reason:'Research must precede the effective split date'}};
   const states=Object.values(checks).map(r=>r.state),result=states.includes('fail')?'fails_screen':states.includes('unknown')?'needs_review':'passes_screen';
   return {result,checks,ordinal_min:ordinal,prior_splits:history,policy:POLICY,decision_at:now,execution_ready:false};
 }

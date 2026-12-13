@@ -49,7 +49,7 @@ exists, preserve it and review its owned orders, fills, and liabilities.
 A weekend or pre-session report can have old inputs. Check the timestamps before
 treating a missing observation as a feed failure. In SSI use **Strategies →
 Reverse-split short → Execution** for candidate outcomes, evidence gaps, and
-the last update time. NY4 uses a 240-second limit for both the report's
+the last update time. NY4 uses a 120-second limit for both the report's
 generation time and its saved-state time. Box R typically publishes every ten
 seconds and uses a 195-second publication deadline. NY4 verifies the original
 JSON against Box R's receipt after decoding the compressed report.

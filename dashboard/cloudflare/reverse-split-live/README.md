@@ -159,7 +159,7 @@ The saved-state clock advances after successful collector evaluation. See the
 
 Between checkpoints an ephemeral collector refreshes `collector-dashboard/operations.json`
 at a 30-second target (`RS_OPERATIONS_PUBLISH_SECONDS`; `0` disables), independently
-of full dashboard publications. The executor limits both the saved state age and the report age to 240 seconds.
+of full dashboard publications. The executor limits both the saved state age and the report age to 120 seconds.
 A refresh itself never checkpoints and makes no D1 call: a worker
 thread re-evaluates the operations snapshot over a copy of the last committed
 checkpoint (its SHA-256 must match the receipt) at the publication time. Candidates,
@@ -172,7 +172,7 @@ independently of slow filing jobs in the main loop. It uses the existing
 checkpoint upload and pointer commit, skips derived dashboard pages, and backs off
 after an error. Full dashboard publication retains its own cadence and is not
 starved by these saves. Refreshes stop once the committed checkpoint is older than
-`RS_OPERATIONS_MAX_STATE_AGE_SECONDS` (default and maximum 240). The executor and
+`RS_OPERATIONS_MAX_STATE_AGE_SECONDS` (default and maximum 120). The executor and
 one-shot feed checks both use the underlying `state_at`
 clock as well as `generated_at`; a stalled checkpoint cannot be made healthy by
 republication. One queue orders refreshes
@@ -547,7 +547,7 @@ separately. `downloaded_at` now means complete-body receipt; use
 publisher receipts cannot replace a good local generation. An atomic metadata
 pointer selects an immutable local report, so a concurrent report replacement
 does not create a transient mismatched pair. Duplicate downloads do not retime
-the first receipt. NY4 measures its 240-second limit from both original source
+the first receipt. NY4 measures its 120-second limit from both original source
 clocks. Box R uses a 195-second publication limit to leave 45 seconds for the
 handoff. The dated coverage report still tracks its original 120-second benchmark.
 

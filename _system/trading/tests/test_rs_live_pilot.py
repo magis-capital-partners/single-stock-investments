@@ -1,6 +1,7 @@
 """Exercise the actual live CLI with a simulated broker and local files."""
 
 from datetime import timedelta
+from pathlib import Path
 import hashlib
 import json
 import sqlite3
@@ -261,7 +262,7 @@ def test_armed_pilot_does_not_even_probe_the_listener_without_local_qualificatio
     elif blocked_by == "ssr":
         ticket.evidence["eligibility"]["1001"] = {**ticket.broker.proof, "ssr": None}
     elif blocked_by == "freshness":
-        ticket.operations["state_at"] = (safety.timestamp(NOW) - timedelta(seconds=241)).isoformat()
+        ticket.operations["state_at"] = (safety.timestamp(NOW) - timedelta(seconds=121)).isoformat()
     elif blocked_by == "receipt":
         ticket.meta.unlink()
     elif blocked_by == "reservation":
@@ -850,3 +851,45 @@ def test_crash_after_terminal_fill_requires_independent_flat_confirmation_on_lat
         db.execute("INSERT INTO events(at,kind,payload) VALUES(?,?,?)",
                    (lost["at"], "live_ticket_flat", json.dumps(lost["payload"])))
     assert watchdog.observe(config, ticket.state, stop, owner_present=lambda _: False, now=NOW)["state"] == "idle"
+
+@pytest.mark.parametrize("ticket", ["2026-12-11"], indirect=True)
+@pytest.mark.parametrize("stale_clock", [None, "state_at", "generated_at"])
+def test_dec11_verified_friday_ticket_enters_and_covers(ticket, stale_clock):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    config["policy"].update(premarket_entry_window_seconds=21600, entry_cutoff_et="15:30")
+    config_path.write_text(json.dumps(config))
+    candidate = set_opening_case(ticket, now="2026-12-11T15:07:44Z")
+    fixture = Path(__file__).resolve().parents[3] / "dashboard/cloudflare/reverse-split-live/fixtures/dec11/upcoming-simulation.json"
+    research = json.loads(fixture.read_text(encoding="utf-8"))
+    arm_automatic(ticket, valid_until="2026-12-11T21:00:00Z")
+    candidate.update(research["candidate"])
+    for key in ("cik", "ticker", "published_at", "first_seen_at", "analyzed_at", "financials"):
+        candidate[key] = research[key]
+    candidate["action_day"] = candidate["trading_date"]
+    candidate["action_id"] = f"{candidate['cik']}:{candidate['action_day']}:{candidate['ratio']}"
+    digest = hashlib.sha256(research["body"].encode()).hexdigest()
+    assert digest == candidate["source_sha256"]
+    candidate["source_urls"] = [{"sha256": digest}]
+    candidate["opening_research"]["source_sha256s"] = [digest]
+    ticket.evidence["identities"]["TEST"].update(action_day=candidate["action_day"], action_source_sha256=digest)
+    if stale_clock:
+        ticket.operations[stale_clock] = "2026-12-11T15:05:43Z"  # 121 seconds at pilot start
+    ticket.publish_generation()
+    assert ticket.launch(automatic=True) == 0
+    if stale_clock:
+        assert ticket.broker.calls == []
+        assert ticket.broker.sent == []
+        return
+    short, cover = ticket.broker.sent
+    assert (short["side"], cover["side"]) == ("SELL", "BUY")
+    ask = ticket.broker.book["ask"]
+    assert 0 < short["shares"] * ask <= 10_000 < (short["shares"] + 1) * ask
+    assert short["shares"] == cover["shares"]
+    with sqlite3.connect(ticket.state) as journal:
+        fills = journal.execute("SELECT shares, at FROM fills ORDER BY exec_id").fetchall()
+        assert [shares for shares, _ in fills] == [short["shares"], cover["shares"]]
+        assert all(timestamp.startswith("2026-12-11") for _, timestamp in fills)
+    assert ticket.broker.calls.count("connect") == 1
+    assert ticket.broker.calls[-1] == "disconnect"
+    assert read_ticket(ticket.state, "2026-12-11")["broker_confirmed_flat"]

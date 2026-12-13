@@ -269,14 +269,14 @@ async function addEvent(env,id,firstSeen){
 }
 
 test('refresh interval defaults to 30 s, is configurable, and 0 disables it',()=>{
-  assert.deepEqual(operationsRefreshSettings({}),{intervalMs:30000,maxStateAgeMs:240000});
+  assert.deepEqual(operationsRefreshSettings({}),{intervalMs:30000,maxStateAgeMs:120000});
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'15'}).intervalMs,15000);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'0'}).intervalMs,0);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'1'}).intervalMs,5000);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'500'}).intervalMs,110000);
   assert.equal(operationsRefreshSettings({RS_OPERATIONS_PUBLISH_SECONDS:'soon'}).intervalMs,30000);
-  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'300'}).maxStateAgeMs,240000);
-  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'0'}).maxStateAgeMs,240000);
+  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'300'}).maxStateAgeMs,120000);
+  assert.equal(operationsRefreshSettings({RS_OPERATIONS_MAX_STATE_AGE_SECONDS:'0'}).maxStateAgeMs,120000);
 });
 
 test('the operations channel never regresses state, skips unchanged content and asserts the lease before a put',async t=>{
@@ -325,7 +325,7 @@ test('a timed-out final operations upload retries the exact report after its rec
 test('a final operations upload timeout without enough freshness budget is left for the next report', async t => {
   const {env, objects} = storage(t);
   const state = Date.parse('2026-11-24T14:30:00Z');
-  let clock = state + 215000;
+  let clock = state + 105000;
   let attempts = 0;
   const put = env.EVIDENCE.put;
   env.EVIDENCE.put = async (key, bytes, options) => {

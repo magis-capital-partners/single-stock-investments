@@ -6,7 +6,7 @@ A separate fetcher process (``operations-fetch``, unit ``rs-live-operations``) h
 polls the one object, and writes into its feed directory:
 
 * ``operations.json``: Box R's bytes, unchanged. The executor still checks the
-  producer's ``generated_at`` against its 240 s rule.
+  producer's ``generated_at`` against its 120 s rule.
 * ``operations.meta.json``: ``source_generated_at``, the producer's clock, and
   ``downloaded_at``, ours. They are kept apart and never merged.
 * ``cadence/<ET day>.jsonl``: one row per NEW ``generated_at``, holding the
@@ -439,7 +439,7 @@ def cadence_report(directory, day):
                              "max": gaps[-1] if gaps else None},
         "share_within_30s": (sum(g <= 30 for g in gaps) / len(gaps)) if gaps else None,
         "share_within_120s": (sum(g <= 120 for g in gaps) / len(gaps)) if gaps else None,
-        "share_within_240s": (sum(g <= FRESH_SECONDS for g in gaps) / len(gaps)) if gaps else None,
+        "share_within_240s": (sum(g <= 240 for g in gaps) / len(gaps)) if gaps else None,
         "download_lag_seconds": {"median": pct(lags, 0.5), "max": lags[-1] if lags else None},
         "note": "Intervals are between the producer's own generated_at clocks; the fetcher "
                 "polls every few seconds, so a publication shorter than the poll can be missed.",
