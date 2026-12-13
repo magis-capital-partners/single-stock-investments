@@ -1507,6 +1507,9 @@
   .valuation-panel.active { display: block; }
   .risk-panel { padding: 20px 24px 40px; display: none; flex: 1; overflow: auto; }
   .risk-panel.active { display: block; }
+  #atlas-panel { display:none; flex:1; min-height:0; }
+  #atlas-panel.active { display:flex; }
+  #atlas-panel iframe { border:0; width:100%; flex:1; min-height:65vh; }
   .risk-view-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 14px; }
   .risk-view-head h2 { margin: 4px 0 5px; font-size: 20px; }
   .risk-view-head p { max-width: 780px; color: var(--text-secondary); font-size:var(--font-caption,12px); line-height: 1.6; }
@@ -1868,6 +1871,7 @@
     <a class="view-tab" data-view="portfolio" data-parent-view="portfolio" href="#/portfolio/all/positions">Portfolio</a>
     <a class="view-tab" data-view="spx-0dte" data-parent-view="strategies" href="#/strategies/spx-0dte/overview">Strategies</a>
     <a class="view-tab" data-view="risk" data-parent-view="market-risk" href="#/market-risk">Market Risk</a>
+    <a class="view-tab" data-view="atlas" data-parent-view="atlas" href="#/atlas">Data Atlas</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="strategies-subnav" aria-label="Strategies" hidden>
     <a class="view-tab" data-view="spx-0dte" href="#/strategies/spx-0dte/overview">SPX 0DTE</a>
@@ -1963,6 +1967,7 @@
     <div id="valuation-content" style="display:none"></div>
   </section>
 
+  <section id="atlas-panel" aria-label="Data Atlas"></section>
   <section class="risk-panel" id="risk-panel">
     <div class="loading" id="risk-loading">Loading market-risk monitor…</div>
     <div id="risk-content" style="display:none"></div>
@@ -2545,6 +2550,7 @@ function parseRouteFromHashString(hash) {
     return { view: section === 'activism' ? 'activist' : 'insights', insightsSection: section === 'data-health' ? 'sources' : section === 'overview' ? 'events' : section.replace('-', '_'), ticker: null, watchlistSub: null };
   }
   if (/^#\/market-risk$/i.test(hash || '')) return { view: 'risk', ticker: null, watchlistSub: null };
+  if (/^#\/atlas$/i.test(hash || '')) return { view: 'atlas', ticker: null };
   const strategyMatch = /^#\/(spx-0dte|letf)(?:\/(overview|positions|pnl|margin|risk|orders|reconciliation|b1|b2|b3|b4|b5))?$/i.exec(hash || '');
   if (strategyMatch) {
     return { view: strategyMatch[1].toLowerCase(), strategySection: (strategyMatch[2] || 'overview').toLowerCase(), ticker: null, watchlistSub: null };
@@ -4248,7 +4254,7 @@ function setView(view, opts = {}) {
     : ['holdings', 'valuation'].includes(view) ? 'research'
       : ['watchlist', 'short-alpha', 'situations'].includes(view) ? 'ideas'
         : ['insights', 'activist'].includes(view) ? 'insights'
-          : view === 'risk' ? 'market-risk' : 'portfolio';
+          : view === 'atlas' ? 'atlas' : view === 'risk' ? 'market-risk' : 'portfolio';
   document.querySelectorAll('#view-tabs .view-tab').forEach(b => {
     const active = b.dataset.parentView === parentView;
     b.classList.toggle('active', active);
@@ -4274,6 +4280,17 @@ function setView(view, opts = {}) {
   document.getElementById('watchlist-panel').classList.toggle('active', view === 'watchlist');
   const riskPanel = document.getElementById('risk-panel');
   if (riskPanel) riskPanel.classList.toggle('active', view === 'risk');
+  const atlas = document.getElementById('atlas-panel');
+  if (atlas) {
+    atlas.classList.toggle('active', view === 'atlas');
+    if (view !== 'atlas') atlas.replaceChildren();
+    else if (!atlas.firstElementChild) {
+      const frame = document.createElement('iframe');
+      frame.title = 'SSI data flows and source health';
+      frame.src = 'atlas/';
+      atlas.appendChild(frame);
+    }
+  }
   const shortAlphaPanel = document.getElementById('short-alpha-panel');
   if (shortAlphaPanel) shortAlphaPanel.classList.toggle('active', view === 'short-alpha');
   const warrantsPanel = document.getElementById('warrants-panel');

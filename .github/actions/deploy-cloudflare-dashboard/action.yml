@@ -144,6 +144,7 @@ runs:
             --historical-filers _system/reference/investors/historical_filers.json
         fi
         python _system/scripts/stage_investor_history.py
+        python _system/scripts/build_data_atlas.py
         python _system/scripts/validate_portfolio_private_boundary.py _cf_project/site
         python _system/scripts/stage_pages_functions.py _cf_project
 
