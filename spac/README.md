@@ -1,8 +1,10 @@
 # SPAC tracker
 
-Open **Ideas → SPAC tracker** in the dashboard. The view shows rights and warrant listings, trust per share, deadlines, hedge scenarios, and recent SEC events. Expand a ticker to inspect the accession and filing for each fact group. Prices come from delayed public data. The feed sets `research_only` to `true` and `trade_authority` to `false`.
+Open **Warrants & SPACs → SPAC tracker** in the dashboard. The view shows rights and warrant listings, trust per share, deadlines, hedge scenarios, and recent SEC events. Expand a ticker to inspect the accession and filing for each fact group. Prices come from delayed public data. The feed sets `research_only` to `true` and `trade_authority` to `false`.
 
 ## Daily refresh
+
+Market Close checks for a missing completed session at 16:43 New York time on weekdays and at 06:13 Tuesday through Saturday. It runs `python -m spac.refresh daily --dashboard-close YYYY-MM-DD` for a missing date. The dashboard uses the session close as its filing cutoff and records the actual retrieval time. A delayed run never creates historical trades. This public refresh uses no manual borrow files. The local command below remains the way to seal a paper vintage.
 
 From the repository root, using Python 3.10 or later:
 

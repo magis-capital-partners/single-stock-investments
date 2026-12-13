@@ -27,6 +27,8 @@ jobs:
           node-version: "22"
       - name: Financial periods, sessions and publication contracts
         run: |
+          python -m pip install pytest
+          python -m pytest -q _system/scripts/tests/test_dashboard_close.py
           python -m unittest discover -s _system/scripts/tests -p test_dashboard_expansion.py
           python -m unittest _system/scripts/test_rock_aggregates_screener.py
           python -m unittest discover -s _system/scripts/tests -p test_market_risk_components.py
@@ -39,4 +41,7 @@ jobs:
           node --test dashboard/cloudflare/test-inflections.mjs
 
       - name: Selected reverse-split strategy and complete trade ledger
-        run: node --test dashboard/cloudflare/test-rs-execution.mjs _system/scripts/tests/test_reverse_split_strategy.cjs _system/scripts/tests/test_short_profit_program.cjs
+        run: >-
+          node --test dashboard/cloudflare/test-rs-execution.mjs
+          dashboard/cloudflare/test-rs-pilot-view.mjs dashboard/cloudflare/test-rs-results.mjs
+          _system/scripts/tests/test_reverse_split_strategy.cjs _system/scripts/tests/test_short_profit_program.cjs

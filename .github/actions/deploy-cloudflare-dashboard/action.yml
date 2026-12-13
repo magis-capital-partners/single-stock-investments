@@ -76,7 +76,11 @@ runs:
       if: steps.private-snapshots.outputs.checkout == 'true'
       uses: ./.github/actions/checkout-vault
       with:
-        include-investor-history: 'false'
+        # The deployment consumes the pinned publication objects and the
+        # current extraction snapshot. Holdings materializes its own receipt.
+        publication-only: "true"
+        source-archive-current: "true"
+        include-investor-history: "false"
 
     - name: Install pinned Cloudflare tooling
       shell: bash

@@ -25,6 +25,8 @@ FEED_LANES = {
     "technical_summary": "data-pipeline-technicals",
     "vol_metrics": "data-pipeline-technicals",
     "spx_surface": "data-pipeline-technicals",
+    # Discovery repairs issuer terms as well as prices. The close job only
+    # updates observations, so structural failures still go to discovery.
     "warrant_monitor": "data-pipeline-warrant-discover",
     "separations": "data-pipeline-separation-discover",
     "buyback_radar": "data-pipeline-buyback-radar",
@@ -145,18 +147,24 @@ SURFACES: list[dict] = [
         "data_feed": "technical_summary",
     },
     {
+        "id": "financial-changes",
+        "label": "Financial changes",
+        "hash": "#/research/changes",
+        "lane": "stock-financial-research",
+        "kind": "api",
+        "api": "/api/v1/research/data?view=changes",
+        "stamp_field": "as_of",
+        "healer": "Check the last verified stock financial release and its filing coverage.",
+    },
+    {
         "id": "valuation",
-        "label": "Decision Queue",
+        "label": "Valuations",
         "hash": "#/research/valuation",
-        "lane": "valuation",
+        "lane": "autonomous-compounder-irrs",
         "kind": "file",
         "path": "dashboard/data/core.json",
-        "stamp_fields": ["generated_at"],
-        "healer": (
-            "The Power Zone valuation lane refreshes decision-grade routes. "
-            "The live task list is /api/v1/valuation-tasks. When that API is down, "
-            "this page keeps the static queue and shows its age."
-        ),
+        "stamp_fields": ["calculation_as_of"],
+        "healer": "Check the daily shared forecasts, then inspect listing, filing and model gaps in Valuations.",
     },
     {
         "id": "ideas-inbox",
@@ -198,7 +206,7 @@ SURFACES: list[dict] = [
     {
         "id": "warrants",
         "label": "Warrant contracts",
-        "hash": "#/ideas/situations/warrants",
+        "hash": "#/ideas/warrant-contracts",
         "lane": "data-pipeline-warrant-discover",
         "kind": "file",
         "data_feed": "warrant_monitor",
@@ -226,7 +234,7 @@ SURFACES: list[dict] = [
         "id": "spac-tracker",
         "label": "SPAC tracker",
         "hash": "#/ideas/spac-tracker",
-        "lane": "spac-tracker",
+        "lane": "market-close",
         "kind": "file",
         "path": "dashboard/data/spac_tracker.json",
         "stamp_fields": ["generated_at"],
@@ -471,8 +479,8 @@ SURFACES.extend([
      "stamp_fields":["source_updated","as_of"],"max_age_hours":240,
      "healer":"Reconcile the public M&A tracker with the maintained serial-acquirer roster and rebuild the dashboard lists."},
     {"id":"systematic-shorts","label":"Systematic Shorts","hash":"#/strategies/systematic-shorts/overview",
-     "lane":"data-pipeline-reverse-splits","kind":"file","path":"dashboard/data/third_plus_study_manifest.json",
-     "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Refresh the existing study publications and inspect point-in-time input coverage."},
+     "lane":"data-pipeline-reverse-splits","kind":"file","path":"dashboard/data/third_plus_study.json",
+     "stamp_fields":["market_through"],"max_age_hours":87600,"healer":"Frozen study. Check the market cutoff and point-in-time input coverage."},
     {"id":"biotech-quant","label":"Biotech Quant","hash":"#/strategies/biotech-quant/overview",
      "lane":"data-pipeline-intake-full","kind":"file","path":"dashboard/data/biotech_quant.json",
      "stamp_fields":["as_of","generated_at"],"max_age_hours":240,"healer":"Rebuild dated factor evidence and the existing research/paper publication."},
@@ -718,9 +726,30 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
                     empty = actionable == 0
             if exists:
                 stamp = _first_stamp(doc, list(resolved.get("stamp_fields") or ["generated_at"]))
+            if spec["id"] == "valuation" and isinstance(doc, dict):
+                # The core build clock can move without a single repriced stock.
+                dates = [((row.get("valuation_decision") or {}).get("dates") or {}).get("calculation_as_of")
+                         for row in doc.get("tickers") or [] if isinstance(row, dict)]
+                stamp = max((day for day in dates if day), default=None)
+            if spec["id"] == "warrants" and isinstance(doc, dict):
+                resolved["stamp_fields"] = ["quote_date"]
+                dates = [((row.get("market") or {}).get(role) or {}).get("quote_date")
+                         for row in doc.get("rows") or [] if row.get("lifecycle") == "active"
+                         for role in ("common", "warrant")]
+                stamp = min(dates) if dates and all(dates) else None
+            if spec["id"] == "spac-tracker" and isinstance(doc, dict):
+                resolved["stamp_fields"] = ["health.prices.session"]
+                stamp = ((doc.get("health") or {}).get("prices") or {}).get("session")
             status = classify_feed(exists, stamp, max_age, moment, empty=empty and exists)
             if isinstance(doc,dict) and doc.get("private_snapshot"):
                 status="unauthorized"
+        if spec["id"] == "spac-tracker" and status == "fresh":
+            health = doc.get("health") or {}
+            prices = health.get("prices") or {}
+            if not prices.get("responses") or health.get("edgar_errors") or prices.get("errors") or prices.get("options_errors"):
+                status = "degraded"
+        if spec["id"] == "context" and status == "fresh" and (doc.get("strip") or {}).get("label") == "broken":
+            status = "degraded"
         if spec.get('id')=='rock' and exists and status in {'fresh','empty'} and (doc.get('coverage') or {}).get('failures'):
             status='degraded'
         if resolved.get("data_feed")=="buyback_radar" and exists and status in {"fresh","empty"} and doc.get("health")!="healthy":

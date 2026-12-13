@@ -1458,6 +1458,8 @@ def valuation_decision_summary(
     ticker_dir: Path,
     workbench: dict | None = None,
     component: dict | None = None,
+    *,
+    forecast: dict | None = None,
 ) -> dict:
     """Slim readiness payload for holdings-table badges and filters."""
     wb = workbench if workbench is not None else valuation_workbench_summary(ticker_dir)
@@ -1628,6 +1630,8 @@ def valuation_decision_summary(
     }
     from refresh_shared_forecasts import calculate
     from valuation_forecast import attach_forecast
+    if forecast is not None:
+        return attach_forecast({'valuation_decision': view}, forecast, detailed=False)['valuation_decision']
     if ((ticker_dir / 'research/valuation.json').is_file()
             or (ROOT / '_system/reference/market-data/valuation_fundamentals' / (ticker + '.json')).is_file()):
         return attach_forecast({'valuation_decision': view}, calculate(ticker, ROOT, datetime.now(timezone.utc).date().isoformat()), detailed=False)['valuation_decision']
@@ -3073,11 +3077,17 @@ def build_ticker_row(
     owned_view = (owned_views or {}).get(ticker)
     if owned_view:
         row["owned"] = owned_view
+    # One calculation and quote clock for the readiness view and the detail shard.
+    # Standalone queue refreshes still calculate their own summary.
+    from refresh_shared_forecasts import calculate
+    from valuation_forecast import attach_forecast
+    forecast = calculate(ticker, ROOT, datetime.now(timezone.utc).date().isoformat())
     row["valuation_decision"] = valuation_decision_summary(
         ticker,
         ticker_dir,
         workbench=row.get("valuation_workbench"),
         component=row.get("component_valuation"),
+        forecast=forecast,
     )
     row["valuation_tier"] = valuation_tier_for_ticker(ticker)
     if row["valuation_tier"]:
@@ -3153,12 +3163,7 @@ def build_ticker_row(
     row["classification_audit"] = classification_audit(ticker)
     attach_readiness(row, assess_company(row, _load_json(ticker_dir / "research/valuation.json") or {},
         _load_json(ticker_dir / "research/valuation_contract.json") or {}, as_of=datetime.now(timezone.utc).date()), detailed=True)
-    from autonomous_compounders import load_estimate
-    row["autonomous_irr"] = load_estimate(ticker, ROOT)
-    from refresh_shared_forecasts import calculate
-    from valuation_forecast import attach_forecast
-    attach_forecast(row, calculate(ticker, ROOT, datetime.now(timezone.utc).date().isoformat()))
-    row.pop("autonomous_irr", None)
+    attach_forecast(row, forecast)
     from stock_one_pagers import build_one_pager
     row["one_pager"] = build_one_pager(ROOT, ticker, row)
     return row

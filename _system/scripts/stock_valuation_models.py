@@ -295,6 +295,22 @@ def build_research_model(ticker, profile, history, quote, raw_model=None, contra
 
 def model_for_stock(root, ticker, profile, history, row):
     saved = valuation_inputs(root).get(ticker)
+    forecast = row.get("shared_forecast") or {}
+    # A current reconciled schedule takes precedence over an earlier worksheet.
+    # Never reprice a prior issuer, a quarantined claim or an unverified anchor.
+    if (forecast.get("ticker") == ticker and forecast.get("status") == "available"
+            and (forecast.get("market_sync") or {}).get("status") == "verified"
+            and (forecast.get("reconciliation") or {}).get("passed") is True
+            and not any((saved or {}).get(k) for k in ("invalidate_recorded_model", "source_identity", "quarantine_library"))):
+        fresh = build_research_model(ticker, profile, history, forecast.get("quote"),
+                                     basis_verified=True, published_forecast=forecast)
+        if fresh["method"] == "dated_cashflows" and not fresh["blockers"]:
+            hurdle = (forecast.get("required_return_pct") or {}).get("base")
+            if number(hurdle) and 0 < hurdle <= 100:
+                fresh["inputs"]["discount_rate"] = hurdle / 100
+            fresh["label"] = "Shared cash-flow sensitivity"
+            fresh["notes"].insert(0, "This worksheet uses the shared forecast dates and one editable discount rate. The published estimate uses the source model’s exact timing and discount rates.")
+            return fresh
     if saved:
         return deepcopy(saved)
     raw_path = root / ticker / "research/valuation.json"

@@ -47,13 +47,18 @@ def universe(root):
 
 
 @lru_cache(maxsize=2)
-def _underwriting_rows(path, mtime):
+def _underwriting_rows(path, version):
     return {r['ticker']: r for r in read(Path(path)).get('companies') or []}
 
 
 def unresolved_underwriting(root, ticker):
     path = root/'_system/data/underwriting_queue.json'
-    row = _underwriting_rows(str(path), path.stat().st_mtime_ns).get(ticker, {}) if path.is_file() else {}
+    if not path.is_file():
+        return False
+    # Same-tick rewrites can preserve mtime on Windows. A replacement or a
+    # shorter queue must invalidate cached underwriting blockers too.
+    info = path.stat()
+    row = _underwriting_rows(str(path), (info.st_mtime_ns, info.st_size, info.st_ino)).get(ticker, {})
     return bool(row.get('last_attempt') and (row.get('underwriting_gaps') or row.get('unresolved_findings')
                 or row.get('status') == 'waiting_for_build'))
 
@@ -266,7 +271,10 @@ def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
     # Recheck on every scheduled run: a report can arrive after the morning
     # collection on the very same date. Observation dates and the economic
     # anchor below remain independent of this collection attempt.
-    data = collect(ticker, registry.get(ticker) or {}, as_of, root, inputs_dir=FUNDAMENTALS)
+    # The action-adjusted close and FX come from refresh_quote. A second
+    # snapshot in the financial record could diverge and lost its provenance.
+    data = collect(ticker, registry.get(ticker) or {}, as_of, root,
+                   inputs_dir=FUNDAMENTALS, financials_only=True)
     financial_hash = semantic_json_sha256(data.get('facts') or [], volatile_keys={'retrieved_at'})
     # Compare economics in one verified share epoch, not source retrieval/file
     # dates. A pure split or a restatement of the same observations does not
@@ -278,13 +286,13 @@ def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
         return semantic_json_sha256({k: value.get(k) for k in ('facts', 'primary_observations', 'latest_report', 'latest_disclosure')},
                                     volatile_keys={'retrieved_at', 'attempted_at', 'collected_at'})
     collected_at = prior.get('collected_at') if evidence_signature(prior) == evidence_signature(data) else None
-    saved = {'facts': data.get('facts') or [], 'quote': data.get('quote'), 'model_anchor': anchor or as_of,
+    saved = {'facts': data.get('facts') or [], 'model_anchor': anchor or as_of,
              'primary_observations': data.get('primary_observations') or [], 'report_discovery': data.get('report_discovery') or {},
              'primary_documents': data.get('primary_documents') or [], 'latest_disclosure': data.get('latest_disclosure'),
              'collected_at': collected_at or data.get('attempted_at'),
              'latest_report': data.get('latest_report') or (prior.get('latest_report')
                  if (prior.get('latest_report') or {}).get('form') not in ('6-K', '6-K/A') else None),
-             'financial_hash': financial_hash, 'last_collected': as_of, 'fx': data.get('fx'), 'errors': data.get('errors') or []}
+             'financial_hash': financial_hash, 'last_collected': as_of, 'errors': data.get('errors') or []}
     unverified = (data.get('unverified_prior_report') or prior.get('unverified_prior_report')
                   or (prior.get('latest_report') if (prior.get('latest_report') or {}).get('form') in ('6-K', '6-K/A') else None))
     if unverified:

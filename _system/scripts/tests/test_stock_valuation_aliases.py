@@ -24,3 +24,18 @@ def test_existing_echo_consolidates_sats_and_preserves_private_hardlink(tmp_path
     assert legacy_libraries(tmp_path,'ECHO')[0]['ticker']=='SATS'
     consolidate_aliases(tmp_path,data)
     assert json.loads((data/'core.json').read_text(encoding='utf-8'))==core
+
+
+def test_publication_counts_exclude_archived_ticker_and_count_quarantines():
+    from prepare_stock_research_publication import served_valuation_summary
+    core = {"summary": {"shared_valuation_forecasts": {"companies": 3, "available": 2}},
+            "tickers": [
+                {"valuation_tier": {"tier_id": "tier_1"},
+                 "valuation_decision": {"calculation_status": "available", "model_level": "stock_specific"}},
+                {"valuation_tier": {"tier_id": "tier_3"},
+                 "valuation_decision": {"calculation_status": "model_gap", "calculation_reason": "identity"}}]}
+    served_valuation_summary(core)
+    assert core["summary"]["valuation_tier_counts"] == {"tier_1": 1, "tier_3": 1}
+    assert core["summary"]["shared_valuation_forecasts"] == {
+        "companies": 2, "available": 1, "statuses": {"available": 1, "model_gap": 1},
+        "gap_counts": {"identity": 1}}

@@ -24,6 +24,14 @@
   }
   const date = x => x ? escape(x) : 'date missing';
   function compact(t,h) {
+    // The compact card is the published decision. Saved and edited what-if
+    // cases belong in the worksheet and cannot bypass price or evidence gates.
+    if (t.valuation_decision?.calculation_status && global.ValuationViz?.progressRow) {
+      const {d,key,irr,reason}=global.ValuationViz.progressRow(t);
+      const currency=d.quote_currency || t.shared_forecast?.quote?.currency;
+      const summary=key==='ready' ? `<dl><div><dt>Base value</dt><dd>${money(d.value_per_share.base,{currency})}</dd></div><div><dt>Forward IRR</dt><dd>${percent(irr/100)}</dd></div></dl>` : '';
+      return `<div class="sv-compact"><p class="sp-eyebrow">Research estimate</p>${summary}<p class="sp-muted">${escape(reason)} · Price ${date(d.dates?.price_as_of)}</p></div>`;
+    }
     const m=modelOf(t);if(!m||!global.StockValuation)return '';
     const r=global.StockValuation.calculate(m,local(t)),b=r.cases.base;
     const timing=m.method==='dated_cashflows'?' · original cash-flow dates':m.method==='payoff'?' · payoff '+date(m.cases.base.payoff_date):' · '+r.inputs.horizon+' years';
@@ -41,7 +49,7 @@
     const anchors=a?.calculation_inputs||[];
     const anchorTable=anchors.length?`<div class="sp-table-scroll"><table><caption>Reported inputs behind the per-share anchor. Currency amounts and share counts are in millions.</caption><thead><tr><th scope="col">Reported input</th><th scope="col">Amount</th><th scope="col">Unit</th><th scope="col">Period</th><th scope="col">Evidence</th></tr></thead><tbody>${anchors.map(p=>`<tr><th scope="row">${escape(String(p.label||'Input').replaceAll('_',' '))}</th><td>${escape(new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(p.value/1e6))}</td><td>${escape(p.unit==='shares'?'million shares':p.unit+' millions')}</td><td>${date(p.period)}</td><td>${link(p.source,h,'Source')}</td></tr>`).join('')}</tbody></table></div>`:'';
     const common=[['entry_price','Entry price / share',r.inputs.entry_price,'money'],['entry_date','Entry date',r.inputs.entry_date,'date'],...(['payoff','dated_cashflows'].includes(m.method)?[]:[['anchor',m.anchor_label,r.inputs.anchor,'money'],['horizon','Forecast years',r.inputs.horizon,'number']]),['discount_rate','Required annual return',r.inputs.discount_rate,'percent']];
-    return `<section class="sv-workbench" aria-label="Research valuation model"><div class="sv-heading"><div><p class="sp-eyebrow">Editable research model · needs review</p><h3>${escape(m.label)}</h3><p>Bear, base and bull show what these assumptions imply. This worksheet does not change the approved investment case.</p></div>${changed?'<span class="sv-edited" role="status">Your edited assumptions</span>':''}</div>
+    return `<section class="sv-workbench" aria-label="Research valuation model"><div class="sv-heading"><div><p class="sp-eyebrow">What-if worksheet · entry ${date(m.inputs?.entry_date)}</p><h3>${escape(m.label)}</h3><p>Inputs are dated. Edited scenarios stay in this tab. The coverage table uses the published forecast.</p></div>${changed?'<span class="sv-edited" role="status">Your edited assumptions</span>':''}</div>
       <p class="sp-muted">Entry: ${money(m.quote?.value,m)} · ${date(m.quote?.as_of)} · ${link(m.quote,h,'Price source')}. ${a?`Anchor: ${money(a.value,m)} · period ${date(a.period)} · ${link(a.source||(a.source_refs||[])[0],h,'Financial source')}.`:m.source_forecast?'Source cash-flow model: '+date(m.source_forecast.model_as_of)+'.':m.method==='payoff'?'Payoff amounts and dates are explicit scenario inputs.':'A sourced financial anchor is still required.'}</p>
       <div class="sv-cases">${global.StockValuation.cases.map(name=>{const s=r.cases[name];return `<article class="sv-case${name==='base'?' sv-base':''}"><h4>${names[name]}</h4><dl><div><dt>Scenario present value / share</dt><dd>${money(s.value,m)}</dd></div><div class="sv-return"><dt>Annual IRR</dt><dd>${percent(s.irr)}</dd></div><div><dt>Exit equity proceeds / share</dt><dd>${money(s.terminal,m)}</dd></div></dl>${s.gaps.length?`<p class="sv-gap">Needs input: ${escape(s.gaps[0])}</p>`:''}</article>`;}).join('')}</div>
       <p class="sp-muted">${m.method==='dated_cashflows'?'The source model keeps its original cash-flow dates.':m.method==='payoff'?'Payoff dates are explicit; they are not reset when you open the stock.':`${r.inputs.horizon} annual periods from the dated entry. Forecast proceeds are scenarios, not declared distributions.`} Present value uses a ${percent(r.inputs.discount_rate)} required return. IRR includes the exit sale and interim distributions; it is not annualized upside to present value.</p>

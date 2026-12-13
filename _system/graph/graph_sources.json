@@ -47,7 +47,7 @@
       "workflow_file": "data-pipeline.yml",
       "job": "technicals",
       "cadence_cron": [
-        "17 2 * * 1-5"
+        "17 2 * * 2-6"
       ],
       "freshness_hours": 102,
       "subject_regex": "^chore: refresh technical fear signals"
@@ -391,8 +391,8 @@
       "workflow_file": "market-close.yml",
       "job": "refresh",
       "cadence_cron": [
-        "13,43 13,16 * * 1-5",
-        "19 18 * * 1-5"
+        "43 16 * * 1-5",
+        "13 6 * * 2-6"
       ],
       "timezone": "America/New_York",
       "freshness_hours": 102,
@@ -415,8 +415,7 @@
       "job": "refresh",
       "work_step": "Verify every served PV and IRR against the same model",
       "cadence_cron": [
-        "23 8,18 * * 1-5",
-        "37 16,20 * * 1-5"
+        "37 16 * * 1-5"
       ],
       "timezone": "America/New_York",
       "freshness_hours": 96,
@@ -753,7 +752,7 @@
       "path": "dashboard/data/warrants.json",
       "stamp_field": "generated_at",
       "max_age_hours": 100,
-      "healer": "python _system/scripts/refresh_warrant_universe.py --refresh-market --capture-cohort && python _system/scripts/build_warrant_dashboard.py (data-pipeline nightly + Monday discovery)",
+      "healer": "Market Close updates common and warrant prices and resolves outcomes. Check contract discovery separately in Data Pipeline.",
       "assert_fields": {
         "health.status": {
           "not_in": [

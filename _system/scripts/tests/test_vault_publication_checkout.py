@@ -17,6 +17,8 @@ ACTION = ROOT / ".github" / "actions" / "checkout-vault" / "action.yml"
 COMMIT = ROOT / ".github" / "actions" / "commit-main" / "action.yml"
 WORKFLOWS = ROOT / ".github" / "workflows"
 LOOPS = {
+    "autonomous-compounders.yml": "refresh",
+    "market-close.yml": "refresh",
     "memory-digest.yml": "triage",
     "falsifier-resolution.yml": "resolve-and-validate",
     "committee-outcomes.yml": "observe",
@@ -127,7 +129,7 @@ def test_default_archive_reader_keeps_corpora_and_omits_historical_parts(tmp_pat
     assert not _git(vault,'diff','--cached','--name-status').strip()
 
 
-def test_publication_only_is_opt_in_and_the_three_loops_use_it():
+def test_publication_only_is_opt_in_and_the_selected_loops_use_it():
     action = _action()
     assert action["inputs"]["publication-only"]["default"] == "false"
     assert action["inputs"]["include-source-archive"]["default"] == "true"

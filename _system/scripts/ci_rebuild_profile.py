@@ -208,7 +208,6 @@ EXTERNAL_STEP_POLICY: dict[str, tuple[int, int]] = {
     "_system/scripts/fetch_theme_panel.py": (3, 5 * 60),
     "_system/scripts/fetch_crypto_panel.py": (3, 5 * 60),
     "_system/scripts/refresh_cvr_universe.py": (2, 15 * 60),
-    "_system/scripts/refresh_warrant_universe.py": (2, 15 * 60),
 }
 DEFAULT_STEP_TIMEOUT_SEC = 50 * 60
 DASHBOARD_STEP = "_system/scripts/build_dashboard_data.py"
@@ -318,17 +317,8 @@ def expand_steps(steps: list[list[str]]) -> list[list[str]]:
                 ]
             )
             out.append(["_system/scripts/check_cvr_universe.py"])
-            # Contract terms are immutable; this refresh only updates delayed
-            # marks, point-in-time cohorts, matured outcomes, and the serving
-            # artifact. Vendor failures preserve the last-known-good state.
-            out.append(
-                [
-                    "_system/scripts/refresh_warrant_universe.py",
-                    "--refresh-market",
-                    "--capture-cohort",
-                ]
-            )
-            out.append(["_system/scripts/resolve_warrant_outcomes.py"])
+            # The close job owns delayed warrant quotes and monthly cohorts.
+            # General dashboard builds only render the existing local ledger.
             out.append(["_system/scripts/build_warrant_dashboard.py"])
             # Warn-only here: this lane rebuilds the warrant artifact, it does
             # not own the registry. The warrant-discover job sweeps expiries
