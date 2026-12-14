@@ -6510,6 +6510,7 @@ function selectTicker(ticker, opts = {}) {
   const section = rw.section;
   const renderers = {
     valuation: () => `
+      ${window.Compounders?.reviewPanel?.(t) || ''}
       ${rw.range(t, helpers)}
       ${rw.scenarios(t, helpers)}
       ${rw.irrReadiness(t, helpers)}

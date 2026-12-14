@@ -48,6 +48,58 @@
       return {...c, record:t, ticker:t.ticker || c.ticker, price,target,distance,irr,status,entry};
     });
   }
+  const methods = {retained_owner_cash:'Cash after reinvestment', parent_book_value:'Parent book value', royalty_distribution:'Royalty distributions'};
+  const checkStatus = {pending:'Pending', awaiting_comparable_evidence:'Awaiting comparable filing', observed:'Reported'};
+
+  function reviewLabel(record) {
+    const viz = global.ValuationViz;
+    return viz?.reviewLabels?.[viz.progressRow?.(record)?.review] || 'Review unavailable';
+  }
+
+  function screenLabel(info) {
+    if (!info?.screen_status) return 'Screen unknown';
+    if (info.screen_status !== 'available') return 'Screen unavailable';
+    return (methods[info.route] || 'Research') + ' screen';
+  }
+
+  function cashTable(companies, total) {
+    const samples=companies.filter(c=>c.review?.cash).map(c=>[c.ticker,c.review.cash]);
+    if (total) samples.unshift(['All tested',total]);
+    if (!samples.length) return '';
+    return `<div class="desk-table" tabindex="0" role="region" aria-label="Annual cash comparison">
+      <table><thead><tr><th>Sample</th><th>Years</th><th>Flat error</th><th>Screen error</th><th>Driver error</th><th>Joint error</th>
+      <th>Screen hits</th><th>Joint hits</th><th>Fixed width hits</th><th>Screen width</th><th>Joint width</th></tr></thead>
+      <tbody>${samples.map(([name,c])=>`<tr><td>${esc(name)}</td><td>${esc(c.n)}</td>${['flat','screen','driver','joint'].map(k=>`<td>${pct(c.mae[k])}</td>`).join('')}
+        <td>${esc(c.screen_hits)}</td><td>${esc(c.joint_hits)}</td><td>${esc(c.fixed_hits)}</td><td>${pct(c.screen_width)}</td><td>${pct(c.joint_width)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="desk-caption">Errors are mean absolute errors as a percentage of prior cash. Flat repeats the last year. Driver estimates sales and margins separately. Joint pairs each year’s sales growth and cash margin. Fixed width moves the original range to the joint estimate without widening it.</p>`;
+  }
+
+  function researchSummary(list) {
+    const sample=list.cash_comparison, all=sample?.total;
+    if (!all) return '';
+    const available=list.companies.filter(c=>c.review?.screen_status==='available').length;
+    return `<details class="cr-comparison"><summary>Historical cash checks · ${esc(all.n)} outcomes across ${esc(sample.issuers)} companies</summary>
+      <p>Across the full watchlist, ${available} of ${list.companies.length} companies have a separate research screen. Only the companies below contributed to this annual cash test through ${esc(sample.as_of)}.</p>
+      <p>The original screen captured ${esc(all.screen_hits)} of ${esc(all.n)} outcomes. The joint method captured ${esc(all.joint_hits)} and captured ${esc(all.fixed_hits)} at the original width. These tests measure company cash. They do not validate investment returns.</p>
+      ${cashTable(list.companies, all)}</details>`;
+  }
+
+  function reviewPanel(record) {
+    const company=roster?.companies.find(c=>c.ticker===record.ticker), info=company?.review;
+    if (!info) return '';
+    const q=info.quarter;
+    const reason=global.ValuationViz?.progressRow?.(record)?.reason;
+    return `<section class="cr-checks" aria-label="Valuation review">
+      <h3>${esc(reviewLabel(record))}</h3>
+      ${reason ? `<p>${esc(reason)}</p>` : ''}
+      <p class="desk-caption">${esc(screenLabel(info))} · ${esc(info.screen_as_of)}. Screening results do not establish an independently reviewed return.</p>
+      ${info.next_check ? `<p><strong>What to check next</strong> · ${esc(info.next_check)}</p>` : ''}
+      ${q ? `<p>Sales and operating profit for the quarter ending ${esc(q.period)} · ${esc(checkStatus[q.status] || 'Unknown')} as of ${esc(q.as_of)}</p>` : ''}
+      ${info.cash ? `<details><summary>Annual cash checks · ${esc(info.cash.n)} observations through ${esc(roster.cash_comparison?.as_of)}</summary>${cashTable([company])}</details>` :
+        '<p class="desk-caption">No observations for this company in the annual cash comparison. The group error rate does not apply here.</p>'}
+    </section>`;
+  }
+
   function render(host,tickers,scope='compounders') {
     if (!host) return;
     const roster=rosterFor(scope), filters=filterSets[scope];
@@ -60,7 +112,11 @@
       return av==null && bv==null ? a.ticker.localeCompare(b.ticker) : av==null?1:bv==null?-1:(av-bv)*(filters.sort==='distance'?1:-1);
     });
     const money=(n,r)=>n===null?'—':global.DashboardFormat?.quote ? esc(global.DashboardFormat.quote(n,r.record.units || {currency:r.record.shared_forecast?.quote?.currency || r.record.currency || 'USD'})) : new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(n);
-    host.innerHTML=`<section class="compounder-desk"><header class="compounder-head"><div><h1>${title}</h1><p>${scope==='serial-acquirers'?'Acquisition-led businesses · established, banks and emerging acquirers.':'Your quality-business watchlist · valuations, entry prices and share buybacks.'}</p></div><a href="#/ideas/buybacks">Explore buyback radar →</a></header><div class="desk-stats"><div><strong>${all.length}</strong><span>Companies to follow</span></div><div><strong>${all.filter(r=>r.status==='entry_zone').length}</strong><span>At a research entry threshold</span></div><div><strong>${all.filter(r=>r.status==='needs_evidence').length}</strong><span>Awaiting comparable valuation</span></div></div><div class="desk-controls"><label>Business group<select data-comp-group><option value="all">All groups</option>${(roster.groups||[]).map(g=>`<option value="${esc(g.id)}"${filters.group===g.id?' selected':''}>${esc(g.label)}</option>`).join('')}</select></label><label>Entry status<select data-comp-status>${[['all','All companies'],['entry_zone','At an entry threshold'],['watch','Above entry threshold'],['needs_evidence','Valuation needs evidence']].map(([k,v])=>`<option value="${k}"${filters.status===k?' selected':''}>${v}</option>`).join('')}</select></label><label>Order by<select data-comp-sort>${[['distance','Closest to entry'],['irr','Base research return'],['buybacks','Share reduction · 1Y']].map(([k,v])=>`<option value="${k}"${filters.sort===k?' selected':''}>${v}</option>`).join('')}</select></label></div><p class="desk-caption">Research thresholds use the company’s published forecast and listing currency. They are comparison points, not automatic buy instructions. Missing or withheld estimates remain blank.</p><div class="desk-table" tabindex="0" role="region" aria-label="${title}"><table><thead><tr><th>Company</th><th>Entry status</th><th>Price / entry</th><th>Above entry</th><th>Base IRR</th><th>Shares reduced · 1Y</th></tr></thead><tbody>${chosen.map(r=>`<tr><td><a class="desk-ticker" href="#/research/${scope}/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a><small>${esc(r.name)}</small><small>${esc(roster.groups.find(g=>g.id===r.group)?.label)}</small></td><td><span class="desk-status ${r.status}">${{entry_zone:'At entry threshold',watch:'Watching price',needs_evidence:'Needs valuation'}[r.status]}</span><small>${esc(r.record.valuation_decision?.dates?.model_as_of || 'No dated model')}</small></td><td>${money(r.price,r)}<small>Entry ${money(r.target,r)}${r.entry?.hurdle_pct?' · '+esc(r.entry.hurdle_pct)+'% hurdle':''}</small></td><td>${pct(r.distance)}</td><td>${pct(r.irr)}</td><td><a href="#/research/${scope}/${encodeURIComponent(r.ticker)}?section=models&focus=buyback">${pct(global.BuybackViz?.metric(global.BuybackViz.company(r.ticker),'net_reduction_1y').value)}</a><small>Net share count change</small></td></tr>`).join('')}</tbody></table>${chosen.length?'':'<p class="desk-empty">No companies match these filters.</p>'}</div><p role="status" class="desk-caption">${chosen.length} of ${roster.companies.length} companies · ${scope==='serial-acquirers'?'Source: <a href="https://mcricenti.github.io/ma-compounders-tracker/" target="_blank" rel="noopener noreferrer">M&A Compounders Tracker</a>, updated '+esc(roster.source_updated)+'. Research candidates; membership is not a quality rating.':'Owner-maintained quality watchlist.'}</p></section>`;
+    host.innerHTML=`<section class="compounder-desk"><header class="compounder-head"><div><h1>${title}</h1><p>${scope==='serial-acquirers'?'Acquisition-led businesses · established, banks and emerging acquirers.':'Your quality-business watchlist · valuations, entry prices and share buybacks.'}</p></div><a href="#/ideas/buybacks">Explore buyback radar →</a></header><div class="desk-stats"><div><strong>${all.length}</strong><span>Companies to follow</span></div><div><strong>${all.filter(r=>r.status==='entry_zone').length}</strong><span>At a research entry threshold</span></div><div><strong>${all.filter(r=>r.status==='needs_evidence').length}</strong><span>Awaiting comparable valuation</span></div></div>
+      ${scope==='compounders'?researchSummary(roster):''}
+      <div class="desk-controls"><label>Business group<select data-comp-group><option value="all">All groups</option>${(roster.groups||[]).map(g=>`<option value="${esc(g.id)}"${filters.group===g.id?' selected':''}>${esc(g.label)}</option>`).join('')}</select></label><label>Entry status<select data-comp-status>${[['all','All companies'],['entry_zone','At an entry threshold'],['watch','Above entry threshold'],['needs_evidence','Valuation needs evidence']].map(([k,v])=>`<option value="${k}"${filters.status===k?' selected':''}>${v}</option>`).join('')}</select></label><label>Order by<select data-comp-sort>${[['distance','Closest to entry'],['irr','Base research return'],['buybacks','Share reduction · 1Y']].map(([k,v])=>`<option value="${k}"${filters.sort===k?' selected':''}>${v}</option>`).join('')}</select></label></div><p class="desk-caption">Research thresholds use the company’s published forecast and listing currency. They are comparison points, not automatic buy instructions. Missing or withheld estimates remain blank.</p><div class="desk-table" tabindex="0" role="region" aria-label="${title}"><table><thead><tr><th>Company</th><th>Entry status</th>${scope==='compounders'?'<th>Model review</th>':''}<th>Price / entry</th><th>Above entry</th><th>Base IRR</th><th>Shares reduced · 1Y</th></tr></thead><tbody>${chosen.map(r=>`<tr><td><a class="desk-ticker" href="#/research/${scope}/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a><small>${esc(r.name)}</small><small>${esc(roster.groups.find(g=>g.id===r.group)?.label)}</small></td><td><span class="desk-status ${r.status}">${{entry_zone:'At entry threshold',watch:'Watching price',needs_evidence:'Needs valuation'}[r.status]}</span><small>${esc(r.record.valuation_decision?.dates?.model_as_of || 'No dated model')}</small></td>
+      ${scope==='compounders'?`<td class="cr-status"><a href="#/research/compounders/${encodeURIComponent(r.ticker)}?section=valuation">${esc(reviewLabel(r.record))}</a><small>${esc(screenLabel(r.review))}</small></td>`:''}
+      <td>${money(r.price,r)}<small>Entry ${money(r.target,r)}${r.entry?.hurdle_pct?' · '+esc(r.entry.hurdle_pct)+'% hurdle':''}</small></td><td>${pct(r.distance)}</td><td>${pct(r.irr)}</td><td><a href="#/research/${scope}/${encodeURIComponent(r.ticker)}?section=models&focus=buyback">${pct(global.BuybackViz?.metric(global.BuybackViz.company(r.ticker),'net_reduction_1y').value)}</a><small>Net share count change</small></td></tr>`).join('')}</tbody></table>${chosen.length?'':'<p class="desk-empty">No companies match these filters.</p>'}</div><p role="status" class="desk-caption">${chosen.length} of ${roster.companies.length} companies · ${scope==='serial-acquirers'?'Source: <a href="https://mcricenti.github.io/ma-compounders-tracker/" target="_blank" rel="noopener noreferrer">M&A Compounders Tracker</a>, updated '+esc(roster.source_updated)+'. Research candidates; membership is not a quality rating.':'Owner-maintained quality watchlist.'}</p></section>`;
     ['group','status','sort'].forEach(key=>host.querySelector('[data-comp-'+key+']').addEventListener('change',e=>{filters[key]=e.target.value;render(host,tickers,scope);}));
   }
   async function mount(host,tickers,loadDetail,scope='compounders') {
@@ -75,5 +131,5 @@
       if(host.isConnected&&host.dataset.version===version&&!host.hidden)render(host,currentTickers(),scope);
     }catch(e){if(host.isConnected&&host.dataset.version===version)host.textContent=e.message;}
   }
-  global.Compounders={load,member,rows,mount,count,mergeCoverage,reset};
+  global.Compounders={load,member,rows,mount,count,mergeCoverage,reset,reviewPanel};
 })(window);
