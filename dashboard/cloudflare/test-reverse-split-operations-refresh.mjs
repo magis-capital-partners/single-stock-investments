@@ -120,6 +120,7 @@ test('operations report does not replace the previous readable object before its
 
 test('a blocked cleanup cannot hold the next durable checkpoint', async t => {
   const {env}=storage(t), cp=await openCheckpoint(env,{retainDurableBytes:true});
+  env.EVIDENCE.listBackupProofs=async function*(){};
   let release,entered,third,fourth;
   const gate=new Promise(resolve=>{release=resolve;});
   const waiting=new Promise(resolve=>{entered=resolve;});

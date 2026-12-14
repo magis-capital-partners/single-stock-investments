@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname,basename} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {sha} from './worker.mjs';
+import {verifiedBackupRoots,generationRoot} from './checkpoint-proofs.mjs';
 import {captureReadSnapshot,publishReadSnapshot} from './snapshot-publish.mjs';
 import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,MAX_CHECKPOINT_FILE_BYTES,MAX_STORED_CHECKPOINT_BYTES,assembleCheckpoint,createCheckpointCompressor,encodeCheckpointDelta,restoreCheckpoint,restoreCheckpointDelta,restoreDeltaCheckpointFile,restoreFullCheckpointFile,supportsCheckpointDelta} from './checkpoint-codec.mjs';
 import {operationsChannel} from './operations-publication.mjs';
@@ -201,6 +202,33 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       throw error;
     }
   }
+  const canPrune=()=>env.EVIDENCE.deleteCheckpoint||env.EVIDENCE.delete;
+  async function pruneIfUnreferenced(key,signal){
+    const allowed=async()=>{
+      signal.throwIfAborted();
+      const pins=await verifiedBackupRoots(env.EVIDENCE,signal);
+      if(pins.has(generationRoot(key)))return false;
+      const row=await remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'",{signal}).first();
+      const current=JSON.parse(row?.value??'null');
+      if(!current||!current.key)throw new Error('Missing recovery pointer during cleanup');
+      const candidate=generationRoot(key);
+      const retained=receiptKeys(current);
+      for(const entry of [current,current.previous]){
+        if(entry&&!entry.key&&![0,1].includes(entry.slot))throw new Error('Invalid recovery pointer during cleanup');
+        if(entry?.format)checkpointBase(entry);
+      }
+      signal.throwIfAborted();
+      env.assertCollectorLease?.();
+      for(const member of retained){
+        if(member.startsWith('collector-state/checkpoints/')&&generationRoot(member)===candidate)return false;
+      }
+      return true;
+    };
+    // The REST adapter rechecks after pacing and on each retry. Single-shot
+    // storage implementations have no internal retry or queue.
+    if(env.EVIDENCE.deleteCheckpoint)return env.EVIDENCE.deleteCheckpoint(key,{signal,allowed});
+    if(await allowed())await env.EVIDENCE.delete(key,{signal});
+  }
   function pruneCheckpoint(key){
     pruneQueue.add(key);
     if(pruneTask)return;
@@ -211,7 +239,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
           pruneQueue.delete(obsolete);
           try{
             env.assertCollectorLease?.();
-            await env.EVIDENCE.delete(obsolete,{signal:AbortSignal.any([pruneStop.signal,AbortSignal.timeout(5000)])});
+            await pruneIfUnreferenced(obsolete,AbortSignal.any([pruneStop.signal,AbortSignal.timeout(5000)]));
           }catch(error){
             if(!pruneStop.signal.aborted)console.error(JSON.stringify({event:'checkpoint_prune_deferred',key:obsolete,error:error.message}));
           }
@@ -284,7 +312,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       uploadCompleted=Date.now();
       await commitPointer(next,at);
     }catch(error){
-      if((next.part_bytes||indexBytes)&&!uploadCompleted&&env.EVIDENCE.delete)for(const uploadedKey of uploaded)pruneCheckpoint(uploadedKey);
+      if((next.part_bytes||indexBytes)&&!uploadCompleted&&canPrune())for(const uploadedKey of uploaded)pruneCheckpoint(uploadedKey);
       operations.record({event:'checkpoint_failed',at:new Date().toISOString(),state_at:at,generation,phase:uploadCompleted?'pointer':'upload',error_type:error.name,upload_started_at:new Date(uploadStarted).toISOString(),upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),
         transfer_timeout_ms:transferTimeoutMs,capture_ms:captureMs,compression_ms:compressionCompleted-preparationStarted,
         hash_and_key_ms:preparationStarted-hashStarted+uploadStarted-compressionCompleted,
@@ -296,7 +324,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     operations.record({event:'checkpoint_committed',at:new Date().toISOString(),state_at:at,generation,upload_started_at:new Date(uploadStarted).toISOString(),upload_completed_at:new Date(uploadCompleted).toISOString(),upload_confirmation:uploadTimeoutAt===null?'put_response':'storage_metadata',upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),transfer_timeout_ms:transferTimeoutMs,capture_ms:captureMs,compression_ms:compressionCompleted-preparationStarted,hash_and_key_ms:preparationStarted-hashStarted+uploadStarted-compressionCompleted,stored_bytes:body.length,storage_format:storageFormat,checkpoint_block_bytes:encoded?COMPACT_BLOCK_BYTES:null,compressed_blocks:encoded?.compressed_blocks??0,reused_compression_blocks:encoded?.reused_compression_blocks??0});
     // Keep both restorable generations and any full image either depends on.
     const retained=receiptKeys(next);
-    if(env.EVIDENCE.delete)for(const obsolete of receiptKeys(parent)){
+    if(canPrune())for(const obsolete of receiptKeys(parent)){
       if(GENERATION_KEY.test(obsolete.replace(/(?:\.part-\d{4}|\.blocks)$/,''))&&!retained.has(obsolete))pruneCheckpoint(obsolete);
     }
     return next;

@@ -1,4 +1,5 @@
 import gzip
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -42,6 +43,94 @@ class StorageFixture:
 
 
 class CheckpointRetentionTests(unittest.TestCase):
+    def test_incomplete_inventory_or_wrong_proof_fails_closed(self):
+        client = retention.Storage("fixture")
+        for reply in (
+            {"result": [], "result_info": {"is_truncated": False}},
+            {"result_info": {}},
+            {"result": [], "result_info": {"is_truncated": True}},
+            {"result": [], "result_info": {"cursor": "again"}},
+            {"result": [], "result_info": {"is_truncated": "false"}},
+        ):
+            with self.subTest(reply=reply), self.assertRaises(ValueError):
+                client.query = lambda path: reply
+                list(client.inventory(retention.PROOF_PREFIX))
+        name = retention.PROOF_PREFIX + "recovery.json"
+        prior = file_record(b"old", 1)
+        for raw in (b"{}", b"not json", b'{"receipt":null}', b'{"proof_key":"wrong"}'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                retention.plan(StorageFixture(
+                    [prior, {"key": name, "size": len(raw)}],
+                    {"key": file_record(b"current", 2)["key"]}, {name: raw},
+                ), NOW, 10**6)
+
+    def test_proof_pins_base_previous_parts_index_and_extra_uploads(self):
+        files = [file_record(bytes([n]), n) for n in range(1, 8)]
+        a, b, c, d, e, f, other = [row["key"] for row in files]
+        name = retention.PROOF_PREFIX + "recovery.json"
+        proof = json.dumps({
+            "proof_key": name, "receipt": {
+                "key": a, "format": "sqlite_block_delta.v2", "base": {"key": b},
+                "previous": {"key": c, "format": "sqlite_block_delta.v2", "base": {"key": d}},
+            },
+            "uploads": [{"key": e + ".part-0001"}], "extra": {"key": f + ".blocks"},
+        }).encode()
+        store = StorageFixture(
+            [*files, {"key": name, "size": len(proof)}],
+            {"key": file_record(b"new", 8)["key"]}, {name: proof},
+        )
+        self.assertEqual([o["key"] for o in retention.plan(store, NOW, 100)["objects"]], [other])
+
+    def test_verified_backup_is_never_eligible_even_with_an_unrelated_live_pointer(self):
+        body = gzip.compress(b"independent backup")
+        historical = file_record(body, 1)
+        pointer = {"key": file_record(b"active", 2)["key"]}
+        proof_key = "collector-state/verified-backups/recovery.json"
+        proof = json.dumps({
+            "proof_key": proof_key,
+            "receipt": {"key": historical["key"]},
+            "uploads": [{"key": historical["key"], "bytes": len(body)}],
+        }).encode()
+        store = StorageFixture(
+            [historical, {"key": proof_key, "size": len(proof)}], pointer,
+            {historical["key"]: body, proof_key: proof},
+        )
+        self.assertEqual(retention.plan(store, NOW, 10**6)["objects"], [])
+        with TemporaryDirectory() as scratch:
+            destination = Path(scratch)
+            retention.archive(store, [historical], destination)
+            with self.assertRaisesRegex(ValueError, "backup"):
+                retention.expire(store, [historical], destination)
+        self.assertEqual(store.deletions, [])
+
+    def test_new_proof_after_batch_preflight_prevents_deletion(self):
+        body = gzip.compress(b"newly protected")
+        source = file_record(body, 1)
+        name = retention.PROOF_PREFIX + "late.json"
+        proof = json.dumps({
+            "proof_key": name, "receipt": {"key": source["key"]},
+            "uploads": [{"key": source["key"]}],
+        }).encode()
+
+        class LateProof(StorageFixture):
+            reads = 0
+
+            def inventory(self, prefix=retention.PREFIX):
+                if prefix == retention.PROOF_PREFIX:
+                    self.reads += 1
+                    if self.reads == 2:
+                        self.rows.append({"key": name, "size": len(proof)})
+                return super().inventory(prefix)
+
+        store = LateProof([source], {"key": file_record(b"live", 2)["key"]},
+                          {source["key"]: body, name: proof})
+        with TemporaryDirectory() as scratch:
+            retention.archive(store, [source], Path(scratch))
+            with self.assertRaisesRegex(ValueError, "verified backup"):
+                retention.expire(store, [source], Path(scratch))
+        self.assertEqual(store.reads, 2)
+        self.assertEqual(store.deletions, [])
+
     def test_inventory_accepts_the_final_page_without_pagination_metadata(self):
         first, last = file_record(b"first", 1), file_record(b"last", 2)
         storage = retention.Storage("fixture")
