@@ -40,6 +40,83 @@ def load_if_present(path):
         return {}
 
 
+def delivery_clocks(directory, day, daily, now):
+    """First recorded local commits for matching immutable decisions, advisory only."""
+    found = {}
+    rows = {row.get("id"): row for row in daily}
+    if not rows:
+        return found
+    try:
+        with (directory / "events" / (day + ".jsonl")).open(encoding="utf-8") as events:
+            for line in events:
+                try:
+                    entry = json.loads(line)
+                    at = entry.get("local_committed_at")
+                    if not entry.get("publication_id") or not at or timestamp(at) > timestamp(now):
+                        continue
+                    for key, clocks in (entry.get("decision_clocks") or {}).items():
+                        if key not in rows or not isinstance(clocks, list) or len(clocks) != 3:
+                            continue
+                        row = rows[key]
+                        if clocks[0] != row.get("first_analysis_at"):
+                            continue
+                        for clock, name in zip(clocks, ("first_analysis_at", "first_scored_at", "first_pass_at")):
+                            if clock and clock == row.get(name) and timestamp(clock) <= timestamp(at):
+                                found.setdefault(key, {}).setdefault(name, at)
+                except (ValueError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    return found
+
+
+def market_checks(conid, evidence, policy, now):
+    """Explain the same ordered local gates. No approval or external reads."""
+    proof = evidence.get("eligibility", {}).get(str(conid)) or {}
+    result = {"borrow_check": "not_run"}
+    if proof.get("conid") != conid:
+        return dict(result, halt_check="missing", ssr_check="missing")
+    if proof.get("complete") is not True or proof.get("source_verified") is not True:
+        return dict(result, halt_check="unverified", ssr_check="unverified")
+    if not current(proof.get("at"), now, policy.evidence_age_seconds):
+        return dict(result, halt_check="stale", ssr_check="stale")
+    for field, key in (("halted", "halt_check"), ("ssr", "ssr_check")):
+        state = proof.get(field)
+        result[key] = "pass" if state is False else "restricted" if state is True else "unknown"
+    if result["halt_check"] != "pass" or result["ssr_check"] != "pass":
+        return result
+    borrow = evidence.get("borrow", {}).get(str(conid)) or {}
+    if borrow.get("conid") != conid:
+        return dict(result, borrow_check="missing")
+    if not current(borrow.get("at"), now, policy.borrow_age_seconds):
+        return dict(result, borrow_check="stale")
+    try:
+        integer(borrow.get("available_shares"), "borrow quantity", minimum=1)
+        apr = number(borrow.get("apr"), "borrow APR", minimum=0)
+    except ValueError:
+        return dict(result, borrow_check="invalid_quantity_or_rate")
+    return dict(result, borrow_check="rate_exceeds_limit" if apr > policy.max_borrow_apr else "pass")
+
+
+def late_stage(row, window):
+    # Opening research must be complete before the open even on a late recovery.
+    for field, stage in (("first_seen_at", "publication_to_receipt"), ("first_analysis_at", "receipt_to_analysis"),
+                         ("first_scored_at", "financial_verification"), ("first_pass_at", "research_checks"),
+                         ("pilot_pass_received_at", "analysis_to_pilot")):
+        if not row.get(field):
+            continue
+        try:
+            if window.kind == "premarket" and field != "pilot_pass_received_at":
+                late = timestamp(row[field]) >= window.opens_at
+            else:
+                late = window.expired(row[field])
+        except ValueError:
+            continue
+        if late:
+            return stage
+    return None
+
+
 def candidate_status(row, operations, evidence, policy, calendar, now, *, duplicate=False, feed_fresh=True, attempt=None, journal_available=True):
     at = timestamp(now)
     financials = row.get("financials") or {}
@@ -49,16 +126,25 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         "first_analysis_at": row.get("first_analysis_at") or row.get("analyzed_at"), "analyzed_at": row.get("analyzed_at"),
         "effective_date": row.get("effective_date"), "score": financials.get("score"), "result": row.get("result"),
     }
+    for name in ("pilot_received_at", "pilot_pass_received_at", "first_pass_at", "first_scored_at"):
+        if row.get(name):
+            item[name] = row[name]
     ticket_id = row.get("id")
     if isinstance(ticket_id, str) and re.fullmatch(r"(?:sec:\d{10}-\d{2}-\d{6}|news:[a-f0-9]{64})", ticket_id):
         item["ticket_id"] = ticket_id
+    checks = row.get("checks") or {}
+    if duplicate or row.get("duplicate_of"):
+        return {**item, "outcome": "audit_only", "reason": "Duplicate. An earlier detection owns the entry window"}
+    if (row.get("status") != "scheduled" or row.get("implementation_conditions")
+            or checks.get("announcement", {}).get("state") != "pass"):
+        reason = checks.get("announcement", {}).get("reason") or row.get("status") or "Unverified announcement"
+        return {**item, "outcome": "audit_only", "reason": str(reason)[:140]}
     try:
         window = entry_window(row, calendar, policy)
     except ValueError as exc:
         return {**item, "outcome": "blocked", "reason": str(exc)}
     item.update(window=window.kind, opens_at=window.opens_at.isoformat(), entry_deadline=window.deadline.isoformat())
-    if duplicate:
-        return {**item, "outcome": "blocked", "reason": "An earlier detection owns the entry window"}
+    item["late_stage"] = late_stage(row, window)
     if attempt and attempt.get("id") == row.get("id"):
         if attempt.get("block_reason"):
             return {**item, "outcome": "blocked", "reason": attempt["block_reason"], "qualified_at": attempt.get("at")}
@@ -75,15 +161,29 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
     if window.expired(now):
         return {**item, "outcome": "expired", "reason": reason or "Entry deadline passed"}
 
+    item.update(identity_check="not_run", halt_check="not_run", ssr_check="not_run", borrow_check="not_run")
+    if not reason and checks.get("repeat", {}).get("state") != "pass":
+        reason = "Prior split is unverified"
+    if not reason and (row.get("result") != "passes_screen" or checks.get("fundamentals", {}).get("state") != "pass"):
+        reason = "Financial or timing screen did not pass"
     if not reason and not journal_available:
         reason = "Current NY4 journal status is unavailable"
     if not reason:
         try:
             if not feed_fresh:
                 raise ValueError("Verified Box R publication is stale or missing")
+            identity = evidence.get("identities", {}).get(row.get("ticker"))
+            item["identity_check"] = "missing" if not identity else "unverified"
+            if identity and identity.get("cik") == row.get("cik") and (
+                not current(identity.get("at"), now, 86400)
+                or (identity.get("valid_until") and timestamp(identity["valid_until"]) < at)
+            ):
+                item["identity_check"] = "stale"
             proposal = candidate_proposal(row, evidence, operations["generated_at"], now)
             if not proposal["identity_verified"] or proposal["instrument_type"] != "CS" or proposal["currency"] != "USD":
                 raise ValueError("Verified USD common-share contract required")
+            conid = integer(proposal["expected_conid"], "reviewed contract", minimum=1)
+            item["identity_check"] = "pass"
             integer(proposal["ordinal_min"], "prior split ordinal", minimum=2)
             integer(proposal["signal_count"], "supported factors", minimum=3)
             if number(proposal["score"], "financial score", minimum=0) > 100:
@@ -91,12 +191,12 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
             if window.kind == "premarket":
                 require_opening_research(row, proposal, window, now)
             if at >= window.opens_at:
+                item.update(market_checks(conid, evidence, policy, now))
                 require_local_market_evidence(proposal, evidence, now, policy)
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = str(exc)[:140]
 
     alert_due = window.opens_at if window.kind == "premarket" and at < window.opens_at else window.deadline
-    checks = row.get("checks") or {}
     score = financials.get("score")
     review_due = (
         row.get("ticker") and row.get("status") == "scheduled" and not row.get("implementation_conditions")
@@ -126,6 +226,8 @@ def source_lag(operations, now):
             continue
         if row.get("status") in ("degraded", "error", "unavailable", "backoff"):
             reason = "Latest source check failed"
+            if row.get("error") in ("Source request timed out", "Feed archive timed out", "Empty or unreadable priority feed"):
+                reason += " (" + row["error"] + ")"
         elif not current(row.get("last_success"), now, budget):
             reason = "Source check overdue"
         elif row.get("coverage_gap"):
@@ -203,6 +305,9 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
                 daily.append(row)
         except ValueError:
             continue
+    deliveries = delivery_clocks(Path(operations_file).parent, day, daily, now)
+    daily = [dict(row, pilot_received_at=deliveries.get(row.get("id"), {}).get("first_analysis_at"),
+                  pilot_pass_received_at=deliveries.get(row.get("id"), {}).get("first_pass_at")) for row in daily]
     candidates = [candidate_status(row, operations, evidence, policy, calendar, now,
                   duplicate=row.get("id") in duplicates, feed_fresh=feed_fresh, attempt=attempt,
                   journal_available=journal_available) for row in daily]
@@ -239,6 +344,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
         "evidence": {"approved_current": identities, "borrow_current": borrow,
                      "halt_clear_current": clear_halts, "ssr_clear_current": clear_ssr},
         "claims_directory_present": claims_ready, "watchdog_unit_present": watchdog_installed,
+        "watchdog_current": watch_current,
         "watchdog_state": watchdog.get("state") if watch_current else "no_current_report",
         "watchdog_issue": ("flat_confirmation_missing" if watch_current
                            and watchdog.get("issue") == "flat_confirmation_missing" else None),

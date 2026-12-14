@@ -111,7 +111,7 @@ async function addFiling(env,item,priority){
   await env.DB.prepare('INSERT OR IGNORE INTO rs_filings(accession,cik,form,published_at,first_seen_at,source_url) VALUES(?,?,?,?,?,?)').bind(item.accession,item.cik,item.form||null,item.published_at,first,url).run();
   await enqueue(env,'filing',{...item,url,first_seen_at:first},priority,'filing:'+item.accession);
 }
-async function addFilings(env,items,priority){
+export async function addFilings(env,items,priority){
   const now=stamp(),statements=[];
   for(const item of items){if(!item.cik||!/^\d{10}-\d{2}-\d{6}$/.test(item.accession||''))continue;
     const url=`https://www.sec.gov/Archives/edgar/data/${Number(item.cik)}/${item.accession.replaceAll('-','')}/${item.accession}.txt`,payload={...item,url,first_seen_at:now};
@@ -127,21 +127,44 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
   const legacyTimeout = prioritySource && transientSourceTimeout(saved.error) && Date.parse(saved.last_attempt);
   const nextAttempt = legacyTimeout ? Math.min(saved.next_attempt, legacyTimeout + PRIORITY_RETRY_MS) : saved.next_attempt;
   if (nextAttempt > Date.now()) return;
+  let stage='request';
   try{
     let count=0,complete=false,newest=null,oldest=null;const observed=[];
     const cutoff=saved.watermark||new Date(Date.now()-3*DAY).toISOString();
     for(let page=0;page<(source.kind==='sec'?4:1);page++){
+      stage='request';
       const url=source.url+(page?'&start='+page*100:''),doc=await fetchDocument(url,{maximum:source.maximum_bytes||3*1024*1024}),items=parseFeed(new TextDecoder().decode(doc.bytes),source.id);
       if(/RSS channel ID is not available|valid RSS link/i.test(new TextDecoder().decode(doc.bytes).slice(0,5000)))throw new Error('Publisher RSS configuration is invalid');
+      stage='inventory';
       observed.push(...items.map(({url,title,published_at})=>({url,title,published_at})));
       oldest=items.map(x=>x.published_at).filter(Boolean).sort()[0]||oldest;
       if(page===0)newest=items.map(x=>x.published_at).filter(Boolean).sort().at(-1)||null;
       const selected=[];
+      // Timestamp order is not accession order. Read the overlapping inventory in
+      // bounded batches so a delayed publication can still be recovered.
+      const older=source.kind==='sec'?items.filter(x=>x.published_at<cutoff&&x.accession).map(x=>x.accession):[];
+      const known=new Set();
+      for(let i=0;i<older.length;i+=80){
+        const ids=older.slice(i,i+80);
+        const {results}=await env.DB.prepare('SELECT accession FROM rs_filings WHERE accession IN ('+
+          ids.map(()=>'?').join(',')+')').bind(...ids).all();
+        for(const row of results)known.add(row.accession);
+      }
       for(const item of items){
-        if(item.published_at&&item.published_at<cutoff){complete=true;continue;}
+        if(item.published_at&&item.published_at<cutoff){
+          complete=true;
+          if(source.kind==='sec'){
+            if(!item.accession||known.has(item.accession))continue;
+            item.discovery_path='sec_overlap_recovery';
+          }else{
+            if(!/reverse.{0,20}split|share consolidation|share combination/i.test(item.title+' '+item.excerpt))continue;
+            if(await env.DB.prepare('SELECT id FROM rs_jobs WHERE id=?').bind('news:'+await sha(item.url)).first())continue;
+            item.discovery_path='wire_overlap_recovery';
+          }
+        }
         count++;
         if(source.kind==='sec')selected.push({...item,form:item.form||source.form});
-        else if(/reverse.{0,20}split|share consolidation/i.test(item.title+' '+item.excerpt)){
+        else if(/reverse.{0,20}split|share consolidation|share combination/i.test(item.title+' '+item.excerpt)){
           const received=stamp();
           if (item.published_at && Date.parse(item.published_at)<=Date.parse(received)) {
             await recordDiscovery(env,{source:'wire:'+source.id,url:item.url,title:item.title,
@@ -157,11 +180,23 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
         if (urgent.length) await addFilings(env, urgent, 14);
         await addFilings(env, selected.filter(item => !urgentAccessions.has(item.accession)), source.form.startsWith('10-')?5:10);
       }
+      if(!items.length && prioritySource)throw new Error('Empty or unreadable priority feed');
       if(items.length<100||source.kind!=='sec')complete=true;
       if(complete)break;
     }
     if(oldest&&(!complete||(source.kind==='news'&&saved.watermark&&oldest>cutoff)))await env.DB.prepare('INSERT OR IGNORE INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').bind(source.id+':'+cutoff,source.id,cutoff,oldest,stamp()).run();
+    if(source.kind==='news'&&saved.watermark&&oldest>cutoff)complete=false;
+    stage='archive';
     const feedRaw=JSON.stringify({source_id:source.id,items:observed}),feedHash=await sha(feedRaw),feedKey='source-polls/'+source.id+'/'+feedHash+'.json';if(await state(env,'source_poll_digest:'+source.id)!==feedHash){await env.EVIDENCE.put(feedKey,new TextEncoder().encode(feedRaw),{httpMetadata:{contentType:'application/json'}});await state(env,'source_poll_digest:'+source.id,feedHash);}await state(env,'source_poll_evidence:'+source.id,JSON.stringify({observed_at:stamp(),object_key:feedKey,sha256:feedHash,oldest,newest,complete_to_watermark:complete}));
+    if(saved.failures){
+      const key='source_incidents:'+source.id;
+      const incidents=JSON.parse(await state(env,key)||'[]');
+      const latest=incidents.at(-1);
+      if(latest&&!latest.restored_at){
+        Object.assign(latest,{restored_at:stamp(),coverage:complete?'overlap_observed':'gap_open'});
+        await state(env,key,JSON.stringify(incidents));
+      }
+    }
     const gap=await env.DB.prepare('SELECT id FROM rs_source_gaps WHERE source_id=? AND resolved_at IS NULL LIMIT 1').bind(source.id).first();
     await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,last_success=?,watermark=?,status=?,error=NULL,failures=0,next_attempt=0,coverage_gap=?,items=? WHERE id=?").bind(stamp(),stamp(),[newest,saved.watermark].filter(Boolean).sort().at(-1)||null,gap?'catching_up':'healthy',gap?1:0,count,source.id).run();
   }catch(e){
@@ -172,14 +207,21 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
     const failures = saved.failures + 1;
     const timedOut = e.name === 'TimeoutError' || transientSourceTimeout(e.message);
     const cap = prioritySource && timedOut ? PRIORITY_RETRY_MS : 3600000;
-    const message = timedOut ? 'Source request timed out' : e.message;
+    const timeout={archive:'Feed archive timed out',request:'Source request timed out',inventory:'Feed inventory timed out'};
+    const message = timedOut ? timeout[stage] : e.message;
     const retryAt = Date.now() + Math.min(cap, 30000 * 2 ** Math.min(failures, 7));
     await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?")
       .bind(stamp(),message,failures,retryAt,source.id).run();
-    log('source_failure',{source:source.id,error:message});
+    const key='source_incidents:'+source.id;
+    const incidents=JSON.parse(await state(env,key)||'[]');
+    if(!incidents.length||incidents.at(-1).restored_at)
+      incidents.push({last_verified_at:saved.last_success,watermark:saved.watermark,failed_at:stamp()});
+    Object.assign(incidents.at(-1),{stage,reason:message,failures,last_attempt:stamp(),coverage:'unknown'});
+    await state(env,key,JSON.stringify(incidents.slice(-100)));
+    log('source_failure',{source:source.id,stage,error:message,last_success:saved.last_success,watermark:saved.watermark});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false,announcementOnly=false,reconcileOnly=false}={}){
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
@@ -208,8 +250,16 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
     AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
     AND (?=0 OR kind='publisher_recovery')
-    ORDER BY priority DESC,json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
-    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),
+    AND (?=0 OR kind='reconcile')
+    AND (?=0 OR (kind IN ('filing','news') AND priority>=14))
+    ORDER BY
+      CASE WHEN kind IN ('filing','news') AND priority>=14
+        AND json_extract(payload,'$.published_at')>=? THEN 0 ELSE 1 END,
+      priority DESC,
+      CASE WHEN kind IN ('filing','news') THEN created_at END ASC,
+      json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
+    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(announcementOnly),
+      new Date(now-900_000).toISOString(),
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
@@ -241,7 +291,11 @@ async function financials(env,cik,cutoff,refresh=false){
     await env.ensureFinancialProfile(cik);
     recovered=env.scoreFinancialProfile?.(cik,stamp());
     if(recovered)return recovered;
-  }catch(e){log('urgent_financial_lookup_deferred',{cik,error:e.message});}
+  }catch(e){
+    // An integrity failure must never turn into a less complete API-only pass.
+    if(/checksum|mismatch|integrity|digest invalid|binding is invalid|unexpected financial ledger/i.test(e.message))throw e;
+    log('urgent_financial_lookup_deferred',{cik,error:e.message});
+  }
   const row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();
   const url='https://data.sec.gov/api/xbrl/companyfacts/CIK'+cik.padStart(10,'0')+'.json';
   let raw,hash,capturedAt;
@@ -258,7 +312,7 @@ async function financials(env,cik,cutoff,refresh=false){
   }
   const at=stamp(),profile=buildFinancialProfile({cik,companyfacts:raw,as_of:at});
   const score={...profile.policy_financials,source_sha256:hash,source_url:url,issuer_financials:profile.issuer_financials};
-  return env.cacheFinancialFallback ? env.cacheFinancialFallback(cik,score,at,capturedAt) : score;
+  return env.cacheFinancialFallback ? env.cacheFinancialFallback(cik,score,at,capturedAt,raw) : score;
 }
 export async function recordEvent(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true}={}){
   env.eventSerial ||= new Map();const key=event.cik||event.id,previous=env.eventSerial.get(key)||Promise.resolve();let release;const completed=new Promise(resolve=>{release=resolve;});env.eventSerial.set(key,completed);
@@ -280,7 +334,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   event={...event,effective_date:event.effective_date??null,published_at:event.published_at??null,first_seen_at:event.first_seen_at||stamp()};
   let previous;
   if(preserveEventId)previous=await env.DB.prepare('SELECT * FROM rs_events WHERE id=?').bind(event.id).first();
-  if(event.cik&&!preserveEventId){previous=await env.DB.prepare('SELECT * FROM rs_events WHERE cik=? AND effective_date=? ORDER BY first_seen_at LIMIT 1').bind(event.cik,event.effective_date).first();
+  if(event.cik&&!preserveEventId&&event.status!=='historical'){previous=await env.DB.prepare('SELECT * FROM rs_events WHERE cik=? AND effective_date=? ORDER BY first_seen_at LIMIT 1').bind(event.cik,event.effective_date).first();
     const changedSchedule=(event.sources||[]).some(s=>/\/A$/.test(s.form||''))||(event.evidence||[]).some(t=>/correction|corrects|incorrectly|postpon|reschedul|amend.{0,50}(?:effective|split)|changed.{0,50}(?:effective|split)/i.test(t));
     if(!previous&&(event.status==='cancelled'||changedSchedule)){const possible=(await env.DB.prepare("SELECT * FROM rs_events WHERE cik=? AND first_seen_at>=? AND effective_date>=? ORDER BY first_seen_at DESC LIMIT 3").bind(event.cik,new Date(Date.now()-30*DAY).toISOString(),etDay(Date.now())).all()).results;if(possible.length===1)previous=possible[0];else if(possible.length>1){event.related_event_ids=possible.map(r=>r.id);event.status='needs_review';event.reason='Multiple outstanding issuer actions; amendment linkage is unresolved';}}
   }
@@ -332,7 +386,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   }
   const completed=stamp(),decision=screen(event,f,prior,completed);
   if(event.multiple_securities||identityUnavailable){
-    decision.result='needs_review';
+    if(decision.checks.announcement.state!=='fail')decision.result='needs_review';
     decision.checks.security={state:'unknown',reason:identityUnavailable?'Issuer identity source unavailable':'Multiple issuer securities require instrument reconciliation'};
   }
   else if(warrantListingReconciled)decision.checks.security={state:'pass',reason:'The complete SEC filing identifies the split-adjusted ordinary shares and separately lists the continuing warrants'};
@@ -354,7 +408,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   return payload;
 }
 export function filingText(raw,{includeCertificates=false}={}){const docs=[...raw.matchAll(/<DOCUMENT>([\s\S]*?)<\/DOCUMENT>/gi)];if(!docs.length)return raw;return docs.map(x=>x[1]).filter(t=>/<TYPE>\s*(?:8-K|6-K|10-[KQ]|20-F|40-F|EX-99)/i.test(t)||(includeCertificates&&/<TYPE>\s*EX-3/i.test(t))).join('\n');}
-export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-10.v1';
+export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-14.v1';
 export async function replayAnnouncement(env,id){
   const row=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(id).first();if(!row)return;
   const original=JSON.parse(row.payload);let sources=(original.sources||[]).filter(s=>s.sha256&&!/-index\.html(?:$|\?)/i.test(s.url)&&!s.url.startsWith('https://data.sec.gov/'));
@@ -385,6 +439,10 @@ export async function replayAnnouncement(env,id){
   }else{
     parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
   }
+  if(parsed?.status==='historical' && existingDisclosure){
+    parsed.issuer_disclosure={...existingDisclosure,status:'historical',selected_terms:false,
+      completed_date:parsed.completed_date,legal_effective_date:null,trading_date:null};
+  }
   if(!securityReview&&original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256,changes_financial_statements:changesFinancialStatements(source.form,text.join(' '))});}
   if(!parsed||(!securityReview&&['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k])
     &&JSON.stringify(parsed.implementation_conditions||[])===JSON.stringify(original.implementation_conditions||[])))return {changed:false};
@@ -399,7 +457,7 @@ async function queueAnnouncementRepairs(env){
   const rows=(await env.DB.prepare(`SELECT id,payload FROM rs_events WHERE first_seen_at>=? AND
     (json_extract(payload,'$.status') IN ('authorization','needs_review') OR
      (json_extract(payload,'$.status')='scheduled' AND json_extract(payload,'$.multiple_securities')=1 AND
-      json_extract(payload,'$.issuer_disclosure.source.complete')=1)) ORDER BY first_seen_at DESC`).bind(new Date(Date.now()-2*DAY).toISOString()).all()).results;let queued=0;const skipped=[];
+      json_extract(payload,'$.issuer_disclosure.source.complete')=1)) ORDER BY first_seen_at DESC`).bind(new Date(Date.now()-30*DAY).toISOString()).all()).results;let queued=0;const skipped=[];
   for(const row of rows){const event=JSON.parse(row.payload);if(!event.sources?.length||event.sources.some(s=>!['complete_submission','official_primary_report_and_exhibits','original_release'].includes(s.representation))){skipped.push({event_id:row.id,reason:'Original primary representation is incomplete; no automatic relabel.'});continue;}await enqueue(env,'classification_replay',{id:row.id},8,'classification-replay:'+ANNOUNCEMENT_TERMS_VERSION+':'+row.id);queued++;}
   await state(env,marker,JSON.stringify({at:stamp(),queued,skipped,originals:'review/repairs/',historical_decisions_unchanged:true,not_original_clock_fills:true}));
 }
@@ -414,7 +472,9 @@ async function filingJob(env,p){
   const receivedAt=row?.first_seen_at||p.first_seen_at;
   const parsed=classifyAnnouncement(text,{published_at:publishedAt||receivedAt,form:p.form});
   const known=env.onFinancialDisclosure?await env.DB.prepare('SELECT id FROM rs_events WHERE cik=? LIMIT 1').bind(p.cik).first():null;
-  const captured=[];for(const doc of [...downloaded.documents,...(downloaded.identity_documents||[])])captured.push(parsed||known?{...await archive(env,doc),url:doc.url,form:doc.form||p.form}:{hash:await sha(doc.bytes),url:doc.url,form:doc.form||p.form});const source=captured[0];
+  const material=changesFinancialStatements(p.form,text)||(/^6-K/.test(p.form||'')&&/<ix:nonFraction\b/i.test(raw));
+  const financialTarget=env.onFinancialDisclosure&&(known||parsed||material);
+  const captured=[];for(const doc of [...downloaded.documents,...(downloaded.identity_documents||[])])captured.push(parsed||financialTarget?{...await archive(env,doc),url:doc.url,form:doc.form||p.form}:{hash:await sha(doc.bytes),url:doc.url,form:doc.form||p.form});const source=captured[0];
   const ticker=parsed ? /<ix:nonNumeric[^>]*name=["']dei:TradingSymbol["'][^>]*>([^<]+)/i.exec(raw)?.[1]?.trim()||
     listedSplitSymbol(text) : null;
   validateReviewedReplay(p,parsed,ticker);
@@ -438,7 +498,7 @@ async function filingJob(env,p){
         .bind('sec-split-discovery:'+p.accession+':'+source.hash,'sec:'+p.accession,at,'sec_split_discovery',JSON.stringify(alert)).run();
     }
   }
-  if(env.onFinancialDisclosure&&(known||parsed)&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),published_at:publishedAt,source_sha256:source.hash,changes_financial_statements:changesFinancialStatements(p.form,text)});
+  if(financialTarget&&/^(?:10-[KQ]|20-F|40-F|6-K|8-K)/.test(p.form||''))await env.onFinancialDisclosure({...p,url:source.url,original_submission_url:p.url,representation:downloaded.representation,filed:p.filed||etDay(p.published_at||stamp()),published_at:publishedAt,source_sha256:source.hash,first_seen_at:receivedAt,announcement_status:parsed?.status,changes_financial_statements:material});
   let event=null;
   if(parsed){
     const financial_transaction=downloaded.texts.map((body,i)=>transactionContext(filingText(body),{
@@ -555,7 +615,14 @@ async function historyFiling(env,p){
 export async function reconcile(env){
   const gaps=(await env.DB.prepare("SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id LIKE 'sec-%'").all()).results;
   const unfinished=[];
-  for(const day of reconciliationDays(new Date().toISOString(),gaps)){
+  const verified=await env.DB.prepare("SELECT key FROM rs_state WHERE key GLOB 'reconcile:????-??-??' ORDER BY key DESC LIMIT 1").first();
+  // Keep the oldest unresolved index in scope even if later days succeed.
+  const cursor=await state(env,'reconciliation_cursor');
+  const start=cursor||verified?.key.slice(10);
+  if(start&&!cursor)await state(env,'reconciliation_cursor',start);
+  const today=stamp();
+  if(start)gaps.push({source_id:'sec-index',start_at:start,end_at:today});
+  for(const day of reconciliationDays(today,gaps)){
     const d=new Date(day+'T12:00:00Z');
     const id='reconcile:'+day;if(await state(env,id))continue;
     const url=`https://www.sec.gov/Archives/edgar/daily-index/${d.getUTCFullYear()}/QTR${Math.floor(d.getUTCMonth()/3)+1}/master.${day.replaceAll('-','')}.idx`;
@@ -569,6 +636,7 @@ export async function reconcile(env){
       const proof=await archive(env,doc);await state(env,id,JSON.stringify({at:stamp(),filings:count,url:doc.url,representation,source_sha256:proof.hash,object_key:proof.key}));await state(env,'last_reconciliation',stamp());
     }catch(e){unfinished.push({day,error:e.message});await state(env,'reconciliation_error',JSON.stringify({day,error:e.message,at:stamp()}));log('reconciliation_failure',{day,error:e.message});}
   }
+  if(start)await state(env,'reconciliation_cursor',unfinished.map(item=>item.day).sort()[0]||today.slice(0,10));
   if(!env.ISOLATED_PUBLISHER_RECOVERY)await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});
   for(const gap of (await env.DB.prepare("SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id LIKE 'sec-%'").all()).results){let covered=true;for(let t=Date.parse(gap.start_at.slice(0,10)+'T12:00:00Z');t<=Date.parse(gap.end_at.slice(0,10)+'T12:00:00Z');t+=DAY){const d=new Date(t);if([0,6].includes(d.getUTCDay()))continue;if(!await state(env,'reconcile:'+d.toISOString().slice(0,10)))covered=false;}if(covered)await env.DB.prepare('UPDATE rs_source_gaps SET resolved_at=? WHERE id=?').bind(stamp(),gap.id).run();}
   await state(env,'reconciliation_status',JSON.stringify({at:stamp(),status:unfinished.length?'incomplete':'complete',unfinished}));
@@ -577,7 +645,7 @@ export async function reconcile(env){
 export function reconciliationDays(now,gaps=[]){
   const wanted=new Set(),today=String(now).slice(0,10),floor=Date.parse(today+'T12:00:00Z')-31*DAY;
   for(let ago=1;ago<=7;ago++)wanted.add(new Date(Date.parse(today+'T12:00:00Z')-ago*DAY).toISOString().slice(0,10));
-  for(const g of gaps)if(g.source_id.startsWith('sec-'))for(let t=Math.max(floor,Date.parse(g.start_at.slice(0,10)+'T12:00:00Z'));t<=Date.parse(g.end_at.slice(0,10)+'T12:00:00Z')&&t<Date.parse(today+'T12:00:00Z');t+=DAY)wanted.add(new Date(t).toISOString().slice(0,10));
+  for(const g of gaps)if(g.source_id.startsWith('sec-'))for(let t=Math.max(g.source_id==='sec-index'?0:floor,Date.parse(g.start_at.slice(0,10)+'T12:00:00Z'));t<=Date.parse(g.end_at.slice(0,10)+'T12:00:00Z')&&t<Date.parse(today+'T12:00:00Z');t+=DAY)wanted.add(new Date(t).toISOString().slice(0,10));
   return [...wanted].filter(day=>![0,6].includes(new Date(day+'T12:00:00Z').getUTCDay())).sort().reverse();
 }
 export async function consume(batch,env){

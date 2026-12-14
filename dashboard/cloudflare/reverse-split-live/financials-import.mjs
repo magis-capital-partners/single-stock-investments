@@ -9,7 +9,7 @@ const read=async(env,key,signal,urgent=false)=>{const o=await env.EVIDENCE.get(k
 const validCik=cik=>/^\d{1,10}$/.test(String(cik));
 const cacheKey=cik=>'financial_score_cache:'+cik;
 const filingKey=cik=>'financial_material_filing:'+cik;
-export const FINANCIAL_EVIDENCE_REVISION='primary_source_reconciliation.2026-11-11.v1';
+export const FINANCIAL_EVIDENCE_REVISION='primary_source_reconciliation.2026-12-14.v1';
 const cacheOptions={schema:FINANCIAL_VERSION,revision:FINANCIAL_EVIDENCE_REVISION};
 const usableCache=(env,cik,saved,cutoff)=>usableFinancialScore(saved,cutoff,env.financialMaterialFilings.get(cik),cacheOptions);
 const accessionFromURL=url=>/\/(\d{10}-\d{2}-\d{6})\.(?:txt|html?)$/.exec(url||'')?.[1]||
@@ -34,11 +34,24 @@ function bestAvailableSourceClock(profile,at){
 }
 function calculate(saved,cik,cutoff){
   const p=buildFinancialProfile({cik,companyfacts:saved.raw,facts:saved.facts,sources:saved.profile.sources,as_of:cutoff,instrument:saved.profile.coverage.instrument,financial_context:saved.profile.financial_context});
-  return {...p.policy_financials,disclosure_gaps:[...(saved.profile.disclosure_gaps||[]),...(saved.reviewed_disclosure_gaps||[])].filter(g=>Date.parse(g.observed_at)<=Date.parse(cutoff)&&Date.parse(g.published_at)<=Date.parse(cutoff)),evidence_revision:FINANCIAL_EVIDENCE_REVISION,issuer_financials:p.issuer_financials,source_profile_version:saved.profile.version,coverage_status:p.coverage.status,source_url:saved.profile.sources[0]?.url,source_sha256:saved.profile.collection.api_source_sha256||saved.profile.sources[0]?.sha256};
+  return {...p.policy_financials,facts_sha256:saved.profile.facts_sha256,profile_observed_at:saved.profile.observed_at,conflicts:p.coverage.conflicts,disclosure_gaps:[...(saved.profile.disclosure_gaps||[]),...(saved.reviewed_disclosure_gaps||[])].filter(g=>Date.parse(g.observed_at)<=Date.parse(cutoff)&&Date.parse(g.published_at)<=Date.parse(cutoff)),evidence_revision:FINANCIAL_EVIDENCE_REVISION,issuer_financials:p.issuer_financials,source_profile_version:saved.profile.version,coverage_status:p.coverage.status,source_url:saved.profile.sources[0]?.url,source_sha256:saved.profile.collection.api_source_sha256||saved.profile.sources[0]?.sha256};
+}
+async function verifiedCompanyFacts(env,digest,signal,urgent){
+  if(!digest)return null;
+  if(!/^[a-f0-9]{64}$/.test(digest))throw new Error('Financial API digest invalid');
+  const object=await env.EVIDENCE.get('documents/'+digest,{signal,urgent});
+  if(!object)throw new Error('Financial API cache missing');
+  const bytes=new Uint8Array(await object.arrayBuffer());
+  if(await sha(bytes)!==digest)throw new Error('Financial API checksum mismatch');
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 async function loadEnhanced(env,cik,{version,signal,rescore=false,urgent=false}={}){
   const profile=await read(env,`financials/profiles/${cik}/${version||'latest'}.json`,signal,urgent);if(!profile)return false;
   if(profile.cik!==cik||profile.schema!==FINANCIAL_VERSION||!/^[a-f0-9]{64}$/.test(profile.version||'')||(version&&profile.version!==version))throw new Error('Financial profile identity mismatch');
+  if(rescore && env.financialProfileVersions.get(cik)===profile.version)return true;
+  const cached=env.financialScoreCache.get(cik)?.score;
+  if(version && cached?.profile_observed_at && Date.parse(profile.observed_at)<Date.parse(cached.profile_observed_at))
+    return false;
   const retained=env.financialProfiles.get(cik);
   if(retained?.profile.version===profile.version){
     const at=new Date().toISOString();
@@ -49,7 +62,7 @@ async function loadEnhanced(env,cik,{version,signal,rescore=false,urgent=false}=
     return true;
   }
   if(profile.facts_object_key!==`financials/facts/${cik}/${profile.version}.json`)throw new Error('Unexpected financial ledger path');
-  const [ledger,rawDoc]=await Promise.all([read(env,profile.facts_object_key,signal,urgent),profile.collection.api_source_sha256?read(env,'documents/'+profile.collection.api_source_sha256,signal,urgent):null]);
+  const [ledger,rawDoc]=await Promise.all([read(env,profile.facts_object_key,signal,urgent),verifiedCompanyFacts(env,profile.collection.api_source_sha256,signal,urgent)]);
   if(!ledger||ledger.schema!==FINANCIAL_VERSION||ledger.cik!==cik||ledger.source_profile_version!==profile.version||!Array.isArray(ledger.facts)||ledger.facts.length>15000||!profile.facts_sha256||await sha(JSON.stringify(ledger))!==profile.facts_sha256)throw new Error('Financial fact ledger integrity check failed');
   const raw=rawDoc||{cik,facts:{}};if(String(Number(raw.cik))!==cik||(profile.collection.api_source_sha256&&!rawDoc))throw new Error('Financial API cache identity mismatch');
   if(signal?.aborted)throw signal.reason;
@@ -76,7 +89,25 @@ export function installFinancialImport(env){
   env.scoreFinancialProfile=(cik,cutoff)=>usableCache(env,cik,env.financialScoreCache.get(cik),cutoff);
   env.pendingFinancialDisclosure=(cik,cutoff)=>
     unincorporatedFinancialFiling(env.financialScoreCache.get(cik),cutoff,env.financialMaterialFilings.get(cik));
-  env.cacheFinancialFallback=async(cik,score,at,capturedAt)=>{
+  env.cacheFinancialFallback=async(cik,score,at,capturedAt,raw)=>{
+    const retained=env.financialProfiles.get(cik);
+    if(raw&&String(Number(raw.cik))!==cik)throw new Error('Financial fallback issuer mismatch');
+    // A fresh Company Facts response can omit entire foreign interim reports.
+    // Recompute from the integrity-checked ledger with the new API observations.
+    if(retained&&raw){
+      const api={form:'SEC_COMPANYFACTS',url:score.source_url,sha256:score.source_sha256,published_at:capturedAt};
+      const profile={...retained.profile,sources:[api,...retained.profile.sources.filter(r=>r.form!=='SEC_COMPANYFACTS')]};
+      const combined=calculate({...retained,profile,raw},cik,at);
+      score={...combined,source_sha256:score.source_sha256,source_url:score.source_url,
+        facts_sha256:retained.profile.facts_sha256};
+    }
+    const previous=env.financialScoreCache.get(cik);
+    if(!retained && previous?.score.source_profile_version &&
+       (previous.score.period>=(score.period||'') || previous.score.status==='financial_source_conflict')){
+      const status=previous.score.status==='financial_source_conflict'?'financial_source_conflict':'financial_profile_refresh_required';
+      return {...previous.score,score:null,status,issuer_financials:{...previous.score.issuer_financials,score:null,status},
+        pre_revenue_shadow:{...previous.score.pre_revenue_shadow,score:null,status}};
+    }
     const saved=await rememberScore(env,cik,score,at,capturedAt);
     const newer=unincorporatedFinancialFiling(saved,at,env.financialMaterialFilings.get(cik));
     if(newer)return {...score,score:null,status:'financial_disclosure_pending',pending_financial_filing:newer,
@@ -84,19 +115,24 @@ export function installFinancialImport(env){
       pre_revenue_shadow:{...score.pre_revenue_shadow,score:null,status:'financial_disclosure_pending'}};
     return usableCache(env,cik,saved,at)||score;
   };
-  env.ensureFinancialProfile=async(cik,{maximumMs=4000}={})=>{
+  env.ensureFinancialProfile=async(cik,{maximumMs=12000}={})=>{
     cik=String(Number(cik));if(!validCik(cik))return false;
     if(env.scoreFinancialProfile(cik,new Date().toISOString()))return true;
     if(env.financialLoads.has(cik)){let timer;try{return await Promise.race([env.financialLoads.get(cik),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),maximumMs);})]);}finally{clearTimeout(timer);}}
     const signal=AbortSignal.timeout(maximumMs),task=(async()=>{
       if(await loadEnhanced(env,cik,{signal,urgent:true})&&env.scoreFinancialProfile(cik,new Date().toISOString()))return true;
+      // Never let the bulk API-only shard displace an expired exhibit ledger.
+      // The caller will fetch fresh Company Facts and reconcile it with the ledger.
+      if(env.financialProfiles.has(cik))return false;
       const prepared=await loadPreparedFinancial(env,cik,{signal});if(!prepared)return false;
       const at=new Date().toISOString();
       return Boolean(usableCache(env,cik,await rememberScore(env,cik,prepared,at),at));
     })().finally(()=>env.financialLoads.delete(cik));env.financialLoads.set(cik,task);return task;
   };
   env.onFinancialDisclosure=async disclosure=>{
-    const cik=String(disclosure.cik),at=new Date().toISOString();
+    if(!validCik(disclosure.cik)||!Number(disclosure.cik))throw new Error('Invalid financial issuer');
+    const cik=String(Number(disclosure.cik)),at=new Date().toISOString();
+    disclosure={...disclosure,cik};
     if(disclosure.changes_financial_statements===true&&validCik(cik)&&/^\d{10}-\d{2}-\d{6}$/.test(disclosure.accession||'')&&Number.isFinite(Date.parse(disclosure.published_at))){
       const old=env.financialMaterialFilings.get(cik);
       if(!old||Date.parse(disclosure.published_at)>Date.parse(old.published_at)){
@@ -105,17 +141,61 @@ export function installFinancialImport(env){
         await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(filingKey(cik),JSON.stringify(filing),at).run();
       }
     }
-    await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind('financial_need:'+disclosure.cik,JSON.stringify(disclosure),new Date().toISOString()).run();
+    const key='financial_need:'+cik;
+    const old=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first();
+    if(old && Date.parse(JSON.parse(old.value).first_seen_at)>Date.parse(disclosure.first_seen_at))return;
+    await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at')
+      .bind(key,JSON.stringify(disclosure),at).run();
   };
+}
+export async function publishFinancialNeeds(env){
+  const {results}=await env.DB.prepare("SELECT key,value,updated_at FROM rs_state WHERE key>='financial_need:' AND key<'financial_need;' ORDER BY updated_at DESC LIMIT 100").all();
+  if(!results.length || results[0].updated_at===env.lastNeedPublished)return;
+  await env.assertCollectorLease?.();
+  await env.EVIDENCE.put('collector-dashboard/recent-financial-needs.json',
+    new TextEncoder().encode(JSON.stringify(results)),{urgent:true,httpMetadata:{contentType:'application/json'}});
+  env.lastNeedPublished=results[0].updated_at;
+}
+// The complete manifest is paginated and can trail a just-published issuer.
+export async function refreshRecentProfiles(env){
+  const since=new Date(Date.now()-900_000).toISOString();
+  const {results}=await env.DB.prepare(`SELECT cik, MAX(first_seen_at) AS seen FROM rs_events
+    WHERE first_seen_at>=? AND cik IS NOT NULL AND json_extract(payload,'$.status')='scheduled'
+    GROUP BY cik ORDER BY seen DESC LIMIT 40`).bind(since).all();
+  env.recentProfileChecks ||= new Map();
+  const active=results.map(r=>String(Number(r.cik))).filter(cik=>validCik(cik)&&!env.financialLoads.has(cik));
+  const cik=active.sort((a,b)=>(env.recentProfileChecks.get(a)||0)-(env.recentProfileChecks.get(b)||0))[0];
+  if(!cik)return;
+  env.recentProfileChecks.set(cik,Date.now());
+  const task=loadEnhanced(env,cik,{urgent:true,rescore:true,signal:AbortSignal.timeout(12000)})
+    .finally(()=>env.financialLoads.delete(cik));
+  env.financialLoads.set(cik,task);
+  return task;
 }
 export async function importFinancialProfiles(env,{maximum=12}={}){
   const manifest=await read(env,'financials/manifest-latest.json');if(!manifest||manifest.schema!==FINANCIAL_VERSION)return;
   const watch=new Set(WATCHLIST.map(row=>row.cik));
-  const profiles=[...manifest.profiles].sort((a,b)=>Number(watch.has(b.cik))-Number(watch.has(a.cik)));
-  let count=0;for(const item of profiles){
+  const active=(await env.DB.prepare("SELECT cik, MAX(first_seen_at) AS seen FROM rs_events WHERE first_seen_at>=? AND cik IS NOT NULL GROUP BY cik")
+    .bind(new Date(Date.now()-86400000).toISOString()).all()).results;
+  const recent=new Map(active.map(r=>[String(Number(r.cik)),r.seen]));
+  const profiles=[...manifest.profiles].sort((a,b)=>
+    (recent.get(b.cik)||'').localeCompare(recent.get(a.cik)||'')||Number(watch.has(b.cik))-Number(watch.has(a.cik)));
+  let count=0;
+  const failures=[];
+  env.financialRetryAfter ||= new Map();
+  for(const item of profiles){
+    if((env.financialRetryAfter.get(item.cik)||0)>Date.now())continue;
     if(count>=maximum)break;if(!validCik(item.cik)||!/^[a-f0-9]{64}$/.test(item.version))continue;
     if(env.financialProfileVersions.get(item.cik)===item.version||env.financialLoads.has(item.cik))continue;
     count++;
-    const task=loadEnhanced(env,item.cik,{version:item.version,rescore:true}).finally(()=>env.financialLoads.delete(item.cik));env.financialLoads.set(item.cik,task);await task;
+    const task=loadEnhanced(env,item.cik,{version:item.version,rescore:true,urgent:recent.has(item.cik)}).finally(()=>env.financialLoads.delete(item.cik));env.financialLoads.set(item.cik,task);
+    try{
+      await task;
+      env.financialRetryAfter.delete(item.cik);
+    }catch(error){
+      env.financialRetryAfter.set(item.cik,Date.now()+60_000);
+      failures.push(item.cik+': '+error.message);
+    }
   }
+  if(failures.length)throw new Error(failures.join(', '));
 }

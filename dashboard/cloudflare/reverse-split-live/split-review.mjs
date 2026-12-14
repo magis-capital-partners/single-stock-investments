@@ -21,7 +21,7 @@ export function listedSplitSymbol(text) {
   const clauses = plain(text).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/);
   const symbols = unique(clauses.filter(clause =>
     /\b(?:ordinary|common)\s+(?:shares?|stock)\b/i.test(clause) &&
-    /post[ -](?:split|(?:share[ -])?consolidation)|split[ -]adjusted/i.test(clause))
+    /post[ -](?:split|(?:share[ -])?consolidation)|(?:split|share consolidation)[ -]adjusted/i.test(clause))
     .flatMap(clause => [...clause.matchAll(LISTED_SYMBOL)].map(match => match[1])));
   return symbols.length === 1 ? symbols[0] : null;
 }
@@ -36,7 +36,7 @@ function datedTradingClauses(text) {
   // Some releases put the date before "will begin trading". Use only sentences
   // that explicitly describe split-adjusted trading and name exactly one date.
   for (const sentence of text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
-    if (!/\btrading\b/i.test(sentence) || !/(?:split.adjusted|post[- ](?:share )?(?:split|consolidation))/i.test(sentence)) continue;
+    if (!/\btrading\b/i.test(sentence) || !/(?:(?:split|share consolidation).adjusted|post[- ](?:share )?(?:split|consolidation))/i.test(sentence)) continue;
     const dates = unique([...sentence.matchAll(DATE)].map(m => iso(m[0])?.slice(0, 10)).filter(Boolean));
     if (dates.length === 1) days.push(dates[0]);
   }

@@ -1,4 +1,4 @@
-import {canonicalCik,reviewedPriorHistory} from './split-history.mjs';
+import {canonicalCik,completedSplitEvidence,reviewedPriorHistory} from './split-history.mjs';
 import {selectedAnnouncementTerms} from './announcement-terms.mjs';
 import {financialInputCoverage} from './financial-inputs.mjs';
 // Pure, replayable research rules. No brokerage, market-data seat, or order dependencies.
@@ -49,6 +49,20 @@ export function classifyAnnouncement(raw,{published_at,form}={}){
   const cancelled=candidates.some(p=>/(?:cancel(?:led|ed)?|abandon\w*|will not proceed|not to proceed).{0,140}(?:reverse|consolidation)|(?:reverse|consolidation).{0,140}(?:cancel(?:led|ed)?|abandon\w*)/i.test(p));
   const implemented=p=>/(?:will (?:effect|implement|become)|has (?:selected|determined)|approved (?:a )?(?:stock )?split ratio|(?:shall|will) take effect|filed.{0,140}(?:certificate|amendment).{0,140}to effect)/i.test(p)&&!/(?:subject to.{0,100}(?:approval|closing)|if.{0,40}approved|may.{0,30}(?:effect|implement))/i.test(p);
   const proposal=/14[AC]/i.test(form||'')||candidates.every(p=>/propos|seek.{0,35}approval|range of|between.{0,60}and|authorize/i.test(p)&&!implemented(p));
+  // A compliance letter or warrant adjustment may repeat both ratio and date.
+  // Require a completion clause bound to the split, strictly before publication.
+  // Leave new, conflicting, conditional or cancelled terms to their own checks.
+  if(day && !cancelled && !proposal && !future.length && !candidates.some(implemented)){
+    const completed=completedSplitEvidence(text,{published_at:day,now:day});
+    const dates=[...new Set(completed.map(row=>row.date))];
+    if(dates.length===1 && ratios.size<=1 && !passages.some(p=>
+      /\b(?:will|shall|intends? to|proposes? to|expected to|subject to|may implement|approved a new)\b.{0,100}(?:reverse.{0,15}split|share consolidation)|(?:reverse.{0,15}split|share consolidation).{0,65}\b(?:will|shall|expected to)\b/i.test(p))){
+      return {status:'historical',completed_date:dates[0],effective_date:null,
+        ratio:[...ratios][0]??null,ratio_candidates:[...ratios],date_candidates:dates,
+        evidence:completed.slice(0,4).map(row=>row.clause),
+        reason:'Previously completed split on '+dates[0]};
+    }
+  }
   const conflict=ratios.size!==1||future.length>1;
   const status=cancelled?'cancelled':past?'historical':proposal?'authorization':conflict?'needs_review':!future.length?'needs_review':'scheduled';
   return {status,ratio:ratios.size===1?[...ratios][0]:null,effective_date:future.length===1?future[0]:null,ratio_candidates:[...ratios],date_candidates:[...effective],evidence:candidates.slice(0,4).map(p=>p.slice(0,2800)),reason:cancelled?'Announcement cancelled':past?'References a previously effective split':proposal?'Authorization or proposal; implementation not established':conflict?'Conflicting or missing split terms':!future.length?'Effective date requires source verification':'Ratio and upcoming effective date extracted'};

@@ -268,6 +268,25 @@ def publication_receipt(source,data,body,now):
     return proof
 
 
+def decision_clocks(data, committed):
+    """Record which decisions were actually present before generation rotation."""
+    day = _et_day(committed)
+    result = {}
+    for row in data.get("candidates") or []:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            continue
+        try:
+            if _et_day(row.get("first_seen_at")) != day:
+                continue
+            first = row.get("first_analysis_at")
+            if timestamp(first) > timestamp(committed):
+                continue
+        except (TypeError, ValueError):
+            continue
+        result[row["id"]] = [first, row.get("first_scored_at"), row.get("first_pass_at")]
+    return result
+
+
 def fetch_once(source, directory, now, *, clock=None):
     """One poll. Writes the snapshot only when it parses and carries a clock."""
     directory = Path(directory)
@@ -336,7 +355,7 @@ def fetch_once(source, directory, now, *, clock=None):
         with (cadence / (_et_day(now) + ".jsonl")).open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
     committed=clock()
-    _event(directory,committed,event='fetch',request_started_at=now,received_at=received,local_committed_at=committed,http_status=200,changed=True,report_sha256=digest,source_generated_at=generated,source_state_at=state_at,publication_id=proof.get('publication_id') if proof else None)
+    _event(directory,committed,event='fetch',request_started_at=now,received_at=received,local_committed_at=committed,decision_clocks=decision_clocks(data, committed) if proof else {},http_status=200,changed=True,report_sha256=digest,source_generated_at=generated,source_state_at=state_at,publication_id=proof.get('publication_id') if proof else None)
     _status(directory, now, last_success_at=committed, last_error=None, changed=True)
     for old in sorted(versions.glob('*.json'),key=lambda p:p.stat().st_mtime,reverse=True)[8:]:
         try:old.unlink()
