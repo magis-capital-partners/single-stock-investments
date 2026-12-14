@@ -23,9 +23,18 @@ const REPORT_FORMS=new Set(['10-K','10-K/A','10-Q','10-Q/A','20-F','20-F/A','40-
 const signalPending=j=>!!j.last_signal&&(j.last_signal!==j.processed_signal||j.signal_coverage_pending===true);
 const needClock=value=>{try{const p=JSON.parse(value);return Math.max(0,...['repair_requested_at','first_seen_at','observed_at','at'].map(k=>Date.parse(p[k])||0));}catch{return 0;}};
 export function applyFinancialNeed(queue,cik,value){
- if(!/^\d{1,10}$/.test(cik))return false;const job=queue.jobs[cik];if(!job||needClock(value)<needClock(job.last_signal))return false;
+ if(!/^\d{1,10}$/.test(cik)||!Number(cik))return false;
+ cik=String(Number(cik));
+ let signal;
+ try{signal=JSON.parse(value);}catch{return false;}
+ if(!signal||typeof signal!=='object'||(signal.cik!=null&&String(Number(signal.cik))!==cik))return false;
+ const job=queue.jobs[cik]??={cik,ticker:signal.ticker||null,attempts:0,next_attempt:0,priority:200};
+ if(needClock(value)<needClock(job.last_signal))return false;
  try{const request=JSON.parse(value);if(request.request_kind==='reviewed_primary_recovery'&&(job.priority||0)<2000){job.priority=2000;if(!job.error)job.next_attempt=0;}}catch{}
- if(job.last_signal===value)return false;job.last_signal=value;job.next_attempt=0;return true;
+ if(job.last_signal===value)return false;
+ job.last_signal=value;
+ if(!job.error)job.next_attempt=0;
+ return true;
 }
 export function requestedFinancialSources(signal,cik){
  if(!Array.isArray(signal.sources))return signal.url?[signal]:[];
@@ -35,12 +44,22 @@ export function requestedFinancialSources(signal,cik){
   return {...source,cik};
  });
 }
-export const nextFinancialJob=(jobs,at=Date.now())=>Object.values(jobs).filter(j=>Number(j.next_attempt||0)<=at).sort((a,b)=>Number(signalPending(b))-Number(signalPending(a))||Number(b.priority>=1000)-Number(a.priority>=1000)||b.priority-a.priority||String(a.last_attempt||'').localeCompare(String(b.last_attempt||'')))[0];
+// A newly arrived disclosure gets a first pass before old incomplete searches.
+export function nextFinancialJob(jobs,at=Date.now()){
+ const pending=Object.values(jobs).filter(j=>Number(j.next_attempt||0)<=at).map(job=>{
+   const unprocessed=signalPending(job)&&job.last_signal!==job.processed_signal;
+   const clock=unprocessed?needClock(job.last_signal):0;
+   const active=clock>0&&clock<=at&&clock>=at-900_000&&JSON.parse(job.last_signal).announcement_status==='scheduled';
+   return {job,clock,rank:active?3:unprocessed?2:signalPending(job)?1:0};
+ });
+ return pending.sort((a,b)=>b.rank-a.rank || b.clock-a.clock || b.job.priority-a.job.priority ||
+   String(a.job.last_attempt||'').localeCompare(String(b.job.last_attempt||'')))[0]?.job;
+}
 async function read(env,key,fallback=null){const o=await env.EVIDENCE.get(key);return o?await o.json():fallback;}
 async function put(env,key,value){await env.EVIDENCE.put(key,bytes(value),{httpMetadata:{contentType:'application/json'}});}
 function filingRows(sub,cik){const recent=sub.filings?.recent||sub,rows=[];for(let i=0;i<(recent.form||[]).length;i++){
   const form=recent.form[i],filed=recent.filingDate[i],acc=recent.accessionNumber[i];if(!REPORT_FORMS.has(form)||!/^\d{10}-\d{2}-\d{6}$/.test(acc||'')||!filed)continue;
-  rows.push({form,filed,published_at:recent.acceptanceDateTime?.[i]||filed+'T23:59:59Z',report_end:recent.reportDate?.[i]||null,accession:acc,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});
+  rows.push({form,filed,inline_interim:/^6-K/.test(form)&&Number(recent.isInlineXBRL?.[i]||recent.isXBRL?.[i])===1,published_at:recent.acceptanceDateTime?.[i]||filed+'T23:59:59Z',report_end:recent.reportDate?.[i]||null,accession:acc,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});
 }return rows;}
 async function vendorMeta(env,ticker,cik){
   const key=process.env.POLYGON_API_KEY||process.env.MASSIVE_API_KEY;if(!key||!ticker||!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker))return null;
@@ -75,16 +94,25 @@ async function discoverIR(client,homepage,company){
   }
   return out.slice(0,12);
 }
-async function discoverReports(client,cik,sub){
+export async function discoverReports(client,cik,sub){
+  if(String(Number(sub.cik))!==cik)throw new Error('Financial issuer submissions mismatch');
   const cutoff=new Date(Date.now()-3*366*86400000).toISOString().slice(0,10),rows=filingRows(sub,cik);
   for(const f of (sub.filings?.files||[]).filter(x=>x.filingTo>=cutoff).slice(0,4))try{const doc=await client.get('https://data.sec.gov/submissions/'+f.name);rows.push(...filingRows(JSON.parse(doc.bytes),cik));}catch{}
   // Financial-text search finds foreign-interim exhibits among numerous 6-Ks.
   if(rows.some(r=>r.form.startsWith('6-K')))try{
     const url=new URL('https://efts.sec.gov/LATEST/search-index');url.search=new URLSearchParams({dateRange:'custom',startdt:cutoff,enddt:etDay(now()),ciks:String(Number(cik)).padStart(10,'0'),forms:'6-K',q:'"cash flows"',from:'0',size:'40'});
-    const doc=await client.get(url.href,{mutable:true});for(const hit of JSON.parse(doc.bytes).hits?.hits||[]){const s=hit._source||{},acc=s.adsh||String(hit._id||'').split(':')[0],filed=s.file_date;if(/^\d{10}-\d{2}-\d{6}$/.test(acc)&&filed)rows.push({form:'6-K',filed,published_at:filed+'T23:59:59Z',report_end:s.period_of_report||null,accession:acc,financial_match:true,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});}
+    const doc=await client.get(url.href,{mutable:true});for(const hit of JSON.parse(doc.bytes).hits?.hits||[]){const s=hit._source||{},acc=s.adsh||String(hit._id||'').split(':')[0],filed=s.file_date;if((!s.ciks?.length||s.ciks.some(id=>String(Number(id))===cik))&&/^\d{10}-\d{2}-\d{6}$/.test(acc)&&filed)rows.push({form:'6-K',filed,published_at:filed+'T23:59:59Z',report_end:s.period_of_report||null,accession:acc,financial_match:true,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});}
   }catch{}
-  const unique=new Map();for(const r of rows.filter(r=>r.filed>=cutoff))if(!unique.has(r.url)||r.financial_match)unique.set(r.url,r);
-  return [...unique.values()].sort((a,b)=>Number(!!b.financial_match)-Number(!!a.financial_match)||Number(!b.form.startsWith('6-K')&&!b.form.startsWith('8-K'))-Number(!a.form.startsWith('6-K')&&!a.form.startsWith('8-K'))||b.filed.localeCompare(a.filed)).slice(0,120);
+  // Text search ranks submissions. It must never replace EDGAR acceptance with a date-only clock.
+  const unique=new Map();
+  for(const r of rows.filter(r=>r.filed>=cutoff)){
+    const prior=unique.get(r.url);
+    if(!prior)unique.set(r.url,r);
+    else if(r.financial_match)prior.financial_match=true;
+  }
+  const interim=r=>Boolean(r.inline_interim||r.financial_match);
+  return [...unique.values()].sort((a,b)=>Number(interim(b))-Number(interim(a))||
+    (interim(a)&&b.filed.localeCompare(a.filed))||Number(!b.form.startsWith('6-K')&&!b.form.startsWith('8-K'))-Number(!a.form.startsWith('6-K')&&!a.form.startsWith('8-K'))||b.filed.localeCompare(a.filed)).slice(0,120);
 }
 export async function harvestIssuer(env,job,{client=new FinancialSources(env),maximumDocuments=8,offline=false,extract=extractFiling}={}){
   const cik=String(Number(job.cik)),key='financials/work/'+cik+'.json',work=await read(env,key,{facts:[],sources:[],processed:{},candidates:[],issues:[],errors:{}});work.errors||={};
@@ -214,18 +242,26 @@ export async function runFinancialHarvest(env,{maximumMs=270*60000,maxIssuers=50
         queue.jobs[cik]={...old,ticker:r.ticker||old.ticker,company:r.company||old.company,priority:Math.max(old.priority||0,priority)};
       }
       queue.event_cursor=delta.cursor;
-      const signals=(await env.DB.prepare("SELECT key,value FROM rs_state WHERE key>='financial_need:' AND key<'financial_need;' LIMIT 1000").all()).results;for(const r of signals)applyFinancialNeed(queue,r.key.split(':')[1],r.value);
-      const snapshot=await read(env,'collector-dashboard/financial-needs.json',[]);for(const r of snapshot)applyFinancialNeed(queue,r.key.split(':')[1],r.value);
+      const signals=(await env.DB.prepare("SELECT key,value FROM rs_state WHERE key>='financial_need:' AND key<'financial_need;' ORDER BY updated_at DESC LIMIT 1000").all()).results;for(const r of signals)applyFinancialNeed(queue,r.key.split(':')[1],r.value);
+      // Full snapshots can lag the working collector. The small delta has independent delivery.
+      for(const key of ['collector-dashboard/financial-needs.json','collector-dashboard/recent-financial-needs.json']){
+        for(const r of await read(env,key,[]))applyFinancialNeed(queue,r.key.split(':')[1],r.value);
+      }
       for(const {cik,ticker} of offline?[]:WATCHLIST){
         const job=queue.jobs[cik]??{cik,ticker,attempts:0,next_attempt:0};
         queue.jobs[cik]={...job,priority:Math.max(job.priority||0,950),watchlist:true};
       }
       await seedPreparedNeeds(env,queue);lastSeed=Date.now();}
     if(Number(lease.split(':')[0])-Date.now()<480000)await renew();if(leaseError)throw leaseError;
+    // Pick up fresh issuer alerts between jobs without waiting for the next full seed.
+    if(!offline&&Date.now()-lastSeed>15000){
+      for(const r of await read(env,'collector-dashboard/recent-financial-needs.json',[]))
+        applyFinancialNeed(queue,r.key.split(':')[1],r.value);
+    }
     const job=nextFinancialJob(queue.jobs);
     if(!job){await new Promise(r=>setTimeout(r,10000));continue;}
     const firstPass=!job.last_attempt;job.last_attempt=now();handled++;
-    try{const result=await harvestIssuer(env,job,{client,maximumDocuments:firstPass&&!job.watchlist&&job.priority<1000&&!signalPending(job)?0:maximumDocuments,offline});job.complete=result.complete;job.processed_signal=job.last_signal||job.processed_signal;job.signal_coverage_pending=!!job.last_signal&&!result.complete&&(result.profile.issuer_financials||result.profile.policy_financials).score===null;job.next_attempt=result.complete?Date.now()+3600000:result.next_attempt;job.error=null;job.attempts=0;console.log(JSON.stringify({event:'financial_profile',cik:job.cik,ticker:job.ticker,status:result.profile.coverage.status,score:result.profile.policy_financials.score,remaining:result.profile.collection.remaining_documents}));}
+    try{const result=await harvestIssuer(env,job,{client,maximumDocuments:firstPass&&!job.watchlist&&!job.prepared_status&&job.priority<1000&&!signalPending(job)?0:maximumDocuments,offline});job.complete=result.complete;job.processed_signal=job.last_signal||job.processed_signal;job.signal_coverage_pending=!!job.last_signal&&!result.complete&&(result.profile.issuer_financials||result.profile.policy_financials).score===null;job.next_attempt=result.complete?Date.now()+3600000:result.next_attempt;job.error=null;job.attempts=0;console.log(JSON.stringify({event:'financial_profile',cik:job.cik,ticker:job.ticker,status:result.profile.coverage.status,score:result.profile.policy_financials.score,remaining:result.profile.collection.remaining_documents}));}
     catch(e){if(quotaError(e))throw e;const cooldown=isSourceCooldown(e);if(!cooldown)job.attempts++;job.complete=false;job.error=e.message;job.next_attempt=cooldown?Math.max(Number(e.retryAt)||0,Date.now()+300000):Date.now()+Math.min(86400000,60000*2**Math.min(job.attempts,10));console.log(JSON.stringify({event:'financial_harvest_retry',cik:job.cik,error:e.message,retry_at:new Date(job.next_attempt).toISOString()}));}
     await deferrable('queue',()=>put(env,'financials/queue.json',queue));if(handled%5===0||job.priority>=1000)await deferrable('coverage',()=>publishFinancialCoverage(env,queue));
   }await deferrable('coverage',()=>publishFinancialCoverage(env,queue));return {handled,requests:client.requests,continue:!stop,broker_connections:0};}

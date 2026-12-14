@@ -80,6 +80,39 @@ test("paper ingestion is domain-separated, replay-safe, paper-scoped and owner-r
   raw.close();
 });
 
+test("pilot distinguishes idle gates, missing and unrun checks, and watchdog from broker recovery", async () => {
+  const elements = new Map(), window = {};
+  const host = {isConnected: true, closest: () => null, matches: () => true, querySelector(selector) {
+    if (!elements.has(selector)) elements.set(selector, {dataset: {}, options: [], handlers: {},
+      querySelectorAll: () => [], setAttribute() {}, addEventListener(k, fn) { this.handlers[k] = fn; }});
+    return elements.get(selector);
+  }};
+  const snapshot = {observed_at: new Date().toISOString(), feed: {fresh: true}, watchdog_current: true,
+    watchdog_state: "idle", broker_recovery_enabled: false, claims_directory_present: true,
+    ticket: {orders: [], fills: [], events: [], journal_status: "current"},
+    candidates: [{ticker: "INEO", outcome: "audit_only", reason: "Previously completed split"}]};
+  const fetch = async url => ({ok: true, json: async () => url.includes("rs-execution")
+    ? {mode: "paper", sessions: [], snapshot: null} : {mode: "live_pilot", snapshot}});
+  runInNewContext(readFileSync(new URL("../reverse-split-execution.js", import.meta.url), "utf8"),
+    {window, document: {}, fetch, AbortController, setTimeout: () => 0, clearTimeout() {}});
+  window.ReverseSplitExecutionViz.attach(host);
+  await new Promise(resolve => setImmediate(resolve));
+  const html = () => host.querySelector("[data-rse-pilot-content]").innerHTML;
+  assert.match(html(), /No entry window/);
+  assert.match(html(), /No active candidate contract/);
+  assert.match(html(), /Shared-account safeguards<\/span><strong>Healthy/);
+  assert.match(html(), /Watchdog idle<br>Broker recovery disabled by policy/);
+  snapshot.candidates.push({ticker: "TEST", identity_check: "pass", halt_check: "stale",
+    ssr_check: "missing", borrow_check: "not_run", reason: "Eligibility incomplete"});
+  snapshot.ticket.halted = true;
+  await host.querySelector("[data-rse-pilot-refresh]").handlers.click();
+  assert.match(html(), /TEST · stale/);
+  assert.match(html(), /TEST · missing/);
+  assert.match(html(), /TEST · Not run · Eligibility incomplete/);
+  assert.match(html(), /Shared-account safeguards<\/span><strong>Blocked/);
+  assert.match(html(), /Journal halt/);
+});
+
 test("paper panel renders quote coverage, a true zero cost, and older snapshots", async () => {
   const elements = new Map();
   const host = {isConnected: true, closest: () => null, matches: () => true, querySelector(selector) {

@@ -14,6 +14,29 @@ META = {'cik': '123', 'company': 'Example Research Ltd', 'form': '6-K', 'filed':
 
 
 class FilingExtraction(unittest.TestCase):
+    def test_same_submission_resource_binding_is_unambiguous_and_issuer_bound(self):
+        resources = b"""<DOCUMENT><TYPE>6-K
+<FILENAME>cover.htm
+<ix:resources>
+<xbrli:context id="c"><xbrli:entity><xbrli:identifier>0000123</xbrli:identifier></xbrli:entity>
+<xbrli:period><xbrli:instant>2026-06-30</xbrli:instant></xbrli:period></xbrli:context>
+<xbrli:unit id="u"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>
+</ix:resources></DOCUMENT>"""
+        exhibit = b"""<DOCUMENT><TYPE>EX-99.1
+<FILENAME>interim.htm
+<ix:nonFraction name="us-gaap:Assets" contextRef="c" unitRef="u" scale="3">800</ix:nonFraction>
+</DOCUMENT>"""
+        result = extract_document(resources+exhibit, META)
+        self.assertEqual([f['value'] for f in result['facts']], [800000])
+        self.assertIn('interim.htm', result['facts'][0]['locator'])
+        self.assertIn('cover.htm', result['facts'][0]['locator'])
+        for other in (b'', resources.replace(b'0000123', b'0000456'),
+                      resources.replace(b'<xbrli:entity>', b'<xbrli:entity><xbrli:segment/>')):
+            self.assertFalse(extract_document(other+exhibit, META)['facts'])
+        conflict = extract_document(resources+resources.replace(b'USD', b'CAD')+exhibit, META)
+        self.assertFalse(conflict['facts'])
+        self.assertIn('ambiguous_inline_resource', [issue['reason'] for issue in conflict['issues']])
+
     def test_statement_continuation_requires_same_headers_and_does_not_cross_notes(self):
         header='<tr><th></th><th>Six months ended June 30, 2026 USD</th></tr>'
         first='<h2>Example Research Ltd Consolidated statements of comprehensive loss</h2><table>'+header+'<tr><td>Total revenues</td><td>100</td></tr></table>'

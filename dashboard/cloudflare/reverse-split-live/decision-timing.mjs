@@ -39,8 +39,24 @@ export function openingResearch(db, event, now) {
 }
 
 export function observedEntryDeadline(event) {
+  if (event.status !== 'scheduled' || event.duplicate_of || event.implementation_conditions?.length ||
+      event.checks?.announcement?.state === 'fail') return null;
   const earliest = Math.min(clock(event.first_seen_at), clock(event.published_at));
   return event.publication_clock === 'timestamp' && Number.isFinite(earliest) ? new Date(earliest + 900_000).toISOString() : null;
+}
+
+// Only the pilot knows the configured cover reserve and the final entry cutoff.
+// Keep the pre-open *research* boundary separate from the intraday clock.
+export function displayTiming(event){
+  const deadline=observedEntryDeadline(event);
+  if(!deadline)return {entry_deadline:null};
+  const day=etDay(event.published_at),session=sessionsByDay.get(day),published=clock(event.published_at);
+  if(!session||published<clock(easternTime(day,'04:00:00'))||published>=clock(session.close))
+    return {entry_deadline:null};
+  if(published<clock(session.open))
+    return {entry_deadline:null,opening_research_due_before:new Date(clock(session.open)).toISOString()};
+  const cutoff=clock(easternTime(day,'15:30:00'));
+  return {entry_deadline:published>=cutoff?null:new Date(Math.min(clock(deadline),cutoff,clock(session.close))).toISOString()};
 }
 
 // Initial score timing comes from immutable decisions, never a later rescore.
@@ -48,6 +64,7 @@ export function decisionTiming(db,event,now=new Date().toISOString()){
  const received=Date.parse(event.first_seen_at);if(!Number.isFinite(received))return {first_analysis_at:null,first_scored_at:null,receipt_to_analysis_seconds:null,receipt_to_filters_seconds:null,first_scored_decision_id:null};
  const first=db.prepare('SELECT id,recorded_at FROM rs_decisions WHERE event_id=? AND recorded_at>=? AND recorded_at<=? ORDER BY recorded_at,id LIMIT 1').get(event.id,event.first_seen_at,now);
  const scored=db.prepare("SELECT id,recorded_at FROM rs_decisions WHERE event_id=? AND recorded_at>=? AND recorded_at<=? AND json_type(payload,'$.financials.score') IN ('integer','real') AND coalesce(json_extract(payload,'$.financials.signal_count'),0)>=3 AND json_extract(payload,'$.metadata_error') IS NULL ORDER BY recorded_at,id LIMIT 1").get(event.id,event.first_seen_at,now);
+ const pass=db.prepare("SELECT recorded_at FROM rs_decisions WHERE event_id=? AND recorded_at>=? AND recorded_at<=? AND json_extract(payload,'$.result')='passes_screen' ORDER BY recorded_at,id LIMIT 1").get(event.id,event.first_seen_at,now);
  const seconds=row=>row?(Date.parse(row.recorded_at)-received)/1000:null;
- return {first_analysis_at:first?.recorded_at||null,first_scored_at:scored?.recorded_at||null,receipt_to_analysis_seconds:seconds(first),receipt_to_filters_seconds:seconds(scored),first_scored_decision_id:scored?.id||null};
+ return {first_pass_at:pass?.recorded_at||null,first_analysis_at:first?.recorded_at||null,first_scored_at:scored?.recorded_at||null,receipt_to_analysis_seconds:seconds(first),receipt_to_filters_seconds:seconds(scored),first_scored_decision_id:scored?.id||null};
 }

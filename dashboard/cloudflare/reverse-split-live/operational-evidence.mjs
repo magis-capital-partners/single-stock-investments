@@ -2,14 +2,15 @@
 import {DAY, etDay} from './core.mjs';
 import {brokerGates} from './execution-core.mjs';
 import {PIPELINE_VERSION} from './pipeline-version.mjs';
-import {decisionTiming, observedEntryDeadline, openingResearch} from './decision-timing.mjs';
+import {decisionTiming, displayTiming, openingResearch} from './decision-timing.mjs';
 import {financialAssessment} from './financial-assessment.mjs';
 import {splitDiscoveryEvidence} from './split-discovery.mjs';
 import {issuerHistoryQuery, reviewedPriorHistory, WATCHLIST} from './split-history.mjs';
 const parse=r=>JSON.parse(r.payload),date=v=>Number.isFinite(Date.parse(v))?Date.parse(v):null;
 export function operationalEvidence(db,now=new Date().toISOString(),{includeCandidates=true}={}){
  const state=key=>JSON.parse(db.prepare('SELECT value FROM rs_state WHERE key=?').get(key)?.value||'null'),day=etDay(now),runtime=state('shadow_runtime'),prepared=state('prepared_summary'),review=state('shadow_review_summary'),plan=review?.plan;
- const sources=db.prepare('SELECT * FROM rs_sources').all().map(s=>({...s,age_seconds:date(s.last_success)===null?null:(date(now)-date(s.last_success))/1000}));
+ const sources=db.prepare('SELECT * FROM rs_sources').all().map(s=>({...s,
+   last_incident:state('source_incidents:'+s.id)?.at(-1)??null,age_seconds:date(s.last_success)===null?null:(date(now)-date(s.last_success))/1000}));
  const gaps=db.prepare('SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL ORDER BY start_at').all(),failed=db.prepare("SELECT id,kind,error,created_at,updated_at FROM rs_jobs WHERE state='failed' ORDER BY created_at").all();
  const events=db.prepare('SELECT payload FROM rs_events WHERE first_seen_at>=? ORDER BY first_seen_at DESC').all(plan?.starts_at||'0000').map(parse),tracks=db.prepare("SELECT payload FROM rs_execution_tracks WHERE state<>'retrospective'").all().map(parse);
  // Historical cohorts grow independently of the current event count. Index once
@@ -18,15 +19,30 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
  const rates=db.prepare('SELECT payload FROM rs_borrow_observations WHERE day=? ORDER BY observed_at,id').all(day).map(parse),latest=new Map();for(const r of rates)if(['indicative','coverage'].includes(r.kind))latest.set(r.ticker,r);
  const universe=[...new Set(db.prepare('SELECT ticker FROM rs_events WHERE ticker IS NOT NULL').all().map(r=>r.ticker).filter(t=>/^[A-Z][A-Z0-9.-]{0,11}$/.test(t)))],quoted=universe.filter(t=>latest.get(t)?.status==='quoted');
  const entered=tracks.filter(t=>t.entry_shares>0),unique=new Map();for(const t of entered)if(!unique.has(t.event_id))unique.set(t.event_id,t);
- const candidates=includeCandidates?events.map(e=>{
+ // Mirror the pilot's duplicate_records across scheduled actions. Preserve
+ // both records and their own clocks, suppress only the later displayed window.
+ const byIssuer=new Map(),duplicates=new Map();
+ const actionDay=e=>[e.effective_date,e.legal_effective_date,e.trading_date]
+  .filter(value=>/^\d{4}-\d{2}-\d{2}$/.test(value)).sort()[0];
+ for(const event of [...events].sort((a,b)=>(a.first_seen_at||'~').localeCompare(b.first_seen_at||'~')||a.id.localeCompare(b.id))){
+  if(event.status!=='scheduled'||!Number(event.cik)||event.synthetic_control||event.id.startsWith('synthetic-control:'))continue;
+  const cik=Number(event.cik),day=actionDay(event),rows=byIssuer.get(cik)||[];
+  const original=rows.find(r=>!r.day||!day||r.day===day);
+  if(original)duplicates.set(event.id,original.id);
+  rows.push({day,id:event.id});
+  byIssuer.set(cik,rows);
+ }
+ const candidates=includeCandidates?events.map(event=>{
+  const e=duplicates.has(event.id)?{...event,duplicate_of:duplicates.get(event.id)}:event;
   const own=tracksByEvent.get(e.id)||[],base=own.filter(t=>!t.policy_id.includes('_delay'));
   return {
    id:e.id,cik:e.cik,ticker:e.ticker,company:e.company,status:e.status,ratio:e.ratio??null,
+   completed_date:e.completed_date,duplicate_of:e.duplicate_of,
    effective_date:e.effective_date,legal_effective_date:e.legal_effective_date||null,trading_date:e.trading_date||null,
    implementation_conditions:e.implementation_conditions||[],result:e.result,
    published_at:e.published_at,publication_clock:e.publication_clock,first_seen_at:e.first_seen_at,analyzed_at:e.analyzed_at,
    source_to_receipt_seconds:e.source_delay_seconds??null,...decisionTiming(db,e,now),
-   entry_deadline:observedEntryDeadline(e),opening_research:openingResearch(db,e,now),
+   ...displayTiming(e),opening_research:e.duplicate_of?null:openingResearch(db,e,now),
    checks:e.checks||{},financial_assessment:financialAssessment(e),financials:{score:e.financials?.score??null,
     signal_count:e.financials?.signal_count??0,period:e.financials?.period,status:e.financials?.status,
     source_profile_version:e.financials?.source_profile_version,evidence_revision:e.financials?.evidence_revision,

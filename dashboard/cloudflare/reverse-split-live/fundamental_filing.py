@@ -59,6 +59,8 @@ def numeric(value):
     elif re.fullmatch(r'\(?[+-]?\d+,\d{1,2}\)?',raw):raw=raw.replace(',','.')
     if not re.fullmatch(r'\(?[+-]?[\d,]+(?:\.\d+)?\)?', raw):
         return None
+    if raw.startswith('(') != raw.endswith(')'):
+        return None
     neg = raw.startswith('(') and raw.endswith(')')
     try:
         value = float(raw.strip('()').replace(',', '')) * (-1 if neg else 1)
@@ -105,6 +107,7 @@ class FilingHTML(HTMLParser):
         self.ctx = self.unit = self.fact = self.capture = None
         self.skip = 0; self.recent = ''; self.outside_table = ''; self.table = None; self.row = None; self.cell = None
         self.namespaces = {}
+        self.ambiguous = set()
     def handle_starttag(self, tag, attrs):
         a = dict(attrs); local = tag.split(':')[-1].lower()
         for key,value in attrs:
@@ -113,7 +116,7 @@ class FilingHTML(HTMLParser):
         if self.skip: return
         if local == 'context': self.ctx = {'id': a.get('id'), 'dimensions': 0}
         elif self.ctx is not None and local in {'identifier','startdate','enddate','instant'}: self.capture = [local, '']
-        elif self.ctx is not None and local in {'segment','scenario'}: self.ctx['dimensions'] += 1
+        elif self.ctx is not None and local in {'segment','scenario','explicitmember','typedmember'}: self.ctx['dimensions'] += 1
         elif local == 'unit': self.unit = {'id': a.get('id'), 'measures': []}
         elif self.unit is not None and local == 'measure': self.capture = ['measure', '']
         elif local in {'nonfraction','nonnumeric'} and tag.startswith('ix:'):
@@ -138,14 +141,42 @@ class FilingHTML(HTMLParser):
             if key == 'measure' and self.unit is not None: self.unit['measures'].append(val.strip().split(':')[-1])
             elif self.ctx is not None: self.ctx[key] = val.strip()
             self.capture = None
-        if local == 'context' and self.ctx is not None: self.contexts[self.ctx['id']] = self.ctx; self.ctx = None
-        if local == 'unit' and self.unit is not None: self.units[self.unit['id']] = '/'.join(self.unit['measures']); self.unit = None
+        if local == 'context' and self.ctx is not None:
+            self.resource('context', self.contexts, self.ctx['id'], self.ctx)
+            self.ctx = None
+        if local == 'unit' and self.unit is not None:
+            self.resource('unit', self.units, self.unit['id'], '/'.join(self.unit['measures']))
+            self.unit = None
         if self.fact is not None and local == self.fact['inline_type']:
             self.inline.append(self.fact); self.fact = None
         if local in {'td','th'} and self.cell is not None and self.row is not None:
             self.row.append(self.cell); self.cell = None
         if local == 'tr' and self.row is not None and self.table is not None: self.table['rows'].append(self.row); self.row = None
         if local == 'table' and self.table is not None: self.tables.append(self.table); self.table = None; self.outside_table=''
+
+    def resource(self, kind, mapping, key, value):
+        if not key:
+            return
+        if key in mapping and mapping[key] != value:
+            self.ambiguous.add((kind, key))
+        mapping[key] = value
+
+
+def inline_resources(parts):
+    """A 6-K cover may own the context and unit of a separate EX-99 fact."""
+    shared = FilingHTML()
+    origins = {}
+    for part, filename in parts:
+        for match in re.finditer(r'<ix:resources\b[^>]*>.*?</ix:resources\s*>', part, re.I | re.S):
+            parser = FilingHTML()
+            parser.feed(match[0])
+            shared.ambiguous.update(parser.ambiguous)
+            for kind, values, mapping in (('context', parser.contexts, shared.contexts),
+                                          ('unit', parser.units, shared.units)):
+                for key, value in values.items():
+                    shared.resource(kind, mapping, key, value)
+                    origins.setdefault((kind, key), filename)
+    return shared, origins
 
 
 def make_fact(meta, metric, value, start, end, currency, locator, kind, **extra):
@@ -158,13 +189,26 @@ def economic_sign(metric,value,label):
     return -abs(value) if negative else value
 
 
-def extract_html(text, meta, labels=None):
+def extract_html(text, meta, labels=None, resources=None, filename=None):
     parser = FilingHTML(); parser.feed(text)
     facts, candidates, issues = [], [], []
+    origins = {}
+    if resources:
+        shared, origins = resources
+        parser.ambiguous.update(shared.ambiguous)
+        for kind, values, mapping in (('context', shared.contexts, parser.contexts),
+                                      ('unit', shared.units, parser.units)):
+            for key, value in values.items():
+                parser.resource(kind, mapping, key, value)
+    if parser.ambiguous and parser.inline:
+        issues.append({'reason': 'ambiguous_inline_resource', 'document': filename,
+                       'references': sorted(parser.ambiguous)[:20]})
     for row in parser.inline:
         if row.get('inline_type') != 'nonfraction': continue
         tag = row.get('name',''); caption=(labels or {}).get(tag.split(':')[-1]);metric = metric_for(tag.split(':')[-1]) or metric_for(caption or '') or ISSUER_CONCEPTS.get(str(int(meta['cik'])),{}).get(tag.split(':')[-1])
         if not metric: continue
+        refs = [('context', row.get('contextref')), ('unit', row.get('unitref'))]
+        if parser.ambiguous.intersection(refs): continue
         ctx = parser.contexts.get(row.get('contextref'), {}); unit = parser.units.get(row.get('unitref'))
         if ctx.get('dimensions') or str(ctx.get('identifier','')).lstrip('0') != str(meta['cik']).lstrip('0'): continue
         if not re.fullmatch(r'[A-Z]{3}', unit or ''): continue
@@ -182,7 +226,13 @@ def extract_html(text, meta, labels=None):
         except (ValueError, OverflowError): continue
         if value is None or not math.isfinite(value): continue
         value=economic_sign(metric,value,caption or tag.split(':')[-1])
-        facts.append(make_fact(meta,metric,value,start,end,unit,'iXBRL '+tag+' context '+row.get('contextref',''), 'inline_xbrl',original_tag=tag))
+        locator = 'iXBRL '+tag+' context '+row.get('contextref','')
+        if filename:
+            locator += ' in '+filename
+            inherited = sorted({origins[ref] for ref in refs if origins.get(ref) and origins[ref] != filename})
+            if inherited:
+                locator += ' using '+', '.join(inherited)
+        facts.append(make_fact(meta,metric,value,start,end,unit,locator, 'inline_xbrl',original_tag=tag))
     previous_statement = None
     statement_re = r'\bconsolidated\s+(?:balance\s+sheets?|statements?\s+of\s+(?:cash\s+flows?|operations|income|comprehensive\s+(?:income|loss)|financial\s+position|profit|loss))'
     identity_key = lambda v: re.sub(r'[^a-z0-9]','',re.sub(r'\blimited\b','ltd',re.sub(r'\bincorporated\b','inc',str(v).lower())))
@@ -238,10 +288,18 @@ def extract_html(text, meta, labels=None):
             metric=table_metric(row[0])
             if not metric: continue
             if not metric_for(row[0]) and not re.search(r'consolidated\s+balance\s+sheets?',context,re.I): continue
+            def amount(index):
+                cell = row[index]
+                # EDGAR often puts the closing accounting parenthesis in a
+                # separate formatting cell. Require the pair within one column.
+                if (index+1 < len(row) and index+1 not in ends and row[index+1].strip() == ')'
+                        and '(' in cell and ')' not in cell):
+                    cell += ')'
+                return numeric(cell)
             for col,end in ends.items():
                 if col>=len(row): continue
-                value=numeric(row[col]); selected=col
-                if value is None and row[col] in {'$','US$','RMB',''} and col+1<len(row) and col+1 not in ends: value=numeric(row[col+1]); selected=col+1
+                value=amount(col); selected=col
+                if value is None and row[col] in {'$','US$','RMB',''} and col+1<len(row) and col+1 not in ends: value=amount(col+1); selected=col+1
                 if value is None: continue
                 colheader=' '.join(r[col] for r in headers if col<len(r))
                 column_currency=currency_in(colheader) or currency
@@ -353,10 +411,20 @@ def extract_document(raw, meta):
         documents=re.findall(r'<DOCUMENT>([\s\S]*?)</DOCUMENT>',text,re.I)
         facts,candidates,issues=[],[],[]
         labels=extract_labels(text)
+        parts = []
         for part in documents[:80] if documents else [text]:
             kind=re.search(r'<TYPE>\s*([^\r\n<]+)',part,re.I)
             if kind and not re.match(r'(?:10-[KQ]|20-F|40-F|6-K|8-K|EX-99|EX-101.INS)',kind[1]):continue
-            f,c,i=extract_html(part,meta,labels);facts.extend(f);facts.extend(extract_xbrl(part,meta,labels));candidates.extend(c);issues.extend(i)
+            filename = re.search(r'<FILENAME>\s*([\w.\-]{1,180})', part, re.I)
+            parts.append((part, filename[1] if filename else None))
+        # Never share resources between accessions, attachments fetched alone,
+        # or table readers. Only references within one inline filing set qualify.
+        if len(re.findall(r'<SEC-DOCUMENT>', text, re.I)) > 1:
+            return {'schema':VERSION,'facts':[],'candidates':[],'issues':[{'reason':'multiple_submissions'}]}
+        resources = inline_resources(parts) if documents and len(parts) > 1 else None
+        for part, filename in parts:
+            f,c,i=extract_html(part,meta,labels,resources,filename)
+            facts.extend(f);facts.extend(extract_xbrl(part,meta,labels));candidates.extend(c);issues.extend(i)
     unique={json.dumps([f['metric'],f['start'],f['end'],f['currency'],f['value'],f['locator']]):f for f in facts}
     if len(unique)>5000:raise ValueError('Financial fact count limit')
     return {'schema':VERSION,'facts':list(unique.values()),'candidates':candidates[:50],'issues':issues[:100]}

@@ -26,14 +26,18 @@ export function completedSplitEvidence(text,{published_at,filed_on,now=new Date(
   SPLIT+String.raw`(?: of (?:its|the Company['’]s) (?:issued and outstanding )?common stock(?: and treasury stock)?)?, effective (?:as of|on) (?:\d{1,2}:\d{2} (?:[ap]\.m\.|[AP]M)(?: Eastern Time)? on )?(`+DATE+String.raw`)(?=\s*(?:\([^()]{0,100}\))?\s*(?:[.;]|$))`;
  const patterns=[
   [charterSplit,1],
+  // Count a combination only when the completed issuer action explicitly
+  // combines multiple existing shares into one. Trading day is not a second action.
+  [String.raw`On (`+DATE+String.raw`), the Company effected a share combination of its shares at a ratio of (?:[a-z-]+ )?\(?([1-9]\d*)\)? shares into (?:one(?: \(1\))?|1)\b`,1],
   ['(?:^|[.;] )On ('+DATE+'), the '+SPLIT+' became effective and (?:that )?trading in its common stock[^.;]{0,100}?on a split-adjusted basis began',1],
   // The completion verb must describe the split, not a shareholder meeting.
-  [SPLIT+'(?:\\s+(?:that|which))?\\s+(?:was\\s+(?:effected|implemented|completed|effective)|effected|implemented|completed|became effective|took effect)[^.;]{0,75}?('+DATE+')',1],
+  [SPLIT+'(?:,?\\s+(?:that|which))?\\s+(?:was\\s+(?:effected|implemented|completed|effective)|effected|implemented|completed|became effective|took effect)[^.;]{0,75}?('+DATE+')',1],
   ['(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:'+RATIO+'\\s+)?'+SPLIT+'[^.;]{0,100}?('+DATE+')',1],
   ['('+DATE+')[, ]{0,5}(?:the\\s+)?(?:company|we|[A-Z][A-Za-z]+)\\s+(?:had\\s+)?(?:effected|implemented|completed)\\s+(?:(?:a|an|the|its)\\s+)?(?:'+RATIO+'\\s+)?'+SPLIT,1],
   ['(?:began|commenced|started)\\s+trading[^.;]{0,110}?(?:'+SPLIT+'[ -]+adjusted\\s+basis|adjusted\\s+basis[^.;]{0,65}?'+SPLIT+')[^.;]{0,45}?('+DATE+')',1],
  ];
  for(const [pattern,group]of patterns)for(const m of s.matchAll(new RegExp(pattern,'gi'))){
+  if(m[2]!==undefined&&Number(m[2])<=1)continue;
   const ms=Date.parse(m[group]);if(Number.isFinite(ms)&&new Date(ms).getUTCDate()!==Number(/\s(\d{1,2})/.exec(m[group])?.[1]))continue;const day=Number.isFinite(ms)?new Date(ms).toISOString().slice(0,10):null;
   if(!day||!published_at||day>published_at.slice(0,10)||day>=now.slice(0,10))continue;
   if(pattern===charterSplit&&(!/^\d{4}-\d{2}-\d{2}$/.test(filed_on||'')||day>=filed_on))continue;

@@ -100,7 +100,7 @@
     const watchlist = snapshot.watchlist || [];
     return `${snapshot.feed.fresh === false || lag.length || due.length ? `<ul class="rse-note" role="status">
       ${snapshot.feed.fresh === false ? "<li>Verified Box R feed is overdue.</li>" : ""}
-      ${lag.map(row => `<li>${esc(row.source)} needs attention. Last successful check ${date(row.last_success)}.</li>`).join("")}
+      ${lag.map(row => `<li>${esc(row.source)} needs attention. ${esc(row.reason || "")} Last successful check ${date(row.last_success)}.</li>`).join("")}
       ${due.map(row => `<li>${esc(row.ticker || "Unmapped issuer")} needs review by ${date(row.review_due_at)}. ${esc(row.reason)} ${row.ticket_id ? `Ticket <code>${esc(row.ticket_id)}</code>.` : ""}</li>`).join("")}
     </ul>` : ""}
     ${watchlist.length ? table("Watchlist preparation", ["Symbol", "Filed financials", "Prior splits", "Stock references"],
@@ -114,8 +114,41 @@
       ${row.unmatched.map(notice => `<small>${esc(notice.ticker || notice.title || "Unmapped notice")} · ${esc(notice.source)} · ${esc(String(notice.reason).replaceAll("_", " "))}</small>`).join("")}</td></tr>`), "") : ""}`;
   }
 
+  function contractGate(title, key, snapshot) {
+    const rows = snapshot.candidates.filter(row => row.identity_check);
+    if (!rows.length) {
+      const partial = snapshot.candidates_omitted || snapshot.candidates.some(row =>
+        row.entry_deadline && !["audit_only", "expired"].includes(row.outcome));
+      return gate(title, partial ? "Unknown" : "Idle",
+        partial ? "Candidate checks unavailable in this report" : "No active candidate contract. Check not run.");
+    }
+    const failed = rows.some(row => !["pass", "not_run"].includes(row[key]));
+    const state = failed ? "Blocked" : rows.every(row => row[key] === "pass") ? "Pass" : "Not run";
+    return gate(title, state, rows.map(row => {
+      const detail = row[key] === "not_run" ? "Not run · " + (row.reason || "Earlier checks pending")
+        : String(row[key] || "unknown").replaceAll("_", " ");
+      return esc((row.ticker || "Unmapped") + " · " + detail);
+    }).join("<br>"));
+  }
+
+  function sharedAccount(snapshot) {
+    const {ticket, watchdog_state: state} = snapshot;
+    const current = snapshot.watchdog_current === true;
+    const blockers = [];
+    if (snapshot.claims_directory_present === false) blockers.push("Claims directory missing");
+    if (ticket.halted) blockers.push("Journal halt");
+    if (ticket.journal_status === "unavailable") blockers.push("Journal unavailable");
+    if (current && ["needs_review", "recovery_required"].includes(state))
+      blockers.push(snapshot.watchdog_issue === "flat_confirmation_missing" ? "Flat confirmation missing" : "Watchdog requires review");
+    const health = current ? String(state || "unknown").replaceAll("_", " ") : "no current report";
+    const recovery = !current || typeof snapshot.broker_recovery_enabled !== "boolean" ? "unconfirmed" : snapshot.broker_recovery_enabled ? "enabled" : "disabled by policy";
+    const healthy = current && ["idle", "watching_ticket"].includes(state) && snapshot.claims_directory_present;
+    return gate("Shared-account safeguards", blockers.length ? "Blocked" : healthy ? "Healthy" : "Unknown",
+      [blockers.join(" · "), "Watchdog " + esc(health), "Broker recovery " + recovery].filter(Boolean).join("<br>"));
+  }
+
   function renderPilot(snapshot) {
-    const {feed, evidence, ticket} = snapshot;
+    const {feed, ticket} = snapshot;
     const working = ticket.orders.filter(row => !terminal.has(row.state));
     const shortFills = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "SELL"));
     const covers = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "BUY"));
@@ -130,24 +163,24 @@
     <ol class="rse-gates" aria-label="Entry checks at the time of the NY4 report">
       ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting",
         snapshot.entry_cutoff_et ? `Latest new entry ${esc(snapshot.entry_cutoff_et)} ET, earlier on shortened sessions` :
-        `Qualifying Monday–Thursday premarket releases have ${count((snapshot.premarket_entry_window_seconds ?? 900) / 60)} minutes from the open`)}
-      ${gate("Approved identity", evidence.approved_current > 0 ? "Evidence" : "Waiting", `${count(evidence.approved_current)} current mappings`)}
-      ${gate("Borrow", evidence.borrow_current > 0 ? "Evidence" : "Waiting", `${count(evidence.borrow_current)} current rows`)}
-      ${gate("Halt and SSR", evidence.halt_clear_current > 0 && evidence.ssr_clear_current > 0 ? "Evidence" : "Blocked",
-        `${count(evidence.halt_clear_current)} halt-clear · ${count(evidence.ssr_clear_current)} SSR-clear`)}
-      ${gate("Shared-account safeguards", snapshot.claims_directory_present && snapshot.broker_recovery_enabled ? "Review" : "Blocked",
-        `Claims ${snapshot.claims_directory_present ? "present" : "pending"} · watchdog ${esc(String(snapshot.watchdog_state || "pending").replaceAll("_", " "))}
-          · broker recovery ${snapshot.broker_recovery_enabled ? "enabled" : "pending"}`)}
+        `Qualifying premarket releases have ${count((snapshot.premarket_entry_window_seconds ?? 900) / 60)} minutes from the open`)}
+      ${contractGate("Approved identity", "identity_check", snapshot)}
+      ${contractGate("Borrow", "borrow_check", snapshot)}
+      ${contractGate("Halt", "halt_check", snapshot)}
+      ${contractGate("SSR", "ssr_check", snapshot)}
+      ${sharedAccount(snapshot)}
       ${gate("Live transmission", snapshot.armed === true ? "Armed" : "Disarmed",
         ticket.halted ? "Entry halt in journal" : esc(snapshot.arm_reason || "Awaiting validated arm"))}
     </ol>
     ${feedClock(feed, snapshot.observed_at)}
-    ${table("Detected announcements", ["Company", "Publication (ET)", "First receipt (ET)", "First analysis (ET)", "Entry deadline (ET)", "Score", "Pilot outcome"],
+    ${table("Detected announcements", ["Company", "Publication (ET)", "First receipt (ET)", "First analysis (ET)", "First recorded delivery (ET)", "Entry deadline (ET)", "Score", "Pilot outcome"],
       snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
-        <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}</td>
-        <td>${date(row.entry_deadline)}<small>${row.window === "premarket" ? "Opening window" : ""}</small></td>
+        <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}${row.first_pass_at ? `<small>Passed ${date(row.first_pass_at)}</small>` : ""}</td>
+        <td>${date(row.pilot_received_at)}${row.pilot_pass_received_at ? `<small>Pass delivered ${date(row.pilot_pass_received_at)}</small>` : ""}</td>
+        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "premarket" ? "Opening window" : ""}</small></td>
         <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}</td>
-        <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small></td></tr>`),
+        <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small>
+        ${row.late_stage ? `<small>Late · ${esc(row.late_stage.replaceAll("_", " "))}</small>` : ""}</td></tr>`),
       "No announcements in this session report.")}
     ${snapshot.candidates_omitted ? `<p class="rse-note">${count(snapshot.candidates_omitted)} additional records in the full research audit.</p>` : ""}
     ${pilotReview(snapshot)}

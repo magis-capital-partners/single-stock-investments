@@ -4,7 +4,7 @@ export const HISTORY_SEARCH_VERSION='history_cik.2026-11-09.v2';
 export function historySearchURL(cik,{offset=0,start,end}={}){
  const id=canonicalCik(cik);
  if(!id||!Number.isInteger(offset)||offset<0||offset>9900||offset%100||![start,end].every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')))throw new Error('Invalid bounded history search');
- const query='"reverse stock split" OR "reverse share split" OR "reverse split" OR "share consolidation"';
+ const query='"reverse stock split" OR "reverse share split" OR "reverse split" OR "share consolidation" OR "share combination"';
  // Periodic reports can be the first filing that confirms a split actually happened.
  return 'https://efts.sec.gov/LATEST/search-index?'+new URLSearchParams({q:query,ciks:id.padStart(10,'0'),forms:'8-K,6-K,10-K,10-Q,20-F,40-F',dateRange:'custom',startdt:start,enddt:end,from:String(offset),size:'100'});
 }
