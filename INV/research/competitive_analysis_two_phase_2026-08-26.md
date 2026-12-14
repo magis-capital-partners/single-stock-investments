@@ -265,7 +265,7 @@ Items 1–2 are what a NVIDIA/AMD watch is for. They are leading indicators. Ite
 - INV Q1 2026 10-Q (filed 2026-05-14): cash $55.4 million, WASO 77.8 million, going concern
 - INV Q2 2026 10-Q (filed 2026-08-13): cash $41.5 million, H1 revenue $2.4 million, H1 operating cash use $59.5 million, $50 million / $25 million funding need, debt table, earnout
 - INV 8-K 2026-06-30: Haskell retirement, Grieco CEO
-- Magis Accelsius onsite 2026-04-17 (`INV/investor-documents/research-notes/2026-04-17_Accelsius.pdf`): Series A/B, DarkNX, exit talk
+- Magis Accelsius onsite 2026-04-17: Series A/B, DarkNX, exit talk
 - Accelsius IR: Series B, DarkNX, IR150/GTC, HyperStart, supported silicon
 - NVIDIA / ARPA-E: Heydari Hot Chips 2024; OMNICOOL slides 2025-26 (Manaserh); NSF two-phase D2C paper
 - July 28 dive, thesis, `valuation.json`
