@@ -35,6 +35,7 @@ VAULT_EXTRAS = [
     "/superinvestor-letters/insights.json",
     "/podcasts/insights.json",
     "/videos/insights.json",
+    "/valuation-underwriting/packets/",
 ]
 
 ACTIVIST_VAULT_EXTRAS = [
@@ -110,6 +111,16 @@ def test_buyback_frees_disk_before_checkout_and_lists_every_committed_path():
         "_system/reference/market-data/fundamentals/index_float_adv.json",
     ):
         assert any(required == entry or required.startswith(entry + "/") or entry.startswith(required) for entry in paths), required
+
+
+def test_downloads_restore_the_same_frozen_evidence_as_forecast_publication():
+    # Rebuilding without the packet turns a current reviewed model into
+    # underwriting_contract_unverified even when its inputs are unchanged.
+    forecasts = yaml.safe_load((WORKFLOWS / "autonomous-compounders.yml").read_text(encoding="utf-8"))
+    inputs = _vault_steps(forecasts["jobs"]["refresh"])[0]["with"]
+    packets = "/valuation-underwriting/packets/"
+    assert packets in inputs["extra-paths"].split()
+    assert _vault_steps(_job("downloads"))[0]["with"]["extra-paths"].split() == [packets]
 
 
 def test_downloads_keeps_research_trees_and_not_the_filing_archive():
