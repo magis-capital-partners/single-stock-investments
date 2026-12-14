@@ -127,6 +127,18 @@ def test_private_archive_rejects_altered_content_and_unsafe_names(tmp_path):
     assert not (tmp_path/'escape.json').exists()
 
 
+def test_only_individually_verified_extractions_are_accepted():
+    from hashlib import sha256
+    from valuation_issuer_facts import verified_extraction
+    originals = ('Report 1,234', 'Report  1,234')
+    spec = dict(zip(('extracted_text_sha256', 'pypdf_7_3_1_text_sha256'),
+                    [sha256(value.encode()).hexdigest() for value in originals]))
+    assert all(verified_extraction(value, spec) for value in originals)
+    assert not verified_extraction('Report 1,23 4', spec)
+    assert not verified_extraction('Report 1,235', spec)
+    assert not verified_extraction(originals[1], {'extracted_text_sha256': spec['extracted_text_sha256']})
+
+
 @pytest.mark.parametrize('ticker', ['8697.T', 'PSK.TO', 'TOI.V'])
 def test_report_pair_checks_period_hash_currency_and_amount(ticker):
     from underwriting_evidence import evidence_readiness
@@ -137,12 +149,23 @@ def test_report_pair_checks_period_hash_currency_and_amount(ticker):
     specs = json.loads((ROOT/'_system/scripts/valuation_issuer_reports.json').read_text())[ticker]
     # Use the primary annual and interim data separately from provider comparatives.
     facts = [o for o in data['facts'] + data['primary_observations'] if o['source_kind'] == 'primary']
-    packet = dict(ticker=ticker, as_of=data['report_discovery']['checked_at'],
-                  financial_period=specs[0]['period'], source_discovery=data['report_discovery'],
+    # Exercise successful and failed discovery independently of the last
+    # network attempt. Both cases use the real documents and measurements.
+    checked_at = data['report_discovery']['checked_at']
+    discovery = dict(status='verified', checked_at=checked_at, source_url=specs[-1]['url'])
+    if data['report_discovery']['status'] == 'verified':
+        discovery = data['report_discovery']
+    packet = dict(ticker=ticker, as_of=checked_at,
+                  financial_period=specs[0]['period'], source_discovery=discovery,
                   latest_report=data['latest_report'], documents=data['primary_documents'],
                   observations=[dict(o, unit=o['currency'] or 'shares') for o in facts])
     assert evidence_readiness(packet)['status'] == 'ready'
-    for path, value in [(('documents', 0, 'contexts', 0), 'truncated'),
+    if data['report_discovery']['status'] == 'failed':
+        actual = dict(packet, source_discovery=data['report_discovery'])
+        assert evidence_readiness(actual)['status'] == 'evidence_gap'
+    for path, value in [(('source_discovery', 'status'), 'failed'),
+                        (('documents', 0, 'extracted_text_sha256'), '0' * 64),
+                        (('documents', 0, 'contexts', 0), 'truncated'),
                         (('documents', 1, 'issuer_ticker'), 'ABC'),
                         (('latest_report', 'period'), specs[0]['period']),
                         (('observations', 0, 'unit'), 'wrong currency'),
