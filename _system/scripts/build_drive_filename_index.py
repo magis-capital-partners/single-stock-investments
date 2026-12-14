@@ -12,6 +12,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from public_pdf_excludes import is_excluded_public_pdf
+
 ROOT = Path(__file__).resolve().parents[2]
 AUDIT_PATH = ROOT / "_system/reference/document-store/drive_audit_latest.json"
 REGISTRY_PATH = ROOT / "dashboard/data/document_registry.json"
@@ -74,7 +76,7 @@ def merge_rows(*groups: list[dict]) -> dict[str, dict]:
         for row in rows:
             name = str(row.get("name") or "").strip()
             link = row.get("webViewLink") or row.get("webContentLink")
-            if not name or not link:
+            if not name or not link or is_excluded_public_pdf(name):
                 continue
             key = name.lower()
             current = by_filename.get(key)

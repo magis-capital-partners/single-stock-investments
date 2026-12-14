@@ -26,6 +26,7 @@ from drive_store_common import (  # noqa: E402
     web_folder_url,
     write_json,
 )
+from public_pdf_excludes import is_excluded_public_pdf  # noqa: E402
 from vault_paths import research_vault_root  # noqa: E402
 
 REPORT_PATH = ROOT / "_system" / "reference" / "document-store" / "manager_meetings_drive_sync_latest.json"
@@ -72,6 +73,8 @@ def vault_meetings_root(subdir: str) -> Path:
 def iter_local_pdfs(meetings_root: Path) -> list[dict]:
     rows: list[dict] = []
     for pdf in sorted(meetings_root.rglob("*.pdf")):
+        if is_excluded_public_pdf(pdf.name):
+            continue
         rel = pdf.relative_to(meetings_root).as_posix()
         date_folder = pdf.parent.name if pdf.parent != meetings_root else ""
         rows.append(
