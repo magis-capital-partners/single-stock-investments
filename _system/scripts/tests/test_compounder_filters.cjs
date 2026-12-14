@@ -132,3 +132,32 @@ test('lazy company details refresh the filtered view after core objects are repl
   },'compounders');
   assert.match(host.innerHTML,/class="desk-status entry_zone"/);
 });
+
+const ctx = {window:{}};
+vm.runInNewContext(read('dashboard/compounder-study.js'),ctx);
+const ui = ctx.window.CompounderStudy;
+function sample(){
+  const gap = {status:'funding_gap',annual:[],gap:3,period:1,phase:'settlement',pv:12345,irr_pct:888,multiples:[]};
+  return {schema:'compounder-book/1',studies:[{schema:'compounder-study/1',status:'draft',ticker:'TEST',
+    as_of:'2026-12-14',review_due:'2027-12-14',currency:'USD',hurdle_pct:10,holding_years:7,return_publishable:false,
+    advantage:'Network <img src=x>',monitor:'Watch volume',quote:{ticker:'TEST',price:40,as_of:'2026-12-14'},
+    cases:{base:gap},sources:[],notes:[]}]};
+}
+
+test('failures display the gap and never a price or IRR from injected fields',()=>{
+  const html=ui.render(sample(),0,'base','2026-12-14');
+  assert.match(html,/Funding gap/);
+  assert.match(html,/&lt;img/);
+  assert.doesNotMatch(html,/12,345|12345|888|<img/);
+});
+
+test('stale, future and unrelated data stay out of the research view',()=>{
+  assert.match(ui.render(sample(),0,'base','2027-12-14'),/Annual review due/);
+  assert.doesNotMatch(ui.render(sample(),0,'base','2027-12-14'),/Funding gap/);
+  assert.throws(()=>ui.render(sample(),0,'base','2026-12-13'));
+  const book=sample();
+  book.studies[0].quote.ticker='OTHER';
+  assert.throws(()=>ui.render(book,0,'base','2026-12-14'));
+  book.studies[0].return_publishable=true;
+  assert.throws(()=>ui.render(book,0,'base','2026-12-14'));
+});

@@ -185,8 +185,26 @@ def stage_instructions(root, ticker):
                          'No proposed number or method is approved. Explain departures, identify the largest '
                          'cash drivers and record measurable forecast commitments. Separate the holding period, '
                          'explicit projection and any subsequent growth years when assessing runway.\n'
-                         + '\n'.join(research[k] for k in ('question', 'method', 'joint_stress', 'check')))
+                         + '\n'.join(research[k] for k in ('question', 'method', 'joint_stress', 'check'))
+                         + '\n' + COMPOUNDER_ASSESSMENT)
     return instructions
+
+
+COMPOUNDER_ASSESSMENT = """For a continuing operating business, assess the competitive position over
+10–20 years. Explain when pricing or share erodes, including an earlier loss of advantage.
+Credit only the years supported by the packet. Identify annual disconfirming observations
+in forecast commitments and retain the normal earlier evidence and review deadlines.
+Build segment volume, share, price, retention and costs from relevant drivers. Distinguish
+maintenance, expansion and investment-to-billing lags. Test the incremental return on
+investment, including replacement cycles. Trace funded repurchases at a price, gross
+issuance and the net share change. Reconcile compensation expense to cash or dilution once.
+As a diagnostic compare the long cash path at a 10% equity hurdle with normalized P/E
+on the same parent's after-interest, after-tax earnings at the holding date. Explain any
+premium through reinvestment and duration. No multiple floor or second debt deduction.
+Test competition, refinancing failure and poor capital allocation, including a combined
+case. Report unsolved liquidity as an evidence gap. Never invent financing. Use the
+existing contract and explain inapplicable tests for banks, finite rights or other claims.
+The challenger must verify these distinctions against the graph and primary evidence."""
 
 
 def stage_hash(root, stage, payload):

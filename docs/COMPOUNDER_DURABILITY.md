@@ -1,0 +1,42 @@
+# Compounder assessments
+
+A study asks whether the business can finance the growth needed to earn a 10% annual equity return. It records how the advantage could disappear. The research brief supplies the questions for the existing author and challenger. The private study supplies a separate quantitative cross-check. A company’s presence on the watchlist confers no growth, exit multiple or investment authority.
+
+## Review workflow
+
+1. Freeze the current shareholder claim, financial perimeter, sources, transaction dates, cash restrictions, operating assumptions and observations that could disprove the thesis. Keep the quote in a separate file.
+2. Build 10 to 20 annual assessments. If the advantage lasts fewer years, model the erosion and the economics after it ends. Each company needs base, bear, bull, competition, funding and allocation scenarios. Explain each departure. Test simultaneous failures too. Use the appropriate existing method for a regulated lender, finite right or liquidation.
+3. Reconcile the annual ledgers. Check sales volume, price, share, churn, maintenance, cost of growth and the amount of cash that reaches the parent. Compare the projection with earlier commitments at the next filing. Renew the competitive assessment each year. The normal underwriting deadlines, evidence refresh and independent review still apply sooner.
+4. Use the dated study as a research proposal. The public controller reads only the verified evidence packet and its issuer brief. Its instruction hash covers the added assessment questions. Do not supply the study, a price or private letters as facts to the author. Publication still requires the normal compiler, independent challenge and current evidence checks.
+
+## Private replay
+
+Run from a checkout with two local JSON arrays. The destination must be a new file outside that checkout. Keep all research files outside public assets.
+
+```powershell
+python _system/scripts/compounder_durability.py ../private/assessments.json ../private/quotes.json ../private/studies.json
+```
+
+For a historical replay add `--check-date YYYY-MM-DD`. The viewer independently checks the current date in New York and suppresses expired results. Open **Quality compounders → Private compounder studies**, choose the output file and select a scenario. The local panel keeps its data in memory. Clear the panel to discard the file. The table, filters and shared valuation API continue to use their original approval decisions.
+
+The [synthetic examples](../_system/scripts/tests/test_compounder_durability.py) include a constant business, buybacks, a failed settlement, a loan book, investment vintages and CLI inputs. Use one consistent scale of millions for cash and shares. All rates are fractions except output fields ending in `_pct`. Per-share amounts use listing currency. The price must already use the same currency, security and share basis as the forecast.
+
+| Input | Content |
+|---|---|
+| Assessment | `ticker`, `currency`, `as_of`, `advantage`, `monitor`, `sources`, `cases`. Optional `notes` and `review_gap` appear in the viewer. Include the filing, locator and date for each fact and explain estimates separately. |
+| Quote | One record per ticker with matching `ticker`, `currency`, `as_of` and positive `price`. Retain the observed time and source. |
+| Case | A `reason`, opening `sales` map, `cash`, `restricted`, `floor`, `shares`, `debt`, `facility`, `tax`, `years`, `terminal_growth` and `terminal_roe`. Required keys in `cases` are `base`, `bear`, `bull`, `competition`, `funding` and `allocation`. |
+| Year | `streams` must match opening sales. Each stream has changes in `volume`, `price`, `share` and an operating `margin`. Optional `volume_factors` compound to volume. Each year supplies `depreciation`, `maintenance`, `expansion`, `working_capital` change, `growth_return`, `interest_rate` and `buyback_fraction`. |
+| Claims and financing | Opening `released` restricted proceeds, committed `draw`, `purchase`, `redeem`. Annual `maturity`, `rollover` fraction, `realization`, `outside`, `reserve`, `repay_fraction` and `debt_target`. The facility is additional, non-recycling capacity. Verify it excludes support already committed elsewhere. |
+| Equity | Positive `buyback_pe` for paid repurchases. `issued_shares` covers transactions and awards outside compensation expense. Add back expensed `sbc_issued` only with corresponding shares at `sbc_price`. Otherwise treat compensation as a cash-equivalent expense. |
+| Loans | `opening_loans`, then annual `originations`, `collections` and incremental `chargeoffs`. Charge-offs reduce earnings and the net book. The effective cash use is advances less collections. |
+| Capacity | Optional `infrastructure` with `spending` and `utilization` arrays, `machine_life`, `building_life`, `machine_fraction`, `lag_months` (6–24), `cash_margin` and `full_sales_per_dollar`. Enter only new capacity outside the operating streams. Use `opening_payable`, `new_payable`, `payable_paid` and `finance_lease` to bridge additions to cash. Include lease repayments in maturities. |
+
+## Reading the calculations
+
+- Segment sales compound volume, price and market share. A sales-based funding floor charges incremental after-tax contribution at the assumed operating return. Count positive working capital toward that floor once. Retain higher planned expansion. A separate three-year check divides the change in after-tax operating profit by cumulative expansion, working capital changes and net loan growth. This measure includes operating leverage and capacity lags. It does not establish causality or a realized historical return.
+- Capacity spends at the start of a vintage, bills after commissioning, recognizes partial active years and replaces each component on its own clock. A standalone vintage NPV holds utilization flat through the life of the building. The portfolio ledger uses annual utilization and recurring replacement. Underwrite legacy costs outside these cohorts. Retain enough cash before lumpy renewals.
+- The first timing test occurs before operating cash or asset sales. Opening borrowing bears interest for the year. Year-end borrowing and leases begin interest the following year. A funding gap stops that scenario and withholds both valuation methods. A funded schedule still needs a legal review of access, covenants and dates.
+- Cash above the floor and planned reserve services voluntary repayments, then cash repurchases and distributions. The price uses normalized parent earnings divided by pre-buyback shares times the explicit repurchase multiple. Distributions use closing shares. No separate buyback yield enters the IRR.
+- After the final year, normalize replacement and use parent earnings after maintenance, tax, interest, compensation and outside claims. Mature cash equals next year's normalized earnings times one minus positive growth divided by incremental equity return. Capitalize at the 10% hurdle less mature growth. Debt service is already in this equity claim. Specify sustainable mature debt and cash requirements.
+- The seven-year sale equals the value at that date of every later distribution and continuation. The two holding periods must have identical present value at 10%. Their IRRs can differ. The exit P/E tests replace only the sale proceeds. A second calculation solves for the multiple that would earn 10% at the dated price. When normalized earnings are nonpositive, omit the multiple comparison. A negative margin of safety means the price exceeds the modeled value.

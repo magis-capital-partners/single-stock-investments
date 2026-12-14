@@ -28,6 +28,23 @@
 .cr-checks p:last-child,.cr-comparison p:last-child{margin-bottom:0}
 .cr-comparison[open]>summary,.cr-checks details[open]>summary{margin-bottom:10px}
 .cr-status a,.cr-checks strong{color:var(--accent-blue)}
+.cs-study{min-width:0;overflow-wrap:anywhere;line-height:1.55}
+.cs-study .desk-table{overflow:auto;max-height:28rem;margin:12px 0;max-width:100%}
+.cs-study .desk-table table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cs-study :is(th,td){text-align:right;padding:9px 12px;border-bottom:1px solid var(--border);font-size:13px}
+.cs-study :is(th,td):first-child{text-align:left;font-weight:600}
+.cs-study th{position:sticky;top:0;color:var(--text-secondary);background:var(--bg-card);z-index:1}
+.cs-study .desk-table:focus-visible{outline:2px solid var(--accent-blue);outline-offset:-2px}
+.cs-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0;color:var(--text-secondary)}
+.cs-controls label{display:flex;align-items:center;gap:8px;max-width:100%}
+.cs-controls :is(button,input,select){min-width:0;max-width:100%;background:var(--bg-card);color:var(--text-primary);font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:6px}
+.cs-controls :is(select,button){cursor:pointer}
+.cs-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:10px;margin:15px 0}
+.cs-metrics span{font-size:12px;color:var(--text-secondary)}
+.cs-metrics strong{display:block;font-size:19px;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.cs-study details{padding:9px 0;border-top:1px solid var(--border)}
+.cs-study summary{cursor:pointer;font-weight:600}
+.cs-alert{border-left:3px solid var(--warning);padding:8px 12px}
 .cr-status a{text-underline-offset:3px}
 .cr-comparison .desk-table td,.cr-checks .desk-table td{padding:10px 12px}
 .cr-comparison .desk-table tr:first-child{font-weight:600}

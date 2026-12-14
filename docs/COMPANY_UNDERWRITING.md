@@ -74,6 +74,10 @@ merge. No human economic review or capital authority is introduced.
 
 ## Economic validation (October 2026)
 
+For a continuing business on the quality watchlist, see the
+[compounder assessment and private replay](COMPOUNDER_DURABILITY.md).
+The study tests operating duration and financing independently of the approved forecast.
+
 New production underwriting requires `underwriting-contract/2` and an independently
 bound `underwriting-review/2`. Version 1 remains replayable for historical audit;
 an old arithmetic receipt cannot grant current economic approval. Existing models
