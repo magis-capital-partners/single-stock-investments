@@ -230,7 +230,9 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
     # Build status from the actual restored/shipped files, after every source
     # has been copied. A podcast-only publication must not ship an old clock.
     from build_feed_status import write_feed_status
+    from build_valuation_review import add_review
     write_feed_status(ROOT, dashboard=output)
+    add_review(ROOT, output, max_file_bytes)
     stamped = stamp_asset_versions(output)
 
     core_path = output / "data" / "core.json"

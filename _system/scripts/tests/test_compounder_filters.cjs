@@ -17,6 +17,40 @@ async function harness() {
   return context.window.Compounders;
 }
 
+test('review status follows the live quote gate and never converts a screen into a current return', async()=>{
+  const roster={companies:[{ticker:'TEST',name:'Example',group:'one',review:{
+    screen_status:'available',route:'parent_book_value',screen_as_of:'2026-12-14',
+    next_check:'Cash <script>unsafe</script>',quarter:{period:'2027-01-01',status:'pending',as_of:'2026-12-14'}
+  }}],groups:[]};
+  const ctx={window:{},navigator:{languages:['en-US']},Date,Intl,Map,Set,URLSearchParams,
+    fetch:async()=>({ok:true,json:async()=>roster})};
+  vm.createContext(ctx);
+  for (const name of ['ui-format.js','valuation-viz.js','compounders.js']) vm.runInContext(read('dashboard/'+name),ctx);
+  const c=ctx.window.Compounders, viz=ctx.window.ValuationViz;
+  await c.load();
+  const d={calculation_status:'available',research_return_available:true,model_level:'screening_grade',
+    market_sync:{status:'verified',valid_until:'2099-12-31'},value_per_share:{base:100},
+    forward_return_at_price_pct:{base:11.5}};
+  const record={ticker:'TEST',valuation_decision:d};
+  assert.equal(viz.progressRow(record).review,'automatic');
+  d.model_level='stock_specific';
+  d.economic_review_status='passed';
+  assert.equal(viz.progressRow(record).review,'reviewed');
+  d.market_sync.valid_until='2000-01-01';
+  assert.equal(viz.progressRow(record).review,'stale');
+  const html=c.reviewPanel(record);
+  assert.match(html,/Prior review · update due/);
+  assert.match(html,/Parent book value screen/);
+  assert.match(html,/Pending as of/);
+  assert.match(html,/No observations for this company/);
+  assert.match(html,/&lt;script&gt;/);
+  assert.doesNotMatch(html,/<script>|11.5%/);
+  assert.equal(c.rows([record])[0].irr,null);
+  d.economic_review_status='revision_required';
+  assert.equal(viz.progressRow(record).review,'withheld');
+  assert.equal(c.reviewPanel({ticker:'UNKNOWN'}),'');
+});
+
 test('both universes reach coverage without replacing existing research or publishing invented returns', async()=>{
   const c = await harness();
   const prior = {ticker:'CSU', company:'Original', valuation_decision:{return_publishable:false}, owned:{role:'long'}};
