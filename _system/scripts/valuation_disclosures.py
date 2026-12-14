@@ -37,7 +37,30 @@ def matching_sequence(submissions, cik, as_of):
     return rule
 
 
-def collect_sequence(submissions, cik, as_of, fetch, *, budget=None):
+_TRAILING_SCRIPT = re.compile(
+    rb'<script type="text/javascript"  src="(/[a-zA-Z0-9][a-zA-Z0-9/]{0,511})"></script>'
+    rb'(?=</body>\s*</html>\s*</text>\s*</document>\s*\Z)', re.I)
+
+
+def reviewed_exhibit(fresh, original, expected_hash):
+    """Reconcile a changed SEC delivery URL against a byte-pinned original.
+
+    The original is mandatory on a mismatch. Never parse or hash a stripped
+    document as primary evidence. The entire original must match its pin.
+    """
+    if (max(len(fresh), len(original)) > 20_000_000
+            or hashlib.sha256(original).hexdigest() != expected_hash):
+        raise ValueError('Unverified original financial exhibit')
+    if original == fresh:
+        return original
+    a, b = _TRAILING_SCRIPT.search(original), _TRAILING_SCRIPT.search(fresh)
+    if (not a or not b or original[:a.start(1)] != fresh[:b.start(1)]
+            or original[a.end(1):] != fresh[b.end(1):]):
+        raise ValueError('Recheck changed financial exhibit')
+    return original
+
+
+def collect_sequence(submissions, cik, as_of, fetch, *, budget=None, reviewed_files=None):
     from underwriting_evidence import document_record, primary_text, text_of
     from valuation_earnings import foreign_reporting_period
     rule = matching_sequence(submissions, cik, as_of)
@@ -52,8 +75,12 @@ def collect_sequence(submissions, cik, as_of, fetch, *, budget=None):
             raise ValueError('Unsafe exhibit reference')
         url = f'https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace("-", "")}/{name}'
         raw = budget.fetch(url, 1, fetch)
-        if len(raw) > 20_000_000 or hashlib.sha256(raw).hexdigest() != item['sha256']:
+        if len(raw) > 20_000_000:
             raise ValueError('Recheck changed financial exhibit ' + accession)
+        if hashlib.sha256(raw).hexdigest() != item['sha256']:
+            if not reviewed_files or url not in reviewed_files:
+                raise ValueError('Recheck changed financial exhibit ' + accession)
+            raw = reviewed_exhibit(raw, reviewed_files[url], item['sha256'])
         filing = rule['filings'][accession]
         if role in ('repurchase', 'issuer_bid', 'asset_update', 'broker_change', 'new_stream'):
             from underwriting_contract import digest

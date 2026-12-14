@@ -6,7 +6,7 @@ import copy
 import json
 from pathlib import Path
 
-from agent_proposals import submit, validate_proposal
+from agent_proposals import list_proposals, normalize_proposal, submit, validate_proposal
 from atomic_io import semantic_json_sha256
 from calculation_proof import evaluate_calculation_proof
 from legacy_forecast_model import build, timing_review
@@ -158,11 +158,46 @@ def proposals(root=ROOT):
     return result
 
 
+def submission_plan(batch, inbox):
+    """Do not resubmit a pending idea solely because its model binding changed.
+
+    A different hash still needs reconciliation. Never mark the previous
+    proposal current, edit its binding or transfer an approval.
+    """
+    def idea(row):
+        payload = {k: v for k, v in row['payload'].items() if k != 'source_model_hash'}
+        return json.dumps({
+            'agent': row['agent'], 'ticker': row['ticker'], 'kind': row['kind'],
+            'summary': row['summary'], 'provenance': row['provenance'], 'payload': payload,
+        }, sort_keys=True, allow_nan=False)
+
+    ids = {r['proposal_id'] for r in inbox}
+    pending = {idea(r) for r in inbox if r.get('kind') == 'valuation_assumption'
+               and r.get('status') == 'pending_human_review'}
+    new, changed, duplicates = [], [], []
+    for row in batch:
+        identity = normalize_proposal(row)['proposal_id']
+        key = idea(row)
+        if identity in ids:
+            duplicates.append(row['ticker'])
+        elif key in pending:
+            changed.append(row['ticker'])
+        else:
+            new.append(row)
+            ids.add(identity)
+            pending.add(key)
+    return new, changed, duplicates
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--submit', action='store_true', help='Append pending proposals locally after validating the entire batch')
     args = parser.parse_args()
     batch = proposals()
     print('Validated', len(batch))
+    new, changed, duplicates = submission_plan(batch, list_proposals())
+    print('Existing IDs', len(duplicates), 'New', len(new))
+    if changed:
+        print('Held for model hash reconciliation:', ', '.join(changed))
     if args.submit:
-        print('New pending proposals', sum(not submit(p).get('duplicate') for p in batch))
+        print('New pending proposals', sum(not submit(p).get('duplicate') for p in new))
