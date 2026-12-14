@@ -8,7 +8,7 @@ const SYMBOL = /^[A-Z][A-Z0-9.-]{0,11}$/;
 const CUSIP = /^[A-Z0-9]{8}\d$/;
 const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/gi;
 const SHARE_CLASS = /^(?:class [a-z] )?(?:ordinary|common) shares$/;
-const LISTED_SYMBOL = /\bunder\s+(?:the\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g;
+const LISTED_SYMBOL = /\bunder\s+(?:the\s+)?(?:Company(?:['’]|&rsquo;)s\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g;
 const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
 const stamp = v => Date.parse(v ?? '');
 const unique = values => [...new Set(values)];

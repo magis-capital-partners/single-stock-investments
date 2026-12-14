@@ -34,6 +34,6 @@ export function makeMarketData({key,fetcher=fetch,clock=()=>new Date().toISOStri
       for(let page=0;page<5&&path;page++){const body=await get(path);rows.push(...(body.results||[]));path=body.next_url||null;}
       return {records:rows,complete:!path,observed_at:clock()};
     });},
-    async news(){const body=await get('/v2/reference/news?order=desc&sort=published_utc&limit=100');return (body.results||[]).filter(r=>/reverse[\s-]+(?:stock[\s-]+|share[\s-]+)?split|share consolidation/i.test(r.title||''));},
+    async news(){const body=await get('/v2/reference/news?order=desc&sort=published_utc&limit=100');return (body.results||[]).filter(r=>/reverse[\s-]+(?:stock[\s-]+|share[\s-]+)?split|share[\s-]+(?:consolidation|combination)|consolidation of.{0,30}shares/i.test(r.title||''));},
   };
 }

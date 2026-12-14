@@ -1,3 +1,4 @@
+import {researchFloor} from './decision-timing.mjs';
 import {etDay} from './core.mjs';
 import {canonicalCik} from './split-history.mjs';
 export const HISTORY_SEARCH_VERSION='history_cik.2026-11-09.v2';
@@ -17,9 +18,13 @@ export function historySearchPage(result,cik,{offset=0,end}={}){
 export async function queueHistorySearch(env,event,enqueue,now=new Date().toISOString()){
  const cik=canonicalCik(event.cik);
  if(!cik)return;
- const urgent=Date.parse(now)-Date.parse(event.first_seen_at)>=0&&Date.parse(now)-Date.parse(event.first_seen_at)<900000,day=etDay(now),id='history:v2:'+cik+':'+day+':0';
- await enqueue('history',{cik,urgent},urgent?12:3,id);
- if(urgent){await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,12),payload=? WHERE id=? AND state='pending'").bind(JSON.stringify({cik,urgent:true}),id).run();await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,11) WHERE kind='history_filing' AND state='pending' AND json_extract(payload,'$.cik') IN (?,?)").bind(cik,cik.padStart(10,'0')).run();}
+ const requested=event.published_at||event.first_seen_at;
+ const urgent=Date.parse(requested)<=Date.parse(now)&&Date.parse(requested)>=Date.parse(researchFloor(Date.parse(now)))&&
+   (!event.status||event.status==='scheduled')&&!event.duplicate_of;
+ const day=etDay(now),id='history:v2:'+cik+':'+day+':0';
+ const payload={cik,urgent,...(urgent?{requested_at:requested}:{})};
+ await enqueue('history',payload,urgent?12:3,id);
+ if(urgent){await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,12),payload=? WHERE id=? AND state='pending'").bind(JSON.stringify(payload),id).run();await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,11),payload=json_set(payload,'$.requested_at',?) WHERE kind='history_filing' AND state='pending' AND json_extract(payload,'$.cik') IN (?,?)").bind(requested,cik,cik.padStart(10,'0')).run();}
 }
 export async function recoverHistorySearch(env,{enqueue,hash,now=new Date().toISOString()}={}){
  const marker='repair:'+HISTORY_SEARCH_VERSION;if(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(marker).first())return {queued:0};

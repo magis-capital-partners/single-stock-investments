@@ -121,3 +121,20 @@ The larger audit scripts accept a directory of read-only exports and an independ
 | `manifest-latest.json`, `queue.json` | Enhanced coverage cards and original financial work queue. |
 
 Before relying on production coverage, verify a deployed shadow replay against the listed accessions, recheck the outstanding daily indexes, and obtain publisher-authorized archive evidence for the PRNewswire intervals. Require actual per-decision receipts and dated local evidence before attributing a timely pass.
+
+## Follow-up on the six December 7–14 exceptions
+
+The supplemental review through 13:19 Eastern prompted additional checks of saved receipts and jobs. The original tables retain their earlier cut. The figures below distinguish first publication, observation, and later recovery. Neither a reconstructed score nor a successful repair establishes timely local eligibility.
+
+| Case | Evidence and prevention |
+|---|---|
+| MEGL | Job `filing:0001493152-26-056578` was still pending with zero attempts at 13:55 Eastern. A dedicated filing consumer now treats the whole eligible pre-open period as urgent. This also applies to a late-listed filing behind the watermark. The reconstructed 64.3 cannot create a new window. |
+| CYPH | The [timing ledger](timing.csv) records the first SEC analysis at 07:11:30, score at 07:51:20, first pass at 14:22:32 and pilot receipt of that pass at 14:24:18 on December 9. The automated history job was created at 07:11:30 and completed at 14:34:30, **after** the separate reviewed pass. The archived 10-K for the same CIK under LPTX, accession 0001410578-25-000454, yields one completed action on June 21, 2023. History now starts before financial retrieval. Current searches, pending history documents and subsequent rescoring receive dedicated turns ahead of stale work. Backoff and proof requirements remain in force. |
+| OPTT | The December 8 filing at 16:05:39 was outside the session. The next morning's observation has no entry window. |
+| ZCMD | Page 12 of a captured PRNewswire inventory contained [the release](https://www.prnewswire.com/news-releases/zhongchao-inc-announces-1-for-83-share-consolidation-302961258.html) at 08:00 on December 9. Its retrieval at 09:16:58 on December 10 covered a different gap. The body attempt returned HTTP 429. The repair reads every headline on retained verified pages, records incomplete leads and queues the article separately. The 07:55–08:00 interval remains open. |
+| CENN | The December 10 RSS excerpt carried the ticker but lacked an issuer binding and complete terms. The saved SEC ticker map contains CIK 1707919. The original lookup error was not retained on the event. The new path retries missing identity, records the map and submissions evidence, and keeps incomplete terms blocked. |
+| BGL | The archived Class A clause identifies BGL. The restored symbol matches ECA2026-934 by ratio and action date. The separate BGLWW listing still requires security evidence. Neither the conflicting exchange clock nor the single financial signal is repaired by a ticker match. |
+
+The PRNewswire replay verified 14 page digests and 1,400 inventory entries from the retained December 10 capture. Five headlines matched, including ZCMD. Only a complete interval inventory and archived article analyses can resolve a gap. A missing or inaccessible page remains a coverage risk. A slow source can still consume the window.
+
+The [regression tests](../../../test-reverse-split-omissions.mjs) use a reduced inventory fixture and saved issuer records. The ZCMD fixture records the SHA-256 of the full archived page separately. Replay the tests from `dashboard/cloudflare` with `node --test test-reverse-split-omissions.mjs test-reverse-split-dec14.mjs`.
