@@ -10,7 +10,7 @@ import argparse
 import hashlib
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,6 +67,21 @@ def stable_evidence_hash(paths: list[Path], explicit: str | None = None) -> str:
 
 def consumer_policy(policy_doc: dict, consumer: str) -> dict:
     return {**(policy_doc.get("default") or {}), **((policy_doc.get("consumers") or {}).get(consumer) or {})}
+
+
+def valuation_daily_limits_retired(policy_doc: dict, consumer: str, at: datetime) -> bool:
+    """One effective date for the combined, role and issuer call limits.
+
+    Keep historical policy and dated grants replayable. A missing or
+    malformed date never retires a limit.
+    """
+    if consumer not in ('valuation_underwriter', 'valuation_challenger'):
+        return False
+    try:
+        start = date.fromisoformat(policy_doc.get('valuation_unlimited_daily_calls_from_utc'))
+    except (TypeError, ValueError):
+        return False
+    return at.astimezone(timezone.utc).date() >= start
 
 
 def resolve_model(policy_doc: dict, consumer: str, *, reason: str = "", task_id: str = "") -> str:
@@ -168,7 +183,10 @@ def evaluate(
 
     day_start = at.replace(hour=0, minute=0, second=0, microsecond=0)
     today = [row for row in relevant if (parse_time(row.get("timestamp")) or datetime.min.replace(tzinfo=timezone.utc)) >= day_start and row.get("status") in BUDGET_STATUSES]
-    if len(today) >= int(config.get("daily_repo_limit") or 999999) and not force and not completion:
+    limited = not valuation_daily_limits_retired(policy_doc, consumer, at)
+    if not limited:
+        base["daily_limits_retired"] = True
+    if limited and len(today) >= int(config.get("daily_repo_limit") or 999999) and not force and not completion:
         return {**base, "decision": "suppressed", "gate_reason": "daily_repo_limit"}
     today_subject = [row for row in today if row.get("subject") == subject]
     subject_limit = int(config.get("per_subject_daily_limit") or 999999)
@@ -187,7 +205,7 @@ def evaluate(
         subject_limit = renewed
         base["effective_per_subject_daily_limit"] = subject_limit
         base["dated_subject_limit_scope"] = {"UTC_day": utc_day, "subject": subject}
-    if len(today_subject) >= subject_limit and not force and not completion:
+    if limited and len(today_subject) >= subject_limit and not force and not completion:
         return {**base, "decision": "suppressed", "gate_reason": "per_subject_daily_limit"}
 
     cooldown = timedelta(hours=float(config.get("cooldown_hours") or 0))

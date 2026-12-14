@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from math import isfinite
 from pathlib import Path
@@ -17,6 +19,7 @@ from typing import Any
 
 CASES = ("low", "base", "high")
 ROOT = Path(__file__).resolve().parents[2]
+_REPLAY_HASHES = ContextVar("proof_replay_hashes", default=None)
 PRICED_STATUSES = {"calculated", "bounded_estimate"}
 ALL_STATUSES = PRICED_STATUSES | {"unpriced", "legacy_sensitivity"}
 OPS = {
@@ -172,6 +175,16 @@ def _validate_assumption(row: dict, errors: list[str]) -> None:
         errors.append(str(exc))
 
 
+@contextmanager
+def archived_sources(verified_hashes: dict[str, str]):
+    """Limit proof provenance to files verified during this archive restore."""
+    token = _REPLAY_HASHES.set(verified_hashes)
+    try:
+        yield
+    finally:
+        _REPLAY_HASHES.reset(token)
+
+
 @lru_cache(maxsize=4096)
 def _local_content_hash(ref: str) -> str | None:
     path = ROOT / ref
@@ -183,7 +196,8 @@ def _source_record(source: dict | None) -> dict | None:
         return None
     result = dict(source)
     ref = str(source.get("ref") or "")
-    content_hash = _local_content_hash(ref)
+    archived = _REPLAY_HASHES.get()
+    content_hash = _local_content_hash(ref) if archived is None else archived.get(ref)
     if content_hash:
         result["content_sha256"] = content_hash
     result["source_id"] = canonical_hash({

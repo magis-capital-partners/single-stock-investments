@@ -94,4 +94,49 @@ python _system/scripts/valuation_snapshot.py $Archive --replay
 python -m pytest -q _system/scripts/tests/test_compounder_research.py
 ```
 
-The [proposal inbox](../_system/data/agent_proposals/inbox.jsonl) already contains the 46 pending records. A human reviews those records under the [write-back rules](../AGENT_INDEX.md). The [underwriting process](COMPANY_UNDERWRITING.md) separately requires the owner's local author, an independent challenger, deterministic compilation and replay. Recheck packet freshness and unresolved feedback on every run. One company may enter an ordinary run, with at most 12 author calls and six challenger calls daily. Production publication remains separate.
+The [proposal inbox](../_system/data/agent_proposals/inbox.jsonl) already contains the 46 pending records. A human reviews those records under the [write-back rules](../AGENT_INDEX.md). The [underwriting process](COMPANY_UNDERWRITING.md) separately requires the owner's local author, an independent challenger, deterministic compilation and replay. Recheck packet freshness and unresolved feedback on every run. One company may enter an ordinary run. Daily session limits for these judgment roles ended on 2026-12-14 UTC. Production publication remains separate.
+
+## Matched cash replay
+
+Run the comparison locally with a new output path outside the checkout.
+
+```powershell
+python _system/scripts/valuation_cash_replay.py _system/data/compounder_cash_vintages.json --quotes _system/reference/market-data/valuation_quotes --output $PrivateResult
+```
+
+Use the first annual filings available at each origin. Start with four consecutive
+years of positive cash on a consistent basis. Keep the original screen, unchanged
+cash and the separate revenue and conversion model on the same observations.
+The experimental alternative applies each of the last three annual sales growth
+rates to the last known sales level, then applies the cash margin from the same
+year as that growth rate. Order the three results to get a low, median and high.
+These historical combinations have no assigned probabilities.
+
+Report signed error (estimate less outcome), mean and median absolute error,
+interval width and coverage by company and stock compensation treatment. Scale
+errors and widths by the last known cash amount. Also move the original band to
+each candidate center while holding both original offsets constant. A wider
+interval can raise coverage even if the center adds little information.
+
+The per-unit comparison holds the filing's diluted count flat at the origin.
+Restate only the observed denominator to the origin split basis. Subsequent
+issuance and buybacks affect the outcome. Verified corporate actions serve
+unit conversion only. Keep unverified pairs in the total cash comparison and
+record the reason for excluding their per-unit result. Reported diluted units
+do not establish listing equivalence. This exercise tests cash forecasting.
+It cannot establish investment returns or promote a model.
+
+## Evidence and proposal safeguards
+
+* Snapshot replay resolves proof sources against the verified archive manifest
+  for that replay. Local copies and cached hashes cannot supply missing sources.
+* For an exact filing sequence, a private caller can provide
+  `reviewed_files={url: original_bytes}` to `valuation_disclosures.collect_sequence`.
+  The original must match the existing digest. A fresh copy can differ only in
+  the path of the final empty delivery script. Parse the original and retain
+  the original digest. Missing originals and any other changes block collection.
+* Run `compounder_proposals.py` without arguments to inspect the submission plan.
+  It skips existing IDs and holds an otherwise identical pending proposal if
+  only the source model hash changed. Reconcile the model before human review.
+  A changed filing vintage, source list or substantive input gets its own identity.
+  No existing record or approval is rewritten.

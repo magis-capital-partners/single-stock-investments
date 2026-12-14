@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
 import refresh_shared_forecasts as shared
+from calculation_proof import archived_sources
 
 
 def inputs(root, vault, tickers):
@@ -74,7 +75,7 @@ def freeze(root, vault, destination):
     return verify(destination)
 
 
-def verify(path, *, restore=None):
+def verify(path, *, restore=None, verified_hashes=None):
     with ZipFile(path) as bundle:
         manifest = json.loads(bundle.read('manifest.json'))
         if manifest['schema'] != 'valuation-replay/1' or sorted(bundle.namelist()) != sorted([*manifest['files'], 'manifest.json']):
@@ -93,6 +94,8 @@ def verify(path, *, restore=None):
                 target.parent.mkdir(exist_ok=True, parents=True)
                 with target.open('xb') as out:
                     out.write(data)
+        if verified_hashes is not None:
+            verified_hashes.update(manifest['files'])
         return {k:v for k,v in manifest.items() if k != 'files'} | {'files': len(manifest['files'])}
 
 
@@ -100,11 +103,13 @@ def replay(path):
     """Check all served issuer calculations with an isolated copy of the original data."""
     with TemporaryDirectory() as directory:
         restored = Path(directory)
-        metadata = verify(path, restore=restored)
+        hashes = {}
+        metadata = verify(path, restore=restored, verified_hashes=hashes)
         previous = os.environ.get('RESEARCH_VAULT_ROOT')
         try:
             os.environ['RESEARCH_VAULT_ROOT'] = str(restored/'vault')
-            return {**metadata, 'available': shared.check(restored)['available']}
+            with archived_sources(hashes):
+                return {**metadata, 'available': shared.check(restored)['available']}
         finally:
             if previous is None:
                 os.environ.pop('RESEARCH_VAULT_ROOT', None)

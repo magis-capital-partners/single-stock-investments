@@ -146,14 +146,27 @@ build pinned to that exact ticker with a limit of one. It preserves private audi
 receipts before dispatching. The gradual compounder follow-up uses the canonical
 core-compounder roster and waits for an approved company's merge, repricing and
 live publication before starting the next company. Evidence retries retain their
-findings and rotate fairly within the existing call budgets.
+findings and rotate fairly across companies.
+
+Effective 2026-12-14 UTC, signed-in valuation authors and challengers have no
+daily session cap, either per company, per role or in aggregate. The effective
+date lives in `valuation_unlimited_daily_calls_from_utc` in the
+[usage policy](../_system/config/llm_usage_policy.json). The old counts and
+dated grants remain available for earlier dates. Both the pipeline and the
+usage gate check the same UTC instant. Without a valid effective date, the
+configured limits still apply. Other consumers retain their existing rules.
+
+An invocation still has a bounded duration and revision loop. Preserve all
+receipts and reservations, reuse completed work, and check evidence identity
+before launch. A new day or a policy change supplies no new financial evidence.
+Independent challenge and deterministic replay remain prerequisites for publication.
 
 The policy contains a 16-name pilot spanning operating businesses, a cyclical
 with captive finance, a loss-making balance-sheet business, a bank, holding
 companies, royalties, international listings and a fund. A fair attempt order
 prevents one priority name from permanently monopolizing work. Cohort targets,
 actual approvals, completed models, gaps and measured usage are separate fields
-in each batch result. Existing call budgets are unchanged.
+in each batch result.
 
 The installed runtime's `last-run.json` records the actual result. The shared
 forecast summary's `data_collection` reports primary/provider coverage and

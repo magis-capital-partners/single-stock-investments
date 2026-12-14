@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from llm_call_gate import append_ledger, evaluate, read_ledger, resolve_model
+from llm_call_gate import append_ledger, evaluate, read_ledger, resolve_model, valuation_daily_limits_retired
 from underwriting_contract import (
     ContractError,
     compile_contract,
@@ -272,7 +272,8 @@ def call_stage(root, work, ticker, stage, payload, state, *, launch=True, execut
     call_hash = digest({'input_hash': base_hash, 'attempt': attempt})
     ledger = work/'ledger.jsonl'
     ledger_rows = read_ledger(ledger)
-    day_start = datetime.now(timezone.utc).date().isoformat()
+    admission_time = datetime.now(timezone.utc)
+    day_start = admission_time.date().isoformat()
     failed = {(r.get('run_id'), r.get('subject'), r.get('evidence_hash')) for r in ledger_rows if r.get('status') == 'failed'}
     reserved = [r for r in ledger_rows if r.get('consumer') in STAGES.values() and r.get('status') == 'reserved'
                 and str(r.get('timestamp') or '')[:10] >= day_start
@@ -280,10 +281,11 @@ def call_stage(root, work, ticker, stage, payload, state, *, launch=True, execut
     from underwriting_completion_authority import pending_revision_authority
     completion = pending_revision_authority(root, work, ticker, state,
                     contract=payload.get('contract'), packet=payload.get('packet'))
-    if len(reserved) >= int(read(root/POLICY).get('maximum_model_calls_per_day') or 18) and not completion:
+    if (not valuation_daily_limits_retired(policies, consumer, admission_time)
+            and len(reserved) >= int(read(root/POLICY).get('maximum_model_calls_per_day') or 18) and not completion):
         raise StageBlocked('total_daily_model_call_budget')
     admission = evaluate(consumer=consumer, subject=ticker, reason='company_underwriting', evidence_hash=call_hash,
-                         policy_doc=policies, ledger=ledger_rows, owner_completion=completion)
+                         policy_doc=policies, ledger=ledger_rows, owner_completion=completion, at=admission_time)
     if not admission['approved']:
         raise StageBlocked('model_call_'+admission['gate_reason'])
     require(launch, 'A paid model call requires --launch')
@@ -933,8 +935,7 @@ def run_batch(root=ROOT, *, limit=None, tickers=None, launch=False, work=None, v
     runtime = vault/('valuation-underwriting/local-runtime' if phase == 'author' else 'valuation-underwriting/runtime')
     if runtime.is_dir():
         shutil.copytree(runtime, work, dirs_exist_ok=True)
-    # Each provider owns its role, while the combined ledger preserves the
-    # same repository-wide budget across local sessions and GitHub builds.
+    # Preserve reservations and duplicate detection across both runtimes.
     ledger_rows = read_ledger(work/'ledger.jsonl')
     known = {digest(row) for row in ledger_rows}
     for name in ('runtime', 'local-runtime'):
