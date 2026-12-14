@@ -38,6 +38,14 @@ export function openingResearch(db, event, now) {
   return source_sha256s.length ? {decision_id: row.id, completed_at: row.recorded_at, source_sha256s} : null;
 }
 
+// Queue ordering only. The entry policy still requires a complete pre-open
+// decision, a qualifying original clock and all local checks.
+export function researchFloor(at) {
+  const day=etDay(at), session=sessionsByDay.get(day);
+  const start=clock(easternTime(day,'04:00:00'));
+  return new Date(session && at>=start && at<clock(session.open) ? start : at-900_000).toISOString();
+}
+
 export function observedEntryDeadline(event) {
   if (event.status !== 'scheduled' || event.duplicate_of || event.implementation_conditions?.length ||
       event.checks?.announcement?.state === 'fail') return null;
