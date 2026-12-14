@@ -378,7 +378,7 @@ export async function recordEvent(env,event,{refresh=false,preserveEventId=false
 async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true,mappingError=null}={}){
   // News may identify an issuer before it supplies a date. Node SQLite rejects
   // undefined bindings, so retain an explicit unknown instead of losing detection.
-  event={...event,effective_date:event.effective_date??null,published_at:event.published_at??null,first_seen_at:event.first_seen_at||stamp()};
+  event={...event,ticker:event.ticker??null,cik:event.cik??null,effective_date:event.effective_date??null,published_at:event.published_at??null,first_seen_at:event.first_seen_at||stamp()};
   let previous;
   if(preserveEventId)previous=await env.DB.prepare('SELECT * FROM rs_events WHERE id=?').bind(event.id).first();
   if(event.cik&&!preserveEventId&&event.status!=='historical'){previous=await env.DB.prepare('SELECT * FROM rs_events WHERE cik=? AND effective_date=? ORDER BY first_seen_at LIMIT 1').bind(event.cik,event.effective_date).first();

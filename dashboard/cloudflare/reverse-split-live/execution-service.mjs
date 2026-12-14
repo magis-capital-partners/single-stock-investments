@@ -5,7 +5,7 @@ import {etDay} from './core.mjs';
 import {putSummaryIfChanged} from './summary-state.mjs';
 const stamp=()=>new Date().toISOString(),parse=r=>JSON.parse(r.payload);
 async function audit(env,t,kind,now,data){const payload=JSON.stringify(data),id=await digest(t.id+':'+kind+':'+now+':'+payload);await env.DB.prepare('INSERT OR IGNORE INTO rs_execution_records VALUES(?,?,?,?,?)').bind(id,t.id,now,kind,payload).run();}
-async function save(env,t,now){t.updated_at=now;await env.DB.prepare('INSERT INTO rs_execution_tracks VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET ticker=excluded.ticker,state=excluded.state,updated_at=excluded.updated_at,payload=excluded.payload').bind(t.id,t.event_id,t.policy_id,t.ticker,t.state,now,JSON.stringify(t)).run();}
+async function save(env,t,now){t.updated_at=now;await env.DB.prepare('INSERT INTO rs_execution_tracks VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET ticker=excluded.ticker,state=excluded.state,updated_at=excluded.updated_at,payload=excluded.payload').bind(t.id,t.event_id,t.policy_id,t.ticker??null,t.state,now,JSON.stringify(t)).run();}
 export async function initializeExecution(env,now=stamp()){
   env.executionPolicies ||= env.ENABLE_DELAY_STUDY?ALL_EXECUTION_POLICIES:DEFAULT_EXECUTION_POLICIES;
   for(const p of env.executionPolicies){const old=await env.DB.prepare('SELECT payload FROM rs_execution_policies WHERE id=?').bind(p.id).first();if(old&&JSON.stringify(parse(old))!==JSON.stringify(p))throw new Error('Executable policy changed; register a new version');if(!old)await env.DB.prepare('INSERT INTO rs_execution_policies VALUES(?,?,?)').bind(p.id,now,JSON.stringify(p)).run();}
@@ -15,12 +15,12 @@ export async function initializeExecution(env,now=stamp()){
 export async function enrollExecution(env,event,now=stamp()){
   for(const p of env.executionPolicies||DEFAULT_EXECUTION_POLICIES){
     const id=p.id+':'+event.id,old=await env.DB.prepare('SELECT payload FROM rs_execution_tracks WHERE id=?').bind(id).first();
-    const t=old?parse(old):{id,event_id:event.id,policy_id:p.id,lane:p.lane,broker:'IBKR',ticker:event.ticker,cik:event.cik,company:event.company,first_seen_at:event.first_seen_at,published_at:event.published_at,enrolled_at:now,state:'waiting',reason:'analysis_pending',entry_shares:0,remaining_shares:0,entry_proceeds:0,cover_cost:0,commissions:0,fills:[],borrow_ledger:[],daily_marks:[],applied_actions:[],research_only:true,authority:'none',broker_execution_verified:false};
+    const t=old?parse(old):{id,event_id:event.id,policy_id:p.id,lane:p.lane,broker:'IBKR',ticker:event.ticker??null,cik:event.cik??null,company:event.company,first_seen_at:event.first_seen_at,published_at:event.published_at,enrolled_at:now,state:'waiting',reason:'analysis_pending',entry_shares:0,remaining_shares:0,entry_proceeds:0,cover_cost:0,commissions:0,fills:[],borrow_ledger:[],daily_marks:[],applied_actions:[],research_only:true,authority:'none',broker_execution_verified:false};
     if(['retrospective','rejected','missed','closed'].includes(t.state))continue;
     const before=JSON.stringify(t),registered=(await env.DB.prepare('SELECT registered_at FROM rs_execution_policies WHERE id=?').bind(p.id).first()).registered_at;
     t.effective_date=event.effective_date;
     if(t.entry_shares&&((event.ticker&&event.ticker!==t.ticker)||(event.cik&&event.cik!==t.cik)))t.identity_revision_unresolved=true;
-    else{t.ticker=event.ticker||t.ticker;t.cik=event.cik||t.cik;}
+    else{t.ticker=event.ticker||t.ticker||null;t.cik=event.cik||t.cik||null;}
     if(at(event.first_seen_at)<at(registered)){t.state='retrospective';t.reason='detected_before_forward_registration';}
     else if(event.status==='cancelled'){t.state=t.remaining_shares?'exit_pending':'rejected';t.exit_requested_at ||= now;t.reason='announcement_cancelled';}
     else if(t.entry_shares&&t.state==='partial_entry'&&signalGate(event,p,now).state!=='eligible'){t.state='open';t.reason='signal_revised_stop_adding';}
