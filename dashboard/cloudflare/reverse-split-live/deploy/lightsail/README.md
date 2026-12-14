@@ -12,7 +12,7 @@ financial harvest, borrow history, and the review watchdog. The watchdog is deli
 this box, so a dead box is still noticed.
 
 **What box R never has:** broker or order access, an IB Gateway client id, ThetaData credentials,
-an NY4 SSH key, Clear Street / DC-Execution keys, or a GitHub token. It is research only; no
+an NY4 SSH key, Clear Street or other execution keys, or a GitHub token. It is research only; no
 cohort can place an order. It is not NY4 and not the SPX nightly box; `bootstrap.sh` refuses to
 run on a machine with trading units on it.
 

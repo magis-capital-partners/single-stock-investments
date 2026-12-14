@@ -28,7 +28,7 @@ A session may not:
 
 - Edit `_system/memory/MEMORY.md`.
 - Create a new hub. A new hub needs Drew's approval.
-- Write the `borrow-etf`, `diamond-creek`, or `spx-0dte` hubs.
+- Write the `borrow-etf` or `spx-0dte` hubs, or any other hub.
 - Store credentials, personal trades, balances, brokerage mail, or private correspondence.
 
 ## Lesson form
