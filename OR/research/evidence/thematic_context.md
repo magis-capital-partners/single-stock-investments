@@ -1,4 +1,4 @@
-# OR - Thematic context (2026-12-13)
+# OR - Thematic context (2026-12-14)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -7,13 +7,13 @@
 | High-yield OAS credit spread (%) | -1.43 | 2026-12-11 | -486.5% | down | no (context) |
 | US Treasury 10Y yield (%) | 4.882999897003174 | 2026-12-11 | +17.9% | up | no (context) |
 | US Treasury 2Y yield (%) | 4.734000205993652 | 2026-12-11 | +27.4% | up | no (context) |
-| Trade-weighted USD index (broad) | 105.51000213623047 | 2026-12-11 | +7.3% | up | no (context) |
+| Trade-weighted USD index (broad) | 105.55899810791016 | 2026-12-14 | +7.5% | up | no (context) |
 | VIX index level | 23.25 | 2026-12-11 | +56.6% | up | no (context) |
 | HYG vs TLT 1-month return spread (%) | -2.65 | 2026-12-11 | -232.5% | down | no (context) |
 | SPY 20-day realized vol (annualized %) | 27.53 | 2026-12-11 | +118.0% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
-| Gold futures (GC, USD/troy oz) | 3743.699951171875 | 2026-12-11 | -13.2% | down | no (context) |
+| Gold futures (GC, USD/troy oz) | 3728.10009765625 | 2026-12-14 | -14.0% | down | no (context) |
 | GDX miners ETF (USD) | 78.86000061035156 | 2026-12-11 | -8.6% | down | no (context) |
 | GDX / GLD ratio (miners vs bullion) | 0.2314 | 2026-12-11 | +5.5% | up | no (context) |
 
