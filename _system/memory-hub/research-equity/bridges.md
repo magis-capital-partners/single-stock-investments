@@ -39,4 +39,4 @@ When writing cross-repo notes, keep these distinct:
 
 ## Isolation
 
-No bridges to `borrow-etf`, `diamond-creek`, or `spx-0dte` unless the human explicitly creates one.
+No bridges to `borrow-etf`, `spx-0dte`, or any other hub unless the human explicitly creates one.

@@ -97,7 +97,7 @@ The official Python SDK is pinned to 0.82.0. One child process maintains one liv
 are added as decisions become due. The session is bounded to 128 explicitly
 validated raw symbols. Symbols requiring an unverified spelling conversion are
 refused. The child receives only the data credential, never storage or broker
-credentials. There is no runtime import from DC-Execution.
+credentials. There is no runtime import from any execution repo.
 
 Mini aggregates selected proprietary venues; it is **not SIP NBBO**. Seven new
 `*_mini.v1` policies mirror the seven original timing/filter variants, with a

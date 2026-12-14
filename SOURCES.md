@@ -16,7 +16,7 @@ The machine-readable index is `_system/sources.json`. Check it with `python _sys
 6. Never post Drew's personal trades or private correspondence.
 7. Outbound messages to people need Drew's approval.
 8. Email is read-only. Use it only to cross-reference universe names. Label each item as a newsletter or a letter with its date, and treat it as a lead until a filing confirms it. Never surface personal brokerage mail, and do not store email content in this repo.
-9. Bots write only inside `_system/memory-hub/research-equity/`. Append at most three `[PROPOSED]` lessons per session. Never edit `_system/memory/MEMORY.md`. Never create a new hub without Drew's approval. Never write the `borrow-etf`, `diamond-creek`, or `spx-0dte` hubs.
+9. Bots write only inside `_system/memory-hub/research-equity/`. Append at most three `[PROPOSED]` lessons per session. Never edit `_system/memory/MEMORY.md`. Never create a new hub without Drew's approval. Never write the `borrow-etf` or `spx-0dte` hubs, or any other hub.
 
 Rule 9 is about notes and lessons. Structured data drops go by pull request, not into the hub: desk briefs under `_system/data/desk_briefs/` (see "Desk briefs" below), separation registry seeds with accessions, and VIC PDFs through Drive. The write map is `_system/proposals/one_hub_for_humans_and_bots_2026-10-11.md`.
 
@@ -108,7 +108,7 @@ Shared notes live in `_system/memory-hub/research-equity/`.
 
 Drew's local copy at `C:\Users\drewg\Projects\.agent-memory\hubs\research-equity\` is not reachable from the cloud. Its content was copied into this repo on 2026-10-12, and the repo copy is now the one bots read and write. Do not invent content that is not there.
 
-Bots write only inside `research-equity`. Never edit `_system/memory/MEMORY.md`. Never create a new hub without Drew's approval. Never write the `borrow-etf`, `diamond-creek`, or `spx-0dte` hubs.
+Bots write only inside `research-equity`. Never edit `_system/memory/MEMORY.md`. Never create a new hub without Drew's approval. Never write the `borrow-etf` or `spx-0dte` hubs, or any other hub.
 
 ## Desk briefs
 

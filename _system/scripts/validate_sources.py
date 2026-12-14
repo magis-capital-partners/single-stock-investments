@@ -97,7 +97,7 @@ REQUIRED_GROUND_RULES = (
     "Never post Drew's personal trades or private correspondence.",
     "Outbound messages to people need Drew's approval.",
     "Email is read-only. Use it only to cross-reference universe names. Label each item as a newsletter or a letter with its date, and treat it as a lead until a filing confirms it. Never surface personal brokerage mail, and do not store email content in this repo.",
-    "Bots write only inside _system/memory-hub/research-equity/. Append at most three [PROPOSED] lessons per session. Never edit _system/memory/MEMORY.md. Never create a new hub without Drew's approval. Never write the borrow-etf, diamond-creek, or spx-0dte hubs.",
+    "Bots write only inside _system/memory-hub/research-equity/. Append at most three [PROPOSED] lessons per session. Never edit _system/memory/MEMORY.md. Never create a new hub without Drew's approval. Never write the borrow-etf or spx-0dte hubs, or any other hub.",
 )
 
 EMAIL_PHRASES = (
@@ -119,8 +119,8 @@ MEMORY_PHRASES = (
     "MEMORY.md",
     "Drew's approval",
     "borrow-etf",
-    "diamond-creek",
     "spx-0dte",
+    "any other hub",
 )
 
 
@@ -356,7 +356,7 @@ def validate_payload(payload: object, root: Path) -> list[str]:
         failures.append("do_not_write must be a non-empty list of strings")
     else:
         blocked = " ".join(payload["do_not_write"])
-        for name in ("MEMORY.md", "borrow-etf", "diamond-creek", "spx-0dte"):
+        for name in ("MEMORY.md", "borrow-etf", "spx-0dte", "any other hub"):
             if name not in blocked:
                 failures.append(f"do_not_write must name {name}")
     return failures
