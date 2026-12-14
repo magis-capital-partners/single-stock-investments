@@ -122,7 +122,10 @@ def test_split_restores_all_letter_revisions_to_a_separate_database(tmp_path):
     assert report["book"]["session_date"] == "2026-01-05"
     letters = json.loads((output / report["components"]["fund-letters"]["manifest"]).read_text())
     dashboard = json.loads((output / report["components"]["dashboard"]["manifest"]).read_text())
-    assert letters["migrations"] == ["0023_fund_letters.sql", "0026_fund_letter_entities.sql"]
+    assert letters["migrations"] == [
+        "0023_fund_letters.sql", "0026_fund_letter_entities.sql", "0029_fund_letter_reader.sql",
+    ]
+    assert letters["retained"]["fl_settings"]["rows"] == 2
     assert all(table.startswith("fl_") or table == "d1_migrations" for table in letters["retained"])
     assert letters["retained"]["fl_revisions"]["rows"] == 64
     assert dashboard["retained"]["fl_revisions"]["rows"] == 0
@@ -153,6 +156,8 @@ def test_catchup_replays_edits_and_removals_with_original_receipts(tmp_path):
             VALUES ('rev-004','letter','2026-01-05','fixture','published','','{}','{}','rev-002')
         """)
         db.execute("DELETE FROM fl_revisions WHERE id='rev-003'")
+        expected_epoch = db.execute("SELECT value FROM fl_settings WHERE key='reader_epoch'").fetchone()
+        assert expected_epoch and len(expected_epoch[0]) == 32
         updated_page = ("UTF-8 résumé and SQL quotes ' \r\n" * 4_000) + "changed"
         db.execute("UPDATE sleeve_realized_pages SET records_json=? WHERE content_sha='page'", (updated_page,))
         db.execute("UPDATE portfolio_account_values SET value_decimal='10' WHERE tag='example'")
@@ -183,3 +188,6 @@ def test_catchup_replays_edits_and_removals_with_original_receipts(tmp_path):
                     ("rev-001",), ("rev-002",), ("rev-004",),
                 ]
                 assert db.execute("SELECT published_revision FROM fl_letters").fetchone() == ("rev-004",)
+                assert db.execute("SELECT value FROM fl_settings WHERE key='reader_epoch'").fetchone() == expected_epoch
+                db.execute("UPDATE fl_letters SET published_revision=NULL WHERE id='letter'")
+                assert db.execute("SELECT value FROM fl_settings WHERE key='reader_epoch'").fetchone() != expected_epoch

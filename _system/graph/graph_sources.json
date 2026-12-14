@@ -187,6 +187,16 @@
       "subject_regex": "^(chore|feat|fix)\\(dashboard\\)|^(Rebuild|Refresh) dashboard"
     },
     {
+      "name": "dashboard-d1-usage",
+      "workflow_file": "dashboard-d1-usage.yml",
+      "job": "snapshot",
+      "work_step": "Refresh private aggregate counters outside D1",
+      "cadence_cron": [
+        "7,27,47 * * * *"
+      ],
+      "freshness_hours": 7
+    },
+    {
       "name": "dashboard-d1-maintenance",
       "workflow_file": "dashboard-d1-maintenance.yml",
       "job": "maintenance",

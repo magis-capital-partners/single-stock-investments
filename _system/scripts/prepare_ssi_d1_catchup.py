@@ -135,6 +135,12 @@ def reconcile_role(baseline: Path, refreshed: Path, output: Path, scratch: Path,
         uses_scratch_values = False
         costs = {table: 1 + 2 * len(original.execute(f"PRAGMA index_list({ident(table)})").fetchall())
                  for table in tables}
+        # Publishing, retracting or editing a fund can also rotate the reader
+        # version. Budget this write and restore the captured version last.
+        reader_tables = {"fl_letters", "fl_funds"} & set(tables)
+        for table in reader_tables:
+            costs[table] += 1
+        reader_changed = False
 
         for table in tables:
             name = ident(table)
@@ -155,6 +161,7 @@ def reconcile_role(baseline: Path, refreshed: Path, output: Path, scratch: Path,
                     patched.add([f"CREATE TABLE {recovery.LARGE_VALUE} (id INTEGER PRIMARY KEY, value BLOB NOT NULL);"], 1)
                     uses_scratch_values = True
                 patched.add(sql, costs[table] + extra)
+                reader_changed |= table in reader_tables
                 changes += 1
 
         for table in reversed(tables):
@@ -169,7 +176,13 @@ def reconcile_role(baseline: Path, refreshed: Path, output: Path, scratch: Path,
                 where = " AND ".join(f"{col} COLLATE BINARY IS {recovery.literal(value)}"
                                      for col, value in zip(keys, key))
                 patched.add([f"DELETE FROM {name} WHERE {where};"], costs[table])
+                reader_changed |= table in reader_tables
                 changes += 1
+
+        if reader_changed and "fl_settings" in tables:
+            epoch = desired.execute("SELECT value FROM fl_settings WHERE key='reader_epoch'").fetchone()
+            if epoch:
+                patched.add([f"UPDATE fl_settings SET value={recovery.literal(epoch[0])} WHERE key='reader_epoch';"], 1)
 
         before_sequences = sqlite_sequences(original, "main")
         after_sequences = sqlite_sequences(original, "desired")
