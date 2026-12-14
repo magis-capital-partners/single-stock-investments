@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
-import {consume,dispatch,enqueue,recordEvent,replayAnnouncement,sha,poll,SOURCES,sourceURL} from './reverse-split-live/worker.mjs';
+import {consume,dispatch,enqueue,recordEvent,replayAnnouncement,sha,poll,SOURCES,sourceURL,limitedFetch,reconcile} from './reverse-split-live/worker.mjs';
 import {queueHistorySearch} from './reverse-split-live/history-search.mjs';
 import {displayTiming} from './reverse-split-live/decision-timing.mjs';
 import {scanPublisherReceipts,scanPublisherPage,recordMarketLead} from './reverse-split-live/publisher-leads.mjs';
@@ -178,4 +178,56 @@ test('A conflicting SEC map never supplies a CIK. Repair gets time behind a busy
   await dispatch(env,{repairOnly:true});
   assert.equal(sent[0].id,'repair');
   assert.equal(db.prepare("SELECT state FROM rs_jobs WHERE id='score'").get().state,'pending');
+});
+
+test('Denied daily index defers archive work across jobs and restart without perpetually blocking current filings',async t=>{
+  const {env,db,sent,state}=setup(t);
+  env.ISOLATED_PUBLISHER_RECOVERY=true;
+  state('reconciliation_cursor','2026-12-04');
+  const start=Date.now(),requests=[];
+  globalThis.fetch.mock.mockImplementation(async url=>{
+    requests.push(url.href);
+    if(url.pathname.includes('daily-index'))return new Response(null,{status:403});
+    assert.equal(url.pathname,'/cgi-bin/browse-edgar');
+    return new Response('<feed><entry><title>6-K - Test</title><link href="https://www.sec.gov/Archives/edgar/data/1881472/0001493152-26-056578"/><updated>2026-12-14T12:00:00Z</updated></entry></feed>');
+  });
+  await enqueue(env,'reconcile',{},12,'daily');
+  await dispatch(env,{reconcileOnly:true});
+  await consume({messages:[{body:sent[0],ack(){}}]},env);
+  const job=db.prepare("SELECT * FROM rs_jobs WHERE id='daily'").get();
+  assert.equal(job.state,'pending');
+  assert.equal(job.attempts,0);
+  assert.equal(job.available_at,start+86400000);
+  const value=k=>db.prepare('SELECT value FROM rs_state WHERE key=?').get(k)?.value;
+  assert.equal(JSON.parse(value('sec_denial:index')).status,403);
+  assert.equal(Number(value('sec_cooldown')),start+300000);
+  assert.equal(value('reconciliation_cursor'),'2026-12-04');
+  assert.equal(JSON.parse(value('reconciliation_status')).status,'incomplete');
+  assert.equal(requests.length,1);
+  const source=SOURCES.find(s=>s.id==='sec-6-K');
+  await poll(env,source);
+  assert.equal(requests.length,1);
+  assert.equal(db.prepare("SELECT last_success FROM rs_sources WHERE id='sec-6-K'").get().last_success,null);
+  t.mock.timers.tick(300001);
+  await assert.rejects(reconcile({...env}),/Reconciliation incomplete/);
+  assert.equal(requests.length,1);
+  await poll(env,source);
+  assert.equal(requests.length,2);
+  assert.equal(db.prepare("SELECT status FROM rs_sources WHERE id='sec-6-K'").get().status,'healthy');
+  assert.equal(value('reconcile:2026-12-11'),undefined);
+});
+
+test('An SEC Retry-After of two hours is honored for every host even when the index has a separate deferral',async t=>{
+  const {env,db}=setup(t);
+  let count=0;
+  const until=Date.now()+7200000;
+  globalThis.fetch.mock.mockImplementation(async()=>{
+    count++;
+    return new Response(null,{status:429,headers:{'retry-after':new Date(until).toUTCString()}});
+  });
+  await assert.rejects(limitedFetch(env,'https://www.sec.gov/Archives/edgar/full-index/2026/QTR4/master.idx'),/HTTP 429/);
+  assert.equal(Number(db.prepare("SELECT value FROM rs_state WHERE key='sec_cooldown'").get().value),until);
+  t.mock.timers.tick(7200000-1);
+  await assert.rejects(limitedFetch(env,'https://data.sec.gov/submissions/CIK0001509745.json'),/backoff/);
+  assert.equal(count,1);
 });

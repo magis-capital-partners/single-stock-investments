@@ -45,6 +45,26 @@ export async function boundedBody(response,maximum){
   const bytes=new Uint8Array(size);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}return bytes;
 }
 async function state(env,key,value){if(value===undefined)return env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first().then(r=>r?.value);await env.DB.prepare('INSERT INTO rs_state(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,String(value),stamp()).run();}
+// A denial blocks all SEC traffic. Index recovery has an additional,
+// durable delay so a blocked archive cannot repeatedly stall current filings.
+async function secDenial(env,url,response) {
+  const at=Date.now(),raw=response.headers.get('retry-after')?.trim();
+  const requested=/^\d+$/.test(raw||'')?at+Number(raw)*1000:Date.parse(raw||'');
+  const until=Math.max(at+300_000,Number.isFinite(requested)?Math.min(requested,8.64e15):0);
+  await env.DB.prepare(`INSERT INTO rs_state VALUES('sec_cooldown',?,?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
+    WHERE CAST(rs_state.value AS INTEGER)<CAST(excluded.value AS INTEGER)`)
+    .bind(String(until),stamp()).run();
+  const family=/^\/Archives\/edgar\/(?:daily-index|full-index)\//i.test(url.pathname)?'index':
+    url.pathname==='/cgi-bin/browse-edgar'?'current':url.hostname;
+  const receipt={family,status:response.status,at:stamp(),retry_at:new Date(until).toISOString()};
+  if(family==='index'){
+    const retry=Math.max(until,at+DAY);
+    await state(env,'sec_index_deferral',JSON.stringify({...receipt,retry_at:new Date(retry).toISOString()}));
+  }
+  await state(env,'sec_denial:'+family,JSON.stringify(receipt));
+  log('sec_access_deferred',receipt);
+}
 export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,timeoutMs=FETCH_TIMEOUT_MS}={}){
   const url=sourceURL(value),sec=SEC_HOSTS.has(url.hostname);
   if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
@@ -63,6 +83,8 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
     }
     if(env.deadline&&Date.now()>=env.deadline)throw new Error(SOURCE_DEADLINE);
     if(!slot)throw new Error('SEC request budget occupied');
+    // Another in-flight request may have received a denial during the wait.
+    if(Number(await state(env,'sec_cooldown'))>Date.now())throw new Error('SEC access is in backoff');
   }
   const remaining=env.deadline?env.deadline-Date.now():Infinity;
   if(remaining<=0)throw new Error(SOURCE_DEADLINE);
@@ -78,7 +100,7 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
     throw error;
   }
   if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1,timeoutMs});}
-  if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}if(sec&&[403,429].includes(response.status))await state(env,'sec_cooldown',Date.now()+Math.min(3600000,Math.max(300000,Number(response.headers.get('retry-after')||0)*1000)));throw new Error(`Source returned HTTP ${response.status}`);}
+  if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}if(sec&&[403,429].includes(response.status))await secDenial(env,url,response);throw new Error(`Source returned HTTP ${response.status}`);}
   return {bytes,content_type:response.headers.get('content-type')||'',url:url.href};
 }
 async function archive(env,doc){
@@ -126,7 +148,10 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
   if(saved.url!==source.url){await env.DB.prepare("UPDATE rs_sources SET url=?,next_attempt=0,failures=0,status='new',error=NULL WHERE id=?").bind(source.url,source.id).run();saved={...saved,url:source.url,next_attempt:0,failures:0};}
   const prioritySource = source.kind === 'news' || ['sec-6-K','sec-8-K'].includes(source.id);
   const legacyTimeout = prioritySource && transientSourceTimeout(saved.error) && Date.parse(saved.last_attempt);
-  const nextAttempt = legacyTimeout ? Math.min(saved.next_attempt, legacyTimeout + PRIORITY_RETRY_MS) : saved.next_attempt;
+  // A locally deferred check did not make an HTTP attempt. Once the
+  // shared pause expires it must not inherit an extra hour of source backoff.
+  const localPause=source.kind==='sec'&&saved.error==='SEC access is in backoff';
+  const nextAttempt = localPause?Number(await state(env,'sec_cooldown')||0):legacyTimeout ? Math.min(saved.next_attempt, legacyTimeout + PRIORITY_RETRY_MS) : saved.next_attempt;
   if (nextAttempt > Date.now()) return;
   let stage='request';
   try{
@@ -210,7 +235,9 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
     const cap = prioritySource && timedOut ? PRIORITY_RETRY_MS : 3600000;
     const timeout={archive:'Feed archive timed out',request:'Source request timed out',inventory:'Feed inventory timed out'};
     const message = timedOut ? timeout[stage] : e.message;
-    const retryAt = Date.now() + Math.min(cap, 30000 * 2 ** Math.min(failures, 7));
+    const retryAt = source.kind==='sec'&&message==='SEC access is in backoff'
+      ? Number(await state(env,'sec_cooldown')||0)
+      : Date.now() + Math.min(cap, 30000 * 2 ** Math.min(failures, 7));
     await env.DB.prepare("UPDATE rs_sources SET last_attempt=?,status='degraded',error=?,failures=?,next_attempt=? WHERE id=?")
       .bind(stamp(),message,failures,retryAt,source.id).run();
     const key='source_incidents:'+source.id;
@@ -703,25 +730,40 @@ export async function reconcile(env){
   if(start&&!cursor)await state(env,'reconciliation_cursor',start);
   const today=stamp();
   if(start)gaps.push({source_id:'sec-index',start_at:start,end_at:today});
+  let deferral=JSON.parse(await state(env,'sec_index_deferral')||'null');
   for(const day of reconciliationDays(today,gaps)){
     const d=new Date(day+'T12:00:00Z');
     const id='reconcile:'+day;if(await state(env,id))continue;
+    if(Date.parse(deferral?.retry_at)>Date.now()){
+      unfinished.push({day,error:'SEC index deferred after HTTP '+deferral.status,retry_at:deferral.retry_at});
+      continue;
+    }
     const url=`https://www.sec.gov/Archives/edgar/daily-index/${d.getUTCFullYear()}/QTR${Math.floor(d.getUTCMonth()/3)+1}/master.${day.replaceAll('-','')}.idx`;
     try{let doc,rows,representation='daily_index';
       try{doc=await limitedFetch(env,url,{maximum:12*1024*1024});rows=parseDailyIndex(new TextDecoder().decode(doc.bytes),day);}catch(error){
+        if(/SEC access is in backoff|Source returned HTTP (403|429)/.test(error.message))throw error;
         if(env.deadline&&Date.now()+3000>=env.deadline)throw error;
         if(doc){const rejected=await archive(env,doc);await state(env,'rejected_index:'+day,JSON.stringify({at:stamp(),error:error.message,source_sha256:rejected.hash,object_key:rejected.key}));}
         const quarterly=`https://www.sec.gov/Archives/edgar/full-index/${d.getUTCFullYear()}/QTR${Math.floor(d.getUTCMonth()/3)+1}/master.idx`;doc=await limitedFetch(env,quarterly,{maximum:48*1024*1024});rows=parseDailyIndex(new TextDecoder().decode(doc.bytes),day);representation='quarterly_index_day_filter';
       }
       const found=rows.map(r=>({...r,published_at:dateOnlyAvailable(r.filed),discovery_path:'sec_daily_index',publication_clock:'date_only_next_day'})),count=found.length;await addFilings(env,found,1);
       const proof=await archive(env,doc);await state(env,id,JSON.stringify({at:stamp(),filings:count,url:doc.url,representation,source_sha256:proof.hash,object_key:proof.key}));await state(env,'last_reconciliation',stamp());
-    }catch(e){unfinished.push({day,error:e.message});await state(env,'reconciliation_error',JSON.stringify({day,error:e.message,at:stamp()}));log('reconciliation_failure',{day,error:e.message});}
+    }catch(e){
+      deferral=JSON.parse(await state(env,'sec_index_deferral')||'null');
+      const failure={day,error:e.message};
+      if(Date.parse(deferral?.retry_at)>Date.now())failure.retry_at=deferral.retry_at;
+      unfinished.push(failure);
+      await state(env,'reconciliation_error',JSON.stringify({...failure,at:stamp()}));
+      log('reconciliation_failure',failure);
+    }
   }
   if(start)await state(env,'reconciliation_cursor',unfinished.map(item=>item.day).sort()[0]||today.slice(0,10));
   if(!env.ISOLATED_PUBLISHER_RECOVERY)await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});
   for(const gap of (await env.DB.prepare("SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id LIKE 'sec-%'").all()).results){let covered=true;for(let t=Date.parse(gap.start_at.slice(0,10)+'T12:00:00Z');t<=Date.parse(gap.end_at.slice(0,10)+'T12:00:00Z');t+=DAY){const d=new Date(t);if([0,6].includes(d.getUTCDay()))continue;if(!await state(env,'reconcile:'+d.toISOString().slice(0,10)))covered=false;}if(covered)await env.DB.prepare('UPDATE rs_source_gaps SET resolved_at=? WHERE id=?').bind(stamp(),gap.id).run();}
   await state(env,'reconciliation_status',JSON.stringify({at:stamp(),status:unfinished.length?'incomplete':'complete',unfinished}));
-  if(unfinished.length){const error=new Error('Reconciliation incomplete: '+unfinished.map(r=>r.day).join(', '));error.code='RECONCILIATION_INCOMPLETE';throw error;}
+  if(unfinished.length){const error=new Error('Reconciliation incomplete: '+unfinished.map(r=>r.day).join(', '));error.code='RECONCILIATION_INCOMPLETE';
+    error.retryAt=Math.max(Date.parse(deferral?.retry_at)||0,Number(await state(env,'sec_cooldown')||0));
+    throw error;}
 }
 export function reconciliationDays(now,gaps=[]){
   const wanted=new Set(),today=String(now).slice(0,10),floor=Date.parse(today+'T12:00:00Z')-31*DAY;
@@ -733,7 +775,7 @@ export async function consume(batch,env){
   for(const message of batch.messages){const {id,token}=message.body||{},now=Date.now();const row=await env.DB.prepare("UPDATE rs_jobs SET state='running',attempts=attempts+1,lease_until=?,updated_at=? WHERE id=? AND token=? AND state='queued' RETURNING *").bind(now+600000,stamp(),id,token).first();if(!row){message.ack();continue;}
     try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'||row.kind==='enrich'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){const result=await recordEvent(env,JSON.parse(e.payload),{...p,queueEnrichment:false,preserveEventId:true});if(result?.metadata_error)throw new Error(result.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
       await env.DB.prepare("UPDATE rs_jobs SET state='complete',error=NULL,updated_at=? WHERE id=? AND token=?").bind(stamp(),id,token).run();message.ack();
-    }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Date.now()+delay,stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
+    }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Math.max(Date.now()+delay,e.code==='RECONCILIATION_INCOMPLETE'?e.retryAt||0:0),stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
   }
 }
 export async function repairReviewedLargePdf(env){
