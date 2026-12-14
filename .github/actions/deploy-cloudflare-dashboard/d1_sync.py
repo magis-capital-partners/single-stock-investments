@@ -169,13 +169,19 @@ class D1Sync:
             log(f"::error::D1 stage failed: {stage.name}. {stage.detail}")
         return stage
 
-    def _write_blocked(self) -> str | None:
+    def _write_blocked(self, *, reads: int, writes: int) -> str | None:
         if self.retention_size_limit_hit:
             return DATABASE_SIZE_REASON
-        if self.budget is not None and self.budget.over:
-            return f"daily budget guard: {self.budget.describe()}"
         if self.quota_hit:
             return "the D1 daily free-tier quota was hit by an earlier stage (code 7500)"
+        if self.budget is not None:
+            # Do not spend the same headroom twice inside one deploy. The
+            # budget stage itself reports account totals, not new activity.
+            costs = [s for s in self.stages if s.name != "budget guard"]
+            reads += sum(s.rows_read or 0 for s in costs)
+            writes += sum(s.rows_written or 0 for s in costs)
+            if not self.budget.permits(reads=reads, writes=writes):
+                return f"daily budget guard: {self.budget.describe()} (including this run, reserve {reads:,} reads and {writes:,} writes)"
         return None
 
     def execute_file(self, path: Path) -> subprocess.CompletedProcess:
@@ -205,8 +211,8 @@ class D1Sync:
                 budget = d1_budget.Budget(False, reason=f"guard crashed ({type(error).__name__})")
             self.budget = budget
         if not budget.available:
-            # Warn once and carry on: the 7500 quota error stays the backstop.
-            log(f"::warning::{budget.describe()}. D1 stages run without the pre-check.")
+            # Keep schema and static deployment independent of optional syncs.
+            log(f"::warning::{budget.describe()}. Pending discretionary writes will wait.")
             self._record(Stage("budget guard", "skipped", budget.describe()), started)
             return
         status = "deferred" if budget.over else "ok"
@@ -275,7 +281,8 @@ class D1Sync:
         if self.ops_state is not None and self.ops_state.get(SLEEVE_KEY) == digest:
             self._record(Stage("sleeve book", "skipped", "committed book unchanged", 0, 0), started)
             return
-        blocked = self._write_blocked()
+        statements = max(1, sql_path.read_bytes().count(b";"))
+        blocked = self._write_blocked(reads=10*statements, writes=3*statements+1)
         if blocked:
             self._record(Stage("sleeve book", "deferred", "book changed; " + blocked), started)
             return
@@ -301,7 +308,7 @@ class D1Sync:
             self.pruned_today = True
             self._record(Stage("retention", "skipped", f"already ran today ({self.today} UTC)", 0, 0), started)
             return
-        blocked = self._write_blocked()
+        blocked = self._write_blocked(reads=50000, writes=5000)
         if blocked:
             self._record(Stage("retention", "deferred", "today's pass is due; " + blocked), started)
             return
@@ -387,7 +394,8 @@ class D1Sync:
             f"{report.get('mode')}: {report.get('changed_ticker_count')} tickers changed, "
             f"{report.get('removed_ticker_count')} removed, {report.get('statement_count')} statements"
         )
-        blocked = self._write_blocked()
+        statements = max(1, int(report.get("statement_count") or 0))
+        blocked = self._write_blocked(reads=10*statements+100, writes=3*statements)
         if blocked:
             self._record(Stage("dashboard seed", "deferred", f"{detail} pending; {blocked}"), started)
             return
@@ -412,11 +420,12 @@ class D1Sync:
     def run(self) -> list[Stage]:
         self.stage_budget()
         self.stage_migrations(self.database, "migrations")
-        if self.fund_letters:
+        if self.fund_letters and not self.quota_hit:
             self.stage_migrations("FUND_LETTERS_DB", "Fund Letters migrations")
         # Read even over budget: it is one small query, and it is what tells
         # the write stages whether they have anything to defer at all.
-        self.stage_ops_state()
+        if not self.quota_hit:
+            self.stage_ops_state()
         self.stage_sleeve()
         self.stage_retention()
         self.stage_seed()

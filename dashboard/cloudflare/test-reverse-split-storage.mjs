@@ -3,15 +3,80 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {remoteEnvironment,isolatedWriteFailure,safeContentType,cloudflareErrorDetail} from './reverse-split-live/collector.mjs';
-import {runFinancialHarvest} from './reverse-split-live/financials-harvest.mjs';
+import {runFinancialHarvest,financialEventDelta} from './reverse-split-live/financials-harvest.mjs';
+import {financialBudget,publishUsage,quotaError} from './reverse-split-live/d1-usage.mjs';
 import {isSourceCooldown} from './reverse-split-live/financials-io.mjs';
 import {recoverWatch} from './reverse-split-live/recovery.mjs';
 import {archiveIndexedDocument,putDocument} from './reverse-split-live/document-archive.mjs';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 
+test('account snapshot contains daily aggregate rows only, never API credentials or database details',async()=>{
+  const at=Date.parse('2026-12-14T00:03:00Z');
+  const requests=[];
+  const fetcher=async(url,options)=>{
+    requests.push([url,JSON.parse(options.body)]);
+    if(url.endsWith('/graphql')) return Response.json({data:{viewer:{accounts:[{d1AnalyticsAdaptiveGroups:[
+      {sum:{rowsRead:70,rowsWritten:20}},{sum:{rowsRead:90,rowsWritten:10}}]}]}}});
+    return new Response(null);
+  };
+  const args={now:at,token:'never-persist',account:'0'.repeat(32),fetcher};
+  await publishUsage(args);
+  assert.equal(requests[0][1].variables.day,'2026-12-14');
+  assert.deepEqual(requests[1][1],{at,date:'2026-12-14',read:160,written:30});
+  await assert.rejects(publishUsage({...args,fetcher:async()=>Response.json({data:{viewer:{accounts:[{}]}}})}),/unavailable/);
+});
+
+test('a quota hold costs zero D1 calls and the next UTC day gets fresh analytics',async()=>{
+  let now=Date.parse('2026-12-13T23:59:55Z'), calls=0;
+  const checkFinancialBudget=financialBudget({now:()=>now,report:async({now:time})=>{
+    calls++;
+    return {at:time,date:new Date(time).toISOString().slice(0,10),read:calls===1?3499000:0,written:0};
+  }});
+  assert.equal((await runFinancialHarvest({checkFinancialBudget})).deferred,'daily_reserve');
+  assert.equal(await checkFinancialBudget(),'daily_reserve');
+  assert.equal(calls,1);
+  now+=10000;
+  assert.equal(await checkFinancialBudget(),null);
+  assert.equal(calls,2);
+  assert.equal(await financialBudget({report:async()=>{throw Error('offline')}})(),'analytics_unavailable');
+  assert.equal(quotaError(Error("7500 Your account has exceeded D1's free tier daily row read limit")),true);
+  assert.equal(quotaError(Error('7500 no such table')),false);
+});
+
+test('financial event cursor handles timestamp ties, persists and catches late identities on reconciliation',async t=>{
+  const raw=new DatabaseSync(':memory:');t.after(()=>raw.close());
+  raw.exec('CREATE TABLE rs_events (id TEXT PRIMARY KEY, first_seen_at TEXT, cik TEXT, ticker TEXT, company TEXT,payload TEXT); CREATE INDEX rs_events_recent ON rs_events(first_seen_at DESC,id)');
+  let plan;
+  const db={prepare(sql){
+    const run=(...params)=>({all(){
+      plan=raw.prepare('EXPLAIN QUERY PLAN '+sql).all(...params);
+      return {results:raw.prepare(sql).all(...params)};
+    }});
+    return {...run(),bind:run};
+  }};
+  raw.exec("INSERT INTO rs_events(id,first_seen_at,cik) VALUES ('a','01','1'),('waiting','00',NULL)");
+  const initial=await financialEventDelta(db,{},1000);
+  assert.deepEqual(initial.rows.map(row=>row.id),['a']);
+  raw.exec("INSERT INTO rs_events(id,first_seen_at,cik) VALUES ('b','01','1'),('c','02','2'); UPDATE rs_events SET cik='2' WHERE id='waiting'");
+  const delta=await financialEventDelta(db,{event_cursor:initial.cursor},2000);
+  assert.deepEqual(delta.rows.map(row=>row.id).sort(),['b','c']);
+  assert.ok(plan.some(p=>p.detail.includes('SEARCH rs_events USING INDEX rs_events_recent')));
+  const queue=JSON.parse(JSON.stringify({event_cursor:delta.cursor}));
+  assert.equal((await financialEventDelta(db,queue,3000)).rows.length,0);
+  assert.equal((await financialEventDelta(db,queue,1802000)).rows.length,4);
+});
 const TOKEN='fixture-secret-token';
 const D1_DAILY_LIMIT={result:[],success:false,errors:[{code:7500,message:"Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue."}],messages:[]};
 const remote=fetcher=>remoteEnvironment({token:TOKEN,account:'acct',database:'db',bucket:'bucket',evidenceInterval:0,fetcher});
+
+test('daily row limit never enters the short throttle retry loop',async()=>{
+  let calls=0;
+  const env=remoteEnvironment({token:TOKEN,account:'acct',database:'db',bucket:'bucket',
+    fetcher:async()=>{calls++;return Response.json(D1_DAILY_LIMIT,{status:429});},
+    retryPause:async()=>assert.fail('daily quota must wait for reset')});
+  await assert.rejects(env.DB.prepare('SELECT 1').all(),quotaError);
+  assert.equal(calls,1);
+});
 
 test('an indexed original skips its duplicate PUT and repairs a missing object',async t=>{
   const db=new DatabaseSync(':memory:');

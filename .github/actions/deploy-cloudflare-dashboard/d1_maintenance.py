@@ -36,10 +36,10 @@ def database_size(wrangler: Path, database: str) -> int:
 
 
 def maintain(client: WranglerD1, budget: d1_budget.Budget, moment: datetime) -> tuple[str, bool]:
+    if not budget.permits(reads=50_000, writes=5_000):
+        return f"Retention deferred by the daily account budget. {budget.describe()}", False
     if not SSI_TABLES <= client.tables():
         return "Target is missing SSI portfolio tables. Verify the active Pages database.", False
-    if budget.over:
-        return f"Retention deferred by the daily account budget. {budget.describe()}", False
 
     try:
         outcome = run_retention(client, today=moment.date().isoformat(), now=moment.strftime("%Y-%m-%dT%H:%M:%SZ"))
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
                 moment.date().isoformat(),
             )
             if not budget.available:
-                print("::warning::D1 account analytics unavailable. The platform quota still applies.")
+                print("::warning::D1 account analytics unavailable. Retention will wait.")
             client = WranglerD1(args.wrangler, args.database, config=None)
             detail, completed = maintain(client, budget, moment)
     except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as error:

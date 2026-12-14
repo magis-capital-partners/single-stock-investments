@@ -126,12 +126,10 @@ def record_source(path: Path, digest: str) -> None:
         os.fsync(handle.fileno())
 
 
-def budget_check() -> None:
+def budget_check():
     token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
-    # Wrangler OAuth access tokens are not Account Analytics API tokens.
-    if token.startswith("cfoat_"):
-        print(json.dumps({"budget": "unavailable", "reason": "wrangler OAuth token cannot read Account Analytics; continuing without the soft budget probe"}), flush=True)
-        return
+    # Analytics accepts a bearer from the authenticated local Wrangler session.
+    # Keep that credential out of Wrangler's API-token environment below.
     path = ROOT / ".github/actions/deploy-cloudflare-dashboard/d1_budget.py"
     spec = importlib.util.spec_from_file_location("fund_letter_d1_budget", path)
     module = importlib.util.module_from_spec(spec)
@@ -139,15 +137,15 @@ def budget_check() -> None:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     result = module.check(os.environ.get("CLOUDFLARE_ACCOUNT_ID", ""), token, datetime.now(timezone.utc).date().isoformat())
-    if result.over:
+    if not result.available or result.over:
         raise RuntimeError("Remote import deferred: " + result.describe())
-    if not result.available:
-        # Analytics can be rate-limited or unreadable. The D1 quota error remains the backstop.
-        print(json.dumps({"budget": "unavailable", "reason": result.reason[:180]}), flush=True)
+    return result
 
 
 def rate_limited(text: str) -> bool:
     lowered = text.lower()
+    if "free tier daily row" in lowered:
+        return False
     return "429" in text or "too many requests" in lowered or "rate limited" in lowered
 
 
@@ -205,6 +203,9 @@ def main() -> int:
                 continue
             (release / "last-error.log").write_text(last, encoding="utf-8")
             raise RuntimeError("Release step failed. Details saved to private last-error.log; rerun resumes safely.")
+    budget = budget_check() if args.remote and not args.rollback else None
+    checked_at = time.monotonic()
+    batch_reads = batch_writes = 0
     binding = db["binding"]
     mode = "--remote" if args.remote else "--local"
     guard = json.loads(call([
@@ -215,11 +216,29 @@ def main() -> int:
         raise ValueError("Fund Letters database rejected the release target. Check the dedicated binding.")
 
     def execute(sql: str):
+        nonlocal budget, checked_at, batch_reads, batch_writes
+        count = max(1, len(statements(sql)))
+        estimate = (count*20, count*5)
+        if budget is not None:
+            if time.monotonic()-checked_at >= 120:
+                budget = budget_check()
+                checked_at = time.monotonic()
+            if not budget.permits(reads=batch_reads+estimate[0], writes=batch_writes+estimate[1]):
+                raise RuntimeError("Remote import deferred before the next batch. Resume from the saved ledger after reset.")
         # --file posts to the D1 import API, which rejects this account's OAuth
         # session (401, error 10000). The same session can run the SQL through
         # the query API, so each command travels as one argument and has to
         # stay inside the limits byte_batches enforces.
-        call(["d1", "execute", binding, mode, "--yes", "--command", sql], retries=R2_RETRY_LIMIT)
+        raw = call(["d1", "execute", binding, mode, "--yes", "--json", "--command", sql], retries=R2_RETRY_LIMIT)
+        results = json.loads(raw)
+        if not isinstance(results, list) or not results or any(r.get("success") is not True for r in results):
+            raise RuntimeError("Incomplete D1 batch response. The ledger was not advanced.")
+        meta = [r.get("meta") or {} for r in results]
+        measured = all("rows_read" in r and "rows_written" in r for r in meta)
+        batch_reads += sum(r["rows_read"] for r in meta) if measured else estimate[0]
+        batch_writes += sum(r["rows_written"] for r in meta) if measured else estimate[1]
+        print(json.dumps({"event":"fund_letters_import_d1","rows_read":batch_reads,
+                          "rows_written":batch_writes,"batch_measured":measured}), flush=True)
     def execute_file(path: Path):
         for batch in byte_batches(statements(path.read_text(encoding="utf-8"))):
             execute("".join(batch))
@@ -228,7 +247,6 @@ def main() -> int:
         print(json.dumps({"rolled_back": manifest["id"], "remote": args.remote}))
         return 0
     if args.remote:
-        budget_check()
         sources = list(manifest.get("source_objects") or [])
         stored_path = sources_ledger_path(bucket["bucket_name"])
         todo_sources = sources_to_upload(sources, state["uploaded"], set() if args.full else read_ledger(stored_path))

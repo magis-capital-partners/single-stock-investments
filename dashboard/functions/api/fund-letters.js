@@ -1,4 +1,5 @@
 import { privateJson, requireHumanViewer } from "../_lib/auth.js";
+import { guardedReader, readPublished } from "../_lib/reader-budget.js";
 import { requireDatabase } from "../_lib/http.js";
 import { EDITORIAL_CHECKS, FIRST_MENTIONED_SQL, IDEA_IDENTITY_SQL, LETTER_SORT_SQL, LONG_SQL, OPPOSING_SQL, QUARTER, companyQuarters, independentCount, readerCompanyQuarter, letterSortSql, letterWhere, pageArgs, periodKeySql, readerArchiveEntry, readerExtras, readerFund, readerLetter, readerName, readerOverlap, readerPeriod, readerPrior, readerSearchResult, readerTickerSignal, readerWorkspaceFund, readerWorkspaceIdea, searchWhere, sourceSections, validateDraft, workspaceScope } from "../_lib/fund-letters.js";
 
@@ -6,11 +7,12 @@ const all = async (db, sql, args = []) => (await db.prepare(sql).bind(...args).a
 const first = (db, sql, args = []) => db.prepare(sql).bind(...args).first();
 const run = (db, sql, args = []) => db.prepare(sql).bind(...args).run();
 
-async function fundLettersDatabase(env) {
+async function fundLettersDatabase(env, action) {
   const db = requireDatabase({ DB: env?.FUND_LETTERS_DB === undefined ? env?.DB : env.FUND_LETTERS_DB });
   // A split dashboard retains the old schema for migrations, with a sentinel
   // that protects the empty tables from readers and legacy writers.
-  if (await first(db, "SELECT 1 AS blocked FROM fl_settings WHERE key='dedicated_database_required'")) {
+  // Guarded reads check the sentinel together with their publication epoch.
+  if (!guardedReader(env, action) && await first(db, "SELECT 1 AS blocked FROM fl_settings WHERE key='dedicated_database_required'")) {
     throw new Error("The dedicated Fund Letters database binding is required");
   }
   return db;
@@ -38,10 +40,11 @@ const tickersOf = (row) => {
 async function priorDiscussions(db, ideas) {
   const wanted = ideas.map(idea => [idea.fund_id, tickersOf(idea), idea.period_key || ""]);
   if (!wanted.some(([, tickers, key]) => tickers.length && key)) return new Map();
+  // Keep the requested tickers on the outer side so each lookup can use the resolver/status/ticker index.
   const rows = await all(db, `WITH wanted AS (SELECT CAST(w.key AS INTEGER) k,json_extract(w.value,'$[0]') fund_id,json_extract(w.value,'$[2]') period_key,t.value ticker
       FROM json_each(?) w,json_each(json_extract(w.value,'$[1]')) t)
     SELECT w.k,p.id letter_id,p.reporting_period,p.letter_date,pi.title,pi.idea_type,pi.activity,pi.summary,pi.ordinal,${periodKeySql("p")} pk,${letterSortSql("p")} sk
-    FROM wanted w JOIN fl_idea_tickers pt ON pt.ticker=w.ticker
+    FROM wanted w CROSS JOIN fl_idea_tickers pt ON pt.ticker=w.ticker
     JOIN fl_ideas pi ON pi.revision_id=pt.revision_id AND pi.id=pt.idea_id AND pi.idea_type!='factual_note'
     JOIN fl_letters p ON p.id=pi.letter_id AND p.published_revision=pi.revision_id AND p.fund_id=w.fund_id
     WHERE w.period_key!='' AND ${periodKeySql("p")}!='' AND ${periodKeySql("p")}<w.period_key`, [JSON.stringify(wanted)]);
@@ -138,7 +141,16 @@ export async function onRequestGet(context) {
   }
   if (["review", "source", "document", "original", "revisions", "draft"].includes(action) && viewer.role !== "owner") return privateJson({ error: "Owner access required." }, 403);
   try {
-    const db = await fundLettersDatabase(context.env);
+    const db = await fundLettersDatabase(context.env, action);
+    return await readPublished({ env: context.env, db, action, params, role: viewer.role },
+      selected => readArchive(context, selected, params, action));
+  } catch (error) {
+    console.error(JSON.stringify({ message: "Fund Letters read failed", error: error.message }));
+    return privateJson({ error: error instanceof TypeError ? error.message : "The archive is unavailable. Try again shortly." }, error instanceof TypeError ? 400 : 503);
+  }
+}
+
+async function readArchive(context, db, params, action) {
     const { offset, limit } = pageArgs(params);
     if (action === "funds") {
       const [rows, periodRows, tickerRows] = await Promise.all([
@@ -269,7 +281,28 @@ export async function onRequestGet(context) {
       const letterScope = workspaceScope(params);
       const matching = letterScope.pick(group => !["period", "fund"].includes(group.key));
       const narrowed = letterScope.groups.some(group => !["period", "fund"].includes(group.key));
-      const letters = await Promise.all(page.map(async row => {
+      // Drive both lookups from the bounded page. Revision IDs are unique,
+      // but idea IDs can repeat in different letters.
+      const keys = JSON.stringify(page.map(row => [row.id, row.revision_id]));
+      const pageJoin = `FROM json_each(?) k CROSS JOIN fl_ideas i
+          ON i.letter_id=json_extract(k.value,'$[0]') AND i.revision_id=json_extract(k.value,'$[1]')
+        JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id`;
+      const ideas = page.length ? await all(db, `SELECT i.*,${IDEA_IDENTITY_SQL("i")},
+        (${FIRST_MENTIONED_SQL}) first_mentioned,l.fund_id,${periodKeySql("l")} period_key
+        ${pageJoin} ORDER BY CAST(k.key AS INTEGER),i.ordinal`, [keys]) : [];
+      const [priors, matched] = await Promise.all([
+        priorDiscussions(db, ideas),
+        narrowed && ideas.length ? all(db, `SELECT i.revision_id,i.id ${pageJoin}
+          JOIN fl_funds f ON f.id=l.fund_id JOIN fl_revisions r ON r.id=l.published_revision
+          WHERE ${matching.sql}`, [keys, ...matching.args]) : null,
+      ]);
+      const matches = new Set((matched || []).map(x => JSON.stringify([x.revision_id,x.id])));
+      const groups = new Map();
+      ideas.forEach((idea,index) => {
+        if (!groups.has(idea.revision_id)) groups.set(idea.revision_id, []);
+        groups.get(idea.revision_id).push({ idea, index });
+      });
+      const letters = page.map(row => {
         let stance = null, headline = null, extras = null;
         try {
           const parsed = JSON.parse(row.content_json || "{}");
@@ -281,21 +314,16 @@ export async function onRequestGet(context) {
           headline = null;
           extras = null;
         }
-        const ideas = await all(db, `SELECT i.*,${IDEA_IDENTITY_SQL("i")},(${FIRST_MENTIONED_SQL}) first_mentioned FROM fl_ideas i JOIN fl_letters l ON l.id=i.letter_id
-          WHERE i.letter_id=? AND i.revision_id=? ORDER BY i.ordinal`, [row.id, row.revision_id]);
-        const [priors, matched] = await Promise.all([
-          priorDiscussions(db, ideas.map(idea => ({ fund_id: row.fund_id, tickers: idea.tickers, period_key: row.period_key }))),
-          narrowed ? all(db, `SELECT i.id ${IDEA_FROM} WHERE l.id=? AND ${matching.sql}`, [row.id, ...matching.args]) : null,
-        ]);
-        const letter = readerLetter(row, ideas, stance, headline, extras);
-        const matchedIds = matched ? new Set(matched.map(match => match.id)) : null;
+        const entries = groups.get(row.revision_id) || [];
+        const letter = readerLetter(row, entries.map(e => e.idea), stance, headline, extras);
         letter.ideas.forEach((idea, index) => {
-          idea.first_mentioned = Boolean(ideas[index].first_mentioned);
-          idea.prior = readerPrior(priors.get(index));
-          if (matchedIds) idea.matches = matchedIds.has(ideas[index].id);
+          const entry = entries[index];
+          idea.first_mentioned = Boolean(entry.idea.first_mentioned);
+          idea.prior = readerPrior(priors.get(entry.index));
+          if (narrowed) idea.matches = matches.has(JSON.stringify([row.revision_id,entry.idea.id]));
         });
         return letter;
-      }));
+      });
       return privateJson({ letters, next_offset: rows.length > limit ? offset+limit : null });
     }
     if (action === "search") {
@@ -373,10 +401,6 @@ export async function onRequestGet(context) {
       return privateJson({ source: letter, evidence, tables });
     }
     return privateJson({ error: "Unknown archive action." }, 400);
-  } catch (error) {
-    console.error(JSON.stringify({ message: "Fund Letters read failed", error: error.message }));
-    return privateJson({ error: error instanceof TypeError ? error.message : "The archive is unavailable. Try again shortly." }, error instanceof TypeError ? 400 : 503);
-  }
 }
 
 export async function onRequestPost(context) {

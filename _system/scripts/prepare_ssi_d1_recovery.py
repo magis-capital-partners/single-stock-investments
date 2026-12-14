@@ -377,7 +377,12 @@ def copy_fund_letters(source: sqlite3.Connection, target: sqlite3.Connection, ta
             "INSERT INTO d1_migrations (id, name, applied_at) VALUES (?, ?, ?)",
             source.execute(f"SELECT id, name, applied_at FROM d1_migrations WHERE name IN ({placeholders}) ORDER BY id", names),
         )
-        for table in table_order(source, tables):
+        # Only the new, empty destination has the migration's bootstrap key.
+        # Import the saved settings last so inserts cannot rotate its epoch.
+        target.execute("DELETE FROM fl_settings WHERE key='reader_epoch'")
+        ordered = table_order(source, tables)
+        ordered.remove("fl_settings")
+        for table in [*ordered, "fl_settings"]:
             columns = source.execute(f"PRAGMA table_info({identifier(table)})").fetchall()
             values = ", ".join("?" for _ in columns)
             target.executemany(f"INSERT INTO {identifier(table)} VALUES ({values})", import_rows(source, table))

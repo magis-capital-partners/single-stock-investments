@@ -7,11 +7,13 @@ import { humanRole, requireHumanViewer, viewerFromAccessPayload } from '../funct
 import { accessDecision, onRequest } from '../functions/_middleware.js';
 import { nearDuplicate, parseSearchTokens, readerExtras, readerIdea, readerLetter, sourceSections, validateDraft } from '../functions/_lib/fund-letters.js';
 import { onRequestGet, onRequestPost } from '../functions/api/fund-letters.js';
+import { validUsage } from '../functions/_lib/reader-budget.js';
 
 function database() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('./migrations/0023_fund_letters.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./migrations/0026_fund_letter_entities.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0029_fund_letter_reader.sql',import.meta.url),'utf8'));
   // Exercise production SQL, rather than maintaining query-specific mocked answers.
   const prepare = sql => ({ bind(...args) { return { async all() {return {results:db.prepare(sql).all(...args)};}, async first() {return db.prepare(sql).get(...args)||null;}, async run() {return {meta:{changes:db.prepare(sql).run(...args).changes}};} }; } });
   return { db, prepare, async batch(stmts) {db.exec('BEGIN');try{const rows=[];for(const stmt of stmts)rows.push(await stmt.run());db.exec('COMMIT');return rows;}catch(error){db.exec('ROLLBACK');throw error;}} };
@@ -44,6 +46,125 @@ function seed(DB,count=1) {
   }
   resolveTickers(DB);
 }
+
+function guardedArchive() {
+  const DB=database();
+  seed(DB,12);
+  const objects=new Map(), queries=[];
+  const now=Date.now(), signal={date:new Date(now).toISOString().slice(0,10),at:now,read:1,written:0};
+  let seq=0;
+  const bucket={
+    async get(key){
+      const row=objects.get(key);
+      return row?{etag:row.etag,json:async()=>JSON.parse(row.body)}:null;
+    },
+    async put(key,body,{onlyIf}={}){
+      if (onlyIf?.etagMatches && onlyIf.etagMatches!==objects.get(key)?.etag) return null;
+      if (onlyIf?.etagDoesNotMatch==='*' && objects.has(key)) return null;
+      objects.set(key,{body,etag:String(++seq)});
+      return {key};
+    }
+  };
+  const measured={prepare(sql){
+    queries.push(sql);
+    return {bind(...args){return {async all(){
+      const {results}=await DB.prepare(sql).bind(...args).all();
+      return {results,meta:{rows_read:12}};
+    }}}};
+  }};
+  const call=(args={},viewer=reader)=>{
+    const c=context({action:'letters',limit:12,...args},viewer,measured);
+    c.env.RS_PILOT_EVIDENCE={get:async()=>({json:async()=>signal})};
+    c.env.PRIVATE_ARTIFACTS=bucket;
+    return onRequestGet(c);
+  };
+  return {DB,objects,signal,queries,call,measured};
+}
+
+test('a dozen letters share one ideas scan and one prior lookup, preserving repeated idea IDs',async()=>{
+  const {call,queries,signal}=guardedArchive();
+  const first=await call();
+  assert.equal(first.status,200);
+  const body=await first.json();
+  assert.equal(body.letters.length,12);
+  assert.ok(body.letters.every(row=>row.ideas.length===1));
+  assert.equal(queries.filter(x=>x.includes(' first_mentioned')).length,1);
+  assert.equal(queries.filter(x=>x.includes('WITH wanted AS')).length,1);
+  signal.read=3500000;
+  const n=queries.length;
+  const hit=await call();
+  assert.match(hit.headers.get('cache-control'),/private/);
+  const {archive_cached_at,...again}=await hit.json();
+  assert.ok(archive_cached_at);
+  assert.deepEqual(again,body);
+  assert.equal(queries.length-n,1);
+  assert.equal((await call({fund:'another'})).status,503);
+  assert.equal((await call({},owner)).status,503);
+  assert.equal((await call({action:'review'})).status,403);
+});
+
+test('publication edits, withdrawals and resolver changes invalidate the cache before use',async()=>{
+  for (const change of [
+    "UPDATE fl_letters SET letter_date='2019-12-01' WHERE id='l1'",
+    "UPDATE fl_letters SET published_revision=NULL WHERE id='l1'",
+    "UPDATE fl_letters SET reporting_period='2023Q2' WHERE id='l2'",
+    "UPDATE fl_settings SET value='next' WHERE key='entity_resolver'",
+    "UPDATE fl_funds SET name='Updated' WHERE id='fund'",
+  ]) {
+    const {DB,call,signal}=guardedArchive();
+    assert.equal((await call()).status,200);
+    DB.db.exec(change);
+    signal.written=70000;
+    assert.equal((await call()).status,503,change);
+  }
+});
+
+test('concurrent misses cannot both spend the last reservation',async()=>{
+  const {call,signal,measured}=guardedArchive();
+  signal.read=3250000;
+  // Hold the first SQL query open so the second reservation really overlaps.
+  const started=Promise.withResolvers(), release=Promise.withResolvers();
+  const prepare=measured.prepare;
+  measured.prepare=sql=>{
+    if (!sql.includes('SELECT l.id,l.fund_id')) return prepare(sql);
+    return {bind(...args){return {async all(){
+      started.resolve();
+      await release.promise;
+      return prepare(sql).bind(...args).all();
+    }}}};
+  };
+  const first=call();
+  await started.promise;
+  const second=call({fund:'fund'});
+  const timer=setTimeout(release.resolve,2000);
+  try { await second; } finally { clearTimeout(timer); release.resolve(); }
+  const replies=await Promise.all([first,second]);
+  assert.deepEqual(replies.map(x=>x.status).sort(),[200,503]);
+});
+
+test('incomplete or stale analytics cannot open discretionary work',async()=>{
+  const now=Date.parse('2026-12-14T00:12:00Z');
+  const sample={at:now,read:0,written:0,date:'2026-12-14'};
+  assert.equal(validUsage(sample,now),true);
+  for(const delta of [{read:null},{read:-1},{written:undefined},{at:now+1},{at:now-800000},{date:'2026-12-13'}])
+    assert.equal(validUsage({...sample,...delta},now),false);
+  assert.equal(validUsage(sample,now+46*60000),false);
+  const {call,signal,queries}=guardedArchive();
+  signal.date='2025-01-01';
+  assert.equal((await call()).status,503);
+  assert.equal(queries.length,1);
+});
+
+test('quota exhaustion is remembered without a further D1 read and ordinary SQL errors do not lock the reader',async()=>{
+  const {call,measured}=guardedArchive();
+  let attempted=0;
+  measured.prepare=()=>{
+    attempted++;
+    throw Error(attempted===1?'7500 SQL error':"7500 Your account has exceeded D1's free tier daily row read limit");
+  };
+  for(let i=0;i<3;i++)assert.equal((await call()).status,503);
+  assert.equal(attempted,2);
+});
 
 test('only the two verified identities become owners; service tokens and revoked users cannot read',()=>{
   assert.equal(humanRole({email:'DREW@magiscapitalpartners.com'}),'owner');
