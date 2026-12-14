@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
+import {initializeExecution,executionTick} from './reverse-split-live/execution-service.mjs';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 import {consume,dispatch,enqueue,recordEvent,replayAnnouncement,sha,poll,SOURCES,sourceURL,limitedFetch,reconcile} from './reverse-split-live/worker.mjs';
 import {queueHistorySearch} from './reverse-split-live/history-search.mjs';
@@ -137,6 +138,8 @@ test('ZCMD is retained from an overlapping archive even when its article is bloc
   assert.equal(event.first_seen_at,now);
   assert.equal(event.published_at,ZCMD.oldest);
   assert.equal(event.sources[0].captured_at,ZCMD.observed_at);
+  assert.equal(event.ticker,null);
+  assert.equal(event.cik,null);
   assert.equal(event.status,'needs_review');
   assert.equal(displayTiming(event).entry_deadline,null);
   assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
@@ -230,4 +233,29 @@ test('An SEC Retry-After of two hours is honored for every host even when the in
   t.mock.timers.tick(7200000-1);
   await assert.rejects(limitedFetch(env,'https://data.sec.gov/submissions/CIK0001509745.json'),/backoff/);
   assert.equal(count,1);
+});
+
+test('Collector startup can replay persisted inventory leads with absent ticker and CIK, leaving the audit record intact',async t=>{
+  const {db,env}=setup(t);
+  env.SHADOW_ENABLED='true';
+  env.ENABLE_DELAY_STUDY=true;
+  await initializeExecution(env,'2026-12-01T13:00:00.000Z');
+  const lead={id:'news:'+'0'.repeat(64),company:'Zhongchao Inc. Announces 1-for-83 Share Consolidation',
+    discovery_path:'publisher_inventory',status:'needs_review',result:'needs_review',
+    first_seen_at:'2026-12-14T13:59:00.000Z',published_at:ZCMD.oldest,
+    primary_content_complete:false,checks:{announcement:{state:'unknown'}}};
+  const saved=JSON.stringify(lead);
+  db.prepare('INSERT INTO rs_events(id,first_seen_at,published_at,payload) VALUES(?,?,?,?)')
+    .run(lead.id,lead.first_seen_at,lead.published_at,saved);
+  await executionTick(env,{now});
+  await executionTick(env,{now});
+  const rows=db.prepare('SELECT ticker,state,payload FROM rs_execution_tracks WHERE event_id=?').all(lead.id);
+  assert.equal(rows.length,env.executionPolicies.length);
+  for(const row of rows){
+    assert.equal(row.ticker,null);
+    assert.equal(JSON.parse(row.payload).cik,null);
+    assert.ok(['missed','waiting','rejected'].includes(row.state));
+    assert.equal(JSON.parse(row.payload).entry_shares,0);
+  }
+  assert.equal(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(lead.id).payload,saved);
 });
