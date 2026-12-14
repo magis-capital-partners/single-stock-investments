@@ -5,7 +5,8 @@ on:
     paths:
       - '.github/workflows/dashboard-d1-usage.yml'
       - 'dashboard/cloudflare/reverse-split-live/d1-usage.mjs'
-  workflow_dispatch:
+  repository_dispatch:
+    types: [dashboard-d1-usage-refresh]
   schedule:
     # Keep the account signal available while the financial harvest is paused.
     - cron: '7,27,47 * * * *'
