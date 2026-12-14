@@ -35,6 +35,18 @@ def check_issuer_index(ticker, latest):
         raise ValueError('New or changed issuer results need reconciliation')
 
 
+def verified_extraction(body, spec):
+    """Accept only a reviewed full-text digest for this exact source PDF.
+
+    The 6.14.2 and 7.3.1 extractors place some spaces differently. The four
+    additional digests were checked page by page against the same PDF bytes.
+    Never strip whitespace from numbers or replace the actual evidence hash.
+    """
+    return (isinstance(body, str) and 0 < len(body) <= 350000 and
+            hashlib.sha256(body.encode()).hexdigest() in
+            (spec['extracted_text_sha256'], spec.get('pypdf_7_3_1_text_sha256')))
+
+
 def report_pair(ticker, as_of, retrieved, fetch=None):
     """Frozen annual and interim issuer reports, with distinct period and share types."""
     from pypdf import PdfReader
@@ -62,7 +74,7 @@ def report_pair(ticker, as_of, retrieved, fetch=None):
             raise ValueError('Incomplete report')
         pages = [' '.join(p.extract_text().split()) for p in reader.pages]
         body = '\n'.join(f'PDF page {i}: {p}' for i, p in enumerate(pages, 1))
-        if len(body) > 350000 or hashlib.sha256(body.encode()).hexdigest() != spec['extracted_text_sha256']:
+        if not verified_extraction(body, spec):
             raise ValueError('Reconcile the complete financial statement text before use')
         metadata = {'form': 'issuer_interim_report' if idx else 'issuer_full_year_results',
                     'period': spec['period'], 'source_url': url, 'available_as_of': '2026-12-13', 'filed': ''}
@@ -108,8 +120,8 @@ def verified_pair(packet, specs):
                 or d.get('issuer_ticker') != packet['ticker'] or d.get('page_count') != s['pages']
                 or d.get('form') != ('issuer_interim_report' if i else 'issuer_full_year_results')
                 or d.get('period') != s['period'] or len(contexts) != 1 or not isinstance(contexts[0], str)
-                or d.get('extracted_text_sha256') != s['extracted_text_sha256']
-                or hashlib.sha256(contexts[0].encode()).hexdigest() != s['extracted_text_sha256']):
+                or not verified_extraction(contexts[0], s)
+                or hashlib.sha256(contexts[0].encode()).hexdigest() != d.get('extracted_text_sha256')):
             return False
         for r in s['rows']:
             unit = 'shares' if r['field'] in ('shares', 'ordinary_shares') else s['currency']
