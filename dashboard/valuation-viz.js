@@ -135,6 +135,8 @@
       corporate_action_history_invalid:'The corporate-action source needs reconciliation.',
       source_share_basis_unverified:'The source share basis needs verification.',
       pre_listing_share_basis_unverified:'Pre-listing shares need reconciliation with the listed security.',
+      share_history_anchor_missing:'The source period for the share count is missing. Verify it before checking listing history.',
+      issuer_succession_unreconciled:'Reconcile the successor security and its outside claims before using the new price.',
       share_basis_date_outside_verified_history:'Split history does not yet cover every model input.',
       completed_session_quote_missing:'The latest completed market close is being refreshed.',
       market_sync_expiry_unverified:'Price freshness is being verified.',
@@ -351,11 +353,32 @@
   }
 
   function renderEconomicDiagnostics(t, helpers) {
+    const timing = t.shared_forecast?.timing_review;
+    if (timing && t.shared_forecast.model_basis === 'legacy_issuer_cashflow_forecast' &&
+        Number.isInteger(timing.source_year) && Number.isInteger(timing.scheduled_year)) {
+      return `<div class="card"><h3>Check the sale date</h3>
+        <p>The exit multiple is labeled for year ${timing.source_year}. The cash schedule applies it in year ${timing.scheduled_year}.
+        Confirm the intended sale year and the growth assumed through that date.</p></div>`;
+    }
+    const screen = t.shared_forecast?.screen_expectations;
+    if (screen && t.shared_forecast.status === 'available' && displayReturn(t).pct != null &&
+        ['solved', 'below_range', 'above_range'].includes(screen.status)) {
+      const inputs = [screen.exit_multiple, screen.base_pct, screen.three_turns_lower_pv_change_pct,
+        screen.status === 'solved' ? screen.implied_pct : screen.status === 'below_range' ? screen.minimum_pct : screen.maximum_pct];
+      if (!inputs.every(Number.isFinite)) return '';
+      const fmt = n => Number(n).toFixed(2);
+      const implied = screen.status === 'solved' ? fmt(screen.implied_pct)+'%' :
+        screen.status === 'below_range' ? 'below '+fmt(screen.minimum_pct)+'%' : 'above '+fmt(screen.maximum_pct)+'%';
+      return `<div class="card"><h3>Screening assumptions</h3>
+        <p>At a ${fmt(screen.exit_multiple)}× exit multiple, the price implies annual cash growth of <strong>${implied}</strong>. The screen assumes ${fmt(screen.base_pct)}%.</p>
+        <p class="tier-sub">Reducing the exit multiple to ${fmt(screen.exit_multiple-3)}× changes present value by ${fmt(screen.three_turns_lower_pv_change_pct)}% with other assumptions fixed. These are mechanical sensitivities.</p></div>`;
+    }
     const d = t.shared_forecast?.economic_diagnostics;
     if (!d || t.shared_forecast?.economic_review_status !== 'passed') return '';
     const esc = helpers.escapeHtml;
     const number = (v) => v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(2);
-    const pricing = displayReturn(t).pct == null ? {} : d.pricing || {};
+    const current = t.shared_forecast.status === 'available' && displayReturn(t).pct != null;
+    const pricing = current ? d.pricing || {} : {};
     const base = pricing.cases?.base || {};
     const bridge = base.flat_cash_return_pct == null ? '' : `<table class="workbench-table"><tbody>
       <tr><th>Flat cash, unchanged valuation</th><td>${number(base.flat_cash_return_pct)}%</td></tr>
@@ -373,8 +396,10 @@
     const commitments = (d.forecast_commitments || []).map(x => `<tr><td>${esc(x.observation_field)}</td><td>${esc(x.period)}</td><td>${number(x.values?.low)} / ${number(x.values?.base)} / ${number(x.values?.high)} ${esc(x.unit)}</td></tr>`).join('');
     const allocations = (d.annual_bridges || []).map(x => { const b=x.cases?.base||{}; return `<tr><td>${esc(x.component_id)} · ${Number(x.year)}</td>${['cash_generation','maintenance','organic_growth','acquisitions','sbc_funding','distributions','retained_cash'].map(k=>`<td>${number(b[k] == null ? null : b[k]/1e6)}</td>`).join('')}</tr>`; }).join('');
     return `<div class="card" data-economic-review="passed"><h3>Economic assumptions and return drivers</h3>
-      <p>Cash sources, capital allocation and liquidity reconcile across ${Number(d.bridges_reconciled || 0)} annual component bridges. Independent economic review passed; forecasts remain uncertain.</p>
+      <p>${current ? 'Independent economic review passed. Forecasts remain uncertain.' : '<strong>Historical review only.</strong> The current return is withheld until the model and price checks pass.'}
+      Cash sources, capital allocation and liquidity reconcile across ${Number(d.bridges_reconciled || 0)} annual component bridges.</p>
       ${bridge}${expectations}${outcomes}
+      ${(d.realization || []).filter(r => r.cases?.base).map(r => `<p class="tier-sub"><strong>${esc(r.component)} · Base case</strong> ${number(r.cases.base.after_holding_pct)}% of present value comes after year ${Number(r.holding)}. This includes ${number(r.cases.base.intervening_pct)}% in the intervening years and ${number(r.cases.base.mature_pct)}% from the perpetuity beyond year ${Number(r.maturity)}.</p>`).join('')}
       ${failures ? `<details><summary>Financing failure paths</summary><p class="tier-sub">Amounts in ${esc(d.currency)}.</p><ul>${failures}</ul></details>` : ''}
       ${allocations ? `<details><summary>Annual cash allocation</summary><p class="tier-sub">Base case, millions of ${esc(d.currency)}. Compensation funding includes only amounts not already deducted from cash generation.</p><div style="overflow-x:auto"><table class="workbench-table"><thead><tr><th>Year</th><th>Cash generated</th><th>Maintenance</th><th>Organic growth</th><th>Acquisitions</th><th>Compensation</th><th>Distributions</th><th>Retained</th></tr></thead><tbody>${allocations}</tbody></table></div></details>` : ''}
       ${tests ? `<details><summary>Structural alternatives</summary><table class="workbench-table"><thead><tr><th>Alternative</th><th>Base value per share</th><th>Cases with equity loss from financing failure</th></tr></thead><tbody>${tests}</tbody></table></details>` : ''}
@@ -849,7 +874,7 @@
     const ready = d.calculation_status === 'available' && d.research_return_available === true
       && ret.source === 'shared_valuation_forecast' && Number.isFinite(ret.pct) && Number.isFinite(d.value_per_share?.base);
     const quote = /^(completed_session_quote_missing|market_sync_expiry_unverified|quote_expired)$/;
-    const basis = /identity|share_basis|listing|split_|corporate_action|diluted_share|currency/;
+    const basis = /identity|issuer_succession|share_basis|share_history_anchor|listing|split_|corporate_action|diluted_share|currency/;
     const filing = /new_financial_report|financial_inputs_expired|newer_balance_sheet|new_earnings|disclosure|report_discovery/;
     const key = ready ? 'ready'
       : d.calculation_status === 'identity_gap' || issues.some(v=>basis.test(v)) ? 'basis'

@@ -14,7 +14,10 @@ def reporting_period(text, as_of):
     months.update({name.lower(): i for i, name in enumerate(calendar.month_abbr) if name})
     months['sept'] = 9
     names = '|'.join(sorted(months, key=len, reverse=True))
-    pattern = (r'\b(?:quarter|(?:three|six|nine|twelve|3|6|9|12)\s+months|(?:fiscal\s+)?year)'
+    # Retail fiscal quarters may span 12, 13 or 14 weeks. Require the
+    # completed period heading, never the press release or event date.
+    pattern = (r'\b(?:quarter|(?:three|six|nine|twelve|3|6|9|12)\s+months|(?:fiscal\s+)?year'
+               r'|(?:twelve|thirteen|fourteen|12|13|14|52|53)[ -]weeks?\)?[,]?)'
                r'\s+ended\s*[:,]?\s*('+names+r')\.?\s+(\d{1,2}),?\s+(20\d{2})\b')
     periods = []
     for month, day, year in re.findall(pattern, ' '.join(text.split()), re.I):
@@ -62,7 +65,7 @@ def primary_document(url, raw, metadata, focus_keywords=()):
     document = document_record(url, encoded, focus_keywords)
     document['content_hash'] = hashlib.sha256(raw).hexdigest()
     document.update(metadata)
-    period = reporting_period(text, metadata['as_of'])
+    period = reporting_period(text, min(metadata['as_of'], metadata.get('filed') or metadata['as_of']))
     if period:
         document['period'] = period
     return document

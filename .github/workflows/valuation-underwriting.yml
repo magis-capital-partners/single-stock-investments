@@ -34,6 +34,7 @@ jobs:
             /_system/config/private_storage.json
             /_system/config/llm_usage_policy.json
             /_system/config/underwriting_policy.json
+            /_system/config/compounder_research.json
             /_system/prompts/valuation_underwriting.md
             /_system/portfolio/registry.json
             /_system/portfolio/classification.json
@@ -56,6 +57,8 @@ jobs:
             /_system/reference/market-data/valuation_related_evidence/
             /_system/reference/market-data/operating_kpis/
             /_system/data/shared_valuation_forecasts.json
+            /_system/data/compounder_cash_vintages.json
+            /_system/data/compounder_quarterly_benchmarks.json
             /_system/data/underwriting_queue.json
             /dashboard/data/core.json
             /dashboard/private-assets.json
@@ -82,7 +85,7 @@ jobs:
             /valuation-underwriting/
       - name: Verify underwriting gates before calling a model
         run: |
-          python -m pytest -q _system/scripts/tests/test_underwriting_pipeline.py _system/scripts/tests/test_underwriting_economics.py
+          python -m pytest -q _system/scripts/tests/test_underwriting_pipeline.py _system/scripts/tests/test_underwriting_economics.py _system/scripts/tests/test_compounder_research.py
       - name: Verify local judgment policy and deterministic assembly
         timeout-minutes: 2
         run: |

@@ -382,12 +382,17 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_on
     if (prior_report or {}).get('form') in ('6-K', '6-K/A'):
         prior_report = None
     symbol = SYMBOLS.get(ticker, ticker)
+    from valuation_issuer_facts import ISSUER_HOSTS, report_pair
     for kind, fn in [('quote', lambda: quote(symbol, as_of)), ('facts', lambda: provider_facts(symbol, as_of))]:
         if financials_only and kind == 'quote':
             continue
         try:
-            if ticker == 'FRMO' and kind == 'facts':
-                report = frmo_report(as_of)
+            if ticker in ISSUER_HOSTS and kind == 'facts':
+                report = report_pair(ticker, as_of, result['attempted_at'])
+                result.update(report)
+            elif ticker in ('FRMO', 'DRR.AX') and kind == 'facts':
+                from valuation_issuer_facts import deterra
+                report = frmo_report(as_of) if ticker == 'FRMO' else deterra(as_of, result['attempted_at'])
                 document = report['primary_documents'][0]
                 for old in prior.get('primary_documents') or []:
                     # A recheck of identical bytes/text does not erase the
@@ -401,12 +406,23 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_on
                 result.update(report)
             else:
                 result[kind] = fn()
+            if kind == 'facts' and (ticker in ISSUER_HOSTS or ticker == 'DRR.AX'):
+                try:
+                    supplemental = fn()
+                except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+                    supplemental = prior.get('facts', [])
+                    result['errors'].append({'collector': 'provider_facts', 'error': str(exc), 'retry': 'next_scheduled_run'})
+                result['facts'].extend(p for p in supplemental if p.get('source_kind') == 'provider_reported')
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
             result['errors'].append({'collector': kind, 'error': f'{type(exc).__name__}: {exc}', 'retry': 'next_scheduled_run'})
-            if ticker == 'FRMO' and kind == 'facts':
+            if ticker in ISSUER_HOSTS and kind == 'facts':
+                result.update(primary_documents=prior.get('primary_documents') or [], latest_report=prior_report,
+                              report_discovery={'status': 'failed', 'checked_at': as_of})
+            if ticker in ('FRMO', 'DRR.AX') and kind == 'facts':
+                from valuation_issuer_facts import DRR_INDEX
                 result['primary_documents'] = prior.get('primary_documents') or []
                 result['latest_report'] = prior.get('latest_report')
-                result['report_discovery'] = {'status': 'failed', 'source_url': 'https://www.frmocorp.com/10ks.html',
+                result['report_discovery'] = {'status': 'failed', 'source_url': DRR_INDEX if ticker == 'DRR.AX' else 'https://www.frmocorp.com/10ks.html',
                                              'checked_at': as_of}
     cik = (entry.get('download') or {}).get('cik')
     if cik and ticker != 'FRMO':
@@ -470,12 +486,19 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_on
                     'error': 'Foreign disclosure needs verified financial tables and an explicit reporting period; reportDate is not a financial epoch',
                     'retry': 'next_scheduled_run'})
                 from underwriting_foreign_financials import collect_foreign_financials
+                from valuation_disclosures import apply_sequence, collect_sequence
                 try:
                     with _PRIMARY_SEC_LOCK:
-                        documents, proof = collect_foreign_financials(submissions, cik, as_of,
-                            lambda source: _PRIMARY_SEC_CLIENT.get_bytes(source, timeout=40))
-                    result['foreign_financial_discovery'] = proof
-                    result['primary_documents'] = documents
+                        def fetch_primary(source):
+                            return _PRIMARY_SEC_CLIENT.get_bytes(source, timeout=40)
+                        sequence = collect_sequence(submissions, cik, as_of, fetch_primary)
+                        if sequence:
+                            apply_sequence(result, sequence)
+                            proof = {'status': sequence['status']}
+                        else:
+                            documents, proof = collect_foreign_financials(submissions, cik, as_of, fetch_primary)
+                            result['foreign_financial_discovery'] = proof
+                            result['primary_documents'] = documents
                     if proof['status'] == 'complete_current_financial_sources':
                         latest = max(documents, key=lambda d: (d['period'], d['filed']))
                         financial_report = {k: latest[k] for k in ('period', 'filed', 'accession', 'form', 'source_url')}

@@ -100,6 +100,11 @@ def requested_instruments(gaps):
         request = re.sub(r'https?://\S+', '', request)
         action = re.search(r'\b(?:retrieve|obtain|provide|include|supply)\b', request, re.I)
         if action:
+            # An explicit request for a note remedy can precede a short
+            # keyword list that only names the revolver's default triggers.
+            if re.search(r'\bsenior[- ]notes?\s+(?:cross[- ]default|cross[- ]acceleration|'
+                         r'acceleration|default|remed(?:y|ies))\b', request[action.end():], re.I):
+                terms.append('senior note')
             for kind in re.findall(r'\b(governing|base|supplemental)\s+indentures?\b',
                                    request[action.end():], re.I):
                 terms.append('indenture' if kind.lower() == 'governing'
@@ -167,7 +172,7 @@ def requested_keywords(gaps, *, history=None):
         note_lists = re.findall(r'\bNotes?\s+('+note_number
             +r'(?:(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'+note_number+r')*)', detail, re.I)
         notes = ['note '+n for group in note_lists for n in re.findall(r'\d{1,2}', group)]
-        section_lists = re.findall(r'\bSections?\s+('+reference
+        section_lists = re.findall(r'(?:\bSections?\s+|§{1,2}\s*)('+reference
             +r'(?:(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'+reference+r')*)', detail, re.I)
         sections = ['section '+n for group in section_lists for n in re.findall(number, group)]
         schedules = ['schedule '+n for n in re.findall(
@@ -281,7 +286,9 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
     # A requested trustee-succession supplement can contain no monetary table.
     # Its explicit self-identification, operative sections and execution text
     # still need to survive intact, rather than becoming disconnected windows.
-    requested_supplement = (prefer_complete and any('indenture' in w for w in focus)
+    requested_supplement = (prefer_complete and (any('indenture' in w for w in focus)
+        or (any(w in focus for w in ('maturities', 'principal repayments', 'contractual obligations'))
+            and re.search(r'\bissuer\b', body[:1500], re.I) and len(re.findall(r'\(signed\)', body, re.I)) >= 2))
         and re.search(r'\bthis\s+(?:[a-z-]+\s+){0,3}supplemental\s+indenture\b', body[:1500], re.I)
         and re.search(r'\bsection\s+\d+\b', body, re.I)
         and re.search(r'\btrustee\b', body, re.I)
@@ -379,6 +386,7 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
                         if following != number), len(body))
             if 40 <= len(body[start:end].split()) and end-start <= 30000:
                 priority_spans.append((start, end))
+    remedy_clauses = []
     for index, (number, start, title) in enumerate(article_headings):
         wanted = (default_requested and re.search(r'\bDEFAULTS?\b', title, re.I)
                   or remedy_requested and re.search(r'\bACCELERATION\b|\bREMEDIES\b', title, re.I))
@@ -387,7 +395,30 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
                         if following != number), len(body))
             if 40 <= len(body[start:end].split()) and end-start <= 30000:
                 priority_spans.append((start, end))
-    for phrase in focus:
+                remedy_clauses.append(body[start:end])
+    # Keep the definitions that qualify the selected legal tests, including
+    # exclusions from Indebtedness. Only search inside this same exhibit.
+    # This adds no collection targets or queries and uses the existing cap.
+    definitions = list(focus)
+    if remedy_clauses and form is None:
+        clauses = ' '.join(remedy_clauses)
+        for term in ('default', 'indebtedness', 'required lenders', 'material subsidiary'):
+            name = r'material subsidiar(?:y|ies)' if term == 'material subsidiary' else term
+            if term not in definitions and re.search(r'\b'+name+r'\b', clauses, re.I):
+                definitions.append(term)
+    def definition_spans(phrase):
+        suffix = r'["”]\s+(?:of a Person\s+)?(?:means|has the meaning)\b'
+        definition = r'["“]\s*'+re.escape(phrase)+r'\s*'+suffix
+        for match in re.finditer(definition, body, re.I):
+            remainder = body[match.end():]
+            stops = [m.start() for pattern in (
+                r'["“][^"“”]{1,120}'+suffix, r'\bSECTION\s+\d+\.\d+\s*\.')
+                if (m := re.search(pattern, remainder, re.I))]
+            end = match.end()+min(stops) if stops else len(body)
+            if end-match.start() <= 15000:
+                yield match.start(), end
+
+    for phrase in definitions:
         section = re.fullmatch(r'section\s+(\d+\.\d+)',phrase)
         if section:
             for index, (number, start) in enumerate(headings):
@@ -408,16 +439,12 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
                 # Contents entries are short lists, not substantive sections.
                 if 40 <= len(passage.split()) and len(passage) <= 30000:
                     priority_spans.append((match.start(),end))
-        definition = r'["“]\s*'+re.escape(phrase)+r'\s*["”]\s+(?:means|has the meaning)\b'
-        for match in re.finditer(definition,body,re.I):
-            remainder = body[match.end():]
-            stops = [m.start() for pattern in (
-                r'["“][^"“”]{1,120}["”]\s+(?:means|has the meaning)\b',
-                r'\bSECTION\s+\d+\.\d+\s*\.')
-                if (m := re.search(pattern,remainder,re.I))]
-            end = match.end()+min(stops) if stops else len(body)
-            if end-match.start() <= 15000:
-                priority_spans.append((match.start(),end))
+        for start, end in definition_spans(phrase):
+            priority_spans.append((start, end))
+            if (remedy_clauses and form is None and phrase == 'indebtedness'
+                    and 'covered litigation' not in definitions
+                    and re.search(r'\bCovered Litigation\b', body[start:end], re.I)):
+                priority_spans.extend(definition_spans('covered litigation'))
     # Note requests likewise need full original disclosures.
     for phrase in focus:
         if not re.fullmatch(r'note \d{1,2}', phrase):
@@ -476,10 +503,14 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
             'content_hash': hashlib.sha256(raw).hexdigest(), 'contexts': contexts, **registration}
 
 
-def registered_listing_ratio(documents, symbol, calendar, as_of):
+def registered_listing_ratio(documents, symbol, calendar, as_of, *, exchange=None):
     """A directly registered share is the quoted share, not an assumed ADR."""
     if not symbol or calendar != 'XNYS':
         return None
+    # XNYS is the US session calendar for both venues in the quote adapter.
+    # A Nasdaq listing needs an independent venue match, never just a US calendar.
+    venues = {None: {'new york stock exchange'}, 'NYQ': {'new york stock exchange', 'nyse'},
+              'NMS': {'nasdaq global select market', 'the nasdaq stock market llc'}}
     try:
         quote_day = date.fromisoformat(as_of)
     except (TypeError, ValueError):
@@ -504,7 +535,7 @@ def registered_listing_ratio(documents, symbol, calendar, as_of):
                               document.get('source_url', ''))
         title = row.get('security_title', '')
         if (not issuer or row.get('issuer_cik') != str(int(issuer[1]))
-                or row.get('exchange', '').casefold() != 'new york stock exchange'
+                or row.get('exchange', '').casefold() not in venues.get(exchange, set())
                 or not re.search(r'\b(?:common|ordinary)\s+(?:shares?|stock)\b', title, re.I)
                 or re.search(r'\b(?:depositary|depository|ADSs?|ADRs?|preferred|preference|warrants?|units?|rights?|represent\w*)\b', title, re.I)):
             return None
@@ -522,7 +553,7 @@ def registered_listing_ratio(documents, symbol, calendar, as_of):
     return None
 
 
-def listing_ratio_from_documents(documents, *, symbol=None, calendar=None, as_of=None):
+def listing_ratio_from_documents(documents, *, symbol=None, calendar=None, as_of=None, exchange=None):
     """Require explicit depositary terms or an exact primary share registration."""
     words = dict(one=1, two=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10)
     number = r'(?:[0-9]+(?:\.[0-9]+)?|one|two|three|four|five|six|seven|eight|nine|ten)'
@@ -545,7 +576,7 @@ def listing_ratio_from_documents(documents, *, symbol=None, calendar=None, as_of
                       'source_as_of': document.get('period') or document.get('filed'), 'locator': matches[0].group(),
                       'document_hash': document['content_hash']}
         break
-    registered = registered_listing_ratio(documents, symbol, calendar, as_of)
+    registered = registered_listing_ratio(documents, symbol, calendar, as_of, exchange=exchange)
     if registered and depositary:
         require(registered['ordinary_shares_per_listing_share'] == depositary['ordinary_shares_per_listing_share'],
                 'depositary_share_ratio_sources_disagree')
@@ -590,6 +621,9 @@ def source_fingerprint(root, ticker):
                                                  'status':cached.get('status','ready')}
     if source.get('latest_disclosure'):
         payload['latest_disclosure'] = source['latest_disclosure']
+    if source.get('disclosure_classification'):
+        payload['classified_exhibits'] = [d['content_hash'] for d in source.get('primary_documents') or []
+                                          if d.get('document_kind') == 'verified_foreign_exhibit']
     return semantic_json_sha256(payload,
                                volatile_keys={'retrieved_at', 'fetched_at', 'updated_at', 'generated_at', 'last_collected', 'attempted_at', 'checked_at'})
 
@@ -747,6 +781,10 @@ def prepare_packet(root: Path, ticker: str, as_of: str, *, collect=True, client=
     if focus_keywords and documents:
         from valuation_earnings import primary_document
         for index, document in enumerate(documents):
+            if document.get('coverage') == 'complete_issuer_statement':
+                continue
+            if document.get('document_kind') == 'verified_foreign_exhibit':
+                continue  # Rechecked with the exact submission sequence below.
             if complete_issuer_annual(document, ticker, as_of) or (
                     document.get('document_kind') == 'foreign_financial_attachment'
                     and document.get('coverage') == 'complete_requested_primary_document'
@@ -780,6 +818,18 @@ def prepare_packet(root: Path, ticker: str, as_of: str, *, collect=True, client=
                 and recent['filingDate'][i] <= as_of), None)
             foreign_eligible = annual_form in ('20-F', '40-F', '20-F/A', '40-F/A')
             foreign_attempted, foreign_embedded = False, False
+            if foreign_eligible and (data.get('disclosure_classification') or {}).get('status') == 'verified_interim':
+                from valuation_disclosures import collect_sequence
+                try:
+                    verified = collect_sequence(submission, cik, as_of, lambda url: client.get_bytes(url, timeout=40))
+                    cached_exhibits = [d for d in documents if d.get('document_kind') == 'verified_foreign_exhibit']
+                    require(verified and verified['report'] == data.get('latest_report')
+                            and [{k: v for k,v in d.items() if k != 'as_of'} for d in verified['documents']]
+                            == [{k: v for k,v in d.items() if k != 'as_of'} for d in cached_exhibits],
+                            'Recollect changed financial exhibits before review')
+                    foreign_embedded = True
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    errors.append({'source': 'unverified_foreign_report', 'detail': str(exc)[:500]})
             def collect_foreign_sourcegraph():
                 nonlocal foreign_proof
                 from underwriting_foreign_financials import collect_foreign_financials
@@ -835,6 +885,8 @@ def prepare_packet(root: Path, ticker: str, as_of: str, *, collect=True, client=
                 if len(attempted) >= 2:
                     break
                 attempted.add(form)  # A failed current report cannot become an older report.
+                if form == '6-K' and foreign_embedded:
+                    continue  # A separate annual source and listing proof are still mandatory.
                 if foreign_attempted and form in ('6-K', '20-F', '40-F'):
                     continue  # The same bounded source graph already handled these covers.
                 filename = recent['primaryDocument'][i]
@@ -855,6 +907,11 @@ def prepare_packet(root: Path, ticker: str, as_of: str, *, collect=True, client=
                         document['reported_event_date'] = event_date
                         foreign_embedded = True
                     document.update(form=form, filed=recent['filingDate'][i], period=period)
+                    if ticker == 'BRK.B' and form == '10-Q' and quote['symbol'] == 'BRK-B':
+                        from valuation_issuer_facts import berkshire_equivalents
+                        share = berkshire_equivalents(url, form, period, document['filed'], text_of(primary_text(raw)))
+                        if share and any(share['locator'].split(', ', 1)[1] in c for c in document['contexts']):
+                            observations.append(_observation(_share_observation(share, market, quote)))
                     if ticker == 'V' and form == '10-K':
                         from underwriting_inline_shares import converted_class_a_observation
                         eps = document_record(url, raw, ('note 16',), form=form)
@@ -901,6 +958,7 @@ def prepare_packet(root: Path, ticker: str, as_of: str, *, collect=True, client=
             errors.append({'source': 'sec_submissions', 'error': type(exc).__name__})
     foreign_us_listing = '.' not in quote['symbol'] and any(d.get('form') in ('20-F', '6-K') for d in documents+observations)
     extracted_ratio = (listing_ratio_from_documents(documents, symbol=quote['symbol'], calendar=quote.get('calendar'),
+                                                   exchange=quote.get('exchange'),
                                                    as_of=quote['as_of'])
                        if foreign_us_listing or listing_ratio else None)
     if listing_ratio and extracted_ratio:
@@ -960,6 +1018,7 @@ def prepare_packet(root: Path, ticker: str, as_of: str, *, collect=True, client=
 
 def complete_issuer_annual(document, ticker, as_of):
     """A registered issuer adapter's complete report, never a derived KPI row."""
+    from valuation_issuer_facts import DRR_HASH, DRR_URL
     match = re.fullmatch(r'https://www\.frmocorp\.com/_content/10k/FRMO_Annual_Report_(20\d{2})\.pdf',
                          str(document.get('source_url') or ''))
     period = f'{match[1]}-05-31' if match else ''
@@ -974,6 +1033,16 @@ def complete_issuer_annual(document, ticker, as_of):
             or not 1 <= pages <= 200 or len(contexts[0]) > 350000):
         return False
     text = contexts[0]
+    if ticker == 'DRR.AX':
+        return (document.get('issuer_ticker') == ticker and document.get('source_url') == DRR_URL
+                and document.get('form') == document.get('source_kind') == 'issuer_annual_report'
+                and document.get('coverage') == 'complete_issuer_annual_report'
+                and document.get('period') == '2026-06-30' and '2026-12-13' <= available <= as_of
+                and document.get('content_hash') == DRR_HASH and pages == 57
+                and hashlib.sha256(text.encode()).hexdigest() == document.get('extracted_text_sha256')
+                and re.findall(r'(?m)^PDF page (\d+):', text) == [str(i) for i in range(1, pages+1)]
+                and all(term in text for term in ('Consolidated Statement of Cash Flows',
+                    'Net Profit After Tax 164,208', 'Diluted number of shares outstanding 530,194,201')))
     return bool(ticker == 'FRMO' and match and document.get('issuer_ticker') == ticker
                 and document.get('form') == document.get('source_kind') == 'issuer_annual_report'
                 and document.get('coverage') == 'complete_issuer_annual_report'
@@ -989,6 +1058,13 @@ def complete_issuer_annual(document, ticker, as_of):
 def evidence_readiness(packet, *, require_documents=False):
     """Facts/documents readiness is checked before admitting any judgment call."""
     gaps = []
+    from valuation_issuer_facts import ISSUER_HOSTS, verified_pair
+    if packet.get('ticker') == 'DRR.AX':
+        require_documents = True
+    if packet.get('ticker') in ISSUER_HOSTS:
+        specs = read(Path(__file__).with_name('valuation_issuer_reports.json'))[packet['ticker']]
+        if not verified_pair(packet, specs):
+            gaps.append({'code':'issuer_statement_pair_unverified', 'detail':'Recheck the full annual and interim sources.'})
     from underwriting_related_evidence import validate_related_identity
     try:
         validate_related_identity(packet)

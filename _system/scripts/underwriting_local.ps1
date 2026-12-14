@@ -53,7 +53,7 @@ if ($newSource) {
     if ($dirty) { throw 'The owned source has edits; preserve them before updating it.' }
 }
 $patterns = @('/_system/scripts/', '/_system/config/private_storage.json', '/_system/config/llm_usage_policy.json', '/_system/config/underwriting_policy.json',
-        '/_system/prompts/valuation_underwriting.md', '/_system/portfolio/registry.json',
+        '/_system/config/compounder_research.json', '/_system/prompts/valuation_underwriting.md', '/_system/portfolio/registry.json',
         '/_system/portfolio/classification.json', '/_system/portfolio/valuation_universe_policy.json',
         '/_system/portfolio/paper/', '/_system/portfolio/*_target_weights.json',
         '/_system/reference/valuation_followups.json', '/*/research/valuation_workbench.json',

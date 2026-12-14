@@ -134,7 +134,7 @@ def _transaction_item(text, number, title):
     return text[start:start+following.start()] if following else text[start:]
 
 
-def completed_transaction_cash_observations(parent, target):
+def completed_transaction_cash_observations(parent, target, *, reported_period=False):
     """Bind only reported paid cash consideration in a complete executed 8-K.
 
     This is a cumulative transaction flow reported by the filing date, not a
@@ -207,7 +207,13 @@ def completed_transaction_cash_observations(parent, target):
             as_of = date.fromisoformat(parent['as_of'])
         except (ValueError, KeyError, TypeError):
             continue
-        if not baseline < event <= filed <= as_of:
+        if not event <= filed <= as_of:
+            continue
+        if reported_period:
+            from valuation_acv import closing_quarter
+            if not closing_quarter(parent) or not event <= filed <= baseline:
+                continue
+        elif event <= baseline:
             continue
         token = paid[2]+(paid[3] or '')
         amount = Decimal(token.replace(',', ''))
@@ -286,7 +292,7 @@ def merge_related_packet(parent, target):
 
 
 
-def _require_requested_transaction_cash(packet, gaps):
+def _require_requested_transaction_cash(packet, gaps, *, reconciled=None):
     """An explicit missing-payment request must improve before another call."""
     if not any(g.get('code') == 'unbound_post_baseline_acquisition_cash_payment' for g in gaps):
         return packet
@@ -294,6 +300,14 @@ def _require_requested_transaction_cash(packet, gaps):
     bound = [o for o in packet.get('observations') or [] if o.get('field') == _TRANSACTION_PAYMENT_FIELD
              and o.get('payer_ticker') == packet.get('ticker') and o.get('source_kind') == 'primary'
              and documents.get(o.get('source_url'),{}).get('content_hash') == o.get('document_hash')]
+    if reconciled:
+        from valuation_acv import closing_quarter
+        historical = reconciled['reported_payment']
+        require(closing_quarter(packet) and not bound and historical['payer_ticker'] == packet['ticker']
+                and historical['document_hash'] == documents[historical['source_url']]['content_hash']
+                and packet['related_issuers']['ACVA']['reported_transaction'] == reconciled,
+                'Historical merger payment must be reconciled once in the first consolidated period')
+        return packet
     if not bound:
         packet.setdefault('collection_errors', []).append({
             'source':'requested_primary_disclosure', 'source_url':'',
@@ -711,7 +725,13 @@ def augment_requested_targets(root, packet, gaps, as_of, client=None):
                 and re.search(r'\b'+re.escape(tokens[0])+r'\b',requested) and identity.get('ticker') != packet['ticker']
                 and acquisition_mentioned(packet,identity['title'])):
             candidates.append(identity)
-    if not candidates:
+    from valuation_acv import closing_quarter, current_target, reconciliation
+    consolidated_acv = closing_quarter(packet) and any(
+        g.get('code') == 'unbound_post_baseline_acquisition_cash_payment' for g in gaps)
+    if consolidated_acv:
+        require(not candidates, 'Reconcile competing acquisition identities')
+        candidates = [current_target(packet, client, source_budget().owner_profile('900075'), parent_cik, identities)]
+    elif not candidates:
         retained = _retained_target_labels(root,packet,as_of)
         historical = _historical_target_label_candidates(root,packet,as_of) if not retained else {}
         candidates = discover_historical_targets(packet, requested, as_of, client, parent_cik,
@@ -721,6 +741,7 @@ def augment_requested_targets(root, packet, gaps, as_of, client=None):
     for identity in candidates:
         unique.setdefault(str(int(identity['cik_str'])), identity)
     candidates = list(unique.values())
+    reconciled = None
     for identity in candidates[:2]:
         mode = related_fact_source(root,packet['ticker'],identity['cik_str'])
         options = {'fact_source':mode} if mode != 'companyfacts' else {}
@@ -731,7 +752,12 @@ def augment_requested_targets(root, packet, gaps, as_of, client=None):
         if identity.get('identity_discovery'):
             target['identity_discovery'] = identity['identity_discovery']
             target['packet_hash'] = digest({k:v for k,v in target.items() if k != 'packet_hash'})
+        if consolidated_acv:
+            reconciled = reconciliation(packet, target)
         packet = merge_related_packet(packet,target)
+        if reconciled:
+            packet['related_issuers']['ACVA']['reported_transaction'] = reconciled
+            packet['evidence_hash'] = digest({'combined': packet['evidence_hash'], 'reported_transaction': reconciled})
         if any(source_budget().snapshot()['counts']):
             packet['primary_reference_usage'] = source_budget().snapshot()
         path = root/'_system/reference/market-data/valuation_related_evidence'/(target['ticker']+'.json')
@@ -743,7 +769,7 @@ def augment_requested_targets(root, packet, gaps, as_of, client=None):
         write(path,data)
         packet['input_fingerprint'] = source_fingerprint(root,packet['ticker'])
         packet['packet_hash'] = digest({k:v for k,v in packet.items() if k != 'packet_hash'})
-    return _require_requested_transaction_cash(packet, gaps)
+    return _require_requested_transaction_cash(packet, gaps, reconciled=reconciled)
 
 
 @bounded_sources

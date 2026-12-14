@@ -71,10 +71,13 @@ def input_fingerprint(root, ticker):
 
 
 def processing_version(root):
-    paths = [CALL_POLICY, POLICY, Path('_system/prompts/valuation_underwriting.md')]
+    paths = [CALL_POLICY, POLICY, Path('_system/prompts/valuation_underwriting.md'),
+             Path('_system/config/compounder_research.json'), Path('_system/scripts/underwriting_research.py')]
     paths += [Path('_system/scripts')/name for name in ('underwriting_pipeline.py', 'underwriting_contract.py',
                                                       'underwriting_evidence.py', 'underwriting_primary_references.py', 'underwriting_foreign_financials.py', 'underwriting_related_evidence.py', 'underwriting_filing_facts.py', 'underwriting_source_profiles.py','underwriting_primary_packages.py','underwriting_token_transport.py', 'underwriting_economics.py', 'underwriting_revisions.py', 'underwriting_transport.py', 'underwriting_compact_transport.py', 'underwriting_marker_transport.py', 'underwriting_dictionary_transport.py', 'underwriting_array_transport.py', 'underwriting_front_array_transport.py', 'underwriting_literal_key_transport.py', 'underwriting_derived_key_transport.py', 'underwriting_completion_authority.py', 'llm_call_gate.py', 'underwriting_updates.py', 'underwriting_codex.py',
-                                                      'valuation_market_sync.py', 'valuation_earnings.py', 'autonomous_compounders.py',
+                                                      'valuation_market_sync.py', 'valuation_earnings.py', 'valuation_disclosures.py',
+                                                      'valuation_disclosures.json', 'valuation_issuer_facts.py',
+                                                      'valuation_issuer_reports.json', 'valuation_acv.py', 'autonomous_compounders.py',
                                                       'refresh_shared_forecasts.py', 'private_dashboard_assets.py')]
     return digest({str(p): (root/p).read_text(encoding='utf-8') if (root/p).is_file() else None for p in paths})
 
@@ -94,7 +97,8 @@ def receipt_status(root, ticker, audit, as_of):
         return 'new_economic_evidence'
     if (value.get('underwriting') or {}).get('review_due', '') < as_of:
         return 'review_due'
-    newest = ((audit.get('market_sync') or {}).get('latest_report') or {}).get('filed')
+    report = (audit.get('market_sync') or {}).get('latest_report') or {}
+    newest = report.get('filed') or report.get('available_as_of')
     if newest and newest > receipt.get('as_of', ''):
         return 'new_primary_report'
     return 'reviewed'
@@ -105,6 +109,10 @@ def build_queue(root=ROOT, as_of=None, states=None):
     ensure_registered_coverage(root)
     from refresh_shared_forecasts import universe
     as_of, states = as_of or today(), states or {}
+    prior = {r['ticker']: r for r in read(root/QUEUE).get('companies', [])}
+    focus = read(root/'_system/config/compounder_research.json')
+    quality = set(read(root/'_system/reference/core_compounders.json').get('tickers', []))
+    order = focus.get('priority', [])
     universe_rows = universe(root)
     require(universe_rows, 'Restore authorized coverage inputs before building the underwriting queue')
     companies = read(root/'_system/data/shared_valuation_forecasts.json').get('companies') or {}
@@ -115,6 +123,11 @@ def build_queue(root=ROOT, as_of=None, states=None):
     for ticker, source in universe_rows.items():
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,30}', ticker), 'Unsafe coverage ticker')
         audit, state = companies.get(ticker) or {}, states.get(ticker) or {}
+        # A standalone queue rebuild or sparse author checkout may lack the
+        # reviewer's private state. Never erase outstanding objections then.
+        previous = prior.get(ticker, {})
+        if (previous.get('last_attempt') or '') > (state.get('last_attempt') or ''):
+            state = {**previous, 'gaps': previous.get('underwriting_gaps', [])}
         status = receipt_status(root, ticker, audit, as_of)
         if (status != 'reviewed' and state.get('status') == 'approved_for_build'
                 and state.get('processing_version') == version
@@ -125,7 +138,13 @@ def build_queue(root=ROOT, as_of=None, states=None):
         if (status != 'reviewed' and (state.get('retry_after') or '') > as_of
                 and state.get('processing_version') == version and state.get('input_fingerprint') == input_fingerprint(root, ticker)):
             status = 'automatic_retry_pending'
-        rank = (str(state.get('last_attempt') or ''), pilot.index(ticker) if ticker in pilot else 100,
+        tier = (source.get('valuation_tier') or {}).get('tier') or 3
+        # Complete the first pass in research order, then rotate retries
+        # by oldest attempt. Keep the ordinary tier and role limits intact.
+        attempted = str(state.get('last_attempt') or '')
+        cycle = attempted if attempted[:10] >= (focus.get('as_of') or '9999') else ''
+        rank = (0 if ticker in quality else tier, cycle, order.index(ticker) if ticker in order else len(order),
+                attempted, pilot.index(ticker) if ticker in pilot else 100,
                 0 if any(c in codes for c in ('new_financial_report_after_model', 'newer_balance_sheet_inputs_available')) else 1,
                 0 if audit.get('model_basis') == 'automatic_operating_first_pass' else 1, ticker)
         rows.append({'ticker': ticker, 'company': source.get('company'), 'status': status,
@@ -157,9 +176,22 @@ def stage_model(root, stage):
             'reasoning_effort': config.get('reasoning_effort'), 'provider': config.get('provider') or 'cursor'}
 
 
+def stage_instructions(root, ticker):
+    from underwriting_research import brief
+    instructions = (root/'_system/prompts/valuation_underwriting.md').read_text(encoding='utf-8')
+    research = brief(root, ticker)
+    if research:
+        instructions += ('\nIssuer research questions. Challenge these hypotheses using only verified packet evidence. '
+                         'No proposed number or method is approved. Explain departures, identify the largest '
+                         'cash drivers and record measurable forecast commitments. Separate the holding period, '
+                         'explicit projection and any subsequent growth years when assessing runway.\n'
+                         + '\n'.join(research[k] for k in ('question', 'method', 'joint_stress', 'check')))
+    return instructions
+
+
 def stage_hash(root, stage, payload):
     model = stage_model(root, stage)
-    runbook = (root/'_system/prompts/valuation_underwriting.md').read_text(encoding='utf-8')
+    runbook = stage_instructions(root, (payload.get('packet') or {}).get('ticker'))
     return digest({'stage': stage, 'model': model, 'payload': payload, 'instructions_hash': digest(runbook)})
 
 
@@ -179,6 +211,23 @@ def validate_owner_task(root, ticker, stage, payload):
                 'The owner reassessment requires its preserved exact instruction')
 
 
+def refresh_feedback(root, ticker, packet, baseline, feedback):
+    """Keep the dated annex instruction on a new post-close author pass only."""
+    from valuation_acv import closing_quarter
+    if (ticker != 'CPRT' or not baseline or not closing_quarter(packet)
+            or not ((packet.get('related_issuers') or {}).get('ACVA') or {}).get('reported_transaction')
+            or 'owner_direction' in (feedback or {})):
+        return feedback
+    request = (read(root/POLICY).get('owner_task_requests') or {}).get(ticker)
+    if not request:
+        return feedback
+    result = {**(feedback or {}), 'owner_direction': {
+        'id': request['id'], 'verbatim': request['instruction'], 'scope': 'CPRT only',
+        'subject': 'Prior missing annex materiality only. Reassess all surviving obligations using the new quarter.'}}
+    validate_owner_task(root, ticker, 'author', {'revision_feedback': result})
+    return result
+
+
 def call_stage(root, work, ticker, stage, payload, state, *, launch=True, execute=None):
     require(stage in ('author', 'challenger'), 'Only local judgment sessions may use model calls')
     validate_owner_task(root, ticker, stage, payload)
@@ -191,7 +240,7 @@ def call_stage(root, work, ticker, stage, payload, state, *, launch=True, execut
     policies = read(root/CALL_POLICY)
     model = resolve_model(policies, consumer, reason='company_underwriting')
     effort = stage_model(root, stage)['reasoning_effort']
-    runbook = (root/'_system/prompts/valuation_underwriting.md').read_text(encoding='utf-8')
+    runbook = stage_instructions(root, ticker)
     base_hash = stage_hash(root, stage, payload)
     cache = work/'cache'/ticker/base_hash
     output, receipt_path = cache/'output.json', cache/'receipt.json'
@@ -481,7 +530,7 @@ def unresolved_findings(feedback):
 def load_progress(root, work, ticker, packet):
     """Resume sealed work, including paid receipts from before checkpoints existed."""
     scope = digest({'packet_hash': packet['packet_hash'],
-                    'instructions': (root/'_system/prompts/valuation_underwriting.md').read_text(encoding='utf-8'),
+                    'instructions': stage_instructions(root, ticker),
                     'compiler': digest({name: (root/'_system/scripts'/name).read_text(encoding='utf-8')
                                         if (root/'_system/scripts'/name).is_file() else None
                                         for name in ('underwriting_contract.py', 'underwriting_economics.py')}),
@@ -709,6 +758,7 @@ def run_company(root, work, ticker, as_of, state, vault, *, prepare=prepare_pack
     feedback = progress.get('feedback')
     from underwriting_updates import approved_baseline
     baseline = approved_baseline(root, ticker, vault, packet) if phase != 'build' else None
+    feedback = refresh_feedback(root, ticker, packet, baseline, feedback)
     def checkpoint():
         state['unresolved_findings'] = unresolved_findings(progress.get('feedback'))
         write(work/'progress'/(ticker+'.json'), progress)

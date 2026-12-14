@@ -108,6 +108,7 @@ def requested_amending_agreements(keywords):
 def request_kinds(keywords):
     text = ' '.join(keywords).lower()
     return (bool(requested_amending_agreements(keywords)
+                 or 'senior note' in keywords
                  or dated_instrument_labels(keywords)
                  or any(re.fullmatch(r'(?:19|20)\d{2}', str(term)) for term in keywords)
                  or re.search(r'credit|loan|amendment|covenant|maturit|refinanc|borrow|debt|financ|indenture', text)),
@@ -138,7 +139,7 @@ def linked_references(raw, parent_url, cik, keywords):
     source = raw.decode('utf-8', errors='replace')
     lower = source.lower()
     instrument_labels = dated_instrument_labels(keywords)
-    indentures_requested = bool(instrument_labels
+    indentures_requested = bool(instrument_labels or 'senior note' in keywords
                                 or any(re.fullmatch(r'(?:19|20)\d{2}', str(term)) for term in keywords)
                                 or re.search(r'indenture|bond|maturit|notes due', ' '.join(keywords), re.I))
     result = {}
