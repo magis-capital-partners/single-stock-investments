@@ -1073,6 +1073,12 @@
       }
       markCurrentFund();
       const offset = append ? String(next) : '0';
+      let cachedAt = !reviewing() && workspace?.archive_cached_at;
+      async function page(args) {
+        const result = await api(args);
+        if (result.archive_cached_at && (!cachedAt || result.archive_cached_at < cachedAt)) cachedAt = result.archive_cached_at;
+        return result;
+      }
 
       try {
         if (reviewing()) {
@@ -1101,12 +1107,12 @@
           );
           next = data.next_offset;
         } else if (state.view === 'ticker') {
-          const data = await api({ action: 'ticker', ...scopeArgs() });
+          const data = await page({ action: 'ticker', ...scopeArgs() });
           if (ticket !== sequence || disposed) return;
           reading.innerHTML = data.ticker ? companyHtml(data) : companyOverviewHtml(data);
           next = null;
         } else if (state.view === 'ideas') {
-          const data = await api({ action: 'ideas', ...scopeArgs(), ...(state.fund ? { fund: state.fund } : {}), offset });
+          const data = await page({ action: 'ideas', ...scopeArgs(), ...(state.fund ? { fund: state.fund } : {}), offset });
           if (ticket !== sequence || disposed) return;
           if (!append) {
             const fund = state.fund && workspace?.funds.find(f => f.id === state.fund);
@@ -1127,7 +1133,7 @@
         } else if (state.fund) {
           const explicit = Boolean(state.letter);
           const allQuarters = String(currentPeriod()).toUpperCase() === 'ALL';
-          const data = await api(explicit
+          const data = await page(explicit
             ? { action: 'letters', fund: state.fund, letter: state.letter }
             : { action: 'letters', ...scopeArgs(), fund: state.fund, offset, limit: '5' });
           if (ticket !== sequence || disposed) return;
@@ -1202,7 +1208,7 @@
             }).catch(() => {});
           }
         } else {
-          const data = await api({ action: 'letters', ...scopeArgs(), offset, limit: '12' });
+          const data = await page({ action: 'letters', ...scopeArgs(), offset, limit: '12' });
           if (ticket !== sequence || disposed) return;
           if (!append) {
             const totals = workspace?.totals;
@@ -1219,6 +1225,17 @@
           reading.querySelector('[data-items]').insertAdjacentHTML('beforeend', data.letters.map(letterCardHtml).join('')
             || (append ? '' : `<div class="fl-empty"><h2>${workspace?.periods?.length ? 'No matching letters' : 'The archive is being prepared'}</h2>${workspace?.periods?.length ? emptyMessage(workspace?.emptied_by, 'letters') : '<p>Letters will appear here after their summaries have completed verification.</p>'}</div>`));
           next = data.next_offset;
+        }
+        if (cachedAt && !reviewing()) {
+          let notice = reading.querySelector('[data-archive-snapshot]');
+          if (!notice) {
+            notice = document.createElement('p');
+            notice.className = 'fl-notice';
+            notice.dataset.archiveSnapshot = cachedAt;
+            reading.prepend(notice);
+          }
+          if (cachedAt < notice.dataset.archiveSnapshot) notice.dataset.archiveSnapshot = cachedAt;
+          notice.textContent = 'Cached archive · ' + new Date(notice.dataset.archiveSnapshot).toLocaleString();
         }
         pages++;
         moreButton();

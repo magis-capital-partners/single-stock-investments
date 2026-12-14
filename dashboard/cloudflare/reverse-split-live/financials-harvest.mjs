@@ -14,6 +14,7 @@ import {etDay} from './core.mjs';
 import {seedPreparedNeeds} from './financial-preparation.mjs';
 import {WATCHLIST} from './split-history.mjs';
 import {loadFilingDocuments} from './filing-documents.mjs';
+import {financialBudget,quotaError} from './d1-usage.mjs';
 const now=()=>new Date().toISOString(),bytes=v=>new TextEncoder().encode(JSON.stringify(v));
 const PARSER_HASH=hash(Buffer.concat(['fundamental_filing.py','filing-documents.mjs'].map(n=>readFileSync(new URL('./'+n,import.meta.url)))));
 const coverageCard=p=>({cik:p.cik,ticker:p.ticker,company:p.company,observed_at:p.observed_at,version:p.version,status:p.coverage.status,period:p.coverage.period,age_days:p.coverage.age_days,score:p.policy_financials.score,available_score:p.coverage.available_score,signal_count:p.coverage.signal_count,verified_inputs:p.coverage.verified_inputs,required_inputs:p.coverage.required_inputs,collection_status:p.collection.status,pending_documents:p.collection.remaining_documents,conflicts:p.coverage.conflicts.length});
@@ -174,7 +175,25 @@ export async function publishFinancialCoverage(env,queue){
   const pages=[];for(let i=0;i<cards.length;i+=50){const page={schema:FINANCIAL_VERSION,profiles:cards.slice(i,i+50),next_cursor:i+50<cards.length?String(i+50):null,summary},key='financials/pages/'+hash(JSON.stringify(page))+'.json';await put(env,key,page);pages.push(key);}
   const manifest={...summary,pages,cards,profiles:cards.map(p=>({cik:p.cik,version:p.version,observed_at:p.observed_at}))};await env.assertFinancialLease?.();await put(env,'financials/manifest-latest.json',manifest);return manifest;
 }
+// The existing rs_events_recent index leads with first_seen_at. A full pass
+// also catches late CIK assignments, backdated arrivals and changed priorities.
+export async function financialEventDelta(db,queue,at=Date.now()){
+  const cursor=queue.event_cursor;
+  const full=!cursor || !cursor.seen || !cursor.id || !(at>=cursor.reconciled && at-cursor.reconciled<1800000);
+  const query='SELECT id,first_seen_at,cik,ticker,company,payload FROM rs_events WHERE cik IS NOT NULL';
+  const statement=full?db.prepare(query):db.prepare(query+' AND (first_seen_at,id)>(?,?)').bind(cursor.seen,cursor.id);
+  const {results}=await statement.all();
+  let high=full?null:cursor;
+  for(const row of results) {
+    if(!high || row.first_seen_at>high.seen || (row.first_seen_at===high.seen && row.id>high.id))
+      high={seen:row.first_seen_at,id:row.id,reconciled:full?at:cursor.reconciled};
+  }
+  return {rows:results,cursor:high};
+}
+
 export async function runFinancialHarvest(env,{maximumMs=270*60000,maxIssuers=500,maximumDocuments=8,offline=false}={}){
+  const pause=await env.checkFinancialBudget?.();
+  if(pause)return {deferred:pause,continue:false,handled:0,broker_connections:0};
   const start=Date.now(),owner=crypto.randomUUID(),leaseKey='financial_harvest_lease';let lease=String(Date.now()+600000)+':'+owner;
   await env.DB.prepare("INSERT OR IGNORE INTO rs_state VALUES(?,?,?)").bind(leaseKey,'0',now()).run();
   if(!await env.DB.prepare('UPDATE rs_state SET value=?,updated_at=? WHERE key=? AND CAST(value AS INTEGER)<=? RETURNING value').bind(lease,now(),leaseKey,Date.now()).first())return {skipped:true};
@@ -184,7 +203,17 @@ export async function runFinancialHarvest(env,{maximumMs=270*60000,maxIssuers=50
   let deferredWrites=0;const deferrable=async(stage,write)=>{try{await write();deferredWrites=0;}catch(e){if(!isolatedWriteFailure(e)||++deferredWrites>=5)throw e;console.error(JSON.stringify({event:'financial_harvest_write_deferred',stage,error:e.message,consecutive:deferredWrites}));}};
   const timer=setInterval(renew,120000);env.assertFinancialLease=async()=>{await renewing;if(leaseError)throw leaseError;const row=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(leaseKey).first();if(row?.value?.split(':').at(-1)!==owner||Number(row.value.split(':')[0])<=Date.now())throw new Error('Financial harvest lease lost');};
   try{while(!stop&&Date.now()-start<maximumMs&&handled<maxIssuers){
-    if(Date.now()-lastSeed>60000){const remote=(await env.DB.prepare('SELECT cik,ticker,company,payload,analyzed_at FROM rs_events WHERE cik IS NOT NULL').all()).results,live=await read(env,'collector-dashboard/events.json',[]);for(const r of [...remote,...live.filter(e=>e.cik).map(e=>({...e,payload:JSON.stringify(e)}))]){const event=JSON.parse(r.payload),cik=String(Number(r.cik)),priority=event.status==='scheduled'?1000:event.result==='needs_review'?200:50;const old=queue.jobs[cik]||{cik,attempts:0,next_attempt:0};queue.jobs[cik]={...old,ticker:r.ticker||old.ticker,company:r.company||old.company,priority:Math.max(old.priority||0,priority)};}
+    if(Date.now()-lastSeed>60000){
+      const deferred=await env.checkFinancialBudget?.();
+      if(deferred)return {deferred,handled,continue:false,broker_connections:0};
+      const delta=await financialEventDelta(env.DB,queue);
+      const live=await read(env,'collector-dashboard/events.json',[]);
+      for(const r of [...delta.rows,...live.filter(e=>e.cik).map(e=>({...e,payload:JSON.stringify(e)}))]){
+        const event=JSON.parse(r.payload),cik=String(Number(r.cik)),priority=event.status==='scheduled'?1000:event.result==='needs_review'?200:50;
+        const old=queue.jobs[cik]||{cik,attempts:0,next_attempt:0};
+        queue.jobs[cik]={...old,ticker:r.ticker||old.ticker,company:r.company||old.company,priority:Math.max(old.priority||0,priority)};
+      }
+      queue.event_cursor=delta.cursor;
       const signals=(await env.DB.prepare("SELECT key,value FROM rs_state WHERE key>='financial_need:' AND key<'financial_need;' LIMIT 1000").all()).results;for(const r of signals)applyFinancialNeed(queue,r.key.split(':')[1],r.value);
       const snapshot=await read(env,'collector-dashboard/financial-needs.json',[]);for(const r of snapshot)applyFinancialNeed(queue,r.key.split(':')[1],r.value);
       for(const {cik,ticker} of offline?[]:WATCHLIST){
@@ -197,7 +226,7 @@ export async function runFinancialHarvest(env,{maximumMs=270*60000,maxIssuers=50
     if(!job){await new Promise(r=>setTimeout(r,10000));continue;}
     const firstPass=!job.last_attempt;job.last_attempt=now();handled++;
     try{const result=await harvestIssuer(env,job,{client,maximumDocuments:firstPass&&!job.watchlist&&job.priority<1000&&!signalPending(job)?0:maximumDocuments,offline});job.complete=result.complete;job.processed_signal=job.last_signal||job.processed_signal;job.signal_coverage_pending=!!job.last_signal&&!result.complete&&(result.profile.issuer_financials||result.profile.policy_financials).score===null;job.next_attempt=result.complete?Date.now()+3600000:result.next_attempt;job.error=null;job.attempts=0;console.log(JSON.stringify({event:'financial_profile',cik:job.cik,ticker:job.ticker,status:result.profile.coverage.status,score:result.profile.policy_financials.score,remaining:result.profile.collection.remaining_documents}));}
-    catch(e){const cooldown=isSourceCooldown(e);if(!cooldown)job.attempts++;job.complete=false;job.error=e.message;job.next_attempt=cooldown?Math.max(Number(e.retryAt)||0,Date.now()+300000):Date.now()+Math.min(86400000,60000*2**Math.min(job.attempts,10));console.log(JSON.stringify({event:'financial_harvest_retry',cik:job.cik,error:e.message,retry_at:new Date(job.next_attempt).toISOString()}));}
+    catch(e){if(quotaError(e))throw e;const cooldown=isSourceCooldown(e);if(!cooldown)job.attempts++;job.complete=false;job.error=e.message;job.next_attempt=cooldown?Math.max(Number(e.retryAt)||0,Date.now()+300000):Date.now()+Math.min(86400000,60000*2**Math.min(job.attempts,10));console.log(JSON.stringify({event:'financial_harvest_retry',cik:job.cik,error:e.message,retry_at:new Date(job.next_attempt).toISOString()}));}
     await deferrable('queue',()=>put(env,'financials/queue.json',queue));if(handled%5===0||job.priority>=1000)await deferrable('coverage',()=>publishFinancialCoverage(env,queue));
   }await deferrable('coverage',()=>publishFinancialCoverage(env,queue));return {handled,requests:client.requests,continue:!stop,broker_connections:0};}
   finally{clearInterval(timer);await renewing;process.removeListener('SIGTERM',signal);process.removeListener('SIGINT',signal);try{await env.assertFinancialLease();await put(env,'financials/queue.json',queue);}finally{await env.DB.prepare("UPDATE rs_state SET value='0',updated_at=? WHERE key=? AND value=?").bind(now(),leaseKey,lease).run();delete env.assertFinancialLease;}}
@@ -207,5 +236,16 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const env=remoteEnvironment({token:process.env.CLOUDFLARE_API_TOKEN,account:'e1cac493b315c8fd7398500dd1bfd687',database:'de0ec6d5-9619-48be-b02e-d007456517ee',bucket:'single-stock-reverse-splits-evidence',evidenceInterval:1000});
   let runtimeCommit=null;try{const value=execFileSync('git',['rev-parse','HEAD'],{cwd:fileURLToPath(new URL('../../../',import.meta.url)),stdio:['ignore','pipe','ignore'],timeout:5000,windowsHide:true}).toString().trim();if(/^[a-f0-9]{40}$/.test(value))runtimeCommit=value;}catch{}
   env.financialRuntime={pipeline_version:PIPELINE_VERSION,pipeline_commit:runtimeCommit,parser_sha256:PARSER_HASH,workflow_run_id:/^\d+$/.test(process.env.GITHUB_RUN_ID||'')?process.env.GITHUB_RUN_ID:null};
-  try{const result=await runFinancialHarvest(env,{maximumMs:Math.min(270,Number(values['run-minutes']))*60000,maxIssuers:Math.min(5000,Number(values['max-issuers'])),maximumDocuments:Math.min(20,Number(values['max-documents'])),offline:values.offline});if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'continue='+!!result.continue+'\n');console.log(JSON.stringify(result));}catch(e){console.error(JSON.stringify({event:'financial_harvest_failed',error:e.message}));process.exitCode=1;}
+  env.checkFinancialBudget=financialBudget({account:'e1cac493b315c8fd7398500dd1bfd687',token:process.env.CLOUDFLARE_API_TOKEN});
+  try{
+    const result=await runFinancialHarvest(env,{maximumMs:Math.min(270,Number(values['run-minutes']))*60000,maxIssuers:Math.min(5000,Number(values['max-issuers'])),maximumDocuments:Math.min(20,Number(values['max-documents'])),offline:values.offline});
+    if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'continue='+!!result.continue+'\n');
+    console.log(JSON.stringify(result));
+    if(result.deferred)console.warn('::warning::Financial backfill paused by D1 guard ('+result.deferred+'). Last queue checkpoint retained.');
+  }catch(e){
+    if(quotaError(e))console.warn('::warning::D1 daily quota exhausted. Recovery will use the last durable checkpoint after reset.');
+    else {console.error(JSON.stringify({event:'financial_harvest_failed',error:e.message}));process.exitCode=1;}
+  }finally{
+    console.log(JSON.stringify({event:'financial_harvest_d1',...env.usage}));
+  }
 }

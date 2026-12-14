@@ -15,6 +15,7 @@ import {recoverWatch} from './recovery.mjs';
 import {extractAnnouncementText} from './announcement-text.mjs';
 import {makeWarmDispatcher} from './warm-successor.mjs';
 import {openRecoveryBundle,installRecoveryBundle} from './recovery-bundle.mjs';
+import {quotaError} from './d1-usage.mjs';
 
 // `httpStatus`, not `status`: financial harvest treats `status` 403/429 as an SEC cooldown and 404 as terminal.
 export class ResearchStorageError extends Error{constructor(message,{httpStatus,service,method,path,code}={}){super(message);this.name='ResearchStorageError';Object.assign(this,{httpStatus,service,method,path,cloudflareCode:code});}}
@@ -37,7 +38,8 @@ export function remoteEnvironment({token,account,database,bucket,fetcher=fetch,c
       if(attempt&&options.method==='PUT')await (environment?.assertCollectorLease||environment?.assertFinancialLease||environment?.assertPreparationLease||environment?.assertStatusLease)?.();
       options.signal?.throwIfAborted();const signal=options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000);
       const {urgent,...requestOptions}=options;const r=await fetcher(base+path,{...requestOptions,headers:{...headers,...options.headers},signal});
-      if((r.status===429||(path.startsWith('/r2/')&&[500,502,503,504].includes(r.status)))&&attempt<3){const seconds=Math.max(5,Math.min(120,Number(r.headers.get('retry-after'))||(r.status===429?30:1+attempt)));await r.body?.cancel();await retryPause(seconds*1000,undefined,{signal:options.signal});continue;}
+      const daily = r.status===429 && path.startsWith('/d1/') && quotaError({message:await r.clone().text()});
+      if(!daily&&(r.status===429||(path.startsWith('/r2/')&&[500,502,503,504].includes(r.status)))&&attempt<3){const seconds=Math.max(5,Math.min(120,Number(r.headers.get('retry-after'))||(r.status===429?30:1+attempt)));await r.body?.cancel();await retryPause(seconds*1000,undefined,{signal:options.signal});continue;}
       if(!r.ok&&!(allowMissing&&r.status===404)){
         const text=await r.text().then(t=>t.slice(0,4000),()=>''),method=(options.method||'GET').toUpperCase(),service=path.startsWith('/d1/')?'D1':path.startsWith('/r2/')?'R2':'Cloudflare API',shown=path.length>200?path.slice(0,200)+'…':path,detail=cloudflareErrorDetail(text,token);let code;try{code=JSON.parse(text).errors?.[0]?.code;}catch{}
         // Keep the "Research storage HTTP <status>" prefix: recoverWatch classifies transient failures by it.

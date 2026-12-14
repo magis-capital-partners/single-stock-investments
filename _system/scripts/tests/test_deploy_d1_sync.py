@@ -241,7 +241,7 @@ def test_guard_is_unavailable_not_fatal(post):
     assert "unavailable" in result.describe()
 
 
-def test_a_crashing_guard_never_blocks_the_deploy(tmp_path, monkeypatch, capsys):
+def test_a_crashing_guard_preserves_deploy_but_defers_optional_writes(tmp_path, monkeypatch, capsys):
     def crash(*_args, **_kwargs):
         raise AttributeError("'list' object has no attribute 'get'")
 
@@ -254,7 +254,9 @@ def test_a_crashing_guard_never_blocks_the_deploy(tmp_path, monkeypatch, capsys)
     sync.run()
     assert statuses(sync)["budget guard"] == "skipped"
     assert "guard crashed (AttributeError)" in sync.stages[0].detail
-    assert "prune_cloudflare_d1.py" in cloud.kinds()  # the stages still ran
+    assert "prune_cloudflare_d1.py" not in cloud.kinds()
+    assert statuses(sync)["retention"] == "deferred"
+    assert "migrations" in cloud.kinds()
     assert not sync.failed()
     assert capsys.readouterr().out.count("::warning::budget guard unavailable") == 1
 
@@ -460,14 +462,25 @@ def test_a_real_failure_is_not_a_deferral(tmp_path):
     assert sync.outputs()["d1_failed"] == "true"
 
 
-def test_unavailable_guard_warns_once_and_proceeds(tmp_path, capsys):
+def test_unavailable_guard_warns_once_and_defers_pending_writes(tmp_path, capsys):
     cloud = FakeCloud()
     sync = sync_with(cloud, tmp_path, budget=d1_budget.Budget(False, reason="HTTP 403"))
     sync.run()
     assert statuses(sync)["dashboard seed"] == "skipped"
-    assert "prune_cloudflare_d1.py" in cloud.kinds()
+    assert "prune_cloudflare_d1.py" not in cloud.kinds()
+    assert statuses(sync)["retention"] == "deferred"
     out = capsys.readouterr().out
     assert out.count("::warning::budget guard unavailable") == 1
+
+
+def test_estimated_work_and_previous_costs_consume_headroom(tmp_path):
+    cloud = FakeCloud(seed_report=PENDING_SEED)
+    sync = sync_with(cloud, tmp_path, budget=d1_budget.Budget(True, rows_read=3_499_999))
+    sync.run()
+    assert "file:dashboard_seed.sql" not in cloud.kinds()
+    assert statuses(sync)["dashboard seed"] == "deferred"
+    assert not d1_budget.Budget(True, rows_written=69900).permits(reads=0, writes=100)
+    assert not d1_budget.Budget(False).permits(reads=1, writes=1)
 
 
 def test_first_deploy_without_ops_state_runs_everything(tmp_path):

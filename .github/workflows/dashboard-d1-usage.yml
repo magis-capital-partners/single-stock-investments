@@ -1,0 +1,35 @@
+name: Dashboard D1 usage
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dashboard-d1-usage.yml'
+      - 'dashboard/cloudflare/reverse-split-live/d1-usage.mjs'
+  workflow_dispatch:
+  schedule:
+    # Keep the account signal available while the financial harvest is paused.
+    - cron: '7,27,47 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: dashboard-d1-usage
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dashboard/cloudflare/reverse-split-live/d1-usage.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Refresh private aggregate counters outside D1
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node dashboard/cloudflare/reverse-split-live/d1-usage.mjs

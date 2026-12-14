@@ -523,9 +523,10 @@ const ACTIVITY_CHIPS = {
 const THEME_CHIPS = { quality: "Quality compounders", ma: "M&A compounders" };
 // An idea naming a security the fund has not named in any earlier quarter we hold. Without an earlier letter
 // there is no history to compare against, so nothing in a fund's first archived letter counts as first mentioned.
+// Materialize only this idea’s ordered securities. LIMIT -1 prevents flattening without dropping any rows.
 export const FIRST_MENTIONED_SQL = `(${periodKeySql("l")}!=''
   AND EXISTS(SELECT 1 FROM fl_letters p WHERE p.fund_id=l.fund_id AND p.published_revision IS NOT NULL AND ${periodKeySql("p")}!='' AND ${periodKeySql("p")}<${periodKeySql("l")})
-  AND EXISTS(SELECT 1 FROM fl_idea_tickers t WHERE t.revision_id=i.revision_id AND t.idea_id=i.id AND NOT EXISTS(
+  AND EXISTS(SELECT 1 FROM (SELECT t.ticker FROM fl_idea_tickers t WHERE t.revision_id=i.revision_id AND t.idea_id=i.id ORDER BY t.ordinal LIMIT -1) t WHERE NOT EXISTS(
     SELECT 1 FROM fl_idea_tickers pt JOIN fl_ideas pi ON pi.revision_id=pt.revision_id AND pi.id=pt.idea_id
     JOIN fl_letters p ON p.id=pi.letter_id AND p.published_revision=pi.revision_id
     WHERE pt.ticker=t.ticker AND p.fund_id=l.fund_id AND ${periodKeySql("p")}!='' AND ${periodKeySql("p")}<${periodKeySql("l")})))`;
