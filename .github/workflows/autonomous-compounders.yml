@@ -17,6 +17,10 @@ on:
       - '_system/scripts/valuation_market_sync.py'
       - '_system/scripts/valuation_share_basis.py'
       - '_system/scripts/valuation_share_evidence.py'
+      - '_system/scripts/valuation_disclosures.*'
+      - '_system/scripts/valuation_issuer_*'
+      - '_system/scripts/valuation_earnings.py'
+      - '_system/scripts/underwriting_research.py'
       - '_system/scripts/underwriting_economics.py'
       - '_system/scripts/underwriting_related_evidence.py'
       - '_system/config/underwriting_policy.json'
@@ -69,6 +73,9 @@ jobs:
             /_system/reference/market-data/valuation_fundamentals/
             /_system/reference/market-data/valuation_related_evidence/
             /_system/data/shared_valuation_forecasts.json
+            /_system/data/compounder_cash_vintages.json
+            /_system/data/compounder_quarterly_benchmarks.json
+            /_system/config/compounder_research.json
             /_system/data/underwriting_queue.json
             _system/portfolio/registry.json
             _system/portfolio/classification.json
@@ -119,7 +126,7 @@ jobs:
             /valuation-underwriting/packets/
       - name: Verify automatic publication checks
         if: steps.prices.outputs.current != 'true'
-        run: python -m pytest -q _system/scripts/tests/test_autonomous_compounders.py _system/scripts/tests/test_shared_valuation_forecast.py _system/scripts/tests/test_valuation_market_sync.py
+        run: python -m pytest -q _system/scripts/tests/test_autonomous_compounders.py _system/scripts/tests/test_shared_valuation_forecast.py _system/scripts/tests/test_valuation_market_sync.py _system/scripts/tests/test_compounder_research.py
       - name: Collect, validate and publish every core compounder
         if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
         run: python _system/scripts/autonomous_compounders.py --collect

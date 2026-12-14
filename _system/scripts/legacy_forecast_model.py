@@ -5,6 +5,25 @@ from copy import deepcopy
 from math import isfinite
 
 
+def timing_review(valuation):
+    """Reprice the same assumptions at both dates without changing the approved horizon."""
+    horizon = valuation['valuation_methodology']['horizon_years']
+    if horizon == 10 or not any('exit_pfcf_y10' in case and 'exit_pfcf_end' not in case
+                                for case in valuation.get('scenarios', {}).values()):
+        return None
+    proof = valuation['component_valuation_results']['additive_components'][0]['calculation_proof']
+    scenarios = {p['id']: p['values'] for p in proof['assumptions']}
+    comparison = {}
+    for case in ('low', 'base', 'high'):
+        def factor(years):
+            flows = [(1 + scenarios['growth_early'][case])**min(i, 5)
+                     * (1 + scenarios['growth_late'][case])**max(0, i - 5)
+                     / (1 + scenarios['discount_rate'][case])**i for i in range(1, years + 1)]
+            return sum(flows) + flows[-1] * scenarios['exit_multiple'][case]
+        comparison[case] = round(100 * (factor(10) / factor(horizon) - 1), 4)
+    return {'scheduled_year': horizon, 'source_year': 10, 'pv_change_pct': comparison}
+
+
 def build(valuation, currency=None):
     if valuation.get('method') != 'full':
         return None

@@ -11,6 +11,52 @@ REQUIRED = {'revolving credit facility', 'total commitment', 'termination date',
             'expiration', 'compliance', 'each advance', 'material adverse effect', 'event of default'}
 
 
+def test_requested_senior_note_remedies_reach_primary_indentures_before_old_searches():
+    from underwriting_primary_references import linked_references
+    detail = ("Borrowing condition §4.3 is present but §§ 7.4, 7.6 and 8.1 are absent. "
+              "Retrieve senior-note acceleration provisions from the exhibit index. "
+              "Search terms: 'judgments', 'cross-default', 'event of default', 'acceleration'.")
+    terms = requested_keywords([{'detail': detail}], history=[{'detail': 'Search: '
+                               + ', '.join(f'prior term {n}' for n in range(22))}])
+    assert {'section 4.3', 'section 7.4', 'section 7.6', 'section 8.1',
+            'senior note', 'cross-default', 'event of default'} <= set(terms)
+    assert len(terms) <= 18
+    parent = 'https://www.sec.gov/Archives/edgar/data/123/000000012326000012/annual.htm'
+    raw = (b'<a href="trust.htm">Indenture dated December 14, 2015 with the trustee</a>'
+           b'<a href="other.htm">Form of annual award agreement</a>')
+    assert [r['source_url'] for r in linked_references(raw, parent, '123', terms)] == [
+        parent.replace('annual.htm', 'trust.htm')]
+
+
+def test_note_labels_without_a_remedy_request_do_not_route_instruments():
+    from underwriting_primary_references import request_kinds
+    terms = requested_keywords([{'detail': 'Prior senior-note acceleration was reviewed. '
+                                'Retrieve a fee schedule. Search: service revenue.'}])
+    assert 'senior note' not in terms
+    assert request_kinds(terms) == (False, False)
+
+
+def test_default_article_keeps_qualifying_loan_definitions_and_their_exclusions():
+    # Each definition is far from both the table of contents and the article.
+    padding = '<p>Unrelated provisions for the other facilities.</p>' * 1200
+    definitions = ('<p>“Covered Litigation” means the suits listed in Schedule A.</p>'
+                   '<p>“Default” means an event awaiting notice or time.</p>'
+                   '<p>“Indebtedness” of a Person means borrowed amounts excluding Covered Litigation.</p>'
+                   '<p>“Material Subsidiary” means an entity meeting the size test.</p>'
+                   '<p>“Required Lenders” means lenders holding the stated voting threshold.</p>'
+                   '<p>“Unused” means a definition outside the clauses.</p>')
+    article = ('<p>ARTICLE VII - EVENTS OF DEFAULT</p><p>A Default relating to Indebtedness '
+               'of Material Subsidiaries allows the Required Lenders to act subject to the requirements below. '
+               + 'A substantive provision follows. ' * 30 + '</p><p>ARTICLE VIII - GENERAL</p>')
+    raw = ('<html><p>Cash, debt, credit and capital.</p>'+padding+definitions+padding+article+'</html>').encode()
+    doc = document_record('https://issuer.test/loan', raw, ['event of default'])
+    ctx = ' '.join(doc['contexts'])
+    assert all(v in ctx for v in ('excluding Covered Litigation', 'suits listed in Schedule A',
+                                  'awaiting notice or time', 'stated voting threshold', 'meeting the size test'))
+    assert 'a definition outside the clauses' not in ctx
+    assert sum(map(len, doc['contexts'])) <= 350000
+
+
 @pytest.mark.parametrize('separator', [', ', '; '])
 def test_unquoted_current_search_list_survives_generic_prose_and_clause_history(separator):
     current = {'code': 'missing_current_credit_capacity_expiry_access_terms', 'detail':
