@@ -629,6 +629,10 @@ jobs:
         uses: ./.github/actions/checkout-vault
         with:
           publication-only: "true"
+          # Both download modes rebuild stock forecasts. Validate their
+          # receipts against the frozen evidence used by the forecast run.
+          extra-paths: |
+            /valuation-underwriting/packets/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -743,6 +747,7 @@ jobs:
             /superinvestor-letters/insights.json
             /podcasts/insights.json
             /videos/insights.json
+            /valuation-underwriting/packets/
       - name: Configure Google credentials
         if: steps.google_creds.outputs.configured == 'true'
         env:
@@ -830,6 +835,7 @@ jobs:
             /superinvestor-letters/insights.json
             /podcasts/insights.json
             /videos/insights.json
+            /valuation-underwriting/packets/
       - name: Commit imported documents
         if: >
           always() &&
