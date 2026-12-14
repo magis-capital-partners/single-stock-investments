@@ -12,9 +12,34 @@ import {restoreCheckpoint,restoreCheckpointDelta} from './reverse-split-live/che
 function fixture(t){
  const remote=new DatabaseSync(':memory:');remote.exec('CREATE TABLE rs_state(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL)');t.after(()=>remote.close());
  const objects=new Map(),env={controlDB:localAdapter(remote),pending:[],CHECKPOINT_COMPRESSION:'gzip',EVIDENCE:{put:async(k,b)=>objects.set(k,Buffer.from(b)),get:async k=>objects.has(k)?{arrayBuffer:async()=>Uint8Array.from(objects.get(k)).buffer}:null}};
+ env.EVIDENCE.listBackupProofs=async function*(){};
  return {remote,objects,env};
 }
 const save=cp=>cp.save({publicationMode:'r2',checkpointOnly:true});
+
+function registerBackup(env,objects,receipt){
+ const key='collector-state/verified-backups/restore.json';
+ const uploads=[...objects.keys()].filter(k=>k.startsWith(receipt.key)).map(key=>({key,bytes:objects.get(key).length}));
+ const raw=Buffer.from(JSON.stringify({proof_key:key,receipt,uploads}));
+ objects.set(key,raw);
+ env.EVIDENCE.listBackupProofs=async function*(){yield {key,size:raw.length};};
+ return {key,uploads};
+}
+
+test('a verified backup and its index survive restoration and subsequent full base rotation',async t=>{
+ const {env,objects}=fixture(t);
+ env.EVIDENCE.delete=async key=>objects.delete(key);
+ const cp=await openCheckpoint(env,{writeDeltas:true});
+ const first=await save(cp);
+ cp.close();
+ const {uploads}=registerBackup(env,objects,first);
+ assert.ok(uploads.some(x=>x.key.endsWith('.blocks')));
+ const resumed=await openCheckpoint(env);t.after(()=>resumed.close());
+ const unpinned=await save(resumed);await save(resumed);await save(resumed);
+ await new Promise(setImmediate);
+ for(const member of uploads)assert.ok(objects.has(member.key),'a backup member was removed');
+ assert.equal(objects.has(unpinned.key),false,'unrelated obsolete data should still be pruned');
+});
 
 test('changed-block checkpoints restore the exact newer SQLite state from one retained full checkpoint',async t=>{
  const {env,objects}=fixture(t);
@@ -86,6 +111,7 @@ test('checkpoint pruning keeps a full base while either retained generation depe
  const next=await save(cp);
  assert.equal(next.format,undefined);
  assert.equal(next.previous.key,prior.key);
+ await new Promise(setImmediate); // Wait for the in-memory proof and pointer checks.
  assert.ok(objects.has(base.key));
  assert.equal(objects.has(first.key),false);
  await update.bind(randomBytes(1024*1024),2).run();
@@ -190,6 +216,7 @@ test('normal retention keeps two committed generations and never deletes legacy 
  env.EVIDENCE.delete=async key=>{const current=JSON.parse((await env.controlDB.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").first()).value);assert.notEqual(key,current.key);assert.notEqual(key,current.previous?.key);deleted.push(key);objects.delete(key);};
  const cp=await openCheckpoint(env);t.after(()=>cp.close());let receipt;
  for(let i=0;i<6;i++){await env.DB.prepare("INSERT INTO rs_state VALUES(?,?,'now')").bind('generation-evidence:'+i,String(i)).run();receipt=await save(cp);}
+ await new Promise(setImmediate);
  assert.equal(objects.size,4);assert.equal(deleted.length,4);assert.ok(deleted.every(k=>k.startsWith('collector-state/checkpoints/')));assert.ok(objects.has(receipt.key));assert.ok(objects.has(receipt.previous.key));assert.equal(receipt.previous.previous,undefined);
  await restoreCheckpoint(objects.get(receipt.key),receipt);await restoreCheckpoint(objects.get(receipt.previous.key),receipt.previous);
 });
@@ -235,6 +262,7 @@ test('a large full checkpoint crosses a request size limit using bounded objects
   return put(key,body);
  };
  await assert.rejects(save(cp),/Injected part upload failure/);
+ await new Promise(setImmediate); // Cleanup rechecks proof and pointer asynchronously.
  assert.equal(remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").get().value,originalPointer);
  assert.deepEqual(new Set(objects.keys()),snapshotKeys);
  const missing=parts.at(-1),lost=objects.get(missing);
@@ -323,4 +351,27 @@ test('file restore checks oversized declarations and removes an incomplete archi
  await writeFile(path,'keep this file');
  await assert.rejects(restoreCheckpointToFile(storage,receipt,path),{code:'EEXIST'});
  assert.equal(await readFile(path,'utf8'),'keep this file');
+});
+
+test('a blocked proof read never blocks a new save and a changed live pointer prevents deletion',async t=>{
+ const {env,remote,objects}=fixture(t);
+ const cp=await openCheckpoint(env);
+ let start,release;
+ const waiting=new Promise(resolve=>{start=resolve;});
+ const stalled=new Promise(resolve=>{release=resolve;});
+ t.after(()=>{release();cp.close();});
+ const deleted=[];
+ env.EVIDENCE.listBackupProofs=async function*(){start();await stalled;};
+ env.EVIDENCE.delete=async k=>{deleted.push(k);objects.delete(k);};
+ const original=await save(cp);
+ await save(cp);await save(cp);await waiting;
+ const fourth=await Promise.race([save(cp),new Promise((_,reject)=>{
+   const timer=setTimeout(()=>reject(new Error('proof read held up checkpoint')),2000);timer.unref();
+ })]);
+ assert.ok(fourth.generation);
+ assert.equal(deleted.length,0);
+ remote.prepare("UPDATE rs_state SET value=? WHERE key='collector_checkpoint'").run(JSON.stringify(original));
+ release();await new Promise(setImmediate);
+ assert.ok(objects.has(original.key));
+ assert.equal(deleted.includes(original.key),false);
 });

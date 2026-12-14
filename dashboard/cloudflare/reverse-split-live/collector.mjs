@@ -7,6 +7,7 @@ import {parseArgs} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {scheduled,dispatch,consume} from './worker.mjs';
 import {openCheckpoint} from './checkpoint.mjs';
+import {BACKUP_PREFIX,generationRoot} from './checkpoint-proofs.mjs';
 import {makeMarketData} from './market-data.mjs';
 import {makeDatabentoMarket} from './databento-market.mjs';
 import {initializeShadow,shadowTick,putState} from './shadow-service.mjs';
@@ -32,10 +33,11 @@ export function remoteEnvironment({token,account,database,bucket,fetcher=fetch,c
   if(!token||!account||!database||!bucket)throw new Error('Collector requires configured Cloudflare credentials and isolated research resources');
   const pending=[],usage={rows_read:0,rows_written:0,queries:0},base=`https://api.cloudflare.com/client/v4/accounts/${account}`,headers={authorization:'Bearer '+token};
   let evidenceSlot=0,environment;
-  async function request(path,options={},allowMissing=false){
+  async function request(path,options={},allowMissing=false,authorizeDelete=null){
     for(let attempt=0;attempt<4;attempt++){
       if(path.startsWith('/r2/')&&!options.urgent){const slot=Math.max(Date.now(),evidenceSlot);evidenceSlot=slot+evidenceInterval;await delay(Math.max(0,slot-Date.now()),undefined,{signal:options.signal});}
       if(attempt&&options.method==='PUT')await (environment?.assertCollectorLease||environment?.assertFinancialLease||environment?.assertPreparationLease||environment?.assertStatusLease)?.();
+      if(options.method==='DELETE'&&!(await authorizeDelete()))return null;
       options.signal?.throwIfAborted();const signal=options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000);
       const {urgent,...requestOptions}=options;const r=await fetcher(base+path,{...requestOptions,headers:{...headers,...options.headers},signal});
       const daily = r.status===429 && path.startsWith('/d1/') && quotaError({message:await r.clone().text()});
@@ -55,7 +57,32 @@ export function remoteEnvironment({token,account,database,bucket,fetcher=fetch,c
   const EVIDENCE={
     // `urgent` skips the shared R2 pacer; it still retries 429/5xx.
     async put(key,bytes,options={}){const response=await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{method:'PUT',headers:{'content-type':safeContentType(options.httpMetadata?.contentType)},body:bytes,urgent:options.urgent===true,signal:options.signal});await response.arrayBuffer();},
-    async delete(key,{signal}={}){await environment?.assertCollectorLease?.();await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{method:'DELETE',signal},true);},
+    async *listBackupProofs({signal}){
+      const query=new URLSearchParams({prefix:BACKUP_PREFIX,per_page:'1000'}),cursors=new Set();
+      let count=0;
+      while(true){
+        const response=await request(prefix.slice(0,-1)+'?'+query,{signal,urgent:true});
+        const page=await response.json(),info=page.result_info===undefined?{}:page.result_info;
+        if(page.success!==true||!Array.isArray(page.result)||!info||typeof info!=='object'||Array.isArray(info)||
+           (info.is_truncated!==undefined&&typeof info.is_truncated!=='boolean'))
+          throw new Error('Invalid R2 backup inventory');
+        for(const row of page.result){count++;yield row;}
+        const cursor=info.cursor;
+        if(cursor==null||cursor===''){
+          // The live bucket already has a verified backup. An empty listing
+          // cannot authorize removal, even if a replacement bucket is empty.
+          if(!count||info.is_truncated||(page.result.length>=1000&&info.is_truncated===undefined))
+            throw new Error('Missing or incomplete R2 backup inventory');
+          return;
+        }
+        if(typeof cursor!=='string'||cursors.has(cursor))throw new Error('Invalid R2 backup cursor');
+        cursors.add(cursor);query.set('cursor',cursor);
+      }
+    },
+    async deleteCheckpoint(key,{signal,allowed}){
+      generationRoot(key);
+      await request(prefix+key,{method:'DELETE',signal},true,allowed);
+    },
     async get(key,{signal,urgent=false}={}){const r=await request(prefix+key.split('/').map(encodeURIComponent).join('/'),{signal,urgent},true);if(r.status===404){await r.body?.cancel();return null;}const length=r.headers.get('content-length');return {body:r.body,size:length===null?null:Number(length),httpMetadata:{contentType:r.headers.get('content-type')},json:()=>r.json(),text:()=>r.text(),arrayBuffer:()=>r.arrayBuffer()};},
     // The account REST route does not support HEAD. Cancel the exact-key GET
     // after headers and avoid a Class A LIST just to confirm a known document.

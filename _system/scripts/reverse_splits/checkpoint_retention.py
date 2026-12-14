@@ -19,6 +19,8 @@ ACCOUNT = "e1cac493b315c8fd7398500dd1bfd687"
 BUCKET = "single-stock-reverse-splits-evidence"
 DATABASE = "de0ec6d5-9619-48be-b02e-d007456517ee"
 PREFIX = "collector-state/checkpoints/"
+PROOF_PREFIX = "collector-state/verified-backups/"
+MAX_PROOF_BYTES = 2 * 1024 * 1024
 SCHEMA = "reverse_split_checkpoint_expiry.v1"
 MIN_AGE = timedelta(hours=48)
 KEY = re.compile(
@@ -103,18 +105,28 @@ class Storage:
     def inventory(self, prefix=PREFIX):
         params = {"prefix": prefix, "per_page": 1000}
         seen = set()
+        found = False
         while True:
             page = self.query(self.objects + "?" + urlencode(params))
+            if not isinstance(page.get("result"), list):
+                raise ValueError("Missing R2 inventory")
             for row in page["result"]:
+                found = True
                 if not row["key"].startswith(prefix):
                     raise ValueError(
                         "R2 inventory returned an object outside its prefix"
                     )
                 yield row
-            info = page.get("result_info") or {}
+            info = page.get("result_info", {})
+            if not isinstance(info, dict) or not isinstance(info.get("is_truncated", False), bool):
+                raise ValueError("Invalid R2 inventory pagination")
             cursor = info.get("cursor")
+            if cursor is not None and not isinstance(cursor, str):
+                raise ValueError("Invalid R2 inventory cursor")
             if not cursor:
-                if info.get("is_truncated"):
+                if prefix == PROOF_PREFIX and not found:
+                    raise ValueError("Missing R2 backup inventory")
+                if info.get("is_truncated") or (len(page["result"]) >= 1000 and "is_truncated" not in info):
                     raise ValueError("R2 inventory is incomplete")
                 return
             if cursor in seen:
@@ -195,8 +207,73 @@ def object_identity(row):
     return {"key": key, "size": size, "etag": etag, "last_modified": modified}
 
 
+def _proof_pins(proof, name):
+    """Protect a whole generation for any named part, digest index or receipt."""
+    if not isinstance(proof, dict) or proof.get("proof_key") != name:
+        raise ValueError("Invalid backup proof identity")
+    pins = set()
+
+    def pin(key):
+        root = generation_key(key) if isinstance(key, str) else None
+        if not root:
+            raise ValueError("Invalid backup checkpoint reference")
+        pins.add(root)
+
+    def visit(receipt):
+        if not isinstance(receipt, dict) or not KEY.fullmatch(str(receipt.get("key", ""))):
+            raise ValueError("Missing backup receipt")
+        pin(receipt["key"])
+        if receipt.get("format") and not receipt.get("base"):
+            raise ValueError("Missing backup delta base")
+        for field in ("base", "previous"):
+            if field in receipt:
+                visit(receipt[field])
+
+    visit(proof.get("receipt"))
+    uploads = proof.get("uploads")
+    if not isinstance(uploads, list) or not uploads:
+        raise ValueError("Missing backup uploads")
+    for item in uploads:
+        pin(item.get("key") if isinstance(item, dict) else None)
+
+    # Extra proof fields can name dependencies outside the immediate receipt.
+    def walk(value):
+        if isinstance(value, dict):
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+        elif isinstance(value, str) and value.startswith(PREFIX):
+            pin(value)
+
+    walk(proof)
+    return pins
+
+
+def verified_backup_roots(store):
+    pins, seen = set(), set()
+    for row in store.inventory(PROOF_PREFIX):
+        name, size = row["key"], row["size"]
+        if (not name.startswith(PROOF_PREFIX) or not name.endswith(".json")
+                or name in seen or type(size) is not int or not 0 < size <= MAX_PROOF_BYTES):
+            raise ValueError("Invalid backup proof listing")
+        seen.add(name)
+        with store.get(name) as response:
+            raw = response.read(size + 1)
+        if len(raw) != size:
+            raise ValueError("Incomplete backup proof")
+        pins.update(_proof_pins(json.loads(raw), name))
+    return pins
+
+
+def require_unpinned(store, roots):
+    if not roots.isdisjoint(verified_backup_roots(store)):
+        raise ValueError("A planned generation is now required for a verified backup")
+
+
 def plan(store, now, max_bytes):
-    protected = recovery_keys(store.checkpoint())
+    protected = recovery_keys(store.checkpoint()) | verified_backup_roots(store)
     cutoff = now - MIN_AGE
     candidates = []
     for key, rows in group_objects(store.inventory()).items():
@@ -327,6 +404,7 @@ def expire(store, rows, directory):
     # Read every archived byte before the first deletion. An old, verified
     # generation is the only permitted target; the live pointer is read last.
     verify(rows, directory)
+    require_unpinned(store, set(group_objects(rows)))
     deleted, missing = 0, 0
     cutoff = datetime.now(timezone.utc) - MIN_AGE
     for key, members in group_objects(rows).items():
@@ -338,6 +416,7 @@ def expire(store, rows, directory):
             raise ValueError("Source object changed; rebuild the expiration plan")
         missing += len(expected) - len(current)
         for name in current:
+            require_unpinned(store, {key})
             if key in recovery_keys(store.checkpoint()):
                 raise ValueError("A planned generation is now required for checkpoint recovery")
             store.delete(name)
