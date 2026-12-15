@@ -123,18 +123,55 @@ def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_pa
         telemetry.notify_slack(report, webhook, path, opener=MemorySlack())
 
     wires = ["businesswire", "prnewswire"]
-    for minute in range(9):
-        observe(minute, wires + (["sec-8-K"] if minute in {1, 4, 5, 7} else []))
+    for minute in range(5):
+        observe(minute, wires + (["sec-8-K"] if minute else []))
+    assert calls == []
+    observe(5, wires)
     assert len(calls) == 1 and "businesswire, prnewswire" in calls[0]
+    for minute in range(6, 9):
+        observe(minute, wires)
+
     observe(9, ["prnewswire"])
     observe(10, ["prnewswire"], fresh=False)
     observe(11, wires)
     assert len(calls) == 2 and "feed is overdue" in calls[1]
-    for minute in range(12, 16):
+
+    # A source that flaps after six healthy minutes stays on the same warning.
+    for minute in range(12, 18):
         observe(minute, ["prnewswire"])
-    for minute in range(16, 19):
+    for minute in range(18, 24):
         observe(minute, wires)
+    assert len(calls) == 2
+
+    for minute in range(24, 35):
+        observe(minute, ["prnewswire"])
+    for minute in range(35, 40):
+        observe(minute, wires)
+    assert len(calls) == 2
+    observe(40, wires)
     assert len(calls) == 3 and "businesswire" in calls[2] and "prnewswire" not in calls[2]
+
+    # A gap in the reports cannot count as confirmed source downtime.
+    observe(50, ["sec-6-K"])
+    for minute in range(53, 58):
+        observe(minute, ["sec-6-K"])
+    assert len(calls) == 3
+    observe(58, ["sec-6-K"])
+    assert len(calls) == 4 and "sec-6-K" in calls[3]
+
+
+def test_delayed_filing_analysis_keeps_the_two_minute_alert():
+    start = datetime(2026, 12, 7, 14, 5, tzinfo=timezone.utc)
+    operations = {"dependencies": [{"id": "document_analysis", "delayed_jobs": 1}]}
+    state = {"sources": {}}
+
+    def observe(minute):
+        at = start + timedelta(minutes=minute)
+        issues = pilot_status.source_lag(operations, at.isoformat())
+        return telemetry.sustained_source_issues({"sources_behind": issues, "feed": {"fresh": True}}, state, at)
+
+    assert observe(0) == observe(1) == []
+    assert observe(2) == ["announcement analysis"]
 
 
 def test_slack_keeps_an_open_archive_warning_across_sessions_and_alerts_on_live_failure(tmp_path):
@@ -168,17 +205,19 @@ def test_slack_keeps_an_open_archive_warning_across_sessions_and_alerts_on_live_
     assert len(calls) == 3
     assert sum("archive coverage" in message for message in calls) == 1
 
-    for minute in range(4, 7):
+    for minute in range(4, 9):
         observe(1, minute, timed_out=True)
+    assert sum("sources need attention" in message for message in calls) == 0
+    observe(1, 9, timed_out=True)
     assert sum("sources need attention" in message for message in calls) == 1
 
-    for minute in range(7, 11):
+    for minute in range(10, 14):
         observe(1, minute)
     assert sum("archive coverage" in message for message in calls) == 1
 
-    for minute in range(11, 15):
+    for minute in range(14, 18):
         observe(1, minute, gap=False)
-    for minute in range(15, 18):
+    for minute in range(18, 21):
         observe(1, minute)
     assert sum("archive coverage" in message for message in calls) == 2
 
