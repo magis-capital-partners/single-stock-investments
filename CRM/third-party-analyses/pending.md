@@ -1,6 +1,6 @@
 # CRM — Pending third-party sources
 
-**Updated:** 2026-12-14
+**Updated:** 2026-12-15
 
 Approve in `_system/frameworks/third_party_sources.md` before using in base IRR.
 
