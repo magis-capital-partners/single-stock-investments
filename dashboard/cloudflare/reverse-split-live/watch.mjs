@@ -11,6 +11,7 @@ import {initializeValidation,validationTick,flushValidationSamples} from './vali
 import {pollFlexBorrow} from './flex-borrow.mjs';
 import {installFinancialImport,importFinancialProfiles,publishFinancialNeeds,refreshRecentProfiles} from './financials-import.mjs';
 import {createEvaluationLoop} from './evaluation-loop.mjs';
+import {evaluationHeartbeat} from './evaluation-heartbeat.mjs';
 import {initializeReview,reviewTick} from './review-service.mjs';
 import {preparedManifest} from './prepared-universe.mjs';
 import {ensureRemoteReadIndexes} from './read-indexes.mjs';
@@ -44,7 +45,28 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   const sessionHealth=createSessionHealthSampler(env,()=>({
     status:runtimeStatus,heartbeat_at:runtimeHeartbeatAt,market_data:env.market?.health||null,publication:env.publicationHealth||null,
   }),error=>console.error(JSON.stringify({event:'session_health_sample_deferred',error:error.message})));
-  const heartbeat=async(status,error=null)=>{runtimeStatus=status;runtimeHeartbeatAt=now();const value={mode:'continuous_external',status,started_at:new Date(started).toISOString(),heartbeat_at:runtimeHeartbeatAt,interval_seconds:interval,source_poll_target_seconds:15,quote_evaluation:'event_driven_serialized',ticks,jobs,error,maximum_minutes:Number.isFinite(maximumMs)?maximumMs/60000:null,broker_connections:0,pipeline_version:PIPELINE_VERSION,pipeline_commit:process.env.RS_PIPELINE_COMMIT||null,storage_usage:{scope:'collector_only_not_account_total',day:budgetDay,rows_read:Number(baseline.rows_read||0)+(env.usage?.rows_read||0),rows_written:Number(baseline.rows_written||0)+(env.usage?.rows_written||0),read_ceiling:450000,write_ceiling:researchWriteBudget(budgetDay,env.EXECUTION_REGISTRATION_DAY)},market_data:env.market?.health||null,publication:env.publicationHealth||null,checkpoint:env.checkpointHealth||null,operations_publication:refresher?.health()||null,restored_financial_scores:env.financialScoreCache?.size||0,memory:{...process.memoryUsage(),max_rss_bytes:process.resourceUsage().maxRSS*1024,retained_financial_profiles:env.financialProfiles?.size||0}};await putState({DB:remote},'shadow_runtime',value);await putState(env,'shadow_runtime',value);await env.EVIDENCE.put('collector-dashboard/runtime.json',new TextEncoder().encode(JSON.stringify(value)),{httpMetadata:{contentType:'application/json'}});lastHeartbeat=Date.now();};
+  let lastCycleAt=null;
+  const publishHeartbeat=async(status,error=null,evaluatedAt=null)=>{
+    runtimeStatus=status;runtimeHeartbeatAt=evaluatedAt??now();
+    const value={mode:'continuous_external',status,started_at:new Date(started).toISOString(),heartbeat_at:runtimeHeartbeatAt,...(evaluatedAt?{last_cycle_at:lastCycleAt,cycle_delayed:Date.parse(evaluatedAt)-Date.parse(lastCycleAt??new Date(started).toISOString())>180000}:{}),interval_seconds:interval,source_poll_target_seconds:15,quote_evaluation:'event_driven_serialized',ticks,jobs,error,maximum_minutes:Number.isFinite(maximumMs)?maximumMs/60000:null,broker_connections:0,pipeline_version:PIPELINE_VERSION,pipeline_commit:process.env.RS_PIPELINE_COMMIT||null,storage_usage:{scope:'collector_only_not_account_total',day:budgetDay,rows_read:Number(baseline.rows_read||0)+(env.usage?.rows_read||0),rows_written:Number(baseline.rows_written||0)+(env.usage?.rows_written||0),read_ceiling:450000,write_ceiling:researchWriteBudget(budgetDay,env.EXECUTION_REGISTRATION_DAY)},market_data:env.market?.health||null,publication:env.publicationHealth||null,checkpoint:env.checkpointHealth||null,operations_publication:refresher?.health()||null,restored_financial_scores:env.financialScoreCache?.size||0,memory:{...process.memoryUsage(),max_rss_bytes:process.resourceUsage().maxRSS*1024,retained_financial_profiles:env.financialProfiles?.size||0}};
+    await putState({DB:remote},'shadow_runtime',value);
+    if(evaluatedAt)env.assertCollectorLease();
+    await putState(env,'shadow_runtime',value);
+    if(evaluatedAt)env.assertCollectorLease();
+    await env.EVIDENCE.put('collector-dashboard/runtime.json',new TextEncoder().encode(JSON.stringify(value)),{httpMetadata:{contentType:'application/json'}});
+  };
+  const progress=evaluationHeartbeat({
+    publish:publishHeartbeat,
+    available:()=>!stopping&&!draining&&!leaseError&&!shouldStop(),
+    checkLease:()=>env.assertCollectorLease(),
+    onError:error=>console.error(JSON.stringify({event:'evaluation_heartbeat_deferred',error_type:error.name})),
+  });
+  const heartbeat=async(status,error=null)=>{
+    if(checkpoint?.workingFile)await progress.report(status,error);
+    else await publishHeartbeat(status,error);
+    // The main cycle's audit schedule is independent of evaluation pulses.
+    lastHeartbeat=Date.now();
+  };
   async function budget(){const day=now().slice(0,10);if(day!==budgetDay){budgetDay=day;baseline=JSON.parse((await remote.prepare('SELECT value FROM rs_state WHERE key=?').bind('collector_usage:'+day).first())?.value||'{}');Object.assign(env.usage,{rows_read:0,rows_written:0,queries:0});}return Number(baseline.rows_read||0)+env.usage.rows_read<450000&&Number(baseline.rows_written||0)+env.usage.rows_written<researchWriteBudget(day,env.EXECUTION_REGISTRATION_DAY);}
   const renewLease=()=>{renewing=renewing.then(async()=>{const next=String(Date.now()+600000)+':'+token,ok=await remote.prepare("UPDATE rs_state SET value=?,updated_at=? WHERE key='collector_lease' AND value=? RETURNING value").bind(next,now(),lease).first();if(!ok)throw new Error('Collector lease lost');lease=next;}).catch(e=>{leaseError=e;stopping=true;});return renewing;};
   async function save(options={}){
@@ -85,7 +107,8 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
       if(full){lastFullEvaluation=Date.now();activeSymbols=new Set((await env.DB.prepare("SELECT ticker FROM rs_shadow_tracks WHERE state IN ('armed','partial_entry','open','exit_pending') UNION SELECT ticker FROM rs_execution_tracks WHERE state IN ('armed','partial_entry','open','exit_pending')").all()).results.map(r=>r.ticker));}
       if(full){const recent=(await env.DB.prepare('SELECT ticker FROM rs_events WHERE first_seen_at>=? AND ticker IS NOT NULL').bind(new Date(Date.now()-900000).toISOString()).all()).results.map(r=>r.ticker);env.market?.reconcileSymbols?.([...activeSymbols,...recent,...(env.announcementQuoteSymbols||[])]);}
       const count=(await env.DB.prepare('SELECT (SELECT count(*) FROM rs_shadow_records)+(SELECT count(*) FROM rs_execution_records) AS count').first()).count;
-      checkpoint.markFeedState(now());
+      const advancedAt=checkpoint.markFeedState(now());
+      if(advancedAt)progress.advanced(advancedAt);
       if(!stopping&&!draining&&count!==lastRecordCount&&Date.now()-lastSaved>=5000&&!evaluationSavePending){evaluationSavePending=true;save().then(()=>{lastRecordCount=count;}).catch(error=>console.error(JSON.stringify({event:'quote_checkpoint_deferred',error:error.message}))).finally(()=>{evaluationSavePending=false;});}
     }});
     unsubscribe=env.market?.onQuote?.(ticker=>{
@@ -293,7 +316,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
         }
         if (handled) await archiveAutomaticApprovals(env,now());
         if(Date.now()-lastBorrow>60000){if(!borrowTask)borrowTask=pollIBKRBorrow(env).catch(()=>{}).finally(()=>{borrowTask=null;});if(!flexTask)flexTask=pollFlexBorrow(env).catch(()=>{}).finally(()=>{flexTask=null;});lastBorrow=Date.now();}
-        ticks++;if(Date.now()-lastHeartbeat>=60000){await archiveDailyHealth(env);}
+        ticks++;lastCycleAt=now();if(Date.now()-lastHeartbeat>=60000){await archiveDailyHealth(env);}
         if(Date.now()-lastHeartbeat>=60000){await heartbeat('running');await checkpoint.operations.archiveAudit().catch(error=>console.error(JSON.stringify({event:'operations_audit_archive_deferred',error:error.message})));}
         const records=(await env.DB.prepare('SELECT (SELECT count(*) FROM rs_shadow_records)+(SELECT count(*) FROM rs_execution_records) AS count').first()).count;
         const active=await env.DB.prepare("SELECT id FROM rs_execution_tracks WHERE state IN ('armed','partial_entry','open','exit_pending') UNION ALL SELECT id FROM rs_shadow_tracks WHERE state IN ('armed','partial_entry','open','exit_pending') LIMIT 1").first();

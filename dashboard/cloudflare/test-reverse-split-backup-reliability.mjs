@@ -119,6 +119,65 @@ function withReceipts(t){
 }
 const head=db=>JSON.parse(db.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'").get()?.value??'null');
 
+test('a busy background save can reconcile a delayed D1 response without changing startup or replaying a write',async t=>{
+ const {env,open,remote,adapter}=withReceipts(t);
+ const timeout=AbortSignal.timeout,budgets=new WeakMap(),control=env.controlDB,prepare=control.prepare;
+ t.mock.method(AbortSignal,'timeout',ms=>{
+   const signal=timeout(ms);budgets.set(signal,ms);return signal;
+ });
+ const reads=[],writes=[];
+ function reply(budget,latency){
+   if(budget<latency)throw new DOMException('delayed D1 response','TimeoutError');
+ }
+ control.prepare=(sql,options)=>{
+   const stmt=prepare(sql,options);
+   const ms=budgets.get(options?.signal);
+   if(sql==="SELECT value FROM rs_state WHERE key='collector_checkpoint'")return {async first(){
+     reads.push(ms);
+     const row=await stmt.first();
+     if(reads.length>1)reply(ms,11000);
+     return row;
+   }};
+   if(!sql.includes('RETURNING key'))return stmt;
+   return {bind(...args){
+     const bound=stmt.bind(...args);
+     return {async first(){
+       writes.push(ms);
+       const result=await bound.first();
+       reply(ms,writes.length===1?45000:11000);
+       return result;
+     }};
+   }};
+ };
+ const cp=await open();
+ await assert.rejects(save(cp),{name:'TimeoutError'});
+ const first=head(remote);
+ assert.ok(first);
+ await assert.rejects(readCommittedReceipt(adapter,first.generation));
+ const next=await save(cp);
+ assert.equal(next.previous.generation,first.generation);
+ assert.equal((await readCommittedReceipt(adapter,first.generation)).generation,first.generation);
+ assert.equal((await readCommittedReceipt(adapter,next.generation)).generation,next.generation);
+ assert.deepEqual(reads,[5000,20000]);
+ assert.deepEqual(writes,[20000,20000]);
+});
+
+test('the background pointer budget still respects a shorter operations age limit',async t=>{
+ const {env,opts,open}=withReceipts(t);
+ opts.operationsOptions={maxStateAgeMs:4000};
+ const timeout=AbortSignal.timeout,budgets=new WeakMap(),control=env.controlDB,prepare=control.prepare;
+ t.mock.method(AbortSignal,'timeout',ms=>{
+   const signal=timeout(ms);budgets.set(signal,ms);return signal;
+ });
+ const budgetsUsed=[];
+ control.prepare=(sql,options)=>{
+   if(sql.includes('collector_checkpoint'))budgetsUsed.push(budgets.get(options.signal));
+   return prepare(sql,options);
+ };
+ await save(await open());
+ assert.deepEqual(budgetsUsed,[2000,2000]);
+});
+
 test('archive verification gates the pointer, and an uncommitted upload has no committed marker',async t=>{
  const {open,env,remote,adapter,store}=withReceipts(t);
  const cp=await open();
