@@ -306,6 +306,15 @@ class ActivistPhaseTests(unittest.TestCase):
         self.assertIn("--budget-min", step_text(steps["phase_sec"]))
         self.assertIn("--min-interval-days", step_text(steps["phase_discovery"]))
 
+    def test_only_build_feed_after_all_inputs_and_bound_optional_probes(self) -> None:
+        job = self._job()
+        steps = {step.get("id"): step for step in job["steps"]}
+        self.assertIn("--skip-feed", steps["phase_finalize"]["run"])
+        self.assertIn("--reconcile", steps["phase_finalize"]["run"])
+        self.assertEqual(steps["phase_rebuild"]["with"]["profile"], "activist")
+        self.assertGreater(int(job["env"]["ACTIVIST_LINK_BUDGET_SECONDS"]), 16)
+        self.assertLessEqual(int(job["env"]["ACTIVIST_LINK_BUDGET_SECONDS"]), 240)
+
     def test_every_step_has_a_limit_and_they_fit_inside_the_job_limit(self) -> None:
         # Not vacuous: a step with no limit of its own fails this test, so the
         # sum below is a real upper bound on the steps, and the job limit sits
@@ -340,7 +349,12 @@ class ActivistPhaseTests(unittest.TestCase):
             and "steps.checkout_workspace.outcome == 'success'" in str(s.get("if")),
         )
         self.assertGreater(commit, sec, "commit the SEC phase's progress right after it")
-        fresh = steps[step_index(steps, lambda s: "check_activist_freshness.py" in step_text(s))]
+        publish = step_index(steps, lambda s: s.get("name") == "Commit artifacts")
+        check = step_index(
+            steps, lambda s: "check_activist_freshness.py" in step_text(s) and "--check-reuse" not in step_text(s)
+        )
+        self.assertGreater(check, publish)
+        fresh = steps[check]
         self.assertEqual(fresh.get("if"), "always()")
         loud = steps[-1]
         self.assertIn("exit 1", step_text(loud))
