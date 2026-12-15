@@ -43,7 +43,77 @@ def financing_references(submissions, cik, as_of, keywords):
     return result
 
 
-def financing_documents(url, raw, cik, metadata):
+def _reconcile_index(url, raw, metadata, cik, blocks, parts, primary, fetch_index):
+    """Corroborate an off-by-one SEC header against a second, issuer-bound SEC record.
+
+    A machine-produced attachment may be counted separately. Never infer which
+    one. Verify every public row, the exact submission byte count, and all of
+    the report's financing exhibits. Preserve the discrepancy in the evidence.
+    """
+    from underwriting_contract import require
+    index_url = url[:-4] + '-index.htm'
+    data = fetch_index(index_url)
+    require(isinstance(data, bytes) and 0 < len(data) <= 2_000_000, 'Missing SEC filing index')
+    index = data.decode('utf8')
+    info = re.findall(r'<div class="infoHead">([^<]+)</div>\s*<div class="info">([^<]+)</div>', index)
+    require([v for k,v in info if k == 'Filing Date'] == [metadata['filed']]
+            and [v for k,v in info if k == 'Documents'] == [str(len(blocks)+1)]
+            and set(re.findall(r'browse-edgar\?CIK=0*(\d+)&', index)) == {str(int(cik))}
+            and '<strong>Form '+metadata['form']+'</strong>' in index, 'SEC index filing identity mismatch')
+    tables = re.findall(r'<table class="tableFile" summary="([^"]+)">(.*?)</table>', index, re.S)
+    require([name for name,_ in tables] == ['Document Format Files','Data Files'], 'Incomplete SEC index tables')
+    path = url.removeprefix('https://www.sec.gov')
+    directory = path.rsplit('/',1)[0]+'/'
+    indexed = {}
+    package = []
+    archives = 0
+    for _,table in tables:
+        for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', table, re.S):
+            if '<td' not in row:
+                continue
+            cells = re.findall(r'<td\b[^>]*>(.*?)</td>', row, re.S)
+            require(len(cells)==5 and cells[4].strip().isdigit(), 'Malformed SEC index row')
+            links = re.findall(r'<a href="([^"]+)">([^<]+)</a>', cells[2])
+            require(len(links)==1, 'Missing SEC member link')
+            link, name = links[0]
+            if link == path:
+                package.append((name,int(cells[4])))
+                continue
+            if (link == directory+metadata['accession']+'.zip'
+                    and name == metadata['accession']+'.zip' and cells[0].strip() in ('','&nbsp;')
+                    and cells[1].strip() == 'Complete submission files archive'):
+                archives += 1
+                continue  # Additional download of the whole submission, with no member sequence.
+            seq = cells[0].strip()
+            require(link.removeprefix('/ix?doc=') == directory+name and seq.isdigit() and seq not in indexed,
+                    'SEC index member identity mismatch')
+            indexed[seq] = (cells[3].strip().upper(),name,int(cells[4]))
+    require(archives == 1 and package == [(metadata['accession']+'.txt',len(raw))],
+            'SEC filing archive or submission byte count mismatch')
+    derived = {('XML','Show.js'), ('XML','report.css'), ('XML','FilingSummary.xml'),
+               ('JSON','MetaLinks.json'), ('ZIP',metadata['accession']+'-xbrl.zip')}
+    report_links = set(re.findall(br'href="([^"]+)"', primary[3], re.I))
+    notes = 0
+    for (kind,name,sequence,content),block in zip(parts,blocks,strict=True):
+        if sequence not in indexed:
+            require((kind,name) in derived or (kind=='XML' and re.fullmatch(r'R\d+\.htm',name)),
+                    'SEC index omits a submitted member')
+            continue
+        expected_kind, expected_name, size = indexed.pop(sequence)
+        require((kind,name)==(expected_kind,expected_name), 'SEC index member differs from submission')
+        if name == metadata['primary_document']:
+            body = re.fullmatch(br'<XBRL>\n(.*?)</XBRL>\s*',content,re.S)
+            require(body and len(body[1]) == size, 'SEC indexed primary report length mismatch')
+        if re.fullmatch(r'EX-4(?:\.\d+)?',kind):
+            require(name.encode() in report_links and len(b'<DOCUMENT>\n'+block+b'</DOCUMENT>\n') == size,
+                    'SEC indexed financing exhibit mismatch')
+            notes += 1
+    require(not indexed and notes, 'Unreconciled SEC index members')
+    return {'source_url':index_url, 'sha256':hashlib.sha256(data).hexdigest(),
+            'declared_count':len(blocks)+1, 'embedded_count':len(blocks), 'verified_exhibits':notes}
+
+
+def financing_documents(url, raw, cik, metadata, *, fetch_index=None):
     """Keep every primary/EX-4 text intact; distinguish package and member hashes."""
     from underwriting_contract import digest, require
     from underwriting_evidence import primary_text, text_of, registered_securities
@@ -66,7 +136,9 @@ def financing_documents(url, raw, cik, metadata):
             'Primary submission issuer mismatch')
     blocks = re.findall(br'<DOCUMENT>\s*(.*?)</DOCUMENT>', raw, re.I|re.S)
     counts = header_values(b'PUBLIC DOCUMENT COUNT')
-    require(len(counts) == 1 and counts[0].isdigit() and int(counts[0]) == len(blocks),
+    require(len(counts) == 1 and counts[0].isdigit() and
+            (int(counts[0]) == len(blocks) or (fetch_index and int(counts[0]) == len(blocks)+1
+             and raw.count(b'<DOCUMENT>') == raw.count(b'</DOCUMENT>') == len(blocks))),
             'Incomplete primary submission document count')
     parts, names, sequences = [], set(), set()
     for block in blocks:
@@ -83,6 +155,9 @@ def financing_documents(url, raw, cik, metadata):
         parts.append((kind.upper(), name, sequence, texts[0]))
     primary = [p for p in parts if p[0] == metadata['form'] and p[1] == metadata['primary_document']]
     require(len(primary) == 1, 'Primary submission report identity mismatch')
+    proof = {}
+    if int(counts[0]) != len(blocks):
+        proof['index_reconciliation'] = _reconcile_index(url, raw, metadata, cik, blocks, parts, primary[0], fetch_index)
     body = text_of(primary_text(primary[0][3]))
     event = re.search(r'\bItem\s+(?:8\.01|2\.03)\b', body, re.I)
     if not event or not re.search(r'\bnotes?\s+offering\b|\b(?:issued|issuance)\b.{0,300}\bnotes?\b',
@@ -98,7 +173,7 @@ def financing_documents(url, raw, cik, metadata):
         require(500 <= len(text) <= 350000, 'Complete financing member exceeds the bounded evidence size')
         securities = registered_securities(source)
         docs.append({'id': 'doc_'+digest(url+'#'+name)[:16], 'source_url': url,
-                     'content_hash': package_hash, 'contexts': [text],
+                     'content_hash': package_hash, 'contexts': [text], **proof,
                      'coverage': 'complete_requested_primary_document', 'form': metadata['form'],
                      'filed': metadata['filed'], 'accession': acc, 'document_kind': 'material_financing_disclosure',
                      'submission_document': {'type': kind, 'filename': name, 'sequence': sequence,

@@ -219,6 +219,10 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
     if not credit and not transaction and not licensing:
         return [], []
     budget = source_budget()
+    issuer_citations = budget.issuer_citations(cik)
+    if issuer_citations and (not str(submissions.get('cik','')).isdigit()
+                             or int(submissions['cik']) != int(cik)):
+        raise ValueError('Requested SEC submission issuer mismatch')
     from underwriting_primary_packages import package_spec, package_url, metadata as package_metadata, documents as package_documents, operative_references, validate_operative_member
     owner_profile = budget.owner_profile(cik)
     inherited_capacity = any(budget.snapshot()['counts'])
@@ -295,8 +299,8 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
                 filed_by_document[tuple(urlparse(validated).path.rsplit('/', 2)[-2:])] = filed
     # An incorporation link can lead to the announcing 8-K, whose exhibit table
     # contains the executed agreement. Preserve that filing as well as its child.
-    # Four references per layer and two layers bound extra requests to eight;
-    # the existing issuer/destination checks apply at every step.
+    # Follow the two existing layers. For registered issuer requests follow
+    # all matching citations in each layer, still once per validated URL.
     try:
         references = {r['source_url']: r for r in financing_references(submissions, cik, as_of, keywords)}
     except ValueError as exc:
@@ -327,12 +331,12 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
         selected = []
         for reference in sorted(references.values(), key=lambda row: (
                 row['source_url'] not in current_layer, -row['_score'], row['source_url'])):
-            if reference['source_url'] not in obtained:
+            if not issuer_citations and reference['source_url'] not in obtained:
                 if not remaining:
                     continue  # Retain the citation for unused second-layer capacity.
                 remaining -= 1
             selected.append(reference)
-            if len(selected)==budget.layer_limit(layer):
+            if not issuer_citations and len(selected)==budget.layer_limit(layer):
                 break
         for reference in selected:
             url = reference['source_url']
@@ -350,11 +354,14 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
                     existing.update(s['source_url'] for s in member_sources)
                     for source in member_sources:references.pop(source['source_url'],None)
                     continue
-                raw = budget.fetch(url, layer, fetch)
+                raw = budget.fetch(url, layer, fetch, issuer_citation=issuer_citations)
                 if reference.get('_submission'):
                     # The authenticated package contains every EX-4 member;
                     # no per-note requests or truncated contract windows needed.
-                    documents.extend(financing_documents(url, raw, cik, reference['_submission']))
+                    def load_index(index_url):
+                        return budget.fetch(index_url, layer, fetch, issuer_citation=True)
+                    documents.extend(financing_documents(url, raw, cik, reference['_submission'],
+                                                         fetch_index=load_index if issuer_citations else None))
                     continue
                 if reference.get('_operative_registry'):
                     validate_operative_member(raw,reference['_operative_registry'])
