@@ -89,30 +89,61 @@ def test_review_queue_resolves_verified_versions_and_rejects_missing_rows(monkey
     research_integrity.review_candidates.cache_clear()
 
 
-def test_heartbeat_publication_never_stages_hydrated_content(tmp_path):
-    bare, repo = tmp_path / "remote", tmp_path / "runner"
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
-    repo.mkdir()
-    git("init", "--bare", "-b", "main", str(bare))
-    git("init", "-b", "main")
-    git("config", "user.name", "Test")
-    git("config", "user.email", "test@example.org")
-    git("remote", "add", "origin", str(bare))
-    receipts = repo / "_system/data/lane_receipts"
+def test_heartbeat_publication_never_stages_hydrated_content(tmp_path, monkeypatch):
+    import base64
+    import push_health_receipts as push
+
+    repo = tmp_path / "runner"
+    receipts = repo / push.LANES
     receipts.mkdir(parents=True)
+    def git(*args):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    git("init", "-b", "main")
+    state = repo / push.STATE
+    state.write_bytes(b"{}")
     (repo/"dashboard.json").write_text("public")
-    state = repo / health.STATE_REL
-    state.write_text("{}")
     git("add", ".")
-    git("commit", "-m", "base")
-    git("push", "origin", "main")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "base")
     (repo/"dashboard.json").write_text("private")
-    (receipts/"market-close.json").write_text("{}")
-    for stage in ["pending", "complete"]:
+    lane = receipts/"market-close.json"
+    lane.write_bytes(b"{}")
+    remote = {push.STATE: b"{}"}
+    heads = iter(["first", "raced", "pending", "complete", "overlap"])
+    commits = []
+
+    def mock_api(query, **args):
+        if query == push.HEAD:
+            return {"repository": {"ref": {"target": {"oid": next(heads)}}}}
+        if query == push.FILES:
+            return {"repository": {"supervisor": {"oid": push.blob_id(remote[push.STATE])},
+                                   "receipts": {"entries": [
+                                       {"name": Path(k).name, "oid": push.blob_id(v), "mode": 33188}
+                                       for k, v in remote.items() if k.startswith(push.LANES)]}}}
+        assert query == push.PUBLISH
+        changes = args["input"]
+        assert changes["branch"] == {"repositoryNameWithOwner": "test/repo", "branchName": "main"}
+        if changes["expectedHeadOid"] == "first":
+            raise RuntimeError("main advanced")
+        commits.append(changes["expectedHeadOid"])
+        for entry in changes["fileChanges"]["additions"]:
+            remote[entry["path"]] = base64.b64decode(entry["contents"])
+        return {"createCommitOnBranch": {"commit": {"oid": "published"}}}
+
+    monkeypatch.setattr(push, "api", mock_api)
+    monkeypatch.setattr(push.time, "sleep", lambda *_: None)
+    def publish():
+        push.publish(repo, tmp_path / "checkpoint.json", "test/repo")
+
+    for stage in ["pending", "complete", "complete"]:
         state.write_text(json.dumps({"validation": stage}))
-        subprocess.run(["bash", str(ROOT / "_system/scripts/push_health_receipts.sh")], check=True, cwd=repo,
-                       env={**os.environ, "RUNNER_TEMP": tmp_path.as_posix()})
-        assert git("show", "origin/main:dashboard.json") == "public"
-        assert json.loads(git("show", "origin/main:" + health.STATE_REL.as_posix()))["validation"] == stage
+        publish()
+        assert set(remote) == {push.STATE, push.LANES + "/market-close.json"}
+        assert json.loads(remote[push.STATE])["validation"] == stage
         assert (repo/"dashboard.json").read_text() == "private"
+    assert commits == ["raced", "pending"]
+    remote[push.STATE] = b'{"newer":true}'
+    with pytest.raises(ValueError, match="concurrently"):
+        publish()
+    lane.unlink()
+    with pytest.raises(RuntimeError, match="Incomplete"):
+        publish()
