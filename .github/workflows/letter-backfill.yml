@@ -318,7 +318,9 @@ jobs:
             python _system/scripts/refresh_cvr_universe.py
             python _system/scripts/build_dashboard_data.py
           else
-            echo "::notice::Skipping refresh_cvr_universe + build_dashboard_data: this is the 'pages' checkout and has no ticker trees. The ticker payload is rebuilt nightly by data-pipeline.yml intake-full on a full checkout. Letter artifacts below are unaffected."
+            # insights.json is ignored. Stage the actual six research shards
+            # and manifest without regenerating the absent ticker trees.
+            python _system/scripts/build_dashboard_shards.py --publish-letter-insights
           fi
 
       - name: Letter Drive coverage gate

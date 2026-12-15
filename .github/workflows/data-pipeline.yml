@@ -1389,8 +1389,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
-      group: data-commit-main-buyback-radar
+      # Buyback projections also replace the private ticker snapshots.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
