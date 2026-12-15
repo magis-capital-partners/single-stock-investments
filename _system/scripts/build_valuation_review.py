@@ -53,7 +53,8 @@ def add_review(root: Path, output: Path, max_bytes: int):
     auto = read(data / 'autonomous_compounders.json')
     annual = read(data / 'compounder_cash_vintages.json')
     quarter = read(data / 'compounder_quarterly_benchmarks.json')
-    questions = read(root / '_system/config/compounder_research.json')['companies']
+    briefs = read(root / '_system/config/compounder_research.json')
+    questions = briefs['companies']
     as_of = date.fromisoformat(auto['as_of']).isoformat()
     if max(annual['as_of'], quarter['as_of']) > as_of:
         raise ValueError('Research checks postdate the screen snapshot')
@@ -72,6 +73,12 @@ def add_review(root: Path, output: Path, max_bytes: int):
         screen = auto['companies'].get(t, {})
         row = {'screen_as_of': as_of, 'screen_status': screen.get('status'),
                'next_check': questions.get(t, {}).get('check')}
+        # Publish only the public modeling questions. Source lists and any other
+        # fields added to an author brief are outside this projection.
+        fields = ('family', 'question', 'method', 'joint_stress')
+        if briefs.get('as_of') and all(questions.get(t, {}).get(k) for k in fields):
+            row['plan'] = {k: questions[t][k] for k in fields}
+            row['plan']['as_of'] = briefs['as_of']
         if screen.get('status') == 'available':
             row['route'] = screen['model_route']
         if t in stats['by_issuer']:

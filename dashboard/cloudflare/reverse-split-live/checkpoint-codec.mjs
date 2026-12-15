@@ -1,3 +1,4 @@
+import {Worker} from 'node:worker_threads';
 import {createGunzip,gzip,gunzip} from 'node:zlib';
 import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
@@ -18,7 +19,59 @@ export const COMPACT_BLOCK_BYTES=64*1024;
 const deltaBlockBytes=new Map([[BLOCK_DELTA_FORMAT,BLOCK_BYTES],[COMPACT_BLOCK_DELTA_FORMAT,COMPACT_BLOCK_BYTES]]);
 export const supportsCheckpointDelta=format=>deltaBlockBytes.has(format);
 
+// A busy collector can delay every zlib callback. Keep the block cache and
+// all per-block work on a single private worker. Only the final upload buffer
+// changes ownership. A failed worker is replaced on the next scheduled save.
 export function createCheckpointCompressor(){
+  let worker,active,closed=false;
+  function finish(err,value){
+    const job=active;
+    if(!job)return;
+    active=null;
+    worker?.unref();
+    if(err)job.reject(err);
+    else job.resolve(value);
+  }
+  function start(){
+    const instance=new Worker(new URL('./checkpoint-compressor-worker.mjs',import.meta.url),{env:{},execArgv:[]});
+    worker=instance;
+    const failed=error=>{
+      if(worker!==instance)return;
+      worker=null;
+      finish(error);
+    };
+    instance.on('message',({result,error})=>{
+      if(worker!==instance||!active)return;
+      if(error)return finish(new Error(error));
+      const bytes=result.payload.stored;
+      result.payload.stored=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      finish(null,result);
+    });
+    instance.on('error',failed);
+    instance.on('exit',()=>failed(new Error('Checkpoint worker exited')));
+  }
+  async function compress(image,baseDigests=null){
+    if(closed)throw new Error('Checkpoint worker closed');
+    if(active)throw new Error('Concurrent checkpoint encoding');
+    if(!worker)start();
+    return new Promise((resolve,reject)=>{
+      active={resolve,reject};
+      worker.ref();
+      try{worker.postMessage({image,baseDigests});}
+      catch(error){finish(error);}
+    });
+  }
+  compress.close=()=>{
+    closed=true;
+    finish(new Error('Checkpoint worker closed'));
+    const prior=worker;
+    worker=null;
+    return prior?.terminate();
+  };
+  return compress;
+}
+
+export function createLocalCompressor(){
   let previous=[];
 
   return async function compress(image){

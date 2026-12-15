@@ -47,7 +47,17 @@ class CatalogTests(unittest.TestCase):
         html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
         hashes = feeds.nav_hashes(html)
         self.assertGreaterEqual(len(hashes), 14)
-        covered = {row["hash"] for row in feeds.surface_specs()}
+        specs = feeds.surface_specs()
+        covered = {row["hash"] for row in specs}
+        # A chapter shares its parent's feed only when the display registry
+        # explicitly lists the route and the parent owns that source.
+        display = json.loads((ROOT / "dashboard/display-registry.json").read_text(encoding="utf-8"))
+        parents = {view["path"] for view in display["views"] if view.get("prefix")
+                   and any(row["hash"] == view["path"] and row["id"] in view["sources"] for row in specs)}
+        for case in display["cases"]:
+            parent = case.get("view")
+            if parent in parents and not case.get("alias") and case["route"].startswith(parent + "/"):
+                covered.add(case["route"])
         self.assertTrue(set(hashes) <= covered, sorted(set(hashes) - covered))
         config = json.loads((ROOT / feeds.GRAPH_REL).read_text(encoding="utf-8"))
         lane_names = {lane["name"] for lane in config["lanes"]}

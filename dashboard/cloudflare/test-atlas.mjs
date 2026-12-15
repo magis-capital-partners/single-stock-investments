@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { atlasPath, atlasRoute } from "../atlas/routes.js";
 import {
   nextSlot,
   plan,
@@ -94,4 +97,25 @@ test("source clock is independent of registry build time and run result", () => 
     ]).news[0][3],
     "failure",
   );
+});
+
+
+test("Atlas chapters, feed traces and old bookmarks resolve through the dashboard router", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const router = html.slice(
+    html.indexOf("function parseRouteFromHashString(hash)"),
+    html.indexOf("function parseRouteFromHash()"),
+  );
+  const parse = vm.runInNewContext(router + "\nparseRouteFromHashString");
+  const nav = html.split('id="atlas-subnav"')[1].split("</nav>")[0];
+  const links = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  const targets = ["6", "0", "1", "2", "3", "4", "5"];
+  assert.deepEqual(links, targets.map(atlasPath));
+  for (const target of [...targets, "1/16", "2/market-close", "3/1/rs_events"]) {
+    const path = atlasPath(target);
+    assert.equal(parse(path)?.view, "atlas", path);
+    assert.equal(atlasRoute(path).filter((x) => x != null).join("/"), target);
+  }
+  assert.equal(parse("#/atlas-other"), null);
+  assert.equal(atlasPath("1/https://example.org"), "#/atlas");
 });

@@ -8,6 +8,23 @@ The control database journal is a separate, opt-in change. `checkpoint-journal.s
 
 On install, the SQL records the current and preceding generation plus their named bases if available. Each subsequent successful pointer advance records a receipt in the same transaction. The receipt omits the redundant previous pointer and keeps the base, block list, part sizes, digests and other restore fields. Entries are append-only under normal SQL writes. An administrator with schema permissions can still change the protections. A journal entry alone cannot restore missing bytes. It does not authorize deletion or certify that a restore succeeded.
 
+## External receipt archive for the persistent collector
+
+Set `RS_CHECKPOINT_RECEIPT_BUCKET` in the protected collector runtime environment to a separate, private R2 bucket. Disable managed public access, custom domains and public bindings. Restrict collector access to the required object operations and keep bucket administration separate. Apply an [indefinite bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) to `v1/` before the first write. Verify the storage policy, an exact readback and denial of overwrite and deletion in isolation. Check the JSON success field even on HTTP 200. Leaving the variable unset disables external writes for local fixtures and rollback. Leave **checkpoint-journal.sql disabled**. Neither the new writer nor the receipt reader requires a D1 migration.
+
+For each generation, the collector performs the following steps.
+
+1. Reconcile the last confirmed pointer, its fallback and both bases. A restart or a lost pointer reply can leave an incomplete confirmation. Resolve it using only the committed lineage. Older generations outside this chain have no automatic backfill.
+2. Upload the snapshot parts and index. Write a canonical gzip receipt to `v1/prepared/<generation>.json.gz`. Read it back and compare the complete uncompressed bytes. A missing or conflicting receipt blocks the pointer update.
+3. Advance the existing lease-checked pointer with the original compare-and-swap. Only after acknowledgment write and verify `v1/committed/<generation>.json` containing the generation and the receipt SHA-256. An unconfirmed receipt can belong to a failed writer. Never trust it for recovery or deletion. Failure to confirm after the pointer commit suspends that rotation's cleanup. The next save must repair confirmation first.
+4. To audit a known generation, call `readCommittedReceipt(store, generation)` in `checkpoint-receipts.mjs` using read-only access to the archive. It checks the marker, digest, generation and object identity. Use `restoreCheckpointToFile` against the evidence bucket with an unused output path and verify SQLite integrity and expected business data in isolation. Receipts retain metadata, not the snapshot contents. They never pin a backup. Only verified proofs and the live recovery chain protect data from cleanup.
+
+The compressor keeps its bounded block cache on a worker. SQLite pins the original read transaction and performs one asynchronous backup step. Large persistent uploads use a separate thread for transport only. Timeouts, upload confirmation, collection cadence, order and lease checks stay in the parent. Compare the snapshot timestamp with the actual commit time when checking recovery lag. Dashboard freshness alone does not establish recovery freshness.
+
+Deferred cleanup checks run one at a time, with a 20-second deadline per attempt and at most three further attempts after 30 seconds, 2 minutes and 10 minutes. A private queue holds at most 512 keys. Deferred items survive restart in the working directory. A malformed queue disables cleanup. Each attempt rereads the proofs and current pointer and verifies the active lease before deletion, including transport retries. A protected object is retained. A failed final attempt retains the object for separate review. Prior untracked objects are never swept by this queue.
+
+Monitor `checkpoint_failed`, `checkpoint_receipt_reconcile_failed`, `checkpoint_receipt_marker_deferred`, `checkpoint_prune_deferred` and `checkpoint_prune_queue_*`. If recovery stalls, keep both buckets private and preserve the working database, WAL and all proofs. Check access, lease ownership and receipt readback. Roll back to the preceding compatible writer outside the guarded window if needed. Preserve the locked archive, record any gap, and reconcile the current lineage before resuming. A receipt failure must never prompt a manual pointer rewrite or an unverified delete.
+
 ## Local verification
 
 Use Node 24 and Python 3.12 at the repository root with the test dependencies installed.
