@@ -77,7 +77,7 @@ test('CYPH pre-open history and its rescore take precedence over stale histories
   assert.equal(completedSplitEvidence(clause,{published_at:'2025-03-27T04:00:00Z'})[0].date,'2023-06-21');
 });
 
-test('OPTT after-close research uses the next session and keeps the original publication clock',()=>{
+test('A first after-close disclosure enters the next session with its original publication clock',()=>{
   const event={status:'scheduled',published_at:'2026-12-08T21:05:39Z',first_seen_at:'2026-12-08T21:06:52Z',
     publication_clock:'timestamp',first_pass_at:'2026-12-08T23:02:37.710Z',effective_date:'2026-12-11'};
   const timing=displayTiming(event);
@@ -85,6 +85,34 @@ test('OPTT after-close research uses the next session and keeps the original pub
   assert.equal(Date.parse(timing.next_session_open),Date.parse('2026-12-09T14:30:00Z'));
   assert.equal(timing.entry_deadline,'2026-12-09T20:30:00.000Z');
   assert.equal(displayTiming({...event,effective_date:'2026-12-09'}).entry_deadline,null);
+});
+
+test('An archived SEC filing retains its earlier release reference through an amendment',async t=>{
+  const now='2026-12-09T14:35:00Z',{env,objects,seed,read}=setup(t,now);
+  const body=Buffer.from('<DOCUMENT><TYPE>8-K The Company issued a press release announcing its reverse stock split. '+
+    'The new CUSIP will be 674870 704.</DOCUMENT>');
+  const source={url:'https://www.sec.gov/Archives/edgar/data/1378140/000149315226055850/0001493152-26-055850.txt',
+    sha256:await sha(body),accession:'0001493152-26-055850',captured_at:'2026-12-08T23:01:43Z',complete:true,
+    form:'8-K',representation:'complete_submission'};
+  objects.set('documents/'+source.sha256,body);
+  const cik='1378140',ticker='OPTT',published='2026-12-08T21:05:39Z',received='2026-12-08T21:06:52Z';
+  const row=seed({id:'sec:'+source.accession,cik,ticker,status:'scheduled',ratio:6.6,ratio_candidates:[6.6],
+    effective_date:'2026-12-11',legal_effective_date:'2026-12-11',trading_date:'2026-12-14',
+    terms_version:'clause_bound_dates.2026-11-11.v1',published_at:published,first_seen_at:received,
+    publication_clock:'timestamp',sources:[source],submissions:{cik,tickers:[ticker]},
+    issuer_disclosure:{source,cik,ticker,published_at:published,received_at:received,publication_clock:'timestamp'}});
+  env.scoreFinancialProfile=()=>({score:67.2,signal_count:4});
+  assert.match(displayTiming(row).original_publication_blocker,/awaiting/);
+  assert.equal((await replayAnnouncement(env,row.id)).changed,true);
+  const reviewed=read(row.id);
+  assert.deepEqual(reviewed.issuer_disclosure.press_release_reference,{day:null});
+  assert.equal(reviewed.issuer_disclosure.new_cusip,'674870704');
+  assert.equal(reviewed.first_seen_at,received);
+  await recordEvent(env,{...reviewed,published_at:now,first_seen_at:now,
+    issuer_disclosure:{...reviewed.issuer_disclosure,press_release_reference:null}},{preserveEventId:true});
+  const corrected=read(row.id);
+  assert.equal(corrected.published_at,published);
+  assert.match(displayTiming(corrected).original_publication_blocker,/press release/);
 });
 
 test('BGL links the Class A trading symbol to the notice without approving the warrants',async t=>{

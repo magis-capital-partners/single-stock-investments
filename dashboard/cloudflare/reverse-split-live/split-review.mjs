@@ -10,7 +10,18 @@ const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/g
 const SHARE_CLASS = /^(?:class [a-z] )?(?:ordinary|common) shares$/;
 const LISTED_SYMBOL = /\bunder\s+(?:the\s+)?(?:Company(?:['’]|&rsquo;)s\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g;
 const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
-const NEW_CUSIP = /\bnew CUSIP(?: number)?(?: for (?:the\s+)?(?:Company(?:['’]|&rsquo;|&#39;)s\s+)?((?:Class [A-Z] )?(?:common|ordinary) shares?))?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{8}\d)\b/gi;
+const NEW_CUSIP = /\bnew CUSIP(?: number)?(?: for (?:the\s+)?(?:Company(?:['’]|&rsquo;|&#39;)s\s+)?((?:Class [A-Z] )?(?:common|ordinary) (?:stock|shares?))(?: following the (?:reverse (?:stock )?split|share consolidation))?)?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{6} ?[A-Z0-9]{2} ?\d)\b/gi;
+const CHANGED_CUSIP = /\bCUSIP number of (?:the\s+)?((?:Class [A-Z] )?(?:common|ordinary) (?:stock|shares?)) will change to\s*([A-Z0-9]{6} ?[A-Z0-9]{2} ?\d)\b/gi;
+const PRESS_RELEASE = new RegExp(
+  '\\b(?:on (' + DATE.source + '),?\\s+)?(?:the (?:company|issuer|registrant)|we)\\s+' +
+  '(?:previously\\s+)?issued (?:a|its) press release (?:announcing|to announce) ' +
+  '(?:(?:the|its|a) )?(?:[a-z\\d.]+-for-[a-z\\d.]+ )?(?:reverse (?:stock |share )?split|share consolidation)\\b', 'gi',
+);
+const PREVIOUS_RELEASE = new RegExp(
+  '\\b(?:the (?:company|issuer|registrant)|we) previously announced ' +
+  '(?:(?:the|its) )?(?:reverse (?:stock |share )?split|share consolidation) in (?:a|its) press release' +
+  '(?: dated (' + DATE.source + '))?\\b', 'gi',
+);
 const stamp = v => Date.parse(v ?? '');
 const unique = values => [...new Set(values)];
 
@@ -68,12 +79,15 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
   const listedClass = boundClasses.length && boundClasses.every(group => group.length === 1) &&
     listedClasses.length === 1 ? listedClasses[0] : null;
   const scopedClass = listedClass ?? (classes.length === 1 ? classes[0] : null);
-  const cusips = [...body.matchAll(NEW_CUSIP)];
-  const distinctCusips = unique(cusips.map(match=>match[2].toUpperCase()));
+  const cusips = [...body.matchAll(NEW_CUSIP), ...body.matchAll(CHANGED_CUSIP)];
+  const distinctCusips = unique(cusips.map(match => match[2].replaceAll(' ', '').toUpperCase()));
   const conflictingCusipClass = cusips.some(match=>/\bclass [a-z]\b/i.test(match[1]||'') &&
     securityClasses(match[1])[0]!==scopedClass);
   const openConditions = Boolean(terms.implementation_conditions?.length) ||
     /\bsubject to\b.{0,90}\b(?:approval|consent|clearance)\b|\b(?:if|pending)\b.{0,24}\b(?:exchange|nasdaq|nyse|shareholder|stockholder)\b.{0,48}\bapproval\b/i.test(body);
+  const releaseMentions = source?.accession ? [...body.matchAll(PRESS_RELEASE), ...body.matchAll(PREVIOUS_RELEASE)] : [];
+  const releaseDates = releaseMentions.flatMap(([, date]) => date ? [iso(date + ' UTC')?.slice(0, 10)] : [])
+    .filter(Boolean).sort();
   const mechanics = [...body.matchAll(/\b(?:shares|common stock|ordinary stock)\b[^.!?]{0,160}\bdivided by (\d+(?:\.\d+)?)\b/gi)]
     .map(match=>Number(match[1]));
   return {
@@ -86,10 +100,15 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
     selected_terms: terms.terms_version === 'clause_bound_dates.2026-11-11.v1',
     source, ticker, cik, published_at: publishedAt, received_at: receivedAt,
     publication_clock: publicationClock,
+    press_release_reference: releaseMentions.length ? {day: releaseDates[0] ?? null} : null,
     security_classes: classes, listed_security_class:listedClass,
     new_cusip: distinctCusips.length === 1 && !conflictingCusipClass ? distinctCusips[0] : null,
     split_adjusted_ticker: listedTicker, continuing_warrant_symbols: continuingWarrantSymbols(body),
   };
+}
+
+export function reportedPressRelease(event) {
+  return event.press_release_reference ?? event.issuer_disclosure?.press_release_reference ?? null;
 }
 
 export function verifiedOrdinarySplitSecurity(event, tickers) {

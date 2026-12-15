@@ -1,5 +1,6 @@
 import {easternTime, etDay, POLICY} from './core.mjs';
 import {sessions} from './shadow-core.mjs';
+import {reportedPressRelease} from './split-review.mjs';
 
 const sessionsByDay = new Map(sessions.map(session => [session.day, session]));
 const clock = value => Date.parse(value ?? '');
@@ -21,6 +22,33 @@ export function announcementSession(publishedAt) {
 export const sessionEntryCutoff = session =>
   Math.min(clock(easternTime(session.day,'15:30:00')), clock(session.close));
 
+function originalPublicationBlocker(event) {
+  const disclosure = event.issuer_disclosure;
+  const reference = reportedPressRelease(event);
+  if (!reference) {
+    if (disclosure?.source?.complete && disclosure.source.accession &&
+        !Object.hasOwn(disclosure, 'press_release_reference') &&
+        announcementSession(event.published_at)?.kind === 'next_session') {
+      return 'SEC filing is awaiting original publication review';
+    }
+    return null;
+  }
+  const original = clock(event.published_at);
+  if (Number.isFinite(original)) {
+    const day = etDay(original);
+    if (reference.day && day < reference.day) return null;
+    // A same-day release issued before a pre-open filing still points to this open.
+    const target = announcementSession(event.published_at);
+    if (day === reference.day && target?.session.day === day && target.kind !== 'regular') return null;
+    const verifiedWire = event.sources?.some(source =>
+      source.representation === 'original_release' && /^[a-f0-9]{64}$/.test(source.sha256 ?? '') &&
+      (clock(source.published_at) === original ||
+        (!source.published_at && event.id?.startsWith('news:') && original < clock(disclosure?.published_at))));
+    if (verifiedWire && (!reference.day || day === reference.day)) return null;
+  }
+  return 'Original press release publication time is unverified';
+}
+
 function passed(row) {
   return row.status === 'scheduled' && row.result === 'passes_screen' && !row.metadata_error &&
     !row.implementation_conditions?.length && !row.multiple_securities &&
@@ -32,7 +60,8 @@ function passed(row) {
 }
 
 function researchProof(db, event, now, target, latest) {
-  if (event.publication_clock !== 'timestamp' || !Number.isFinite(clock(event.published_at)) || !passed(event)) return null;
+  if (event.publication_clock !== 'timestamp' || !Number.isFinite(clock(event.published_at)) ||
+      !passed(event) || originalPublicationBlocker(event)) return null;
   if (clock(event.first_seen_at) >= latest) return null;
 
   // The last decision at the cutoff wins, including a conflict that followed a pass.
@@ -83,7 +112,7 @@ export function researchStillRelevant(published, now){
 
 export function observedEntryDeadline(event) {
   if (event.status !== 'scheduled' || event.duplicate_of || event.implementation_conditions?.length ||
-      event.checks?.announcement?.state === 'fail') return null;
+      event.checks?.announcement?.state === 'fail' || originalPublicationBlocker(event)) return null;
   const earliest = Math.min(clock(event.first_seen_at), clock(event.published_at));
   return event.publication_clock === 'timestamp' && Number.isFinite(earliest) ? new Date(earliest + 900_000).toISOString() : null;
 }
@@ -92,7 +121,10 @@ export function observedEntryDeadline(event) {
 // Keep the pre-open *research* boundary separate from the intraday clock.
 export function displayTiming(event){
   const deadline=observedEntryDeadline(event);
-  if(!deadline)return {entry_deadline:null};
+  if (!deadline) {
+    const blocker = event.status === 'scheduled' ? originalPublicationBlocker(event) : null;
+    return {entry_deadline:null, ...(blocker ? {original_publication_blocker:blocker} : {})};
+  }
   const target=announcementSession(event.published_at);
   if(!target)return {entry_deadline:null};
   const {session,kind}=target,published=clock(event.published_at);
