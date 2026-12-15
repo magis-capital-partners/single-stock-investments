@@ -201,8 +201,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     concurrency:
-      group: data-commit-main
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     if: >-
       !cancelled() && needs.prepare.result == 'success' &&
       (needs.ingest-letters.result == 'success' ||
