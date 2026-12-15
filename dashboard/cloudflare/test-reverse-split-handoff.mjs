@@ -54,6 +54,7 @@ test('handoff flushing finishes current views and defers remaining derived histo
  try{await cp.save({publicationMode:'r2',backgroundViews:true});await blocked;const flushing=cp.flush({handoff:true});release();await flushing;assert.ok(objects.has('collector-dashboard/health.json'));assert.ok(objects.has('collector-dashboard/readiness.json'));assert.ok(objects.has('collector-dashboard/validation.json'));assert.equal(objects.has('collector-dashboard/cards/execution.json'),false);assert.equal(env.publicationHealth.status,'current_published_history_pending');await cp.save({publicationMode:'r2',checkpointOnly:true});}finally{release();await cp.flush();cp.close();}
 });
 
+import {sourceHealth} from './reverse-split-live/source-health.mjs';
 import {readSnapshotAPI} from './reverse-split-live/read-snapshot.mjs';
 test('health uses newer complete source evidence without resetting a stale tick or hiding gaps',async()=>{
  const now=new Date().toISOString(),old='2020-01-01T00:00:00Z';
@@ -69,5 +70,45 @@ test('health uses newer complete source evidence without resetting a stale tick 
  assert.equal(current.sources[0].failures,0);
  assert.equal(current.status,'degraded');
  objects['runtime.json'].heartbeat_at=old;
+ assert.equal((await read()).status,'stale');
+});
+
+test('lease-bound report recovers source checks across an archive delay and keeps real gaps',async()=>{
+ const old='2020-01-01T00:00:00Z',now=new Date().toISOString();
+ const runtime={heartbeat_at:now,status:'running'};
+ const ops={schema:'reverse_split_operational_evidence.v1',details_complete:true,state_at:now,
+   sources:['sec','wire'].map(id=>({id,last_attempt:now,last_success:now,failures:0,status:'healthy',last_incident:'internal'})),
+   failed_jobs:[{created_at:old,id:'internal'}],unresolved_gaps:[{source_id:'wire',start_at:now},{source_id:'wire',start_at:old}]};
+ const objects={'health.json':{state:{last_completed_tick:old},sources:[{id:'sec'},{id:'wire'}]},
+   'runtime.json':runtime, 'operations.json':ops};
+ let requests=0;
+ const env={EVIDENCE:{get:async key=>{
+   if(key.endsWith('/operations.json'))requests++;
+   const value=objects[key.split('/').pop()];
+   return value?{json:async()=>value}:null;
+ }}};
+ const read=async()=> (await readSnapshotAPI(new URL('https://test.invalid/health'),env)).json();
+ const current=await read();
+ assert.equal(current.observed_at,now);
+ assert.equal(current.source_snapshot,'operations');
+ assert.equal(current.status,'degraded');
+ assert.equal(current.sources[1].coverage_gap,1);
+ assert.deepEqual(current.unresolved_source_gaps,[{source_id:'wire',oldest:old,count:2}]);
+ assert.deepEqual(current.jobs,[{state:'failed',oldest:old,count:1}]);
+ assert.ok(!JSON.stringify(current).includes('internal'));
+ assert.equal(current.state.last_completed_tick,old);
+ runtime.operations_publication={last_state_at:now,source_health:sourceHealth(ops,now)};
+ assert.deepEqual(await read(),current);
+ assert.equal(requests,1);
+ runtime.heartbeat_at=old;
+ assert.equal((await read()).status,'stale');
+ runtime.heartbeat_at=now;
+ runtime.operations_publication=null;
+ ops.state_at='2099-01-01T00:00:00Z';
+ assert.equal((await read()).status,'stale');
+ ops.state_at=now;
+ ops.sources.pop();
+ assert.equal((await read()).status,'stale');
+ delete objects['operations.json'];
  assert.equal((await read()).status,'stale');
 });

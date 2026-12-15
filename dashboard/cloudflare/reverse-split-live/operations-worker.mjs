@@ -6,6 +6,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {gzipSync} from 'node:zlib';
 import {writeFileSync,rmSync,statSync} from 'node:fs';
 import {join} from 'node:path';
+import {sourceHealth} from './source-health.mjs';
 import {operationalEvidence} from './operational-evidence.mjs';
 import {operationsText,operationsDigest} from './operations-publication.mjs';
 import {FEED_CHECKPOINT_KIND,FEED_STATE_KEY,readWorkingCopy} from './working-checkpoint.mjs';
@@ -48,7 +49,7 @@ function evaluateWorking(now,maxStateAgeMs){
     if(stateAge>maxStateAgeMs)return {reason:'paused_checkpoint_too_old',stateAt};
     const view=operationalEvidence(working,now);
     const text=operationsText({...view,state_checkpoint:{kind:FEED_CHECKPOINT_KIND,working_copy_id:copy.id}},stateAt);
-    return {text,digest:operationsDigest(text),stateAt};
+    return {text,digest:operationsDigest(text),stateAt,sourceHealth:sourceHealth(view,stateAt)};
   }finally{working.exec('ROLLBACK');}
 }
 parentPort.on('message',message=>{
