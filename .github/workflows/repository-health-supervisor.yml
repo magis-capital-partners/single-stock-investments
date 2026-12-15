@@ -83,7 +83,7 @@ jobs:
           set -eo pipefail
           python _system/scripts/build_lane_receipts.py | tee "$RUNNER_TEMP/receipt-summary.json"
           python _system/scripts/supervise_repository_health.py --checkpoint "$RUNNER_TEMP/receipt-summary.json"
-          bash _system/scripts/push_health_receipts.sh
+          python _system/scripts/push_health_receipts.py
       - name: Validate only the selected publication snapshots
         timeout-minutes: 9
         uses: ./.github/actions/checkout-vault
@@ -105,4 +105,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python _system/scripts/supervise_repository_health.py --act
       - name: Publish only the new supervisor state
-        run: bash _system/scripts/push_health_receipts.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python _system/scripts/push_health_receipts.py
