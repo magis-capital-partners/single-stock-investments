@@ -374,7 +374,7 @@ jobs:
     # job failed silently on every run from 2026-08-03 to 2026-09-24 (last
     # "activist scan sync" commit: 2026-08-02). A step that hits its own
     # limit fails red instead. Typical runs take well under half of this.
-    timeout-minutes: 300
+    timeout-minutes: 358
     concurrency:
       group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
@@ -416,25 +416,6 @@ jobs:
         name: Checkout activist workspace
         timeout-minutes: 14
         run: bash _system/scripts/ci_checkout_workspace.sh activist
-      # Publication objects for hydration and commit-main, plus the four vault
-      # inputs the scan and rebuild read: the letter index (letter_drive_links),
-      # the Drive import manifest (validation), the HK index (third-party
-      # inventory) and underwriting packets (valuation receipts).
-      # Private-storage checkouts restore the catalog view and then fetch each
-      # publication object from R2: buyback-radar and technicals spent 8-11
-      # minutes here, and run 43035914495 timed out at 5.
-      - name: Checkout research vault
-        timeout-minutes: 20
-        uses: ./.github/actions/checkout-vault
-        with:
-          publication-only: "true"
-          publication-scope: workspace
-          hydrate: "false"
-          extra-paths: |
-            /superinvestor-letters/letters_index.json
-            /superinvestor-letters/drive_import_manifest.json
-            /investment-wisdom/hk_ticker_index.json
-            /valuation-underwriting/packets/
       - uses: actions/setup-python@v5
         timeout-minutes: 3
         with:
@@ -448,7 +429,13 @@ jobs:
       # whole run. Steps continue on error so progress is always committed and
       # the freshness check always runs; the last step turns any phase
       # failure red.
+      - id: saved_scan
+        name: Check whether a repair can reuse completed scans
+        if: github.event.action == 'heal-activist'
+        timeout-minutes: 2
+        run: python _system/scripts/check_activist_freshness.py --check-reuse >> "$GITHUB_OUTPUT"
       - id: phase_sec
+        if: steps.saved_scan.outputs.reuse != 'true'
         timeout-minutes: 37
         name: "Activist scan: SEC filings (rotating, 30-minute budget)"
         continue-on-error: true
@@ -467,20 +454,23 @@ jobs:
           preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sec phase)"
       - id: phase_sites
+        if: steps.saved_scan.outputs.reuse != 'true'
         timeout-minutes: 17
         name: "Activist scan: publisher sites (rotating, 12-minute budget)"
         continue-on-error: true
         run: timeout --kill-after=60s 15m python _system/scripts/scan_activist_sources.py --phase sites --budget-min 12
       - id: phase_wires
+        if: steps.saved_scan.outputs.reuse != 'true'
         timeout-minutes: 17
         name: "Activist scan: press wires"
         continue-on-error: true
         run: timeout --kill-after=60s 15m python _system/scripts/scan_activist_sources.py --phase wires
       - id: phase_discovery
+        if: steps.saved_scan.outputs.reuse != 'true'
         timeout-minutes: 27
         name: "Activist scan: filer discovery (weekly)"
         continue-on-error: true
-        run: timeout --kill-after=60s 25m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5
+        run: timeout --kill-after=60s 25m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5 --budget-min 16
       - name: Commit fetch-phase progress
         timeout-minutes: 8
         # Same rule as the SEC phase commit.
@@ -490,6 +480,27 @@ jobs:
           scan-checkpoint: "true"
           preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sites, wires, discovery)"
+      # The fetch checkpoints can rebase onto a newer private-assets.json.
+      # Materialize the exact objects from that merged generation.
+      # Publication objects for hydration and commit-main, plus the four vault
+      # inputs the scan and rebuild read: the letter index (letter_drive_links),
+      # the Drive import manifest (validation), the HK index (third-party
+      # inventory) and underwriting packets (valuation receipts).
+      # Private-storage checkouts restore the catalog view and then fetch each
+      # publication object from R2: buyback-radar and technicals spent 8-11
+      # minutes here, and run 43035914495 timed out at 5.
+      - name: Checkout research vault
+        timeout-minutes: 30
+        uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
+          hydrate: "false"
+          extra-paths: |
+            /superinvestor-letters/letters_index.json
+            /superinvestor-letters/drive_import_manifest.json
+            /investment-wisdom/hk_ticker_index.json
+            /valuation-underwriting/packets/
       - id: phase_finalize
         timeout-minutes: 35
         name: "Activist scan: triage, feed and reconcile"
@@ -499,7 +510,7 @@ jobs:
         # A finished slice exits 0; a feed that stops moving is still red via
         # check_activist_freshness.py. Short scan and the registry audit are
         # their own steps so a finalize slice cannot skip them.
-        run: timeout --kill-after=60s 30m python _system/scripts/scan_activist_sources.py --phase finalize --reconcile --fetch-sec --budget-min 25
+        run: timeout --kill-after=60s 30m python _system/scripts/scan_activist_sources.py --phase finalize --reconcile --budget-min 25
       - id: phase_short
         timeout-minutes: 12
         name: "Activist short scan"
@@ -523,7 +534,7 @@ jobs:
         run: python -m unittest _system/scripts/test_activist_coverage.py _system/scripts/test_activist_taxonomy.py
       - id: phase_rebuild
         name: Rebuild activist dashboard slice
-        timeout-minutes: 22
+        timeout-minutes: 32
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
@@ -539,7 +550,7 @@ jobs:
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - name: Commit artifacts
-        timeout-minutes: 19
+        timeout-minutes: 53
         uses: ./.github/actions/commit-main
         with:
           preserve-company-cache: "false"
