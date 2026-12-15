@@ -39,9 +39,15 @@ def plan(data=DATA, now=None):
     expected = completed_session(now, delay_minutes=20)
     stamps = observations(data)
     missing = [key for key, day in stamps.items() if day != expected]
+    health = read(data, 'spac_tracker').get('health') or {}
+    prices = health.get('prices') or {}
+    retry_spac = (
+        prices.get('session') == expected and not prices.get('recovery_attempted')
+        and any((prices.get('errors'), prices.get('options_errors'), health.get('edgar_errors')))
+    )
     return {'session': expected, 'observed': stamps, 'missing': missing,
             'due': any(k not in ('warrants', 'spac') for k in missing),
-            'warrants': 'warrants' in missing, 'spac': 'spac' in missing}
+            'warrants': 'warrants' in missing, 'spac': 'spac' in missing or retry_spac}
 
 
 def valuation_current(audit, session):

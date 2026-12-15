@@ -45,6 +45,13 @@ def test_recover_just_the_missing_feeds(tmp_path):
             (tmp_path / (key+'.json')).write_text(json.dumps(value))
         return plan(tmp_path, now)
     assert publish()['missing'] == []
+    prices = files['spac_tracker']['health']['prices']
+    prices['errors'] = 1
+    retry = publish()
+    assert retry['spac'] and not retry['due'] and not retry['warrants']
+    assert retry['missing'] == []
+    prices['recovery_attempted'] = True
+    assert not publish()['spac']
     symbols = files['criticality_summary']['by_symbol']
     symbols['^N225'] = {'as_of': '2026-12-10'}
     assert publish()['missing'] == []

@@ -185,7 +185,10 @@ def build_universe(listings: list[dict], sec_tickers: dict) -> list[dict]:
     common_by_symbol = {
         symbol_key(row["ticker"]): row
         for row in listings
-        if security_kind(row["name"]) == "common"
+        # ACT preferred suffixes contain "$". Removing punctuation from CTA$A
+        # otherwise lets a NYSE preferred replace the unrelated Nasdaq CTAA.
+        if "$" not in row["ticker"] and security_kind(row["name"]) == "common"
+        and not re.search(r"\bpreferred\b", row["name"], re.IGNORECASE)
     }
     common_by_cik = defaultdict(list)
     for symbol, row in common_by_symbol.items():
@@ -269,18 +272,31 @@ def live_universe(cache: PublicCache) -> tuple[list[dict], dict, dict]:
     return build_universe(records, issuers), issuers, listed
 
 
-def chart_symbol(symbol: str) -> str:
-    # Yahoo suffixes differ from the tape, especially on NYSE American.
+def chart_symbol(symbol: str, role: str | None = None) -> str:
+    # ACT and chart feeds use different NYSE component suffixes. A share
+    # class with the same letter must keep its own listing identity.
+    if role == "unit" and symbol.endswith(".U"):
+        return symbol[:-2] + "-UN"
+    if role == "warrant" and symbol.endswith(".W"):
+        return symbol[:-2] + "-WT"
     return re.sub(r"[. ]", "-", symbol).replace("-WS", "-WT")
 
 
-def chart(cache: PublicCache, symbol: str, as_of: str, observed_at: str) -> dict:
+def chart(cache: PublicCache, symbol: str, as_of: str, observed_at: str, *, role=None) -> dict:
     query = urlencode({"range": "1y", "interval": "1d", "events": "splits"})
-    url = f"{MARKET_BASE}/{quote(chart_symbol(symbol), safe='')}?{query}"
+    if role == "ambiguous":
+        raise PublicDataError(f"Conflicting listing types for {symbol}")
+    provider_symbol = chart_symbol(symbol, role)
+    url = f"{MARKET_BASE}/{quote(provider_symbol, safe='')}?{query}"
     data, fetched = cache.data(
         url, ttl=900, not_before=session_close(as_of) + timedelta(minutes=15)
     )
     detail = ((data.get("chart") or {}).get("result") or [{}])[0] or {}
+    meta = detail.get("meta") or {}
+    if (meta.get("symbol") or "").upper() != provider_symbol.upper():
+        raise PublicDataError(f"Chart symbol mismatch for {symbol}")
+    if meta.get("currency") not in (None, "USD"):
+        raise PublicDataError(f"Unexpected quote currency for {symbol}")
     table = ((detail.get("indicators") or {}).get("quote") or [{}])[0] or {}
     bars = []
     for timestamp, price, volume in zip(
@@ -302,7 +318,6 @@ def chart(cache: PublicCache, symbol: str, as_of: str, observed_at: str) -> dict
         }
     end = traded[-1]
     recent = [bar["volume"] for bar in bars[-20:] if bar["volume"] is not None]
-    meta = detail.get("meta", {})
     return {
         "sym": symbol,
         "price": end["price"],
@@ -385,10 +400,10 @@ def listed_options(cache: PublicCache, symbol: str) -> dict:
     }
 
 
-def collect_quotes(cache, symbols, date, observed_at, workers):
+def collect_quotes(cache, symbols, date, observed_at, workers, *, roles=None):
     def get(symbol):
         try:
-            return symbol, chart(cache, symbol, date, observed_at), None
+            return symbol, chart(cache, symbol, date, observed_at, role=(roles or {}).get(symbol)), None
         except PublicDataError as exc:
             return symbol, None, str(exc)
 
