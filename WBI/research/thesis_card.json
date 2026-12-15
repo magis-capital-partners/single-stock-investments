@@ -9,57 +9,62 @@
     "moat": "unproven"
   },
   "evidence_citations": [
-    "WBI/third-party-analyses/references.md",
-    "investor-documents/sec-edgar/10-Q_20260507_rpt20260331_acc0001193125_26_209490.htm",
-    "investor-documents/sec-edgar/10-K_20260316_rpt20251231_acc0001193125_26_106541.htm",
-    "investor-documents/sec-edgar/DEF_14A_20260430_rpt20260618_acc0001140361_26_018264.htm",
-    "investor-documents/sec-edgar/8-K_20260506_rpt20260506_acc0001193125_26_209050.htm"
+    "WBI/research/adversarial_2026-10-27.md"
   ],
   "filing_digest": "WBI/research/evidence/filing_digest.md",
-  "generated_at": "2026-10-16T20:26:10+00:00",
+  "generated_at": "2026-12-15T20:31:39+00:00",
   "irr_label": "7yr IRR (total synthesis)",
   "key_assumptions": [
     {
       "input": "Price today",
-      "source": "Yahoo WBI close 2026-07-20",
-      "value": "**$34.75**"
+      "source": "Yahoo Finance WBI, 2026-10-27 14:21 UTC. Not written back to the model",
+      "value": "$29.73"
     },
     {
-      "input": "Starting free cash flow per share",
-      "source": "Normalized maintenance equity cash of approximately $180M divided by 123.456M economic units; 2026 growth capex is excluded from distributable owner cash but charged through the reinvestment assessment.",
-      "value": "**$1.46**"
+      "input": "Model price",
+      "source": "Valuation file, Yahoo close 2026-08-31",
+      "value": "$31.80"
+    },
+    {
+      "input": "Starting owner cash per economic unit",
+      "source": "Valuation file. About $180 million divided by 123,456,209 units. Not fiscal 2025 operating cash",
+      "value": "$1.46"
+    },
+    {
+      "input": "Economic units",
+      "source": "55,453,118 Class A plus 68,003,091 Class B on the 5 August 2026 cover. Same total the model uses",
+      "value": "123,456,209"
     },
     {
       "input": "Growth in years 1 through 5",
-      "source": "2026 build completes near budget and contracted volumes support moderate growth.",
-      "value": "**8.0%** per year"
+      "source": "Stored base scenario. **[Assumption]** in that file",
+      "value": "8%"
     },
     {
       "input": "Growth in years 6 through 7",
-      "source": "Scenario base",
-      "value": "**4.0%** per year"
+      "source": "Stored base scenario. **[Assumption]**",
+      "value": "4%"
     },
     {
-      "input": "Selling multiple in year 10",
-      "source": "Scenario base",
-      "value": "**12 times cash flow**"
+      "input": "Selling multiple in year 7",
+      "source": "Stored base scenario. **[Assumption]**",
+      "value": "12 times"
     },
     {
-      "input": "Time horizon",
-      "source": "7-year owner-cash model",
-      "value": "**7 years**"
+      "input": "Total debt",
+      "source": "Form 10-Q. Not subtracted again on top of the $1.46",
+      "value": "$1,635.581 million at 30 June 2026"
     }
   ],
   "last_verified": {
-    "deep_dive": "2026-07-24",
+    "deep_dive": "2026-10-27",
     "human_approved": null,
     "valuation_as_of": "2026-07-24"
   },
   "open_questions": [
-    "Close curated gaps: cohort ROIC register (project-level), full contracted vs merchant EBITDA split from filings, live covenant ratios at quarter-end.",
-    "Verify maintenance capex vs ~25% of growth capex estimate.",
-    "Promote third-party sources before numeric blend upgrade.",
-    "Confirm live price at decision time."
+    "Re-solving the stored price, the $1.46, and the stored growth rates with the current owner-cash function does not reproduce the stored 3.0% scenario result. Leave both 3.0 and 6.49 in place until a human rebuilds the file.",
+    "Do not mark the model to $29.73 inside this gap-fill.",
+    "The drawn amount on the upsized revolver after 4 August 2026 was not extracted."
   ],
   "returns": {
     "base_irr_pct": 6.49,
@@ -79,7 +84,7 @@
   },
   "schema_version": "2.0",
   "stance": null,
-  "thesis": "WaterBridge Infrastructure gathers, treats, and disposes of produced water for E&P operators in the Delaware Basin. **[Fact]** The network spans roughly 2,500 pipeline miles and 197 facilities with more than 4.5 million barrels per day of capacity under long-term fee contracts with acreage dedications and minimum volume commitments. **[Fact]** Q1 2026 revenue was $201.0 million with adjusted EBITDA of $102.9 million on about 2.5 million barrels per day handled. **[Fact]** 2026 guidance calls for $425 million to $465 million of adjusted EBITDA and $430 million to $490 million of growth capital spending. **[Fact]** March 2026 debt principal was about $1.475 billion against $50.7 million of cash; valuation uses 123.456 million economic units (47.016 million Class A shares plus 76.440 million OpCo units). This is merchant midstream infrastructure, not a regulated utility rate base.",
+  "thesis": "WaterBridge Infrastructure moves and handles produced water for oil and gas operators. It is a midstream business, not a royalty. **[Fact]** Fiscal 2025 revenue was $525.553 million and cash from operating activities was $159.695 million. Long-term debt was $1,464.929 million at 31 December 2025. **[Fact]** For the quarter ended 30 June 2026, revenue was $217.8 million, net income was $14.6 million, and produced-water volume was 2,598 thousand barrels per day. Total debt was $1,635.581 million at 30 June 2026. **[Fact]** On 5 August 2026 the cover count was 55,453,118 Class A shares and 68,003,091 Class B shares. Those two classes add to 123,456,209 economic units, the same unit count the stored model already uses.",
   "ticker": "WBI",
-  "why_market_wrong": "The market may extrapolate post-IPO combination growth as durable or, conversely, treat sponsor overhang and heavy 2026 capex as fatal. **[Inference]** Filings show strong operating proof in Q1 2026, but public disclosure still lacks project-level return on capital and a contracted-versus-merchant cash-flow split. **[Inference]** At $34.46, the stock trades above the $26.51 base component value, so the market is paying for successful execution of Speedway, Devon-supporting projects, and deleveraging that proofs bound but do not yet verify cohort by cohort."
+  "why_market_wrong": "The stored model prices the units at $31.80 as of 31 August 2026. The tape on 27 October 2026 was $29.73. **[Fact]** This pass does not reset the model. A buyer who uses fiscal 2025 operating cash of $159.695 million as the owner-cash input is using a different number from the $1.46 per unit the file stores. The file says that $1.46 is normalized maintenance cash of about $180 million, with 2026 growth spending left out of distributable cash."
 }

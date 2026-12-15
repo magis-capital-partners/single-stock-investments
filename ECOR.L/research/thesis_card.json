@@ -1,22 +1,86 @@
 {
-  "ticker": "ECOR.L",
-  "schema_version": "3.0",
   "base_irr_pct": 2.01,
   "base_irr_unit": "percent_per_year",
-  "irr_label": "7yr IRR (total synthesis)",
-  "returns": {
-    "base_irr_pct": 2.01,
-    "unit": "percent_per_year",
-    "label": "7yr IRR (total synthesis)",
-    "display": "2.01% (total synthesis)"
+  "classification": {
+    "archetype": "optionality",
+    "cycle": "mid",
+    "dhando": "partial",
+    "lawrence_bucket": "other",
+    "moat": "narrow",
+    "payoff_lens": "asset"
   },
+  "evidence_citations": [
+    "ECOR.L/research/adversarial_2026-10-27.md"
+  ],
+  "filing_digest": null,
+  "generated_at": "2026-12-15T20:31:38+00:00",
+  "irr_label": "7yr IRR (total synthesis)",
+  "key_assumptions": [
+    {
+      "input": "Price today",
+      "source": "151.2 pence times 1.3327, divided by 100. Yahoo Finance, 2026-10-27. Stored rounded from $2.0150424",
+      "value": "$2.015"
+    },
+    {
+      "input": "Starting free cash flow per share",
+      "source": "$27.4 million / 248.944 million weighted average shares",
+      "value": "$0.110065"
+    },
+    {
+      "input": "Share count",
+      "source": "FY2025 results. Ending count missing",
+      "value": "248.944 million weighted average"
+    },
+    {
+      "input": "Growth in years 1 through 5",
+      "source": "**[Assumption]** Kestrel decline and base-metals growth are not netted",
+      "value": "0%"
+    },
+    {
+      "input": "Growth in years 6 through 7",
+      "source": "**[Assumption]**",
+      "value": "0%"
+    },
+    {
+      "input": "Selling multiple in year 7",
+      "source": "**[Assumption]**",
+      "value": "12 times that year's free cash flow"
+    },
+    {
+      "input": "Net debt",
+      "source": "Not deducted again. Finance costs are already in the $27.4 million",
+      "value": "$85.5 million"
+    }
+  ],
   "last_verified": {
     "deep_dive": "2026-10-27",
     "human_approved": null,
     "valuation_as_of": "2026-10-27"
   },
   "open_questions": [
-    "Ending share count was not in the FY2025 results release.",
-    "ISIN is unconfirmed. Do not use the SEC ticker ECOR, which is electroCore."
-  ]
+    "Confirm the ISIN. The results release does not print it.",
+    "Ending shares are missing. Do not replace the weighted average with a guess.",
+    "The 12 times sale and the flat growth are assumptions."
+  ],
+  "returns": {
+    "base_irr_pct": 2.01,
+    "display": "2.01% (total synthesis)",
+    "label": "7yr IRR (total synthesis)",
+    "scenarios_pct": {
+      "base": 0.6,
+      "bear": -10.5,
+      "bull": 7.5
+    },
+    "unit": "percent_per_year"
+  },
+  "scenarios": {
+    "base": 0.6,
+    "bear": -10.5,
+    "bull": 7.5
+  },
+  "schema_version": "2.0",
+  "stance": null,
+  "thesis": "Ecora Royalties PLC owns royalties and metal streams, mostly on other companies' mines. **[Fact]** For 2025, royalty and metal stream revenue was $55.9 million and portfolio contribution was $57.0 million. **[Fact]** Base metals contributed $28.5 million. Kestrel steelmaking coal contributed $17.5 million, down from $41.4 million, and the company says that coal contribution is expected to end in 2030. **[Fact]** Company-defined free cash flow was $27.4 million. Net debt was $85.5 million. This is a royalty company with a shrinking coal royalty and a larger base-metals book.",
+  "ticker": "ECOR.L",
+  "why_market_wrong": "The listed price is in pence. The cash flow is in dollars. Mixing them makes the multiple meaningless. **[Fact]** The London price was 151.2 pence on 27 October 2026. At 1.3327 dollars per pound, that is $2.015. Company free cash flow per weighted average share is about $0.11. **[Inference]** A buyer who uses the pence print as if it were dollars will think the shares are wildly expensive or wildly cheap, and both readings are wrong. The real argument is whether base metals replace Kestrel. The base case does not forecast that replacement. It holds cash flat."
 }

@@ -1,7 +1,7 @@
 # Core compounder review: ICE
 
 Research only; pending human review.
-Proposal: `tci-ab5bf3b8702fd474b1bd`
+Proposal: `tci-ab7e2551521786ebdf1f`
 
 ## Evidence and underwriting gaps
 
@@ -15,4 +15,4 @@ Proposal: `tci-ab5bf3b8702fd474b1bd`
 - Transaction activity normalizes below mid-cycle, recurring data growth stalls, or mortgage-technology economics weaken enough that normalized owner earnings fall below the low-case path for two consecutive reporting periods. — ICE/research/falsifier_specs.json (as of 2026-09-01T23:00:00Z; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — ICE/research/latest.json (as of 2026-07-20; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/ICE.json (as of 2026-10-27; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/ICE.json (as of 2026-12-15T20:18:27Z; inference)

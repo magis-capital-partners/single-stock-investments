@@ -1,7 +1,7 @@
 # Core compounder review: CME
 
 Research only; pending human review.
-Proposal: `tci-12b6c27b7f9a870601ab`
+Proposal: `tci-e1ec9920a088b9cafc92`
 
 ## Evidence and underwriting gaps
 
@@ -13,5 +13,5 @@ Proposal: `tci-12b6c27b7f9a870601ab`
 - Typed moat-impairment falsifiers are missing. — CME/research/valuation_contract.json (as of 2026-06-03; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — CME/research/latest.json (as of 2026-06-03; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/CME.json (as of 2026-10-27; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/CME.json (as of 2026-12-15T20:18:27Z; inference)
 - Past scheduled earnings remain unconfirmed; verify the calendar before calling them reported. — CME/research/evidence/earnings_calendar.json (as of 2026-07-09T17:21:45Z; inference)

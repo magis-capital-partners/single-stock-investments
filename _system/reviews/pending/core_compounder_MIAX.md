@@ -1,7 +1,7 @@
 # Core compounder review: MIAX
 
 Research only; pending human review.
-Proposal: `tci-66714cbaf04251cb6d07`
+Proposal: `tci-712a99606ac871595272`
 
 ## Evidence and underwriting gaps
 
@@ -13,4 +13,4 @@ Proposal: `tci-66714cbaf04251cb6d07`
 - Typed moat-impairment falsifiers are missing. — MIAX/research/valuation_contract.json (as of 2026-06-03; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — MIAX/research/latest.json (as of 2026-06-03; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/MIAX.json (as of 2026-10-27T09:19:04Z; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/MIAX.json (as of 2026-12-15; inference)
