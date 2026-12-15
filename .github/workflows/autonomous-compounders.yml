@@ -48,6 +48,11 @@ jobs:
     if: github.event_name != 'workflow_run' || contains(fromJSON('["success","failure","timed_out"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    # Shares the same immutable core and ticker receipts as nightly intake.
+    concurrency:
+      group: data-commit-main-dashboard-snapshots
+      cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
