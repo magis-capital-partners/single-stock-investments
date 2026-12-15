@@ -100,17 +100,24 @@
     </section>`;
   }
 
-  async function loadStudy(part,digest) {
-    const response=await fetch(`data/compounder-studies/${part}.json`,{
-      credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'
-    });
-    if (!response.ok) throw Error('Study unavailable');
-    const bytes=await response.arrayBuffer();
-    if (digest) {
-      const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-      if (Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==digest) throw Error('Revision mismatch');
-    }
-    return JSON.parse(new TextDecoder().decode(bytes));
+  function studyLoader() {
+    let snapshot=false;
+    return async function loadStudy(part,digest) {
+      const options={credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'};
+      let response;
+      if (!snapshot) {
+        response=await fetch('/api/compounder-studies?part='+encodeURIComponent(part),options);
+        if (part==='index' && response.status===404) snapshot=true;
+      }
+      if (snapshot) response=await fetch(`data/compounder-studies/${part}.json`,options);
+      if (!response.ok) throw Error('Study unavailable');
+      const bytes=await response.arrayBuffer();
+      if (digest) {
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+        if (Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==digest) throw Error('Revision mismatch');
+      }
+      return JSON.parse(new TextDecoder().decode(bytes));
+    };
   }
   function render(host,tickers,scope='compounders') {
     if (!host) return;
@@ -133,7 +140,7 @@
       ${scope==='compounders'?`<td class="cr-status"><a href="#/research/compounders/${encodeURIComponent(r.ticker)}?section=valuation">${esc(reviewLabel(r.record))}</a><small>${esc(screenLabel(r.review))}</small></td>`:''}
       <td>${money(r.price,r)}<small>Entry ${money(r.target,r)}${r.entry?.hurdle_pct?' · '+esc(r.entry.hurdle_pct)+'% hurdle':''}</small></td><td>${pct(r.distance)}</td><td>${pct(r.irr)}</td><td><a href="#/research/${scope}/${encodeURIComponent(r.ticker)}?section=models&focus=buyback">${pct(global.BuybackViz?.metric(global.BuybackViz.company(r.ticker),'net_reduction_1y').value)}</a><small>Net share count change</small></td></tr>`).join('')}</tbody></table>${chosen.length?'':'<p class="desk-empty">No companies match these filters.</p>'}</div><p role="status" class="desk-caption">${chosen.length} of ${roster.companies.length} companies · ${scope==='serial-acquirers'?'Source: <a href="https://mcricenti.github.io/ma-compounders-tracker/" target="_blank" rel="noopener noreferrer">M&A Compounders Tracker</a>, updated '+esc(roster.source_updated)+'. Research candidates; membership is not a quality rating.':'Owner-maintained quality watchlist.'}</p></section>`;
     if (previous) host.querySelector('[data-private-study]').replaceWith(previous);
-    else if (study) study.mountPublished(host.querySelector('[data-study-host]'),roster.companies,loadStudy);
+    else if (study) study.mountPublished(host.querySelector('[data-study-host]'),roster.companies,studyLoader());
     ['group','status','sort'].forEach(key=>host.querySelector('[data-comp-'+key+']').addEventListener('change',e=>{filters[key]=e.target.value;render(host,tickers,scope);}));
   }
   async function mount(host,tickers,loadDetail,scope='compounders') {

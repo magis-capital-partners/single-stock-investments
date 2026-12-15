@@ -136,6 +136,40 @@ test('lazy company details refresh the filtered view after core objects are repl
 const ctx = {window:{}};
 vm.runInNewContext(read('dashboard/compounder-study.js'),ctx);
 const ui = ctx.window.CompounderStudy;
+test('new market closes retain original cash flows and expire',()=>{
+  const s=fundedExample().studies[0];
+  Object.assign(s,{part:1,sha256:'a'.repeat(64),close:{price:37.5,as_of:'2027-01-31'}});
+  const index={schema:'compounder-index/1',studies:[s]};
+  const show=day=>ui.publication(index,[{ticker:s.ticker}],day).html;
+  assert.match(show('2027-02-01'),/Latest completed closes/);
+  assert.match(show('2027-02-01'),/USD 37.50/);
+  assert.doesNotMatch(show('2027-02-09'),/Latest completed closes/);
+  s.status='review_due';
+  assert.doesNotMatch(show('2027-02-01'),/Latest completed closes/);
+});
+test('the live endpoint restricts reads to an owner and the current index',async()=>{
+  const {onRequest}=await import('../../../dashboard/functions/api/compounder-studies.js');
+  const sha256='a'.repeat(64);
+  const keys=[];
+  const bucket={async get(key){
+    keys.push(key);
+    if (key.endsWith('index.json')) return {json:async()=>({schema:'compounder-index/1',studies:[{part:1,sha256}]})};
+    return {body:'{"ok":true}\n'};
+  }};
+  const get=(part,role='owner',method='GET')=>onRequest({
+    request:new Request('https://example.org/api/compounder-studies?part='+part,{method}),
+    env:{PRIVATE_ARTIFACTS:bucket},data:{humanViewer:{role}}
+  });
+  assert.equal((await get('index','reader')).status,403);
+  assert.equal((await get('1','owner','POST')).status,405);
+  for (const key of ['1&part=2','../audit','0',sha256]) assert.equal((await get(key)).status,400);
+  assert.equal(keys.length,0);
+  assert.equal((await get('2')).status,404);
+  const res=await get('1');
+  assert.match(res.headers.get('cache-control'),/private/);
+  assert.equal(await res.text(),'{"ok":true}\n');
+  assert.equal(keys.at(-1),'dashboard/compounder-studies/v1/'+sha256+'.json');
+});
 test('the published comparison follows the roster, screens expired drafts and flags new results',()=>{
   const s=fundedExample().studies[0];
   s.part=1;s.sha256='a'.repeat(64);

@@ -135,7 +135,39 @@
       table('Durable scenarios',['Company','Y7 EPS','P/E for 10%','10% buyer','7Y IRR','9% buyer','7Y IRR','8% buyer','7Y IRR'],rows)) : '';
   }
   const metrics=['DCF / share','7Y IRR','EPS CAGR','DCF exit P/E','P/E for 10%','IRR at 25×','Safety margin'];
-  function comparison(live) {
+  function latestPrices(live,now) {
+    const rows=[];
+    for (const s of live) {
+      const m=s.close, r=s.cases.base;
+      if (!m || !(m.price>0) || !Number.isFinite(m.price) || m.as_of<=s.as_of ||
+          m.as_of>now || !/^\d{4}-\d\d-\d\d$/.test(m.as_of) ||
+          new Date(m.as_of).toISOString().slice(0,10)!==m.as_of ||
+          (new Date(now)-new Date(m.as_of))>7*86400000) continue;
+      let pv=null,irr=null;
+      if (r.status==='draft') {
+        // The study expires before its first distribution. Retain the original
+        // sale and dividend dates and discount from the new entry date.
+        const elapsed=(new Date(m.as_of)-new Date(s.as_of))/(365.25*86400000);
+        const flows=r.annual.slice(0,7);
+        const value=rate=>flows.reduce((v,a,i)=>v+(a.dividend_ps+(i===6?r.sale:0))/
+          (1+rate)**(a.year-elapsed),0);
+        pv=value(.10);
+        let lo=-.99, hi=10;
+        if (value(lo)>=m.price && value(hi)<=m.price) {
+          for (let i=0;i<60;i++) {
+            const mid=(lo+hi)/2;
+            if (value(mid)>m.price) lo=mid; else hi=mid;
+          }
+          irr=100*hi;
+        }
+      }
+      rows.push([s.ticker,s.currency+' '+fmt(m.price),m.as_of,s.as_of,
+        r.status==='draft'?fmt(pv):'Funding gap',pct(irr),pv>0?pct(100*(1-m.price/pv)):'—']);
+    }
+    return rows.length ? '<p class="desk-caption">Newer closing prices use the original base cash flows and sale date. Assumptions keep their original review deadline.</p>'+
+      table('Latest completed closes',['Company','Close','Price date','Study date','DCF / share','IRR to sale','Safety margin'],rows) : '';
+  }
+  function comparison(live,now) {
     if (!live.length) return '';
     const overview = live.flatMap(x=>{
       const quote=x.currency+' '+fmt(x.quote.price);
@@ -148,6 +180,7 @@
       return rows;
     });
     return `<p class="desk-caption">Research drafts · 10% hurdle · dated prices. These studies await independent review and do not set watchlist entry prices.</p>
+      ${latestPrices(live,now)}
       <div class="cs-compact">${overview.map(([ticker,quote,value,irr])=>
         `<div><b>${esc(ticker)}</b><span>${esc(quote)}</span><strong>${value.startsWith('Funding gap')?'Funding gap':esc(value)+' DCF'}</strong><span>${irr==='—'?'':esc(irr)+' IRR'}</span></div>`
       ).join('')}<p class="desk-caption">Scroll across the table for exit multiples and assumptions.</p></div>
@@ -259,7 +292,7 @@
     const count=live.length+' of '+companies.length+' companies with published drafts';
     const html=`<p><strong>${esc(count)}</strong>${dates.length===1?' · As of '+esc(dates[0]):''}</p>
       ${fold('Coverage and modeling plans',planSelector+table('Study coverage',['Company','Study','Price date','Review by','Next check'],coverage))}
-      ${comparison(live)}`;
+      ${comparison(live,now)}`;
     return {live,html,plans};
   }
   async function mountPublished(host,companies,load) {
