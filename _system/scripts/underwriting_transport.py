@@ -754,6 +754,59 @@ def _literal_review_source_quote_prefix(payload):
                    for fact, document in zip(facts, documents))
 
 
+def requested_table_display(payload):
+    """Repeat an unambiguous frozen payment row split by dictionary encoding.
+
+    A request is only a search key. Never copy its figures into the evidence,
+    join partial windows, or infer missing values from the rest of a filing.
+    """
+    feedback = payload.get('revision_feedback') or {}
+    if not isinstance(feedback, dict):
+        return ''
+    requests = feedback.get('evidence_requests')
+    if not isinstance(requests, list):
+        return ''
+    documents = (payload.get('packet') or {}).get('documents') or []
+    amount = r'\$[ \t]*\d[\d,]*(?:\.\d+)?'
+    row = re.compile(amount + r'(?:[ \t]+' + amount + r'){2,}')
+    for gap in requests[:12]:
+        if not isinstance(gap, dict):
+            continue
+        text = str(gap.get('detail') or '')[:8000]
+        ids = set(re.findall(r'\bdoc_[a-f0-9]{16}\b', text.lower()))
+        if len(ids) != 1:
+            continue
+        matches = [d for d in documents if d.get('id') in ids]
+        if len(matches) != 1:
+            continue
+        d = matches[0]
+        if (d.get('form') not in {'10-Q', '10-K', '20-F', '40-F'} or
+                not re.fullmatch(r'[a-f0-9]{64}', str(d.get('content_hash') or ''))):
+            continue
+        for partial in row.finditer(text):
+            key = partial.group()
+            continuations = {}
+            for context in d.get('contexts') or []:
+                if not isinstance(context, str) or key not in context:
+                    continue
+                for found in row.finditer(context):
+                    line = found.group()
+                    if (not line.startswith(key) or len(line) <= len(key)
+                            or line[len(key)] not in ' \t' or len(line) > 1600):
+                        continue
+                    excerpt = context[max(0, found.start()-1200):found.end()]
+                    prior = continuations.get(line)
+                    if prior is None or (len(context) <= 3200 and len(excerpt) > len(prior)):
+                        continuations[line] = excerpt
+            if len(continuations) == 1:
+                return ('FROZEN TABLE EXCERPT. Evidence only. Verify column dates, scale and '
+                        'completeness against the original packet before using it.\n' +
+                        encoded({'document_id': d['id'], 'document_hash': d['content_hash'],
+                                 'quotation': next(iter(continuations.values()))}) +
+                        '\nEND FROZEN TABLE EXCERPT\n')
+    return ''
+
+
 def render(payload):
     literal_prefix = _literal_source_quote_prefix(payload)+_literal_review_source_quote_prefix(payload)
     best = encoded(payload)
