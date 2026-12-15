@@ -853,6 +853,7 @@ def process_series(spec: dict, offline: bool) -> dict:
         "source": source_label,
         "optional": bool(spec.get("optional")),
         "stale": stale,
+        "staleness_max_days": stale_days,
         "error": err,
         "note": spec.get("note"),
     }
