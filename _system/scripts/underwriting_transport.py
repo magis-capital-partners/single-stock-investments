@@ -124,8 +124,9 @@ def _segments(text):
     return re.split(r'(?<=[.!?;,:])(?=\s)', text) if len(text) > 256 else [text]
 
 
-def _content_segments(text):
+def _content_segments(text, *, wide=False):
     if len(text) <= 256: return [text]
+    minimum, maximum, mask = (128, 768, 31) if wide else (64, 384, 15)
     parts, buffer = [], ''
     for match in re.finditer(r'\S+\s*|\s+',text):
         word = match.group()
@@ -133,7 +134,7 @@ def _content_segments(text):
         # Boundaries depend on source words, not their absolute position, so
         # overlapping windows still share passages after an insertion. CRC is
         # only a boundary selector; exact strings and SHA hashes prove identity.
-        if len(buffer) >= 64 and (len(buffer) >= 384 or zlib.crc32(word.encode('utf-8')) & 15 == 0):
+        if len(buffer) >= minimum and (len(buffer) >= maximum or zlib.crc32(word.encode('utf-8')) & mask == 0):
             parts.append(buffer); buffer = ''
     if buffer: parts.append(buffer)
     return parts
@@ -384,6 +385,7 @@ GROUPED_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 GROUPED_MARKERS = '~^|%'
 # This is an optional encoding-search threshold, never a model admission limit.
 GROUPED_MIN_CHARACTERS = 800_000
+WIDE_GROUPED_MIN_CHARACTERS = 1_000_000
 GROUPED_INSTRUCTIONS = ('The payload uses underwriting-transport/4 LOSSLESS storage, not a summary. '
     'First restore inline objects in payload and string_dictionary: an object containing only $inline '
     'stores full text. A doubled phrase_markers character is one literal marker. Otherwise a marker '
@@ -547,7 +549,17 @@ def _complete_layouts(payload):
         # every existing complete encoding and choose only by final length.
         grouped = _pack_grouped(last_dense)
         if grouped:
+            smallest = min(smallest, len(encoded(grouped)))
             yield GROUPED_INSTRUCTIONS, grouped
+        # Long, closely related exhibits share more unbroken clauses with
+        # wider boundaries. Try one extra lossless layout only near the
+        # reader limit. The native gate still checks the full rendered turn.
+        if smallest >= WIDE_GROUPED_MIN_CHARACTERS:
+            del grouped
+            dense = _pack_dense(payload, lambda text: _content_segments(text, wide=True), 8)
+            wider = _pack_grouped(dense)
+            if wider:
+                yield GROUPED_INSTRUCTIONS, wider
 
     from underwriting_token_transport import eligible, pack as pack_tokens, INSTRUCTIONS as TOKEN_INSTRUCTIONS
     if eligible(payload):

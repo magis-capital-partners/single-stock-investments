@@ -73,6 +73,23 @@ def test_large_complete_payload_chooses_the_new_layout_before_the_actual_native_
     assert digest(p)==original_hash
 
 
+def test_wide_fallback_preserves_every_input_and_the_existing_layouts(monkeypatch):
+    text = ''.join('Section '+str(i)+' accrued cash payments, principal and modifiers « ~00. '
+                   for i in range(250))
+    p = {'packet': {'documents': [{'contexts': [text, text.replace('72 ', '73 ')]},
+                                  {'contexts': [text[212:]+'  € 27.45']}]}}
+    assert ''.join(t._content_segments(text, wide=True)) == text
+    assert t._content_segments(text, wide=True) != t._content_segments(text)
+    monkeypatch.setattr(t, 'GROUPED_MIN_CHARACTERS', 0)
+    old = list(t._complete_layouts(p))
+    monkeypatch.setattr(t, 'WIDE_GROUPED_MIN_CHARACTERS', 0)
+    new = list(t._complete_layouts(p))
+    assert new[:-1] == old
+    instructions, envelope = new[-1]
+    assert instructions == t.GROUPED_INSTRUCTIONS
+    assert t.unpack(envelope) == p and envelope['payload_hash'] == digest(p)
+
+
 @pytest.mark.parametrize('count',[4096,4097,8193,12289,16384])
 def test_group_boundaries_and_active_marker_literals_preserve_every_character(count):
     phrases=['literal ~00 ^00 |00 %00 entry_'+str(i)+' ' for i in range(count)]
