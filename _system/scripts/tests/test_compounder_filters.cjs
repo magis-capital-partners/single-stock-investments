@@ -161,3 +161,59 @@ test('stale, future and unrelated data stay out of the research view',()=>{
   book.studies[0].return_publishable=true;
   assert.throws(()=>ui.render(book,0,'base','2026-12-14'));
 });
+
+function fundedExample(){
+  const book=sample(), s=book.studies[0];
+  // A level $4 dividend forever at 10% is worth $40 on every anniversary.
+  const annual=Array.from({length:10},(_,i)=>({year:i+1,dividend_ps:4,segments:{},
+    eps:i===7?5:i===8?6:4}));
+  s.cases.alternative={status:'draft',years:10,annual,terminal_growth:0,tail_ps:40,
+    pv:40,exit_pe:10,irr_pct:10,required_pe:10,multiples:[]};
+  s.exit_review={metrics:{ticker:'TEST',case:'alternative'},watch:'Check <svg>',
+    comparisons:['exit','forward','two-year'].map(basis=>({ticker:'TEST',basis,
+      investor:'A <img>',vintage:'2010Q4',original_pe:10,context:'Check <b onclick=x>',
+      translated_pe:9911,equivalent_irr_pct:9912}))};
+  return book;
+}
+test('the next buyer owns cash after the sale and the hurdle reprices the funded perpetuity',()=>{
+  const book=fundedExample();
+  const render=()=>ui.render(book,0,'alternative','2026-12-14');
+  const html=render();
+  assert.match(html,/8\.0%<\/td><td>12\.5×<\/td><td>50\.00/);
+  assert.match(html,/10\.0%<\/td><td>10\.0×<\/td><td>40\.00<\/td><td>10\.0%/);
+  assert.match(html,/Exit<\/td><td>10\.0×<\/td><td>10\.0×<\/td><td>10\.0%<\/td><td>10\.0%/);
+  assert.match(html,/1Y forward<\/td><td>10\.0×<\/td><td>12\.5×/);
+  assert.match(html,/2Y forward<\/td><td>10\.0×<\/td><td>15\.0×/);
+  assert.match(html,/&lt;svg&gt;/);
+  assert.doesNotMatch(html,/99[1][12]|<img|<svg|<b onclick/);
+  book.studies[0].cases.alternative.exit_pe=30;
+  assert.match(render(),/Unable to reconcile this exit/);
+  assert.doesNotMatch(render(),/Buyer sensitivity/);
+});
+test('keep an alternate funded case separate and suppress other companies’ comparisons',()=>{
+  const book=fundedExample(), s=book.studies[0];
+  const render=k=>ui.render(book,0,k,'2026-12-14');
+  assert.match(render('base'),/TEST · Alternative/);
+  assert.doesNotMatch(render('base'),/Buyer sensitivity|Historical investor|12345|888/);
+  s.exit_review.comparisons.forEach(c=>c.ticker='OTHER');
+  assert.doesNotMatch(render('alternative'),/Historical investor/);
+  s.exit_review.metrics.ticker='OTHER';
+  assert.doesNotMatch(render('base'),/TEST · Alternative/);
+  s.cases.alternative.annual[6].eps=0;
+  assert.doesNotMatch(render('alternative'),/Buyer sensitivity|Historical investor/);
+});
+
+test('the durability comparison excludes stale studies and failed scenarios',()=>{
+  const book=fundedExample(), s=book.studies[0], render=()=>ui.render(book,0,'base','2026-12-15');
+  s.cases.durable=s.cases.alternative;
+  const stale=JSON.parse(JSON.stringify(s));
+  stale.ticker=stale.quote.ticker='STALE';
+  stale.review_due='2026-12-15';
+  book.studies.push(stale);
+  const html=render();
+  assert.match(html,/Durable scenarios/);
+  assert.match(html,/12\.50×/);
+  assert.doesNotMatch(html,/STALE<\/td>/);
+  s.cases.durable=s.cases.base;
+  assert.doesNotMatch(render(),/Durable scenarios/);
+});
