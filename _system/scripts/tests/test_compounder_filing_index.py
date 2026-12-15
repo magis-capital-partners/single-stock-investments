@@ -14,7 +14,7 @@ ACC = META['accession']
 URL = 'https://www.sec.gov'+BASE+ACC+'.txt'
 
 
-def fixture():
+def fixture(archive=True):
     text = 'Item 8.01. Senior Notes Offering. '+('Detailed terms. '*50)+'<a href="note.htm">4.1</a>\n'
     raw = (f'<SEC-DOCUMENT>{ACC}.txt\n<SEC-HEADER>\nACCESSION NUMBER: {ACC}\n'
            'CONFORMED SUBMISSION TYPE: 8-K\nFILED AS OF DATE: 20260109\n'
@@ -35,7 +35,7 @@ def fixture():
              row(1,'Report','report.htm','8-K',len(text))+
              row(2,'Notes','note.htm','EX-4.1',len(note))+
              row('&nbsp;','Complete submission text file',ACC+'.txt','',len(raw))+
-             row('&nbsp;','Complete submission files archive',ACC+'.zip','',103)+
+             (row('&nbsp;','Complete submission files archive',ACC+'.zip','',103) if archive else '')+
              '</table><table class="tableFile" summary="Data Files"></table>')
     return raw.encode(), index.encode()
 
@@ -53,6 +53,40 @@ def test_two_source_reconciliation_preserves_count_discrepancy():
     proof = docs[1]['index_reconciliation']
     assert proof == docs[0]['index_reconciliation']
     assert (proof['declared_count'], proof['embedded_count'], proof['verified_exhibits']) == (3,2,1)
+
+
+def test_alternate_index_must_supply_the_missing_archive_on_the_same_filing():
+    import hashlib
+    raw, shorter = fixture(archive=False)
+    _, full = fixture()
+    requests = []
+    def fetch(url):
+        requests.append(url)
+        return full if url.endswith('.html') else shorter
+    docs = financing_documents(URL, raw, '123', META, fetch_index=fetch)
+    assert requests == [URL[:-4]+'-index.htm', URL[:-4]+'-index.html']
+    proof = docs[0]['index_reconciliation']
+    assert proof['source_url'] == requests[1] and proof['sha256'] == hashlib.sha256(full).hexdigest()
+    assert proof['additional_index'] == {'source_url': requests[0], 'sha256': hashlib.sha256(shorter).hexdigest()}
+
+
+def test_two_incomplete_indexes_cannot_validate_a_package():
+    raw, shorter = fixture(archive=False)
+    _, full = fixture()
+    for other in (shorter, full.replace(b'note.htm',b'other.htm'), full.replace(b'EX-4.1',b'EX-4.9'),
+                  full.replace(b'CIK=0000123',b'CIK=0000456')):
+        with pytest.raises(ContractError):
+            financing_documents(URL, raw, '123', META,
+                                fetch_index=lambda url: other if url.endswith('.html') else shorter)
+
+
+def test_do_not_fall_back_on_a_conflict_in_the_initial_index():
+    raw, shorter = fixture(archive=False)
+    def fetch(url):
+        assert url.endswith('.htm')
+        return shorter.replace(b'note.htm',b'other.htm')
+    with pytest.raises(ContractError):
+        financing_documents(URL, raw, '123', META, fetch_index=fetch)
 
 
 @pytest.mark.parametrize('old,new',[

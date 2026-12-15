@@ -43,7 +43,7 @@ def financing_references(submissions, cik, as_of, keywords):
     return result
 
 
-def _reconcile_index(url, raw, metadata, cik, blocks, parts, primary, fetch_index):
+def _reconcile_index(url, raw, metadata, cik, blocks, parts, primary, fetch_index, *, alternate=False):
     """Corroborate an off-by-one SEC header against a second, issuer-bound SEC record.
 
     A machine-produced attachment may be counted separately. Never infer which
@@ -51,7 +51,7 @@ def _reconcile_index(url, raw, metadata, cik, blocks, parts, primary, fetch_inde
     the report's financing exhibits. Preserve the discrepancy in the evidence.
     """
     from underwriting_contract import require
-    index_url = url[:-4] + '-index.htm'
+    index_url = url[:-4] + ('-index.html' if alternate else '-index.htm')
     data = fetch_index(index_url)
     require(isinstance(data, bytes) and 0 < len(data) <= 2_000_000, 'Missing SEC filing index')
     index = data.decode('utf8')
@@ -88,7 +88,8 @@ def _reconcile_index(url, raw, metadata, cik, blocks, parts, primary, fetch_inde
             require(link.removeprefix('/ix?doc=') == directory+name and seq.isdigit() and seq not in indexed,
                     'SEC index member identity mismatch')
             indexed[seq] = (cells[3].strip().upper(),name,int(cells[4]))
-    require(archives == 1 and package == [(metadata['accession']+'.txt',len(raw))],
+    require((archives == 1 or (not alternate and archives == 0))
+            and package == [(metadata['accession']+'.txt',len(raw))],
             'SEC filing archive or submission byte count mismatch')
     derived = {('XML','Show.js'), ('XML','report.css'), ('XML','FilingSummary.xml'),
                ('JSON','MetaLinks.json'), ('ZIP',metadata['accession']+'-xbrl.zip')}
@@ -109,6 +110,14 @@ def _reconcile_index(url, raw, metadata, cik, blocks, parts, primary, fetch_inde
                     'SEC indexed financing exhibit mismatch')
             notes += 1
     require(not indexed and notes, 'Unreconciled SEC index members')
+    if not archives:
+        # Some SEC .htm pages omit only the full-submission ZIP link. After
+        # validating every row on this page, require the archive and a complete
+        # independent reconciliation on the same accession's .html page.
+        proof = _reconcile_index(url, raw, metadata, cik, blocks, parts, primary,
+                                 fetch_index, alternate=True)
+        proof['additional_index'] = {'source_url': index_url, 'sha256': hashlib.sha256(data).hexdigest()}
+        return proof
     return {'source_url':index_url, 'sha256':hashlib.sha256(data).hexdigest(),
             'declared_count':len(blocks)+1, 'embedded_count':len(blocks), 'verified_exhibits':notes}
 
