@@ -40,3 +40,30 @@ test('publisher gaps close only after full interval inventory and all archived a
  const article=JSON.parse(db.prepare('SELECT payload FROM rs_jobs').get().payload);db.prepare('INSERT INTO rs_documents VALUES(?,?,?,?,?,?)').run('a'.repeat(64),article.url,'documents/'+'a'.repeat(64),now,100,'text/html');await recoverPublisherGaps(env,{...options,now:'2026-11-09T18:02:00Z'});
  assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,'2026-11-09T18:02:00Z');assert.ok([...objects.keys()].some(k=>k.startsWith('review/source-recovery/')));assert.equal(db.prepare('SELECT start_at FROM rs_source_gaps').get().start_at,'2026-11-06T21:10:00Z');
 });
+
+test('a failed article resumes with bounded backoff without proving the gap',async t=>{
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ for(const name of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+name,import.meta.url),'utf8'));
+ const now='2026-11-09T18:00:00Z',objects=new Map(),env={DB:localAdapter(db),EVIDENCE:{put:async(k,v)=>objects.set(k,v)}};
+ db.prepare('INSERT INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').run('gap','globenewswire','2026-11-06T21:10:00Z','2026-11-06T21:20:00Z',now);
+ const row=(time,slug)=>'<li class="row"><div class="date-source"><span>November 06, 2026 '+time+' ET</span></div><div class="mainLink"><a href="/news-release/2026/11/06/'+slug+'/0/en/ordinary.html">Ordinary title</a></div></li>';
+ const html=row('16:30','3')+row('16:15','2')+row('16:00','1'),enqueue=async(kind,p,priority,id)=>{assert.equal(p.first_seen_at,now);db.prepare('INSERT OR IGNORE INTO rs_jobs(id,kind,payload,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id,kind,JSON.stringify(p),'pending',now,now);};
+ const options={now,hash,enqueue,fetchDocument:async()=>({bytes:new TextEncoder().encode(html),content_type:'text/html'})};
+ await recoverPublisherGaps(env,options);assert.equal(db.prepare('SELECT count(*) n FROM rs_jobs').get().n,1,'An ordinary headline must still get body analysis');
+ await recoverPublisherGaps(env,{...options,now:'2026-11-09T18:01:00Z'});assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
+ const run=async hour=>{
+   await recoverPublisherGaps(env,{...options,now:new Date(Date.parse(now)+hour*3600000).toISOString(),
+      fetchDocument:async()=>assert.fail('must not re-fetch inventory')});
+   return db.prepare("SELECT state FROM rs_jobs").get().state;
+ };
+ const fail=error=>db.prepare("UPDATE rs_jobs SET state='failed',error=?").run(error);
+ fail('Source returned HTTP 503');
+ assert.equal(await run(0.5),'failed');
+ assert.equal(await run(1),'pending');
+ fail('HTTP 503');
+ assert.equal(await run(2),'failed');
+ assert.equal(await run(7),'pending');
+ fail('HTTP 503');
+ assert.equal(await run(15),'failed');
+ assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
+});

@@ -12,6 +12,32 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from criticality_universe import US_SYMBOLS, us_close
+from market_sessions import completed_session, is_session
+
+SESSION_CLOCKS = {
+    "spx-surface": "session_date",
+    "vol-metrics": "session_date",
+    "capitulation": "as_of",
+    "technical-summary": "market_context.internal.as_of",
+    "warrants": "quote_date",
+    "spac-tracker": "health.prices.session",
+    "criticality": "by_symbol.*.as_of",
+    "market-risk": "by_symbol.*.as_of",
+}
+
+
+def session_status(stamp, moment):
+    try:
+        day = str(stamp)[:10]
+        expected = completed_session(moment, delay_minutes=20)
+        if not is_session(day) or day > expected:
+            return "unreadable"
+        return "fresh" if day == expected else "stale"
+    except (TypeError, ValueError):
+        return "unreadable"
+
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT_REL = Path("dashboard/data/feed_status.json")
 GRAPH_REL = Path("_system/graph/graph_sources.json")
@@ -489,7 +515,7 @@ SURFACES.extend([
      "lane":"data-pipeline-intake-full","kind":"file","path":"dashboard/data/biotech_quant.json",
      "stamp_fields":["as_of","generated_at"],"max_age_hours":240,"healer":"Rebuild dated factor evidence and the existing research/paper publication."},
     {"id":"context","label":"Portfolio context","hash":"#/insights/context",
-     "lane":"data-pipeline-intake-full","kind":"file","path":"dashboard/data/world_model.json",
+     "lane":"data-pipeline-world-model","kind":"file","path":"dashboard/data/world_model.json",
      "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Refresh dated context sources; keep forecasts separate from observations."},
     {"id":"irr-readiness","label":"IRR evidence readiness","hash":"#/research/valuation",
      "lane":"valuation","kind":"file","path":"dashboard/data/irr_readiness.json",
@@ -690,6 +716,9 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
     surfaces = []
     for spec in SURFACES:
         resolved = _resolve_source(spec, feeds)
+        session_field = SESSION_CLOCKS.get(spec["id"])
+        if session_field:
+            resolved["stamp_fields"] = [session_field]
         lane = str(resolved.get("lane") or "")
         lane_row = lanes.get(lane) or {}
         max_age = resolved.get("max_age_hours")
@@ -749,7 +778,11 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             if spec["id"] == "spac-tracker" and isinstance(doc, dict):
                 resolved["stamp_fields"] = ["health.prices.session"]
                 stamp = ((doc.get("health") or {}).get("prices") or {}).get("session")
+            if spec["id"] == "criticality" and isinstance(doc, dict):
+                stamp = us_close(doc)
             status = classify_feed(exists, stamp, max_age, moment, empty=empty and exists)
+            if session_field and exists:
+                status = session_status(stamp, moment)
             if isinstance(doc,dict) and doc.get("private_snapshot"):
                 status="unauthorized"
         if spec["id"] == "spac-tracker" and status == "fresh":
@@ -766,6 +799,7 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
         receipt_path = root / RECEIPTS_REL / f"{lane}.json"
         receipt = _load_json(receipt_path) if receipt_path.is_file() else None
         receipt_at = receipt.get("last_success_at") if isinstance(receipt, dict) else None
+        latest = (receipt.get("latest") or {}) if isinstance(receipt, dict) else {}
         lane_state = supervisor_lanes.get(lane) if isinstance(supervisor_lanes.get(lane), dict) else {}
         clause = _supervisor_clause(lane, lane_state, open_lanes)
         next_action = healer if not clause else f"{healer} {clause}".strip()
@@ -784,6 +818,11 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             "label_text": feed_label(status),
             "lane": lane,
             "lane_receipt_at": receipt_at,
+            **({"lane_run": {"job": receipt.get("job"), "step": receipt.get("work_step"),
+                             "id": latest.get("run_id"), "at": latest.get("at"),
+                             "outcome": latest.get("outcome")}} if latest else {}),
+            **({"clock": "us_close"} if session_field else {}),
+            **({"required_symbols": US_SYMBOLS} if spec["id"] == "market-risk" else {}),
             "healer": healer,
             "next_action": next_action,
             "coverage": surface_coverage(resolved["id"], doc) if isinstance(doc,dict) else None,

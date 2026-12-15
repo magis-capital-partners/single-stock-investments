@@ -39,7 +39,30 @@ export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=n
    .bind(key,JSON.stringify(state),now,old?.value??null).run();
   if(Date.parse(state.next_attempt)>Date.parse(now))continue;
   if(state.inventory_complete){
-   const pending=[];for(const item of state.items){const row=await env.DB.prepare('SELECT state,error FROM rs_jobs WHERE id=?').bind(item.job_id).first(),document=await env.DB.prepare('SELECT sha256,object_key FROM rs_documents WHERE url=? ORDER BY captured_at DESC LIMIT 1').bind(item.url).first();if(row?.state!=='complete'||!document)pending.push({url:item.url,state:row?.state||'missing',error:row?.error||'Original article archive required'});else Object.assign(item,{body_sha256:document.sha256,body_object_key:document.object_key});}
+   const pending=[];
+   for(const item of state.items){
+    const row=await env.DB.prepare('SELECT state,error,updated_at FROM rs_jobs WHERE id=?').bind(item.job_id).first();
+    const document=await env.DB.prepare('SELECT sha256,object_key FROM rs_documents WHERE url=? ORDER BY captured_at DESC LIMIT 1').bind(item.url).first();
+    if(row?.state==='complete' && document){
+     Object.assign(item,{body_sha256:document.sha256,body_object_key:document.object_key});
+     continue;
+    }
+    // Native retries handle publisher backoff. Reopen a terminal transport failure
+    // only twice per article, after a cooling-off period, without replaying discovery.
+    const attempts=item.body_retries||0;
+    if(row?.state==='failed' && attempts<2 && item.job_id.startsWith('publisher-article:v2:') &&
+       /HTTP 5[0-9]{2}\b|fetch failed|ECONNRESET|EAI_AGAIN/i.test(row.error||'') &&
+       Date.parse(now)-Date.parse(row.updated_at)>=(attempts?21600000:3600000)){
+     const reset=await env.DB.prepare("UPDATE rs_jobs SET state='pending',attempts=0,token=NULL,error=NULL,lease_until=0,available_at=?,updated_at=? WHERE id=? AND kind='news' AND state='failed' AND updated_at=?")
+       .bind(Date.parse(now),now,item.job_id,row.updated_at).run();
+     if(reset.meta?.changes){
+      item.body_retries=attempts+1;
+      item.body_retry_at=now;
+      item.last_failure_at=row.updated_at;
+     }
+    }
+    pending.push(item.url);
+   }
    state.pending_bodies=pending.length;state.status=pending.length?'awaiting_archived_article_analysis':'late_inventory_recovered';
    if(!pending.length){const proof={version:state.version,gap,observed_at:now,pages:state.pages,items:state.items,coverage_basis:'Unfiltered publisher inventory crossed both interval bounds; every interval article body job completed after archival.',limitations:['Minute publication clocks include a one-minute boundary overlap.','Public pagination cannot prove a deleted or unpublished article never existed.','Late recovery does not reconstruct original-clock fills or news-to-fill latency.']},bytes=new TextEncoder().encode(JSON.stringify(proof)),sha256=await hash(bytes),object_key='review/source-recovery/'+sha256+'.json';await env.EVIDENCE.put(object_key,bytes,{httpMetadata:{contentType:'application/json'}});state.coverage_complete=true;state.proof={sha256,object_key};await env.DB.prepare('UPDATE rs_source_gaps SET resolved_at=? WHERE id=? AND resolved_at IS NULL').bind(now,gap.id).run();}
    state.observed_at=now;state.next_attempt=new Date(Date.parse(now)+30_000).toISOString();await persist();continue;

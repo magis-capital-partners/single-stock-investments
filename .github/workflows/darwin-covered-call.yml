@@ -10,6 +10,8 @@ on:
   #   21:47  17:47 EDT / 16:47 EST   after the close in both, the day's settled quotes
   # Scheduled runs here start late (up to several hours), so treat the
   # intraday runs as "refreshed during the day", not as a timetable.
+  repository_dispatch:
+    types: [heal-darwin-covered-call]
   schedule:
     - cron: "37 14 * * 1-5"
     - cron: "7 17 * * 1-5"

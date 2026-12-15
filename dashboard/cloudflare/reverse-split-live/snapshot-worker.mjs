@@ -6,7 +6,7 @@ import {writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {restoreCheckpoint} from './checkpoint-codec.mjs';
-import {captureReadSnapshot} from './snapshot-publish.mjs';
+import {captureHealth,captureReadSnapshot,CURRENT_KEYS} from './snapshot-publish.mjs';
 import {operationalEvidence} from './operational-evidence.mjs';
 
 const waiting=new Map(),encoder=new TextEncoder();let sequence=0;
@@ -26,13 +26,15 @@ async function run(message){
     // Without a separate refresher, hand off operations before dashboard
     // pages. Otherwise compute only the dashboard's compact operations view.
     const receipt=message.receipt, publishOperations=message.publishOperations!==false;
+    const health=captureHealth(db,receipt.at);
+    await send(health,receipt,true,true);
     const operations=operationalEvidence(db,undefined,{includeCandidates:publishOperations});
     if(publishOperations)await send({key:'operations.json',value:operations},receipt,true,true);
-    const snapshot=captureReadSnapshot(db,{operations});
+    const snapshot=captureReadSnapshot(db,{operations,health});
     for(let i=0;i<snapshot.objects.length;i++){
       const object=snapshot.objects[i];snapshot.objects[i]=null;
-      if(object.key==='operations.json')continue;
-      if((await send(object,receipt,i<5)).stop){parentPort.postMessage({type:'done',complete:false,at:snapshot.at});return;}
+      if(object.key==='operations.json'||object.key==='health.json')continue;
+      if((await send(object,receipt,CURRENT_KEYS.has(object.key))).stop){parentPort.postMessage({type:'done',complete:false,at:snapshot.at});return;}
     }
     const days={};for(const row of snapshot.borrow)(days[row.observed_at.slice(0,10)]||=[]).push(row);
     snapshot.borrow=[];

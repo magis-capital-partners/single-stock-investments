@@ -766,7 +766,11 @@ function health() {
     .map((a) => {
       const st = state(a, now),
         next = plan(a, D, now);
-      const latest = D.jobs[next.job]?.runs?.[0];
+      const run = a.lane_run;
+      const shared = next.job === "data-pipeline";
+      const latest = run && Number.isSafeInteger(run.id) && run.at
+        ? [run.id, run.at, "completed", run.outcome]
+        : shared ? null : D.jobs[next.job]?.runs?.[0];
       const failed = ["failure", "timed_out", "action_required"].includes(
         latest?.[3],
       );
@@ -776,8 +780,8 @@ function health() {
       const note =
         a.error ||
         [
-          a.stamp_field,
-          a.max_age_hours && st !== "Frozen"
+          a.detail || a.stamp_field,
+          a.clock === "us_close" ? "Completed US session" : a.max_age_hours && st !== "Frozen"
             ? a.max_age_hours + " h limit"
             : "",
           a.status && !["api", "fresh", "empty", "missing"].includes(a.status)
@@ -794,8 +798,8 @@ function health() {
         : next.job
           ? "No recent sample"
           : "";
-      if (next.job === "data-pipeline" && latest)
-        observed += "<small>Shared workflow · check job</small>";
+      if (run?.job && latest)
+        observed += "<small>" + esc([run.job, run.step].filter(Boolean).join(" · ")) + "</small>";
       return {
         st,
         failed,
@@ -818,7 +822,7 @@ function health() {
             (a.next_action ? "<small>" + esc(a.next_action) + "</small>" : "") +
             "</details></div>",
           tag(st, tone(st)),
-          fmt(a.stamp) +
+          (a.checked_at ? "Checked " + fmt(a.checked_at) : fmt(a.stamp)) +
             "<small>" +
             esc(note) +
             "</small>" +
@@ -1030,6 +1034,7 @@ async function check() {
         try {
           const doc = await json(row.api);
           const clock = readClock(row, doc);
+          window.DashboardDisplay?.recordClock?.(row.id, clock);
           return row.id === "split-monitor"
             ? [clock, ...splitSources(doc)]
             : clock;
@@ -1044,6 +1049,7 @@ async function check() {
               e.message +
               (previous?.stamp ? " · last known date" : ""),
           };
+          window.DashboardDisplay?.recordClock?.(row.id, failed);
           if (row.id !== "split-monitor") return failed;
           return [
             failed,

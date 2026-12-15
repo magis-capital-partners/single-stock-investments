@@ -79,3 +79,34 @@ test("worker parses Stooq CSV into quote rows", () => {
   assert.equal(rows[0].price, 505);
   assert.equal(rows[0].source, "stooq");
 });
+
+import { chartQuote, refreshPublicQuotes } from "./public-quotes.js";
+import { quoteStatement } from "../functions/_lib/quotes.js";
+import { DatabaseSync } from "node:sqlite";
+
+const now = Date.parse("2026-12-14T21:10Z");
+const chart = symbol => ({chart:{result:[{meta:{symbol, currency:"USD", regularMarketPrice:500,
+  regularMarketTime:now/1000-600, chartPreviousClose:499}}]}});
+test("observation clocks come from the matching provider record", () => {
+  assert.equal(chartQuote("SPY",chart("SPY"),now).as_of, "2026-12-14T21:00:00.000Z");
+  assert.throws(()=>chartQuote("SPY",chart("QQQ"),now));
+  assert.throws(()=>chartQuote("SPY",chart("SPY"),now-1000000));
+  assert.deepEqual(parseStooqCsv("Symbol,Date,Time,Close\nSPY.US,N/D,,532"), []);
+});
+test("a failed symbol cannot erase or hide its peer",async()=>{
+  const db=fakeDb([]);
+  await assert.rejects(refreshPublicQuotes({DB:db},now,async url=>url.includes("QQQ")
+    ? new Response("",{status:503}) : Response.json(chart("SPY"))),/QQQ/);
+  assert.equal(db.stored.get("SPY").price,500);
+  assert.ok(!db.stored.has("QQQ"));
+});
+test("out-of-order writes preserve the newest observation",t=>{
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  db.exec("CREATE TABLE quotes(symbol TEXT PRIMARY KEY, price REAL, previous_close REAL, as_of TEXT, source TEXT, updated_at TEXT)");
+  const adapter={prepare:sql=>({bind:(...args)=>db.prepare(sql).run(...args)})};
+  const quote=chartQuote("SPY",chart("SPY"),now);
+  assert.equal(quoteStatement(adapter,quote,"t1").changes,1);
+  assert.equal(quoteStatement(adapter,{...quote,as_of:"2026-12-13T20:00Z"},"t2").changes,0);
+  assert.equal(quoteStatement(adapter,quote,"t3").changes,0);
+});

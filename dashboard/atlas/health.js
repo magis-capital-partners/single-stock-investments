@@ -73,7 +73,7 @@ export function plan(row, data, now) {
     "spx-0dte": "Producer delivery",
     "ls-algo": "Producer delivery",
     "market-risk": "Signed ingest · on delivery",
-    quotes: "Publisher timing unknown",
+    quotes: "Every 5 minutes · weekdays 13–21 UTC",
     borrow: "On capture",
     "split-monitor": "Continuous · source backoff applies",
     "serial-acquirers": "On publication",
@@ -95,7 +95,7 @@ export function plan(row, data, now) {
   }
   const overrides = {
     valuation: "autonomous-compounders",
-    compounders: "autonomous-compounders",
+    compounders: "data-pipeline",
     "irr-readiness": "autonomous-compounders",
     "stock-summary": "stock-research-refresh",
     "public-funds": "public-fund-holdings",
@@ -112,10 +112,12 @@ export function plan(row, data, now) {
     "reverse-splits": ["13 15 * * 1"],
     separations: ["13 15 * * 1"],
     context: ["43 16 * * 0"],
+    compounders: ["43 16 * * 0"],
     "managers-13f": ["29 13 * * *", "29 18 21 2,5,8,11 *"],
     documents: ["23 12 * * 1,2,4,5,6", "23 10 * * 0,3", "41 14 * * *"],
-    "special-situations": ["13 15 * * 1"],
+    "special-situations": ["7 3 * * *", "13 15 * * 1", "19 15 * * 2-5"],
   };
+  const slotsForLane = data.cadence?.[row.lane];
   const job = overrides[id] || data.lanes[row.lane];
   const technical = row.lane === "data-pipeline-technicals";
   const list = [job];
@@ -127,7 +129,7 @@ export function plan(row, data, now) {
     for (const slot of data.jobs[key]?.slots || []) {
       if (
         key === "data-pipeline" &&
-        !(plans[id] || [technical ? "17 2 * * 2-6" : "7 3 * * *"]).includes(
+        !(plans[id] || slotsForLane || [technical ? "17 2 * * 2-6" : "7 3 * * *"]).includes(
           slot[0],
         )
       )
@@ -166,10 +168,19 @@ export function state(row, now) {
     ].includes(row.status)
   )
     return "Failed";
+  if (row.id === "paper" && row.status === "empty") return "Empty";
   const t = Date.parse(row.stamp || "");
   if (!Number.isFinite(t) || t > now + 300000 || row.status === "unreadable")
     return "Unknown";
   if (row.id === "reverse-split-strategy") return "Frozen";
+  if (row.clock === "us_close") {
+    const expected = globalThis.MarketSessions?.completed(new Date(now - 600000));
+    if (!expected) return "Unknown";
+    const day = row.stamp.slice(0, 10);
+    if (day > expected || !globalThis.MarketSessions.session(day)) return "Unknown";
+    if (day < expected) return "Stale";
+    return ["partial", "degraded"].includes(row.status) ? "Degraded" : "Current";
+  }
   if (
     row.status === "stale" ||
     row.stale ||
@@ -237,14 +248,14 @@ export const extra = [
     "split-monitor",
     "Reverse splits · collector",
     "/api/v1/reverse-splits/health",
-    "state.last_completed_tick",
+    "observed_at",
     null,
   ],
   [
     "quotes",
     "Quotes · SPY and QQQ sample",
     "/api/v1/quotes",
-    "generated_at",
+    "quotes[].as_of",
     null,
   ],
   [
@@ -263,14 +274,51 @@ export const extra = [
   kind: "api",
 }));
 
-export function readClock(row, doc) {
+function quotesClock(row, doc, now) {
+  const quotes = ["SPY", "QQQ"].map(symbol => doc.quotes?.find(q => q.symbol === symbol));
+  const times = quotes.map(q => Date.parse(q?.as_of));
+  const missing = ["SPY", "QQQ"].filter((_, i) =>
+    !(quotes[i]?.price > 0) || !Number.isFinite(times[i]) || times[i] > now + 60000);
+  if (missing.length)
+    return { ...row, status: "missing", detail: "No valid quote for " + missing.join(", ") };
+  const oldest = Math.min(...times);
+  const detail = quotes.map((q, i) => q.symbol + " " +
+    Math.max(0, Math.floor((now - times[i]) / 60000)) + " min old").join(" · ");
+  const sessions = globalThis.MarketSessions;
+  const today = sessions?.day(new Date(now));
+  const closed = sessions?.completed(new Date(now));
+  if (!closed) return { ...row, stamp: new Date(oldest).toISOString(), detail, stale: doc.stale };
+  const marketOpen = sessions.session(today) && wall(now) >= Date.parse(today + "T09:45:00Z") &&
+    closed !== today;
+  // Allow two missed five-minute captures plus a five-minute publication grace.
+  const stale = marketOpen ? now - oldest > 900000 :
+    wall(oldest) < Date.parse(closed + (sessions.calendar.early[closed.slice(0, 4)]
+      .includes(closed.slice(5)) ? "T12:45:00Z" : "T15:45:00Z"));
+  return { ...row, stamp: new Date(oldest).toISOString(), detail, stale };
+}
+
+export function readClock(row, doc, now = Date.now()) {
+  if (!doc || doc.error || ["unauthorized", "failed", "error"].includes(doc.status))
+    return { ...row, error: "Source unavailable" };
   if (row.id === "paper") {
-    const stamp = doc.orders
-      ?.map((o) => o.updated_at)
-      .filter(Boolean)
-      .sort()
-      .at(-1);
-    return { ...row, stamp, status: stamp ? "observed" : "no visible orders" };
+    if (!Array.isArray(doc.orders)) return { ...row, error: "Missing orders list" };
+    if (!doc.orders.length)
+      return { ...row, stamp: null, status: "empty", detail: "No visible orders",
+        checked_at: new Date(now).toISOString() };
+    const times = doc.orders.map(o => Date.parse(o?.updated_at));
+    if (!times.every(Number.isFinite)) return { ...row, error: "Invalid order timestamp" };
+    return { ...row, stamp: new Date(Math.max(...times)).toISOString(), status: "observed" };
+  }
+  if (row.id === "quotes") return quotesClock(row, doc, now);
+  if (row.id === "market-risk") {
+    const symbols = row.required_symbols || [];
+    const dates = symbols.map(s => doc.by_symbol?.[s]?.as_of);
+    const missing = symbols.filter((_, i) => !Number.isFinite(Date.parse(dates[i])));
+    if (!dates.length || missing.length)
+      return { ...row, status: "missing", detail: "Missing observations · " + missing.join(", ") };
+    return { ...row, stamp: dates.sort()[0], clock: "us_close",
+      detail: "Oldest of " + symbols.length + " US closes · Nikkei " + (doc.by_symbol?.["^N225"]?.as_of || "missing"),
+      status: doc.by_symbol?.["^N225"]?.as_of ? "observed" : "partial" };
   }
   const stamp = row.stamp_field.split(".").reduce((o, k) => o?.[k], doc);
   const status = row.id === "d1" ? doc.latest_pipeline?.status : doc.status;
@@ -286,6 +334,7 @@ export function splitSources(doc) {
     stamp: s.last_success,
     stamp_field: "last_success",
     status: s.failures > 0 ? "failed" : s.coverage_gap ? "degraded" : s.status,
+    stale: doc.stale || doc.status === "stale",
     retry: Number(s.next_attempt),
     lane_receipt_at: s.last_attempt,
   }));

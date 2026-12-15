@@ -21,6 +21,31 @@ export async function readSnapshotAPI(url,env){
     return new Response(object.body||await object.arrayBuffer(),{headers:{'content-type':'application/json','content-disposition':`attachment; filename="${id}.json"`,'cache-control':'no-store, private','x-content-type-options':'nosniff'}});
   }
   if(path==='/shadow/operations'){const object=await env.EVIDENCE.get(OPERATIONS_KEY);if(!object)return json({error:'Detailed readiness snapshot is not yet published'},503);return new Response(await operationsBody(object),{headers:{'content-type':'application/json','cache-control':'no-store, private','x-content-type-options':'nosniff'}});}
+  if(path==='/health'||path==='/'){
+    // Older collectors uploaded shadow readiness before pausing historical work.
+    // Only use an entire newer committed source set. Preserve the true tick time.
+    const [health,runtime]=await Promise.all([read(env,'health.json'),read(env,'runtime.json')]);
+    const tick=health?.state?.last_completed_tick;
+    const reference=Date.parse(health?.state_at || tick);
+    let report=health;
+    if(!Number.isFinite(reference)||Date.now()-reference>600000){
+      const newer=(await read(env,'shadow.json'))?.readiness;
+      const attempted=newer?.sources?.map(s=>s.last_attempt).filter(Boolean).sort().at(-1);
+      if(attempted && Date.parse(attempted)<=Date.now()+60000 &&
+          (!Number.isFinite(reference)||Date.parse(attempted)>reference)){
+        report={state:health?.state||{},sources:newer.sources,jobs:newer.jobs,
+          unresolved_source_gaps:newer.unresolved_source_gaps, state_at:attempted,
+          source_snapshot:'shadow.readiness',status:newer.status==='tracking'?'healthy':'degraded'};
+      }
+    }
+    if(!report)return json({error:'Committed snapshot is not yet available'},503);
+    const asOf=report.state_at||tick;
+    const valid=(value,limit)=>Number.isFinite(Date.parse(value)) &&
+      Date.parse(value)<=Date.now()+60000 && Date.now()-Date.parse(value)<=limit;
+    const stale=!valid(runtime?.heartbeat_at,180000)||!valid(asOf,600000);
+    return json({...report,heartbeat_at:runtime?.heartbeat_at||null,observed_at:asOf,
+      status:stale?'stale':runtime?.status==='degraded'?'degraded':report.status,stale});
+  }
   if(staticPaths[path]){const data=await read(env,staticPaths[path]);if(!data)return json({error:'Committed snapshot is not yet available'},503);if(path==='/shadow'){const runtime=await read(env,'runtime.json');if(runtime)data.runtime=runtime;const r=data.runtime,fresh=r?.heartbeat_at&&Date.now()-Date.parse(r.heartbeat_at)<180000;data.status=!fresh?'stale':r.status==='running'?(r.market_data?.quote_access==='received'?'tracking':'tracking_signals'):r.status;}return json(data);}
   if(path==='/events'){
     let before;try{before=cursor(url.searchParams.get('before'),['9999','']);}catch{return json({error:'Invalid event cursor'},400);}

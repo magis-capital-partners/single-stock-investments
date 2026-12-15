@@ -38,3 +38,15 @@ export function parseQuoteRow(row, now = Date.now()) {
     stale: ageMs == null ? true : ageMs > STALE_AFTER_MS,
   };
 }
+
+// Both writers reject late deliveries and preserve the last usable price.
+export function quoteStatement(db, row, receivedAt) {
+  return db.prepare(`
+    INSERT INTO quotes (symbol, price, previous_close, as_of, source, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (symbol) DO UPDATE SET
+      price=excluded.price, previous_close=excluded.previous_close,
+      as_of=excluded.as_of, source=excluded.source, updated_at=excluded.updated_at
+    WHERE julianday(quotes.as_of) IS NULL OR julianday(excluded.as_of) > julianday(quotes.as_of)
+  `).bind(row.symbol, row.price, row.previous_close, row.as_of, row.source, receivedAt);
+}

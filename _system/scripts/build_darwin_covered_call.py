@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import gzip
 import json
 import math
 import random
@@ -49,7 +50,7 @@ TECHNICALS = ROOT / "dashboard/data/technical_signals.json"
 UNIVERSE = ROOT / "_system/reference/market-data/index/sp500_constituents.json"
 OUTPUT = ROOT / "dashboard/data/darwin_cc.json"
 
-CBOE_URL = "https://cdn-api.cboe.com/api/global/delayed_quotes/options/{symbol}.json"
+CBOE_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{symbol}.json"
 NASDAQ_URL = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126 Safari/537.36")
@@ -87,11 +88,19 @@ def _get_json(url: str, *, timeout: float = 45.0, attempts: int = 3) -> dict | N
     last = None
     for attempt in range(attempts):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                                                       "Accept-Encoding": "gzip"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                raw = resp.read()
+                if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw = gzip.decompress(raw)
+                payload = json.loads(raw)
+                if not isinstance(payload, dict) or not (payload.get("data") or {}).get("options"):
+                    raise ValueError("missing option rows")
+                return payload
         except urllib.error.HTTPError as exc:
             if exc.code in (403, 404):
+                print(f"  Cboe HTTP {exc.code}: {url.rsplit('/', 1)[-1]}", file=sys.stderr)
                 return None
             last = exc
             if exc.code == 429:             # Cboe rate limit: honour Retry-After, else back off hard
@@ -111,8 +120,19 @@ def fetch_chains(symbols: list[str], workers: int = 3) -> dict[str, dict]:
     def one(sym):
         return sym, _get_json(CBOE_URL.format(symbol=sym), attempts=4)
     out = {}
+    # A provider outage used to consume the full job on a second pass over
+    # the entire universe. Stop after a representative sample fails.
+    sample = [s for s in ("AAPL", "MSFT", "NVDA") if s in symbols]
+    if len(sample) < 3:
+        sample = symbols[:3]
     with cf.ThreadPoolExecutor(workers) as ex:
-        for sym, payload in ex.map(one, symbols):
+        for sym, payload in ex.map(one, sample):
+            if payload and isinstance(payload.get("data"), dict):
+                out[sym] = payload["data"]
+        if not out and len(symbols) > len(sample):
+            print("::error::Cboe sample unavailable. Retaining the last complete signal.", file=sys.stderr)
+            return {}
+        for sym, payload in ex.map(one, [s for s in symbols if s not in sample]):
             if payload and isinstance(payload.get("data"), dict):
                 out[sym] = payload["data"]
     missing = [s for s in symbols if s not in out]
@@ -520,6 +540,9 @@ def main(argv=None) -> int:
         if cache:
             cache.write_text(json.dumps(chains), encoding="utf-8")
     print(f"  {len(chains)} chains in {time.time() - t0:.0f}s", flush=True)
+    if not args.limit and len(chains) < MIN_COVERAGE * len(universe):
+        print(f"refusing to publish: {len(chains)}/{len(universe)} chains available", file=sys.stderr)
+        return 1
     earnings, meta = fetch_earnings(today, now=now)
     print(f"  earnings calendar: {meta}", flush=True)
     previous = None
