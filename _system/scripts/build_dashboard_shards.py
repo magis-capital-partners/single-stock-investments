@@ -570,7 +570,7 @@ def _shard_payload(insights_doc: dict, insights_dir: Path, name: str, keys: tupl
     return shard
 
 
-def write_insights_shards(insights_doc: dict | None, data_dir: Path) -> int:
+def write_insights_shards(insights_doc: dict | None, data_dir: Path, *, research_only=False) -> int:
     insights_dir = data_dir / "insights"
     insights_dir.mkdir(parents=True, exist_ok=True)
     if not isinstance(insights_doc, dict):
@@ -633,6 +633,8 @@ def write_insights_shards(insights_doc: dict | None, data_dir: Path) -> int:
     # the pipeline had not run since. A feed with no stamp cannot go stale --
     # it can only be noticed by a human reading the page.
     for name, keys in INSIGHTS_SHARDS.items():
+        if research_only and name in {"podcasts", "videos"}:
+            continue
         shard = _shard_payload(insights_doc, insights_dir, name, keys, stamp)
         if shard is None:
             continue
@@ -747,6 +749,38 @@ def write_shards(payload: dict, insights_doc: dict | None, data_dir: Path) -> di
     }
 
 
+def publish_letter_insights(data_dir: Path) -> None:
+    """Publish the complete research generation even on a pages-only checkout."""
+    doc = _read_json_object(data_dir / "insights.json")
+    if not is_publishable_manifest(doc) or not _stamp_time(doc.get("generated_at")):
+        raise ValueError("Missing complete insights generation")
+    stamp = doc["generated_at"]
+    letters = doc.get("letter_index")
+    if not isinstance(letters, list) or not letters or len(letters) != doc.get("letter_count"):
+        raise ValueError("Letter corpus does not match the release count")
+    folder = data_dir / "insights"
+    research = {name: keys for name, keys in INSIGHTS_SHARDS.items() if name not in {"podcasts", "videos"}}
+    for name in ("manifest", *research):
+        prior = _read_json_object(folder / f"{name}.json") or {}
+        prior_stamp = _stamp_time(prior.get("generated_at"))
+        if prior_stamp and prior_stamp > _stamp_time(stamp):
+            raise ValueError(f"Refusing to regress {name}")
+        for key in research.get(name, ()):
+            if not isinstance(doc.get(key), (dict, list)) or (prior.get(key) and not doc[key]):
+                raise ValueError(f"Incomplete research shard {name}/{key}")
+    count = write_insights_shards(doc, data_dir, research_only=True)
+    manifest = _read_json_object(folder / "manifest.json")
+    if count != len(research)+1 or not is_publishable_manifest(manifest) or manifest["generated_at"] != stamp:
+        raise ValueError("Research manifest publication incomplete")
+    for name, keys in research.items():
+        shard = _read_json_object(folder / f"{name}.json")
+        if (not shard or shard.get("generated_at") != stamp or
+                manifest["shards"].get(name) != f"data/insights/{name}.json" or
+                any(shard.get(key) != doc[key] for key in keys)):
+            raise ValueError(f"Mixed or incomplete generation in {name}")
+    print(f"Verified {count} research files at {stamp} with {len(letters)} letters")
+
+
 def refresh_buyback_projection(folder=None):
     """Refresh canonical buyback fields while preserving all other shard contents."""
     from build_buyback_radar import load_companies_index, shard_buyback
@@ -771,5 +805,7 @@ def refresh_buyback_projection(folder=None):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:]==["--refresh-buyback-projection"]:
+    if sys.argv[1:] == ["--publish-letter-insights"]:
+        publish_letter_insights(Path(__file__).resolve().parents[2] / "dashboard/data")
+    elif sys.argv[1:]==["--refresh-buyback-projection"]:
         print("Refreshed buyback ticker shards:",refresh_buyback_projection())

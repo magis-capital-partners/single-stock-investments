@@ -34,7 +34,7 @@ def test_no_concurrency_group_uses_github_job():
 
 def test_only_shared_snapshot_writers_serialize_without_evicting_waiters():
     pipeline = yaml.safe_load((WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8"))
-    writers = {"intake-full", "world-model", "drive", "activist"}
+    writers = {"intake-full", "world-model", "drive", "activist", "buyback-radar"}
     queue = {"group": "data-commit-main-dashboard-snapshots", "cancel-in-progress": False, "queue": "max"}
     groups = []
     for name in writers:
