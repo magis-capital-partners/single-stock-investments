@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import re
+import time
 import json
 import sys
 from collections import Counter
@@ -276,6 +278,14 @@ def collect_states(cache, root, cutoff, workers, limit, *, sealed=False):
     return states, excluded, errors, len(groups)
 
 
+def retry_market_symbols(errors):
+    # A single bounded pass. Denials, cooldowns, invalid and delisted symbols
+    # stay in the report for the next scheduled capture.
+    return sorted(symbol for symbol, error in errors.items() if error and re.search(
+        r"HTTP 5[0-9]{2}\b|timed? ?out|connection reset|temporarily unavailable", error, re.I
+    ))[:24]
+
+
 def collect_market(cache, states, quote_day, stamp, workers, skip_options=False):
     symbols = {
         symbol
@@ -284,6 +294,11 @@ def collect_market(cache, states, quote_day, stamp, workers, skip_options=False)
         if symbol
     }
     prices = collect_quotes(cache, symbols, quote_day, stamp, workers)
+    retries = retry_market_symbols({symbol: error for symbol, _, error in prices})
+    if retries and not cache.offline:
+        time.sleep(3)
+        refreshed = collect_quotes(cache, retries, quote_day, stamp, min(workers, 3))
+        prices = [p for p in prices if p[0] not in retries] + refreshed
     print(f"Delayed quotes checked for {len(prices)} symbols", flush=True)
     by_symbol = {symbol: result for symbol, result, _ in prices}
     price_errors = [error for _, _, error in prices if error]
@@ -306,6 +321,10 @@ def collect_market(cache, states, quote_day, stamp, workers, skip_options=False)
 
         with ThreadPoolExecutor(max_workers=min(workers, 4)) as pool:
             options = dict(pool.map(get, option_symbols))
+            retries = retry_market_symbols({s: r.get("error") for s, r in options.items()})
+            if retries and not cache.offline:
+                time.sleep(3)
+                options.update(pool.map(get, retries))
     return by_symbol, price_errors, options
 
 
@@ -440,8 +459,10 @@ def refresh(args, *, clock=None):
             },
             "prices": {
                 "session": quote_day,
-                "responses": len(by_symbol),
+                "responses": sum(row is not None for row in by_symbol.values()),
                 "errors": len(price_errors),
+                "failed_quote_symbols": sorted(s for s, row in by_symbol.items() if row is None),
+                "failed_options_symbols": sorted(s for s, row in options.items() if row.get("error")),
                 "options_errors": sum("error" in chain for chain in options.values()),
             },
             "borrow_file": borrow_status,

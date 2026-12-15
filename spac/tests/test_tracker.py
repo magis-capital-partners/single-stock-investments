@@ -573,3 +573,11 @@ class RefreshArtifacts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_bounded_market_retry_excludes_cooldowns_and_permanent_errors():
+    from spac.refresh import retry_market_symbols
+    errors = {"OK": None, "PAUSE": "cooling down after HTTP 429", "DENIED": "HTTP 403",
+              "GONE": "HTTP 404", "ONE": "HTTP 503 for remote", "TWO": "read timed out"}
+    assert retry_market_symbols(errors) == ["ONE", "TWO"]
+    assert len(retry_market_symbols({str(i): "HTTP 502" for i in range(60)})) == 24

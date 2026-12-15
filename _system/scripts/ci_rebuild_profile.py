@@ -98,6 +98,8 @@ PROFILES: dict[str, list[list[str]]] = {
         # issuer operating series. A blocked source keeps the last file.
         ["_system/scripts/fetch_operating_kpis.py"],
         ["_system/scripts/build_kpi_trends.py"],
+        ["_system/scripts/build_compounder_roster.py"],
+        ["_system/scripts/check_roster_sources.py"],
         ["_system/scripts/repair_letter_dates.py", "--apply"],
         ["_system/scripts/build_superinvestor_insights.py"],
         ["_system/scripts/build_index_membership.py"],
@@ -130,6 +132,7 @@ PROFILES: dict[str, list[list[str]]] = {
         ["_system/scripts/refresh_energy_model.py", "--optional"],
         ["_system/scripts/refresh_commodity_models.py", "--optional"],
         ["_system/scripts/build_compounder_roster.py"],
+        ["_system/scripts/check_roster_sources.py"],
         ["_system/scripts/scaffold_industry_kpi_ledgers.py", "--write"],
         ["_system/scripts/resolve_linkages.py", "--update-ledgers"],
         [

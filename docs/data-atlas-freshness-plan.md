@@ -2,6 +2,22 @@
 
 **Restore the health supervisor first. Then repair the shared publication path and replay only the feeds that missed a release.** The supervisor last committed a check on November 12. It cannot detect a missed refresh while it is stuck restoring the research vault. A working supervisor can also distinguish an overdue collector from an artifact waiting to ship.
 
+## Recovery controls and verification
+
+The original audit below is a baseline. The new checks distinguish a verified update, an unresolved coverage gap and a report that still needs publication. A passing build alone cannot close a row.
+
+| Area | Automatic control | How to verify a recovery |
+|---|---|---|
+| Atlas and Data status | The Atlas uses the shared navigation, display settings and filters. While visible it rechecks sources every ten minutes. | Compare the visible source date with the file or API observation. The date of the registry never replaces a source date. A validated empty order list shows the time it was checked. |
+| Market closes | The close job checks active warrant legs, both index and volatility releases, capitulation, breadth, SPAC prices and all 23 US criticality symbols. Tokyo has a separate date. | Require the completed US session for every required leg. Review SPAC price and option errors separately. A partial quote batch keeps its successful observations. |
+| Market Risk and quotes | The signed publisher sends the committed criticality rows separately from the 15 components. A five-minute Worker timer records SPY and QQQ, retaining newer values on a delayed write. | Check the signed acceptance count and the dates returned by the latest API. Require both quote timestamps. An old or missing symbol must remain visible. |
+| Split monitor | Small health snapshots take priority over historical uploads. Newer committed readiness can supply source status when health lags. Transient article failures get two bounded recovery attempts. | Check the three-minute heartbeat and ten-minute report limits separately. Require the archived article bodies and coverage proof before clearing an outstanding publisher gap. |
+| Buyback Radar and Biotech Quant | Daily issuer checks include overdue observations and failed company facts. The nightly biotech score report exposes factor coverage. | Review supported and total issuer counts, source exclusions, and remaining identity and share-class gaps. A date change cannot certify missing score inputs. |
+| Quality compounders and Serial acquirers | Nightly and weekly rebuilds compare the published lists with the owner configuration and the public tracker. The receipt pins the published content and reports listing changes. | Retain the original version and the separate verification date. Changes require review before adopting new listings. The December 15 comparison matched all 46 owner tickers and all 141 tracker identities. |
+| Insights, memory, inflections, index, special situations, context, news, profiles and activism | Use the producing job's receipt and validated output. Replay only the failed producer after its publication path has recovered. | Verify the deployed insights generation, disclosure periods, KPI observations, report coverage and usable source dates. Confirm published research summaries independently of the core dashboard. |
+
+The [December 15 close recovery](https://github.com/magis-capital-partners/single-stock-investments/actions/runs/49558322991) advanced all seven series to December 14. The SPAC release still reported 54 quote errors and one filing error. Options errors fell from 227 to zero. The [component ingest](https://github.com/magis-capital-partners/single-stock-investments/actions/runs/49567958288) accepted 15 components and zero criticality rows, motivating the separate signed criticality step.
+
 ## What operators saw
 
 The [published Atlas](https://single-stock-investments-2wt.pages.dev/#/atlas) showed the same counts at **08:36 and 08:46 ET on December 15, 2026**. The registry was published at 06:47 ET. Later deployments may have changed the counts.
@@ -92,4 +108,4 @@ The [rebuild profiles](../_system/scripts/ci_rebuild_profile.py) name the actual
 5. **Prove it before enabling retries.** Run the supervisor in report-only mode first. Replay stale timestamps, a fresh wrapper with old contents, a partial response, a missing private object, a cancelled job, delayed scheduler, concurrent push and failed deploy. Verify failed attempts leave the previous release readable and duplicate runs do no work. After two successful checks, enable one low-risk file producer, then expand by group. Roll back by disabling just its dispatch mapping and retaining alerting and the prior verified release.
 6. **Measure the result.** Verify seven completed market sessions and at least one weekly cycle. Require every due source to have a verified current release or an explicit, dated exception with an owner. Track missed windows, source-to-display delay, repeated failures, repairs per source and the oldest unchecked source. Confirm a holiday, a Friday catch-up and a no-change release in fixtures. Verify the protected dashboard after each deployment. Browser refresh alone cannot keep data current.
 
-The audit used read-only dashboard observations, local artifacts and workflow logs. These remediation steps are proposed work. No production jobs, alerts, schedules or provider sessions were started.
+The audit used read-only dashboard observations, local artifacts and workflow logs. The original observations predate the recovery work and subsequent deployments.

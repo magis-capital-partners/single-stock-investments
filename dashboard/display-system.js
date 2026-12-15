@@ -17,6 +17,10 @@
     if (['failed','unauthorized','processing'].includes(row.status)) return row.status;
     if (row.id==='paper' && row.status==='empty') return 'empty';
     if (row.stale===true || row.status==='stale') return 'stale';
+    if (row.clock==='roster') {
+      const review=global.DashboardFormat.feedState(row.reviewed_at,row.max_age_hours,{now});
+      return review==='fresh' && row.status!=='fresh'?'partial':review;
+    }
     if (row.clock==='us_close' && row.stamp && global.MarketSessions) {
       const expected=global.MarketSessions.completed(new Date(now-600000));
       const day=row.stamp.slice(0,10);
@@ -44,7 +48,7 @@
     // These views use a calculation or exchange session inside the payload.
     // Rebuilding its container cannot advance that observation.
     if (live.exists && !live.private_snapshot &&
-        (base.clock==='us_close' || ['calculation_as_of','quote_date','health.prices.session','market_through'].includes(base.stamp_field))) {
+        (base.clock==='us_close' || base.clock==='roster' || ['calculation_as_of','quote_date','health.prices.session','market_through'].includes(base.stamp_field))) {
       return {...base,...live,stamp:base.stamp,status:live.status || base.status};
     }
     // An explicitly absent observation clock must not inherit an old artifact clock.
