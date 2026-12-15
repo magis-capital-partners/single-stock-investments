@@ -1,10 +1,11 @@
-# Synopsys (SNPS)
+# SYNOPSYS INC  (SNPS)  (CIK 0000883241) contingent / CVR candidate (SNPS)
 
-**Ticker:** SNPS | **Market:** US
-**Last updated:** 2026-07-10
+**Ticker:** SNPS | **Market:** US  
+**Last updated:** 2026-12-15  
+**Stage:** pre-close stub (discovery)
 
-## Download
+## Next actions
 
-```powershell
-python SNPS/investor-documents/download_snps_investor_docs.py
-```
+1. Pull merger 8-K / DEFM14A / CVR agreement into `investor-documents/sec/`.
+2. Fill `research/cvr_terms.json` (set `stub=false`, `terms_complete=true`).
+3. Nightly sync will sleeve onto the CVRs filter.
