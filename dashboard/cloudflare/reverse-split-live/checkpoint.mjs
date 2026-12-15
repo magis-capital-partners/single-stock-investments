@@ -7,9 +7,10 @@ import {tmpdir} from 'node:os';
 import {join,dirname,basename} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {sha} from './worker.mjs';
+import {createPruneQueue} from './checkpoint-prune.mjs';
 import {verifiedBackupRoots,generationRoot} from './checkpoint-proofs.mjs';
 import {captureReadSnapshot,publishReadSnapshot} from './snapshot-publish.mjs';
-import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,MAX_CHECKPOINT_FILE_BYTES,MAX_STORED_CHECKPOINT_BYTES,assembleCheckpoint,createCheckpointCompressor,encodeCheckpointDelta,restoreCheckpoint,restoreCheckpointDelta,restoreDeltaCheckpointFile,restoreFullCheckpointFile,supportsCheckpointDelta} from './checkpoint-codec.mjs';
+import {COMPACT_BLOCK_BYTES,COMPACT_BLOCK_DELTA_FORMAT,MAX_CHECKPOINT_FILE_BYTES,MAX_STORED_CHECKPOINT_BYTES,createCheckpointCompressor,restoreCheckpoint,restoreCheckpointDelta,restoreDeltaCheckpointFile,restoreFullCheckpointFile,supportsCheckpointDelta} from './checkpoint-codec.mjs';
 import {operationsChannel} from './operations-publication.mjs';
 import {OPERATIONS_KEY, readOperationsObject} from './operations-wire.mjs';
 import {publishCheckpointSnapshot} from './snapshot-background.mjs';
@@ -142,12 +143,11 @@ async function confirmTimedOutUpload(env,key,body,delta){
 export function localAdapter(db){const make=(sql,args=[])=>({bind:(...values)=>make(sql,values),first:async()=>db.prepare(sql).get(...args)||null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {prepare:sql=>make(sql),batch:async statements=>{db.exec('BEGIN');try{const rows=[];for(const s of statements)rows.push(await s.run());db.exec('COMMIT');return rows;}catch(e){db.exec('ROLLBACK');throw e;}}};}
 
 // Keep one committed local image for refreshes, which evaluate only already-durable state.
-export async function openCheckpoint(env,{retainDurableBytes=false,operationsOptions={},publishOperationsFromFull=true,prepareOperations=null,writeDeltas=false,workingDirectory=null,maxCheckpointPutBytes=SINGLE_PUT_LIMIT}={}){
+export async function openCheckpoint(env,{retainDurableBytes=false,operationsOptions={},publishOperationsFromFull=true,prepareOperations=null,writeDeltas=false,workingDirectory=null,pruneRetryDelays,maxCheckpointPutBytes=SINGLE_PUT_LIMIT}={}){
   if(!Number.isSafeInteger(maxCheckpointPutBytes)||maxCheckpointPutBytes<1||maxCheckpointPutBytes>SINGLE_PUT_LIMIT)
     throw new Error('Invalid checkpoint PUT size limit');
   const remote=env.controlDB,dir=mkdtempSync(join(tmpdir(),'reverse-split-'));
-  let file=join(dir,'research.sqlite'),workingCopy=null,db,receipt,receiptValue,publicationTask=null,latestSnapshot=null,deferDerived=false,saving=Promise.resolve(),durable=null,refreshPointer=false,pruneTask=null,fullBase=null;
-  const pruneQueue=new Set(),pruneStop=new AbortController();
+  let file=join(dir,'research.sqlite'),workingCopy=null,db,receipt,receiptValue,publicationTask=null,latestSnapshot=null,deferDerived=false,saving=Promise.resolve(),durable=null,refreshPointer=false,fullBase=null;
   // Large checkpoint blobs have a different latency budget from D1 pointer updates.
   const uploadTimeoutMs=Math.max(250,Math.min(35000,Math.floor((operationsOptions.maxStateAgeMs??75000)/2)));
   const pointerTimeoutMs=Math.min(5000,uploadTimeoutMs);
@@ -208,7 +208,11 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       signal.throwIfAborted();
       const pins=await verifiedBackupRoots(env.EVIDENCE,signal);
       if(pins.has(generationRoot(key)))return false;
-      const row=await remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'",{signal}).first();
+      const lease=env.collectorLeaseOwner;
+      const select="SELECT value FROM rs_state WHERE key='collector_checkpoint'";
+      const row=lease
+        ?await remote.prepare(select+" AND EXISTS(SELECT 1 FROM rs_state WHERE key='collector_lease' AND substr(value,instr(value,':')+1)=? AND CAST(value AS INTEGER)>?)",{signal}).bind(lease,Date.now()+30000).first()
+        :await remote.prepare(select,{signal}).first();
       const current=JSON.parse(row?.value??'null');
       if(!current||!current.key)throw new Error('Missing recovery pointer during cleanup');
       const candidate=generationRoot(key);
@@ -229,24 +233,12 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     if(env.EVIDENCE.deleteCheckpoint)return env.EVIDENCE.deleteCheckpoint(key,{signal,allowed});
     if(await allowed())await env.EVIDENCE.delete(key,{signal});
   }
-  function pruneCheckpoint(key){
-    pruneQueue.add(key);
-    if(pruneTask)return;
-    pruneTask=Promise.resolve().then(async()=>{
-      try{
-        while(pruneQueue.size&&!pruneStop.signal.aborted){
-          const obsolete=pruneQueue.values().next().value;
-          pruneQueue.delete(obsolete);
-          try{
-            env.assertCollectorLease?.();
-            await pruneIfUnreferenced(obsolete,AbortSignal.any([pruneStop.signal,AbortSignal.timeout(5000)]));
-          }catch(error){
-            if(!pruneStop.signal.aborted)console.error(JSON.stringify({event:'checkpoint_prune_deferred',key:obsolete,error:error.message}));
-          }
-        }
-      }finally{pruneTask=null;}
-    });
-  }
+  const pruneQueue=createPruneQueue({directory:workingCopy&&workingDirectory,owner:workingCopy?.id,
+    delays:pruneRetryDelays,remove:async(key,signal)=>{
+      env.assertCollectorLease?.();
+      await pruneIfUnreferenced(key,signal);
+    }});
+  const pruneCheckpoint=key=>pruneQueue.enqueue(key);
   async function storeCheckpoint(bytes,at,{image=null,generation=randomUUID(),captureMs=null,onCommitted=null}={}){
     env.assertCollectorLease?.();
     if(refreshPointer){
@@ -255,15 +247,22 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       if(receipt)checkpointObjectKey(receipt);
       refreshPointer=false;
     }
+    const archive=env.checkpointReceipts;
+    // Repair an interrupted marker before allowing another rotation.
+    if(archive){
+      try{await archive.reconcile(receipt);}
+      catch(error){
+        console.error(JSON.stringify({event:'checkpoint_receipt_reconcile_failed',error_type:error.name}));
+        throw error;
+      }
+    }
     const hashStarted=Date.now(), rawDigest=image?null:createHash('sha256').update(bytes).digest('hex');
     if(retainDurableBytes&&prepareOperations){
       try{prepareOperations({receipt:{at,generation,sha256:rawDigest},...(image?{image}:{bytes})});}
       catch(error){console.error(JSON.stringify({event:'operations_preparation_deferred',error:error.message}));}
     }
-    const preparationStarted=Date.now(),parent=receipt,encoded=image?await compressCheckpoint(image):null;
-    const compressionCompleted=Date.now(),digest=encoded?.sha256??rawDigest,length=image?.length??bytes.length;
-    const base=parent?.format?parent.base:parent;
-    if(writeDeltas&&encoded&&base?.block_digests_sha256&&fullBase?.receipt.key!==base.key){
+    const parent=receipt,base=parent?.format?parent.base:parent;
+    if(writeDeltas&&image&&base?.block_digests_sha256&&fullBase?.receipt.key!==base.key){
       try{
         const digests=await readCheckpointDigests(env.EVIDENCE,base);
         fullBase={receipt:previousReceipt(base),digests};
@@ -272,8 +271,10 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       }
     }
     const compatibleBase=fullBase&&(parent?.key===fullBase.receipt.key||parent?.base?.key===fullBase.receipt.key);
-    const delta=writeDeltas&&encoded&&compatibleBase?encodeCheckpointDelta(encoded,fullBase.digests):null;
-    const payload=delta||(encoded&&assembleCheckpoint(encoded));
+    const preparationStarted=Date.now();
+    const encoded=image?await compressCheckpoint(image,writeDeltas&&compatibleBase?fullBase.digests:null):null;
+    const compressionCompleted=Date.now(),digest=encoded?.sha256??rawDigest,length=image?.length??bytes.length;
+    const payload=encoded?.payload,delta=payload?.indices?payload:null;
     const key=`collector-state/checkpoints/${payload?.stored_sha256||digest}-${generation}.sqlite`+(encoded?'.gz':'');
     const next={slot:parent?.slot===0?1:0,sha256:digest,bytes:length,at,key,generation};
     if(workingCopy)next.working_copy_id=workingCopy.id;
@@ -283,14 +284,14 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     env.assertCollectorLease?.();
     const body=payload?.stored||bytes;
     if(encoded&&body.length>maxCheckpointPutBytes)next.part_bytes=Math.min(CHECKPOINT_PART_BYTES,maxCheckpointPutBytes);
-    const indexBytes=!delta&&writeDeltas&&encoded?Buffer.from(encoded.blocks.map(block=>block.digest).join(''),'hex'):null;
+    const indexBytes=!delta&&writeDeltas&&encoded?Buffer.from(encoded.digests.join(''),'hex'):null;
     if(indexBytes)next.block_digests_sha256=createHash('sha256').update(indexBytes).digest('hex');
     const uploadKeys=checkpointObjectKeys(next),uploaded=[];
     // A small delta should not occupy the save path for a full archive's
     // timeout. Allow ten seconds of overhead plus transfer at 8 MB/s.
     const transferTimeoutMs=delta?Math.min(uploadTimeoutMs,10000+Math.ceil(body.length/8000000)*1000):uploadTimeoutMs;
     const storageFormat=next.format||'full';
-    let uploadCompleted,uploadTimeoutAt=null;
+    let uploadCompleted,uploadTimeoutAt=null,confirmReceipt,receiptPending=false,phase='upload';
     const uploadStarted=Date.now();
     try{
       const upload=async(objectKey,part,contentType)=>{
@@ -310,21 +311,35 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       }
       if(indexBytes)await upload(checkpointDigestKey(next),indexBytes,'application/octet-stream');
       uploadCompleted=Date.now();
+      if(archive){
+        phase='receipt';
+        confirmReceipt=await archive.stage(next);
+      }
+      phase='pointer';
       await commitPointer(next,at);
     }catch(error){
       if((next.part_bytes||indexBytes)&&!uploadCompleted&&canPrune())for(const uploadedKey of uploaded)pruneCheckpoint(uploadedKey);
-      operations.record({event:'checkpoint_failed',at:new Date().toISOString(),state_at:at,generation,phase:uploadCompleted?'pointer':'upload',error_type:error.name,upload_started_at:new Date(uploadStarted).toISOString(),upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),
+      operations.record({event:'checkpoint_failed',at:new Date().toISOString(),state_at:at,generation,phase,error_type:error.name,upload_started_at:new Date(uploadStarted).toISOString(),upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),
         transfer_timeout_ms:transferTimeoutMs,capture_ms:captureMs,compression_ms:compressionCompleted-preparationStarted,
         hash_and_key_ms:preparationStarted-hashStarted+uploadStarted-compressionCompleted,
         stored_bytes:body.length,storage_format:storageFormat});
       throw error;
     }
-    if(!delta&&writeDeltas)fullBase=encoded?.blocks?{receipt:previousReceipt(next),digests:encoded.blocks.map(block=>block.digest)}:null;
+    if(confirmReceipt){
+      try{await confirmReceipt();}
+      catch(error){
+        // The CAS is already durable. Do not retry it or prune anything.
+        // The next save must confirm this generation from its parent.
+        receiptPending=true;
+        console.error(JSON.stringify({event:'checkpoint_receipt_marker_deferred',error_type:error.name}));
+      }
+    }
+    if(!delta&&writeDeltas)fullBase=encoded?.digests?{receipt:previousReceipt(next),digests:encoded.digests}:null;
     onCommitted?.(next);
-    operations.record({event:'checkpoint_committed',at:new Date().toISOString(),state_at:at,generation,upload_started_at:new Date(uploadStarted).toISOString(),upload_completed_at:new Date(uploadCompleted).toISOString(),upload_confirmation:uploadTimeoutAt===null?'put_response':'storage_metadata',upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),transfer_timeout_ms:transferTimeoutMs,capture_ms:captureMs,compression_ms:compressionCompleted-preparationStarted,hash_and_key_ms:preparationStarted-hashStarted+uploadStarted-compressionCompleted,stored_bytes:body.length,storage_format:storageFormat,checkpoint_block_bytes:encoded?COMPACT_BLOCK_BYTES:null,compressed_blocks:encoded?.compressed_blocks??0,reused_compression_blocks:encoded?.reused_compression_blocks??0});
+    operations.record({event:'checkpoint_committed',at:new Date().toISOString(),state_at:at,generation,...(archive?{receipt_archive:receiptPending?'pending':'verified'}:{}),upload_started_at:new Date(uploadStarted).toISOString(),upload_completed_at:new Date(uploadCompleted).toISOString(),upload_confirmation:uploadTimeoutAt===null?'put_response':'storage_metadata',upload_timeout_at:uploadTimeoutAt===null?null:new Date(uploadTimeoutAt).toISOString(),transfer_timeout_ms:transferTimeoutMs,capture_ms:captureMs,compression_ms:compressionCompleted-preparationStarted,hash_and_key_ms:preparationStarted-hashStarted+uploadStarted-compressionCompleted,stored_bytes:body.length,storage_format:storageFormat,checkpoint_block_bytes:encoded?COMPACT_BLOCK_BYTES:null,compressed_blocks:encoded?.compressed_blocks??0,reused_compression_blocks:encoded?.reused_compression_blocks??0});
     // Keep both restorable generations and any full image either depends on.
     const retained=receiptKeys(next);
-    if(canPrune())for(const obsolete of receiptKeys(parent)){
+    if(!receiptPending&&canPrune())for(const obsolete of receiptKeys(parent)){
       if(GENERATION_KEY.test(obsolete.replace(/(?:\.part-\d{4}|\.blocks)$/,''))&&!retained.has(obsolete))pruneCheckpoint(obsolete);
     }
     return next;
@@ -447,6 +462,6 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     durableImage(generation){return durable?.generation===generation?durable.image:null;},
     takeDurableBytes(generation){if(durable?.generation!==generation||!durable.bytes)return null;const bytes=durable.bytes;durable.bytes=null;return bytes;},
     async flush({handoff=false}={}){if(handoff)deferDerived=true;if(publicationTask)await publicationTask;},
-    close(){pruneStop.abort();pruneQueue.clear();db.close();cleanup(dir);},
+    close(){compressCheckpoint.close();pruneQueue.close();db.close();cleanup(dir);},
   };
 }

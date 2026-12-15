@@ -72,7 +72,9 @@ export async function captureWorkingCopy(path, target) {
     const at = new Date().toISOString();
     reader.exec('BEGIN');
     readWorkingCopy(reader);
-    await backup(reader, target, { rate: 1024 });
+    // The backup runs on libuv. Complete the pinned read in a single
+    // asynchronous SQLite step, avoiding one main-loop turn per 4 MiB.
+    await backup(reader, target, { rate: 0x7fffffff });
     return at;
   } finally {
     reader.close();
