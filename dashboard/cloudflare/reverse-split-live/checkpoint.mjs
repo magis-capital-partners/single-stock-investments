@@ -459,8 +459,9 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
       const ms=Date.parse(at);
       if(!Number.isFinite(ms)||ms-lastFeedState<feedClockInterval)return;
       env.assertCollectorLease?.();
-      feedClock.run(FEED_STATE_KEY,at,at);
+      if(feedClock.run(FEED_STATE_KEY,at,at).changes!==1)return;
       lastFeedState=ms;
+      return at;
     },
     durable(){return durable&&{generation:durable.generation,at:durable.at,sha256:durable.sha256};},
     durableImage(generation){return durable?.generation===generation?durable.image:null;},
