@@ -716,6 +716,7 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
     surfaces = []
     for spec in SURFACES:
         resolved = _resolve_source(spec, feeds)
+        review = {}
         session_field = SESSION_CLOCKS.get(spec["id"])
         if session_field:
             resolved["stamp_fields"] = [session_field]
@@ -783,6 +784,20 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             status = classify_feed(exists, stamp, max_age, moment, empty=empty and exists)
             if session_field and exists:
                 status = session_status(stamp, moment)
+            if spec["id"] in {"compounders", "serial-acquirers"} and exists and stamp:
+                from check_roster_sources import json_digest
+                receipt = (load_rel("dashboard/data/roster_review.json") or {}).get(spec["id"]) or {}
+                if receipt.get("checked_at"):
+                    check = classify_feed(True, receipt["checked_at"], max_age, moment)
+                    matches = (receipt.get("matches") is True and receipt.get("version") == stamp
+                               and receipt.get("published_sha256") == json_digest(doc))
+                    note = "Listing review needed"
+                    if matches:
+                        note = f'{receipt["count"]} listings match'
+                        if spec["id"] == "compounders" and status == "stale":
+                            note += " · Owner review due"
+                    status = check if matches else "degraded"
+                    review = {"clock": "roster", "reviewed_at": receipt["checked_at"], "detail": note}
             if isinstance(doc,dict) and doc.get("private_snapshot"):
                 status="unauthorized"
         if spec["id"] == "spac-tracker" and status == "fresh":
@@ -796,6 +811,14 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             status='degraded'
         if resolved.get("data_feed")=="buyback_radar" and exists and status in {"fresh","empty"} and doc.get("health")!="healthy":
             status="degraded"
+        coverage = surface_coverage(resolved["id"], doc) if isinstance(doc,dict) else None
+        if coverage and resolved["id"] in {"buyback-radar", "biotech-quant"}:
+            if status == "fresh" and coverage.get("incomplete_rows"):
+                status = "degraded"
+            detail = f'{coverage["complete_rows"]}/{coverage["total_rows"]} with evidence'
+            if coverage.get("supported_rows") is not None:
+                detail += f' · {coverage["supported_rows"]} supported · {coverage["excluded_rows"]} excluded'
+            review["detail"] = detail
         receipt_path = root / RECEIPTS_REL / f"{lane}.json"
         receipt = _load_json(receipt_path) if receipt_path.is_file() else None
         receipt_at = receipt.get("last_success_at") if isinstance(receipt, dict) else None
@@ -821,11 +844,12 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             **({"lane_run": {"job": receipt.get("job"), "step": receipt.get("work_step"),
                              "id": latest.get("run_id"), "at": latest.get("at"),
                              "outcome": latest.get("outcome")}} if latest else {}),
+            **review,
             **({"clock": "us_close"} if session_field else {}),
             **({"required_symbols": US_SYMBOLS} if spec["id"] == "market-risk" else {}),
             "healer": healer,
             "next_action": next_action,
-            "coverage": surface_coverage(resolved["id"], doc) if isinstance(doc,dict) else None,
+            "coverage": coverage,
         })
     return {
         "schema_version": "1",

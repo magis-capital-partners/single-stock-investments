@@ -826,6 +826,7 @@ function health() {
             "<small>" +
             esc(note) +
             "</small>" +
+            (a.reviewed_at ? "<small>Checked · " + fmt(a.reviewed_at) + "</small>" : "") +
             (a.lane_receipt_at
               ? "<small>Lane receipt · " + fmt(a.lane_receipt_at) + "</small>"
               : ""),

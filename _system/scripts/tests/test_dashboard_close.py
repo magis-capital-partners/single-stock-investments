@@ -83,3 +83,28 @@ def test_registry_checks_sessions_instead_of_weekend_wall_time():
     assert session_status("2026-12-10", now) == "stale"
     assert session_status("2026-12-12", now) == "unreadable"
     assert session_status(None, now) == "unreadable"
+
+
+def test_roster_check_retains_dates_and_flags_reassigned_ids():
+    from check_roster_sources import listing_check
+    source = {"source_updated": "2026-11-12", "companies": [
+        {"source_id": "one", "source_ticker": "AAA"},
+        {"source_id": "two", "source_ticker": "BBB"}]}
+    data = {"updated": "2026-11-12", "companies": [
+        {"id": "two", "ticker": "BBB"}, {"id": "one", "ticker": "AAA"}]}
+    assert listing_check(source, data)["matches"]
+    data["companies"][0]["ticker"] = "CCC"
+    data["companies"][1]["id"] = "three"
+    diff = listing_check(source, data)
+    assert not diff["matches"] and diff["changed"] == ["two"]
+    assert diff["added"] == ["three"] and diff["removed"] == ["one"]
+
+
+def test_buyback_total_and_supported_coverage_are_separate():
+    from dashboard_data_coverage import surface_coverage
+    doc = {"counts": {"companies": 8, "verified": 4, "source_exclusions": 2,
+                      "gap_reasons": {"unsupported_market_source": 2, "share_observation_overdue": 2}}}
+    result = surface_coverage("buyback-radar", doc)
+    assert result["total_rows"] == 8 and result["complete_rows"] == 4
+    assert result["supported_rows"] == 6 and result["excluded_rows"] == 2
+    assert result["missing_by_field"] == doc["counts"]["gap_reasons"]

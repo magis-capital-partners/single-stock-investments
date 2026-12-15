@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import gzip
 import json
+from collections import Counter
 import os
 import re
 import time
@@ -360,7 +361,10 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
             if candidate.is_relative_to((root/"dashboard/data").resolve()):
                 previous_detail=read(candidate)
                 if previous_detail:details[r["issuer_id"]]=previous_detail
-    counts={"companies":len(companies),"aliases":sum(len(r.get("aliases",[])) for r in companies),
+    gap_reasons = Counter(g["reason"] for g in gaps)
+    excluded = sum(gap_reasons[k] for k in ("unsupported_market_source", "unsupported_security_type"))
+    counts={"gap_reasons":dict(sorted(gap_reasons.items())), "source_exclusions":excluded,
+            "companies":len(companies),"aliases":sum(len(r.get("aliases",[])) for r in companies),
             "verified":sum(r.get("data_status")=="verified" for r in companies),"rank_eligible":sum(bool(r.get("rank_eligible")) for r in companies),
             "with_yield":sum(r.get("buyback_yield_pct") is not None for r in companies),"with_grade":sum(bool(r.get("grade")) for r in companies),
             "events":len(events),"active_events":sum(e.get("book")=="ranked" for e in events),"review_events":sum(e.get("book")=="discovery" for e in events),

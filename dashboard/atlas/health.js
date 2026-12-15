@@ -76,7 +76,7 @@ export function plan(row, data, now) {
     quotes: "Every 5 minutes · weekdays 13–21 UTC",
     borrow: "On capture",
     "split-monitor": "Continuous · source backoff applies",
-    "serial-acquirers": "On publication",
+
   };
   if (special[id]) return { note: special[id] };
   if (id === "portfolio" || id === "pilot") {
@@ -96,6 +96,7 @@ export function plan(row, data, now) {
   const overrides = {
     valuation: "autonomous-compounders",
     compounders: "data-pipeline",
+    "serial-acquirers": "data-pipeline",
     "irr-readiness": "autonomous-compounders",
     "stock-summary": "stock-research-refresh",
     "public-funds": "public-fund-holdings",
@@ -112,7 +113,8 @@ export function plan(row, data, now) {
     "reverse-splits": ["13 15 * * 1"],
     separations: ["13 15 * * 1"],
     context: ["43 16 * * 0"],
-    compounders: ["43 16 * * 0"],
+    compounders: ["7 3 * * *", "43 16 * * 0"],
+    "serial-acquirers": ["7 3 * * *", "43 16 * * 0"],
     "managers-13f": ["29 13 * * *", "29 18 21 2,5,8,11 *"],
     documents: ["23 12 * * 1,2,4,5,6", "23 10 * * 0,3", "41 14 * * *"],
     "special-situations": ["7 3 * * *", "13 15 * * 1", "19 15 * * 2-5"],
@@ -173,6 +175,12 @@ export function state(row, now) {
   if (!Number.isFinite(t) || t > now + 300000 || row.status === "unreadable")
     return "Unknown";
   if (row.id === "reverse-split-strategy") return "Frozen";
+  if (row.clock === "roster") {
+    const at = Date.parse(row.reviewed_at);
+    if (!Number.isFinite(at) || at > now + 300000) return "Unknown";
+    if (now - at > row.max_age_hours * 3600000) return "Stale";
+    return row.status === "fresh" ? "Observed" : "Degraded";
+  }
   if (row.clock === "us_close") {
     const expected = globalThis.MarketSessions?.completed(new Date(now - 600000));
     if (!expected) return "Unknown";

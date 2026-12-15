@@ -156,3 +156,11 @@ test("the oldest required observation sets the clock, including Monday before op
     assert.equal(state(read(open), open), "Missing");
   } finally { delete globalThis.MarketSessions; }
 });
+
+test("a verified roster keeps the published version and expires on a missed check", () => {
+  const row = { clock:"roster", status:"fresh", stamp:"2026-10-29",
+    reviewed_at:"2026-12-15T11:00:00Z", max_age_hours:240 };
+  assert.equal(state(row, Date.parse("2026-12-15T14:00Z")), "Observed");
+  assert.equal(state(row, Date.parse("2026-12-26T14:00Z")), "Stale");
+  assert.equal(state({...row, status:"degraded"}, Date.parse("2026-12-15T14:00Z")), "Degraded");
+});
