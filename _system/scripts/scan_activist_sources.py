@@ -397,13 +397,23 @@ def run_discovery_phase(state: dict, budget: Budget, *, scan_date: str, dry_run:
     min_date = min_date or (date.fromisoformat(scan_date) - timedelta(days=548)).isoformat()
     print(f"[activist:discovery] filer discovery since {min_date}", flush=True)
     try:
-        found = discover_filers(min_date=min_date, write_registry_ciks=not dry_run)
+        if budget.minutes is not None and not dry_run:
+            from sec_filer_discovery import discovery_slice
+            found = discovery_slice(phase.setdefault("progress", {}), min_date, budget.exhausted)
+            if found is None:
+                phase["last_run"] = {"at": now_iso(), "complete": False,
+                                     "remaining": phase["progress"]["remaining"]}
+                return False
+        else:
+            found = discover_filers(min_date=min_date, write_registry_ciks=not dry_run)
     except Exception as exc:  # never let discovery break the other phases
         print(f"filer discovery skipped: {type(exc).__name__}: {exc}")
         phase["last_error"] = {"at": now_iso(), "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
         return False
     if not dry_run:
         write_json(DISCOVERY_OUTPUT, found)
+        phase.pop("progress", None)
+        phase.pop("last_error", None)
     print(
         f"filer discovery: {found['row_count']} filings from "
         f"{found['resolved_firm_count']}/{found['firm_count']} firms "
@@ -619,7 +629,7 @@ def main(argv: list[str] | None = None) -> int:
         "--budget-min",
         type=float,
         default=None,
-        help="sec/sites/finalize: stop starting new tickers after N minutes; the next run resumes",
+        help="sec/sites/discovery/finalize: stop starting new issuers after N minutes; the next run resumes",
     )
     parser.add_argument(
         "--min-interval-days",
@@ -673,11 +683,13 @@ def main(argv: list[str] | None = None) -> int:
         persist_state()
         return 0
     if args.phase == "discovery":
-        run_discovery_phase(
-            state, Budget(None), scan_date=args.date, dry_run=args.dry_run,
-            min_date=args.discover_min_date, min_interval_days=args.min_interval_days,
-        )
-        persist_state()
+        try:
+            run_discovery_phase(
+                state, Budget(args.budget_min), scan_date=args.date, dry_run=args.dry_run,
+                min_date=args.discover_min_date, min_interval_days=args.min_interval_days,
+            )
+        finally:
+            persist_state()
         return 0
 
     fetched: list[dict] = []

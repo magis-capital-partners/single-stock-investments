@@ -69,7 +69,8 @@ PROFILES: dict[str, list[list[str]]] = {
         ["_system/scripts/build_document_registry.py"],
         ["_system/scripts/clean_activist_indexes.py"],
         ["_system/scripts/cleanup_activist_false_positives.py"],
-        ["_system/scripts/activist_triage.py", "--apply", "--fetch-sec"],
+        # The rotating SEC phase already acquired the evidence. Keep triage local.
+        ["_system/scripts/activist_triage.py", "--apply"],
         ["_system/scripts/build_activist_feed.py"],
         ["_system/scripts/auto_resolve_filing_events.py"],
         ["_system/scripts/build_letter_drive_links.py"],

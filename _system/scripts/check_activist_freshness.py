@@ -146,6 +146,24 @@ def check(
     return (not problems), problems
 
 
+def reusable_scan(state, tickers, now):
+    """Only a repair can reuse a complete recent collection, never a scheduled scan."""
+    def recent(value):
+        stamp = _parse_iso(value)
+        return bool(stamp and stamp.tzinfo and timedelta(0) <= now - stamp <= timedelta(hours=18))
+
+    for name in ("sec", "sites", "wires"):
+        phase = state.get(name) or {}
+        run = phase.get("last_run") or {}
+        if not recent(run.get("at")) or run.get("failed") or run.get("budget_hit"):
+            return False
+        if name != "wires" and (not run.get("scanned") or run["scanned"] != run.get("total")
+                                or run.get("remaining") != 0 or run.get("failed") != 0):
+            return False
+    checked = state["sec"].get("last_scanned") or {}
+    return bool(tickers and all(recent(checked.get(ticker)) for ticker in tickers))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-age-days", type=int, default=DEFAULT_MAX_AGE_DAYS)
@@ -156,9 +174,15 @@ def main() -> int:
         help="Report problems without a non-zero exit (for the first days after a rebuild)",
     )
     parser.add_argument("--max-scan-age-days", type=int, default=DEFAULT_MAX_SCAN_AGE_DAYS)
+    parser.add_argument("--check-reuse", action="store_true")
     args = parser.parse_args()
 
     from activist_common import portfolio_tickers
+
+    if args.check_reuse:
+        state = json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.is_file() else {}
+        print("reuse=" + str(reusable_scan(state, portfolio_tickers(), datetime.now(timezone.utc))).lower())
+        return 0
 
     ok, problems = check(
         max_age_days=args.max_age_days,
