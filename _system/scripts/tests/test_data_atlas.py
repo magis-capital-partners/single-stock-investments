@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -13,6 +14,23 @@ def test_atlas_tab_and_display_contract():
     assert "view === 'atlas' ? 'atlas'" in html
     display = json.loads((dash / "display-registry.json").read_text(encoding="utf-8"))
     assert any(view["path"] == "#/atlas" and view["sources"] == ["atlas"] for view in display["views"])
+
+
+def test_atlas_uses_dashboard_navigation_and_display_settings():
+    dash = atlas.DASH
+    html = (dash / "index.html").read_text(encoding="utf-8")
+    assert 'id="atlas-subnav"' in html
+    assert "frame.src = 'atlas/'" not in html
+    nav = html.split('id="atlas-subnav"', 1)[1].split('</nav>', 1)[0]
+    chapters = re.findall(r'href="(#/atlas[^"]*)"', nav)
+    assert chapters == ["#/atlas", "#/atlas/overview", "#/atlas/trace", "#/atlas/clock",
+                        "#/atlas/databases", "#/atlas/views", "#/atlas/api"]
+    registry = json.loads((dash / "display-registry.json").read_text(encoding="utf-8"))
+    assert next(v for v in registry["views"] if v["path"] == "#/atlas")["prefix"]
+    assert {case["route"] for case in registry["cases"] if case.get("view") == "#/atlas"} == set(chapters)
+    css = (dash / "atlas/atlas.css").read_text(encoding="utf-8")
+    assert "#atlas-panel" in css and "var(--bg-card)" in css and "var(--font-mono)" in css
+    assert not re.search(r"#[0-9a-fA-F]{6}\b", css)
 
 
 def test_build_from_migrations_and_schedules(tmp_path):

@@ -49,9 +49,11 @@
     const problems=rows.filter(row=>!['fresh','empty'].includes(stateFor(row)));
     const unchecked=rows.filter(row=>stateFor(row)==='unknown');
     const status=problems.length?(unchecked.length===rows.length?'unknown':'partial'):'fresh';
-    const label=page.frozen?'Frozen historical study':!rows.length?'Source details in this view':unchecked.length===rows.length?'Observation dates not yet verified':problems.length?`${problems.length} of ${rows.length} sources need review`:'Sources current';
+    const atlas=page.path==='#/atlas';
+    const label=atlas ? (status==='fresh'?'Registry current':'Check registry') :
+      page.frozen?'Frozen historical study':!rows.length?'Source details in this view':unchecked.length===rows.length?'Observation dates not yet verified':problems.length?`${problems.length} of ${rows.length} sources need review`:'Sources current';
     const dates=rows.map(row=>row.stamp).filter(Boolean).map(Date.parse).filter(Number.isFinite);
-    const date=dates.length?`Oldest source ${global.DashboardFormat.date(new Date(Math.min(...dates)).toISOString(),{timeZone:'UTC'})}`:'';
+    const date=dates.length?`${atlas?'Registry published':'Oldest source'} ${global.DashboardFormat.date(new Date(Math.min(...dates)).toISOString(),{timeZone:'UTC'})}`:'';
     host.hidden=false;
     const content=host.querySelector('[data-display-context-main]');
     content.innerHTML=`<strong>${esc(page.title)}</strong><span class="display-context-meta">${esc(page.purpose)}</span><a class="display-state" data-state="${status}" href="#/data-status" title="Inspect each source, observation date and missing input">${esc(label)}</a>${date?`<span class="display-context-meta">${esc(date)}</span>`:''}`;
