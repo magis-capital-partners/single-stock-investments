@@ -150,8 +150,12 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
   let file=join(dir,'research.sqlite'),workingCopy=null,db,receipt,receiptValue,publicationTask=null,latestSnapshot=null,deferDerived=false,saving=Promise.resolve(),durable=null,refreshPointer=false,fullBase=null;
   // Large checkpoint blobs have a different latency budget from D1 pointer updates.
   const uploadTimeoutMs=Math.max(250,Math.min(35000,Math.floor((operationsOptions.maxStateAgeMs??75000)/2)));
-  const pointerTimeoutMs=Math.min(5000,uploadTimeoutMs);
-  const readPointer=()=>remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'",{signal:AbortSignal.timeout(pointerTimeoutMs)}).first();
+  // A busy collector can take longer than five seconds to process a D1
+  // reply. Only the persistent background writer has an independent feed.
+  // Keep startup and foreground saves short, and stay inside the 30s
+  // lease margin for both a conditional update and its later readback.
+  const pointerSignal=()=>AbortSignal.timeout(Math.min(workingCopy?20000:5000,uploadTimeoutMs));
+  const readPointer=()=>remote.prepare("SELECT value FROM rs_state WHERE key='collector_checkpoint'",{signal:pointerSignal()}).first();
   async function restore(path){
     if(receipt)await restoreCheckpointToFile(env.EVIDENCE,receipt,path);
   }
@@ -188,7 +192,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
   async function commitPointer(next,at){
     env.assertCollectorLease?.();
     const value=JSON.stringify(next),lease=env.collectorLeaseOwner?" AND EXISTS(SELECT 1 FROM rs_state WHERE key='collector_lease' AND substr(value,instr(value,':')+1)=? AND CAST(value AS INTEGER)>?)":'',args=env.collectorLeaseOwner?[env.collectorLeaseOwner,Date.now()+30000]:[];
-    const options={signal:AbortSignal.timeout(pointerTimeoutMs)};
+    const options={signal:pointerSignal()};
     try{
       const ok=receiptValue===null
         ?await remote.prepare("INSERT INTO rs_state(key,value,updated_at) SELECT 'collector_checkpoint',?,? WHERE NOT EXISTS(SELECT 1 FROM rs_state WHERE key='collector_checkpoint')"+lease+" ON CONFLICT(key) DO NOTHING RETURNING key",options).bind(value,at,...args).first()
