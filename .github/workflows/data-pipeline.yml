@@ -384,6 +384,8 @@ jobs:
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
+      # Keep optional publisher probes bounded during rebuilds and retries.
+      ACTIVIST_LINK_BUDGET_SECONDS: "180"
       # The activist checkout has the research and third-party trees but not
       # the filing PDFs. Keep the document registry and the pdf counts on the
       # prior rows, as downloads and drive do. Job-wide so a rebuild inside
@@ -489,10 +491,10 @@ jobs:
         run: timeout --kill-after=60s 6m python _system/scripts/scan_activist_sources.py --phase wires
       - id: phase_discovery
         if: steps.saved_scan.outputs.reuse != 'true'
-        timeout-minutes: 18
+        timeout-minutes: 14
         name: "Activist scan: filer discovery (weekly)"
         continue-on-error: true
-        run: timeout --kill-after=60s 16m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5 --budget-min 11
+        run: timeout --kill-after=60s 12m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5 --budget-min 9
       - name: Commit fetch-phase progress
         timeout-minutes: 8
         # Same rule as the SEC phase commit.
@@ -504,32 +506,33 @@ jobs:
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sites, wires, discovery)"
       - id: phase_finalize
         timeout-minutes: 22
-        name: "Activist scan: triage, feed and reconcile"
+        name: "Activist scan: triage and reconcile"
         continue-on-error: true
+        # Build the feed once in phase_rebuild, after short and EDINET inputs.
         # 15 minutes inside the phase, saved between tickers. The 20-minute
         # timeout is only the backstop if the process stops checkpointing.
         # A finished slice exits 0; a feed that stops moving is still red via
         # check_activist_freshness.py. Short scan and the registry audit are
         # their own steps so a finalize slice cannot skip them.
-        run: timeout --kill-after=60s 20m python _system/scripts/scan_activist_sources.py --phase finalize --reconcile --budget-min 15
+        run: timeout --kill-after=60s 20m python _system/scripts/scan_activist_sources.py --phase finalize --skip-feed --reconcile --budget-min 15
       - id: phase_short
-        timeout-minutes: 12
+        timeout-minutes: 9
         name: "Activist short scan"
         continue-on-error: true
-        run: timeout --kill-after=60s 10m python _system/scripts/short_scan_batch.py
+        run: timeout --kill-after=60s 7m python _system/scripts/short_scan_batch.py
       - id: phase_audit
-        timeout-minutes: 6
+        timeout-minutes: 4
         name: "Activist registry audit"
         continue-on-error: true
-        run: timeout --kill-after=60s 5m python _system/scripts/activist_registry_audit.py
+        run: timeout --kill-after=60s 3m python _system/scripts/activist_registry_audit.py
       - name: Japan large-shareholding reports (EDINET)
-        timeout-minutes: 12
+        timeout-minutes: 9
         # Exits 0 and prints "not configured" until EDINET_API_KEY exists, so
         # the lane can ship before the credential does. See
         # _system/reference/activist-reports/COVERAGE_DECISIONS.md
         env:
           EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
-        run: timeout --kill-after=60s 10m python _system/scripts/edinet_activist_scan.py
+        run: timeout --kill-after=60s 7m python _system/scripts/edinet_activist_scan.py
       - name: Activist coverage guards
         timeout-minutes: 3
         run: python -m unittest _system/scripts/test_activist_coverage.py _system/scripts/test_activist_taxonomy.py
@@ -546,7 +549,7 @@ jobs:
           fi
       - id: phase_rebuild
         name: Rebuild activist dashboard slice
-        timeout-minutes: 32
+        timeout-minutes: 44
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}

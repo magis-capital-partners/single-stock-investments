@@ -543,10 +543,10 @@ def run_finalize_phase(tickers: list[str], state: dict, fetched_hits: list[dict]
             return all_hits
         build_feed()
         print(f"[activist:finalize] feed rebuilt at {budget.elapsed():.0f}s", flush=True)
-        stage = "reconcile"
-        phase["stage"] = stage
 
     if reconcile and not dry_run:
+        stage = "reconcile"
+        phase["stage"] = stage
         for ticker in tickers:
             if stop_for_budget():
                 return all_hits
