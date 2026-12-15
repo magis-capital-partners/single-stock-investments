@@ -198,15 +198,15 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     needs: [prepare, ingest-letters]
-    if: >-
-      !cancelled() && needs.prepare.result == 'success' &&
-      (needs.ingest-letters.result == 'success' ||
-       (github.event.action == 'heal-letters-publish' && needs.ingest-letters.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 180
     concurrency:
       group: data-commit-main
       cancel-in-progress: false
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.ingest-letters.result == 'success' ||
+       (github.event.action == 'heal-letters-publish' && needs.ingest-letters.result == 'skipped'))
     steps:
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
