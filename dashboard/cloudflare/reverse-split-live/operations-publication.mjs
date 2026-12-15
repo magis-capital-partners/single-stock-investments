@@ -257,7 +257,7 @@ function workingOperationsRefresher({channel,workingFile,intervalMs,maxStateAgeM
     health.refreshes++;
     if(publication.published){
       health.published++;
-      Object.assign(health,{status:'refreshing',last_generated_at:at,last_state_at:result.stateAt,last_published_at:publication.receipt.upload_completed_at,last_error:null});
+      Object.assign(health,{status:'refreshing',last_generated_at:at,last_state_at:result.stateAt,source_health:result.sourceHealth,last_published_at:publication.receipt.upload_completed_at,last_error:null});
     }else{
       health.status=publication.reason;
       health.skipped[publication.reason]=(health.skipped[publication.reason]||0)+1;

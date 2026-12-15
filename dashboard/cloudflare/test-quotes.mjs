@@ -80,7 +80,7 @@ test("worker parses Stooq CSV into quote rows", () => {
   assert.equal(rows[0].source, "stooq");
 });
 
-import { chartQuote, refreshPublicQuotes } from "./public-quotes.js";
+import { chartQuote, nasdaqQuote, refreshPublicQuotes } from "./public-quotes.js";
 import { quoteStatement } from "../functions/_lib/quotes.js";
 import { DatabaseSync } from "node:sqlite";
 
@@ -109,4 +109,39 @@ test("out-of-order writes preserve the newest observation",t=>{
   assert.equal(quoteStatement(adapter,quote,"t1").changes,1);
   assert.equal(quoteStatement(adapter,{...quote,as_of:"2026-12-13T20:00Z"},"t2").changes,0);
   assert.equal(quoteStatement(adapter,quote,"t3").changes,0);
+});
+
+const nasdaq=(time="Dec 14, 2026 4:00 PM ET")=>({data:{
+  symbol:"SPY",assetClass:"ETF",primaryData:{lastSalePrice:"$501.02",lastTradeTimestamp:time},
+}});
+
+test("Nasdaq fallback records exchange time across EST and EDT, never fetch time",()=>{
+  assert.equal(nasdaqQuote("SPY",nasdaq(),now).as_of,"2026-12-14T21:00:00.000Z");
+  const summer=Date.parse("2026-06-15T20:05Z");
+  assert.equal(nasdaqQuote("SPY",nasdaq("Jun 15, 2026 4:00 PM ET"),summer).as_of,"2026-06-15T20:00:00.000Z");
+  for(const bad of ["Dec 14, 2026 4:00 PM", "Dec 14, 2026 4:59 PM ET", "Dec 00, 2026 4:00 PM ET", "12/14/26"]) {
+    assert.throws(()=>nasdaqQuote("SPY",nasdaq(bad),now));
+  }
+  assert.throws(()=>nasdaqQuote("QQQ",nasdaq(),now));
+  const other=nasdaq(); other.data.primaryData.currency="CAD";
+  assert.throws(()=>nasdaqQuote("SPY",other,now));
+  const invalid=nasdaq(); invalid.data.primaryData.lastSalePrice="$-4";
+  assert.throws(()=>nasdaqQuote("SPY",invalid,now));
+});
+test("only failed or lagging symbols consult the second source",async()=>{
+  for (const failed of [true,false]) {
+    const db=fakeDb([]),fallback=[];
+    await refreshPublicQuotes({DB:db},now, async url=>{
+      if(url.includes("nasdaq.com")){fallback.push(url);return Response.json(nasdaq());}
+      if(url.includes("QQQ"))return Response.json(chart("QQQ"));
+      if(failed)return new Response("Unavailable",{status:503});
+      const old=chart("SPY");old.chart.result[0].meta.regularMarketTime-=86400;
+      return Response.json(old);
+    });
+    assert.equal(fallback.length,1);
+    assert.match(fallback[0],/SPY/);
+    assert.equal(db.stored.get("SPY").price,501.02);
+    assert.equal(db.stored.get("SPY").previous_close,null);
+    assert.equal(db.stored.get("QQQ").price,500);
+  }
 });

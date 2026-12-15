@@ -1,11 +1,27 @@
 // Worker-compatible bounded reads of the current committed research snapshot.
-import {OPERATIONS_KEY, operationsBody} from './operations-wire.mjs';
+import {sourceHealth} from './source-health.mjs';
+import {OPERATIONS_KEY, operationsBody, readOperationsObject} from './operations-wire.mjs';
 const json=(v,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store, private','x-content-type-options':'nosniff'}});
 const envelope={version:'reverse_split_shadow.v1',research_only:true,authority:'none',execution_ready:false,publication_mode:'private_snapshot'};
 async function read(env,key){const o=await env.EVIDENCE.get('collector-dashboard/'+key);return o?await o.json():null;}
 async function keyId(value){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(v=>v.toString(16).padStart(2,'0')).join('');}
 const pair=(a,b)=>a[0]===b[0]?(a[1]<b[1]?-1:a[1]>b[1]?1:0):a[0]<b[0]?-1:1;
 function cursor(value,initial){if(!value)return initial;const r=JSON.parse(atob(value));if(!Array.isArray(r)||r.length!==2||r.some(v=>typeof v!=='string'))throw new Error('Invalid cursor');return r;}
+// Prefer the tiny projection from an acknowledged publication. During a
+// collector upgrade the same evidence is available in the bounded gzip report.
+async function operationsHealth(env,health,runtime,reference) {
+  const published=runtime?.operations_publication;
+  let compact=published?.source_health;
+  if(!compact||compact.state_at!==published.last_state_at){
+    const ops=await readOperationsObject(await env.EVIDENCE.get(OPERATIONS_KEY));
+    compact=sourceHealth(ops,ops?.state_at);
+  }
+  const at=Date.parse(compact?.state_at);
+  if(!Number.isFinite(at)||at>Date.now()+60000||Date.now()-at>600000||at<=reference)return null;
+  const ids=new Set(compact.sources.map(s=>s.id));
+  if(ids.size!==compact.sources.length||health?.sources?.some(s=>!ids.has(s.id)))return null;
+  return {...compact,state:health?.state||{}};
+}
 export async function readSnapshotAPI(url,env){
   if(url.pathname.startsWith('/shadow/announcement-quotes/')){
     const sha=url.pathname.slice('/shadow/announcement-quotes/'.length);if(!/^[a-f0-9]{64}$/.test(sha))return json({error:'Invalid quote archive'},400);
@@ -29,6 +45,9 @@ export async function readSnapshotAPI(url,env){
     const reference=Date.parse(health?.state_at || tick);
     let report=health;
     if(!Number.isFinite(reference)||Date.now()-reference>600000){
+      report=await operationsHealth(env,health,runtime,reference).catch(()=>null)||health;
+    }
+    if(report===health&&(!Number.isFinite(reference)||Date.now()-reference>600000)){
       const newer=(await read(env,'shadow.json'))?.readiness;
       const attempted=newer?.sources?.map(s=>s.last_attempt).filter(Boolean).sort().at(-1);
       if(attempted && Date.parse(attempted)<=Date.now()+60000 &&
