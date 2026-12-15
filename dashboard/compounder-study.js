@@ -1,4 +1,4 @@
-/* Private browser-only research. Never write into company records, storage or the network. */
+/* Owner research and optional offline previews. Neither writes to company records or storage. */
 (function (global) {
   'use strict';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -134,24 +134,33 @@
       '<p>Each pair shows the exit multiple and the seller’s annual return at a different buyer return. Select Durable to inspect the operating assumptions.</p>'+
       table('Durable scenarios',['Company','Y7 EPS','P/E for 10%','10% buyer','7Y IRR','9% buyer','7Y IRR','8% buyer','7Y IRR'],rows)) : '';
   }
-  function render(book,index=0,key='base',now=today()) {
-    if (book.schema!=='compounder-book/1' || !Array.isArray(book.studies)) throw Error('Unknown file');
-    const s=book.studies[index], current=check(s,now);
-    const selector=`<label>Company<select data-study-issuer>${book.studies.map((x,i)=>
-      `<option value="${i}" ${i===index?'selected':''}>${esc(x.ticker)}</option>`).join('')}</select></label>`;
-    if (!current) return `${selector}<p>Annual review due · ${esc(s.review_due)}. Update the evidence and rerun this study.</p>`;
-    const r=s.cases[key];
-    const live = book.studies.filter(x=>check(x,now));
+  const metrics=['DCF / share','7Y IRR','EPS CAGR','DCF exit P/E','P/E for 10%','IRR at 25×','Safety margin'];
+  function comparison(live) {
+    if (!live.length) return '';
     const overview = live.flatMap(x=>{
-      const rows=[[x.ticker,fmt(x.quote.price),...summary(x.cases.base)]];
+      const quote=x.currency+' '+fmt(x.quote.price);
+      const rows=[[x.ticker,quote,...summary(x.cases.base),x.as_of]];
       const k=x.exit_review?.metrics?.case;
       if(x.cases.base.status==='funding_gap' && x.exit_review?.metrics?.ticker===x.ticker &&
           Object.hasOwn(x.cases,k) && x.cases[k].status==='draft'){
-        rows.push([x.ticker+' · '+label(k),fmt(x.quote.price),...summary(x.cases[k])]);
+        rows.push([x.ticker+' · '+label(k),quote,...summary(x.cases[k]),x.as_of]);
       }
       return rows;
     });
-    const metrics=['DCF / share','7Y IRR','EPS CAGR','DCF exit P/E','P/E for 10%','IRR at 25×','Safety margin'];
+    return `<p class="desk-caption">Research drafts · 10% hurdle · dated prices. These studies await independent review and do not set watchlist entry prices.</p>
+      <div class="cs-compact">${overview.map(([ticker,quote,value,irr])=>
+        `<div><b>${esc(ticker)}</b><span>${esc(quote)}</span><strong>${value.startsWith('Funding gap')?'Funding gap':esc(value)+' DCF'}</strong><span>${irr==='—'?'':esc(irr)+' IRR'}</span></div>`
+      ).join('')}<p class="desk-caption">Scroll across the table for exit multiples and assumptions.</p></div>
+      ${table('Base scenarios',['Company','Quote',...metrics,'As of'],overview)}
+      ${durationComparison(live)}`;
+  }
+  function render(book,index=0,key='base',now=today(),detailOnly=false) {
+    if (book.schema!=='compounder-book/1' || !Array.isArray(book.studies)) throw Error('Unknown file');
+    const s=book.studies[index], current=check(s,now);
+    const selector=detailOnly?'':`<label>Company<select data-study-issuer>${book.studies.map((x,i)=>
+      `<option value="${i}" ${i===index?'selected':''}>${esc(x.ticker)}</option>`).join('')}</select></label>`;
+    if (!current) return `${selector}<p>Annual review due · ${esc(s.review_due)}. Update the evidence and rerun this study.</p>`;
+    const r=s.cases[key];
     const detail = r.status==='funding_gap'
       ? `<p class="cs-alert"><b>Funding gap of ${esc(s.currency)} ${amount(r.gap)}m</b> in year ${esc(r.period)}
         at ${esc(r.phase)}. Need ${amount(r.need)}m with ${amount(r.funding)}m available. Valuation withheld.</p>`
@@ -160,9 +169,7 @@
          Mature growth of ${pct(100*r.terminal_growth)} requires ${pct(100*r.terminal_roe)} on incremental equity in this case.</p>
          ${table('Earnings multiples',['Exit P/E','PV at 10%','7Y IRR','EPS needed for 10%'],r.multiples.map(x=>
           [pe(x.pe),fmt(x.pv),pct(x.irr_pct),fmt(x.required_eps)]))}`;
-    return `<p class="desk-caption">Private drafts · dated prices · no independent approval. The watchlist excludes these results.</p>
-      ${table('Base scenarios',['Company','Quote',...metrics],overview)}
-      ${durationComparison(live)}
+    return `${detailOnly?'':comparison(book.studies.filter(x=>check(x,now)))}
       <div class="cs-controls">${selector}<label>Scenario<select data-study-case>${Object.keys(s.cases).map(name=>
         `<option value="${esc(name)}" ${key===name?'selected':''}>${esc(label(name))}</option>`).join('')}</select></label>
         <span>${esc(s.ticker)} · ${esc(s.currency)} ${fmt(s.quote.price)} on ${esc(s.as_of)} · review by ${esc(s.review_due)}</span></div>
@@ -177,7 +184,7 @@
       ${fold('Assumptions and source record',s.notes.map(x=>`<p>${esc(x)}</p>`).join('')+
         s.sources.map(x=>`<p class="desk-caption">${esc(x.Name || '')} ${esc(x.Source || x)} ${esc(x.SHA256)}</p>`).join(''))}`;
   }
-  function mount(host, initial=null) {
+  function mount(host, initial=null, detailOnly=false) {
     let book=initial, index=0, key='base', seq=0;
     host.classList.add('cs-study');
     host.innerHTML = initial ? '<div data-study-content></div>' :
@@ -192,7 +199,7 @@
     };
     function draw(focus) {
       try {
-        content.innerHTML=render(book,index,key);
+        content.innerHTML=render(book,index,key,today(),detailOnly);
         if (focus) content.querySelector(focus)?.focus();
       } catch { reset('Unable to open this study. Check the file type, dates and required fields.'); }
     }
@@ -214,5 +221,70 @@
     });
     if (book) draw();
   }
-  global.CompounderStudy={mount,render};
+  function publication(index, companies, now=today()) {
+    if (index.schema!=='compounder-index/1' || !Array.isArray(index.studies)) throw Error('Invalid index');
+    const entries=new Map(), parts=new Set(), live=[];
+    for(const row of index.studies) {
+      if (!Number.isInteger(row.part) || row.part<1 || row.part>9999 || !/^[a-f0-9]{64}$/.test(row.sha256) ||
+          parts.has(row.part) || entries.has(row.ticker)) throw Error('Invalid publication');
+      parts.add(row.part);
+      if (!companies.some(c=>c.ticker===row.ticker)) continue;
+      entries.set(row.ticker,row);
+      if (check(row,now)) live.push(row);
+    }
+    const coverage=companies.map(c=>{
+      const row=entries.get(c.ticker);
+      const status=!row?'No study':live.includes(row)?'Draft':'Review due';
+      const q=c.review?.quarter;
+      const reported=q?.status==='observed' && q.period>row?.as_of;
+      return [c.ticker,status,row?.as_of || '—',row?.review_due || '—',
+        reported?'New results · check assumptions':c.review?.next_check || 'Check latest filing'];
+    });
+    const dates=[...new Set(live.map(s=>s.as_of))];
+    const count=live.length+' of '+companies.length+' companies with published drafts';
+    const html=`<p><strong>${esc(count)}</strong>${dates.length===1?' · As of '+esc(dates[0]):''}</p>
+      ${fold('Coverage and next checks',table('Study coverage',['Company','Study','Price date','Review by','Next check'],coverage))}
+      ${comparison(live)}`;
+    return {live,html};
+  }
+  async function mountPublished(host,companies,load) {
+    host.classList.add('cs-study');
+    host.innerHTML='<div data-study-list aria-live="polite">Loading valuations…</div>'+
+      '<div data-study-detail></div><details><summary>Preview a local study</summary><div data-preview></div></details>';
+    mount(host.querySelector('[data-preview]'));
+    const list=host.querySelector('[data-study-list]'), detail=host.querySelector('[data-study-detail]');
+    let version=0;
+    function retry(target) {
+      target.innerHTML='<div class="cs-controls"><span role="alert">Could not verify the published study.</span><button type="button">Reload valuations</button></div>';
+      target.querySelector('button').onclick=()=>mountPublished(host,companies,load);
+    }
+    try {
+      const index=await load('index');
+      if (index.private_snapshot===true) {
+        list.textContent='Published studies are available on the signed-in owner dashboard.';
+        return;
+      }
+      const {live,html}=publication(index,companies);
+      list.innerHTML=html;
+      if (!live.length) return;
+      list.insertAdjacentHTML('beforeend',`<div class="cs-controls"><label>Company<select data-study-issuer>
+        ${live.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join('')}</select></label></div>`);
+      const select=list.querySelector('select');
+      async function choose() {
+        const ticket=++version, row=live[Number(select.value)];
+        detail.textContent='Loading scenarios…';
+        try {
+          const study=await load(row.part,row.sha256);
+          if (ticket!==version) return;
+          if (['ticker','currency','as_of','review_due','input_hash'].some(k=>study[k]!==row[k]) ||
+              study.quote.price!==row.quote.price || !check(study,today())) throw Error('Revision changed');
+          detail.innerHTML='<div></div>';
+          mount(detail.firstElementChild,{schema:'compounder-book/1',studies:[study]},true);
+        } catch { if(ticket===version) retry(detail); }
+      }
+      select.onchange=choose;
+      await choose();
+    } catch { retry(list); }
+  }
+  global.CompounderStudy={mount,render,mountPublished,publication};
 })(window);

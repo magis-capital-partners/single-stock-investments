@@ -195,6 +195,85 @@ def test_new_borrowing_is_paid_from_surplus_before_buybacks():
     assert a['distributions'] == pytest.approx(7.4)
 
 
+def private_draft(ticker='SYN', when='2026-12-14'):
+    import publish_compounder_studies as p
+    cases = {k: dict(flat(), reason=k, facility=i) for i, k in enumerate(
+        ('base', 'bear', 'bull', 'competition', 'funding', 'allocation', 'durable'))}
+    spec = dict(ticker=ticker, as_of=when, currency='USD', advantage='Operating leverage',
+                monitor='Check margins', sources=[dict(Name='Private reference', Source='https://example.org/report')],
+                cases=cases)
+    quote = dict(ticker=ticker, as_of=when, price=19)
+    return spec, quote, p.replay([spec], [quote], when)[0]
+
+
+def test_published_exhibit_requires_exact_replay_and_fresh_inputs():
+    import publish_compounder_studies as p
+    spec, quote, s = private_draft()
+    exhibit = dict(schema='compounder-book/1', studies=[s])
+    s['notes'] = ['Annotated']
+    s['attachment'] = 'not for publication'
+    result = p.replay([spec], [quote], spec['as_of'], exhibit)[0]
+    assert result['notes'] == s['notes'] and 'attachment' not in result
+    s['cases']['base']['pv'] += 1
+    with pytest.raises(ValueError, match='replay'):
+        p.replay([spec], [quote], spec['as_of'], exhibit)
+    with pytest.raises(ValueError, match='overdue'):
+        p.replay([spec], [quote], '2027-12-14')
+    with pytest.raises(ValueError, match='references'):
+        p.replay([dict(spec, sources=[{'Source':'file:///tmp/example'}])], [quote], spec['as_of'])
+
+
+def test_private_publication_is_incremental_and_requires_verified_objects(tmp_path):
+    import publish_compounder_studies as p
+    import json
+
+    class Memory:
+        objects = {}
+        corrupt = False
+
+        def snapshot(self):
+            return 'version', dict(self.objects)
+
+        def publish(self, files, expected):
+            assert expected == self.objects
+            self.objects.update(files)
+
+        def restore(self, relative, records):
+            return b'invalid' if self.corrupt else records[relative]
+
+    store = Memory()
+    dashboard = tmp_path / 'dashboard'
+    (dashboard / 'data').mkdir(parents=True)
+    manifest = dashboard / p.MANIFEST_NAME
+    manifest.write_bytes(p.encode({'assets': {'unrelated': {'preserved': True}}}))
+    roster = [dict(ticker=t, units=dict(currency='USD', minor_unit_factor=1)) for t in ['SYN','TWO']]
+    (dashboard / 'data/compounders.json').write_bytes(p.encode(dict(companies=roster)))
+    _, _, first = private_draft()
+    before = manifest.read_bytes()
+    store.corrupt = True
+    with pytest.raises(RuntimeError, match='hash mismatch'):
+        p.publish(tmp_path, store, [first])
+    assert manifest.read_bytes() == before and not (dashboard / p.INDEX).exists()
+    store.corrupt = False
+    assert p.publish(tmp_path, store, [first]) == 1
+    assert p.publish(tmp_path, store, [private_draft('TWO')[2]]) == 2
+    assert p.publish(tmp_path, store, [private_draft(when='2026-12-15')[2]]) == 2
+    with pytest.raises(ValueError, match='older'):
+        p.publish(tmp_path, store, [first])
+    entries = p.overlay_manifest(dashboard)['assets']
+    assert entries.pop('unrelated') == {'preserved': True}
+    assert len(entries) == 3
+    for name, entry in entries.items():
+        assert p.sha((dashboard / name).read_bytes()) == entry['public_sha256']
+        assert p.read(dashboard / name)['private_snapshot'] is True
+        assert b'Private reference' not in (dashboard / name).read_bytes()
+    index = json.loads(store.objects['dashboard-private/objects/' + entries[p.INDEX]['private_sha256']])
+    a, b = index['studies']
+    assert (a['part'], a['as_of'], b['part']) == (1, '2026-12-15', 2)
+    assert a['sha256'] == entries[p.part_name(1)]['private_sha256']
+    assert set(a['cases']['durable']['annual'][0]) == {'year','dividend_ps','eps'}
+
+
 def test_three_year_incremental_return_uses_projected_profit_and_actual_investment():
     c = flat()
     for i in (1, 2, 3):

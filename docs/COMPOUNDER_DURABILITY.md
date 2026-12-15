@@ -7,7 +7,7 @@ A study asks whether the business can finance the growth needed to earn a 10% an
 1. Freeze the current shareholder claim, financial perimeter, sources, transaction dates, cash restrictions, operating assumptions and observations that could disprove the thesis. Keep the quote in a separate file.
 2. Build 10 to 20 annual assessments. If the advantage lasts fewer years, model the erosion and the economics after it ends. Each company needs base, bear, bull, competition, funding and allocation scenarios. Explain each departure. Test simultaneous failures too. Use the appropriate existing method for a regulated lender, finite right or liquidation.
 3. Reconcile the annual ledgers. Check sales volume, price, share, churn, maintenance, cost of growth and the amount of cash that reaches the parent. Compare the projection with earlier commitments at the next filing. Renew the competitive assessment each year. The normal underwriting deadlines, evidence refresh and independent review still apply sooner.
-4. Use the dated study as a research proposal. The public controller reads only the verified evidence packet and its issuer brief. Its instruction hash covers the added assessment questions. Do not supply the study, a price or private letters as facts to the author. Publication still requires the normal compiler, independent challenge and current evidence checks.
+4. Use the dated study as a research proposal. The public controller reads only the verified evidence packet and its issuer brief. Its instruction hash covers the added assessment questions. Do not supply the study, a price or private letters as facts to the author. Official forecast publication still requires the normal compiler, independent challenge and current evidence checks.
 
 ## Private replay
 
@@ -17,7 +17,7 @@ Run from a checkout with two local JSON arrays. The destination must be a new fi
 python _system/scripts/compounder_durability.py ../private/assessments.json ../private/quotes.json ../private/studies.json
 ```
 
-For a historical replay add `--check-date YYYY-MM-DD`. The viewer independently checks the current date in New York and suppresses expired results. Open **Quality compounders → Private compounder studies**, choose the output file and select a scenario. The local panel keeps its data in memory. Clear the panel to discard the file. The table, filters and shared valuation API continue to use their original approval decisions.
+For a historical replay add `--check-date YYYY-MM-DD`. The viewer independently checks the current date in New York and suppresses expired results. For an offline comparison use **Quality compounders → Compounder valuations → Preview a local study**. The local panel keeps its data in memory. Clear the panel to discard the file. The table, filters and shared valuation API continue to use their original approval decisions.
 
 The [synthetic examples](../_system/scripts/tests/test_compounder_durability.py) include a constant business, buybacks, a failed settlement, a loan book, investment vintages and CLI inputs. Use one consistent scale of millions for cash and shares. All rates are fractions except output fields ending in `_pct`. Per-share amounts use listing currency. The price must already use the same currency, security and share basis as the forecast.
 
@@ -43,8 +43,26 @@ The [synthetic examples](../_system/scripts/tests/test_compounder_durability.py)
 
 ## Exit underwriting
 
-In Private compounder studies, select a funded scenario. The buyer sensitivity holds the operating ledger and the seller’s reference price fixed. For each prospective buyer return above mature growth, the browser discounts distributions after year seven to the sale date. It also reprices the mature perpetuity at the new return using its unchanged first cash distribution. The 10% row must reconcile to the study’s exit multiple and present value. The seller receives the first seven distributions and the sale proceeds once. The buyer receives the remaining cash flows. Changes in the buyer’s required return are separate from changes to operating assumptions.
+In Compounder valuations, select a funded scenario. The buyer sensitivity holds the operating ledger and the seller’s reference price fixed. For each prospective buyer return above mature growth, the browser discounts distributions after year seven to the sale date. It also reprices the mature perpetuity at the new return using its unchanged first cash distribution. The 10% row must reconcile to the study’s exit multiple and present value. The seller receives the first seven distributions and the sale proceeds once. The buyer receives the remaining cash flows. Changes in the buyer’s required return are separate from changes to operating assumptions.
 
 An optional private `exit_review` on each study supplies `metrics.ticker`, `metrics.case`, `watch` and `comparisons`. Each comparison records `ticker`, `investor`, `vintage`, `original_pe`, `basis` and `context`. Use `exit` for a same-year exit assumption, `forward` for one year forward or `two-year` for two years forward. Explain the original earnings definition and any ambiguity in the context. Translation multiplies the original multiple by the selected scenario’s year seven, eight or nine EPS divided by year seven EPS. Recompute the returns for each scenario. Changing the year cannot resolve differences in accounting or business scope.
 
 If a base scenario fails its funding test, the overview can show a separately labeled funded alternative. The base still withholds valuation and returns. Historical investor observations belong only in private research files. They confer no forecast approval.
+
+## Owner dashboard
+
+**Quality compounders → Compounder valuations** opens the deployed comparison without any upload. Each draft keeps its own reference price, listing currency, as-of date and review deadline. Coverage follows the maintained watchlist, flags newly reported periods from the quarterly check and shows the next issuer-specific test. The comparison excludes expired drafts. A failed funding test retains its gap and can have a separate funded alternative.
+
+From a clean checkout, validate a batch using the same inputs as the private replay. Use a dated HTTPS reference in each source record with a `Source` field and optional `Name`, `Bytes` and `SHA256`. Normalize share basis and quote units first. The optional exhibit supplies annotated notes and historical comparisons. Its calculations must match the replay.
+
+```powershell
+python _system/scripts/publish_compounder_studies.py ../private/assessments.json ../private/quotes.json --exhibit ../private/studies.json
+```
+
+Add `--publish` to save the exhibits in the existing private object store and verify their contents. The command merges by issuer, preserves other versions by digest and rejects older dates. Commit only the generated public placeholders, checksum manifest and line-ending rules with the code. Never commit the source inputs, model outputs or hydrated copies. The normal authenticated Pages release restores the matching index and company files. The browser verifies each company file against its index before showing details. A new device needs only an owner sign-in. No research is written to browser storage.
+
+### Expanding coverage
+
+- Start from the maintained issuer list and the question, method, joint stress and observable check in each research brief. Keep the screening estimate, dated study and independently challenged forecast distinct. Use an appropriate model for parent capital, regulated balance sheets and depleting assets before admitting those cases.
+- At each filing or material event, compare results with the dated tests. Reconcile operating changes, capital commitments, share count, currency and listing units. Rebuild affected cases and rerun the publisher for the changed issuers. Leave old dates visible until the replacement passes. Renew each competitive assessment within a year.
+- Refresh current market comparisons through the existing quote and shared forecast pipeline. A quote alone cannot renew economic assumptions or advance an approval. The owner drafts never set entry thresholds, rankings, approved returns or orders.
