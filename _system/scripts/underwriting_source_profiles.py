@@ -1,11 +1,22 @@
-"""Dated owner-authorized CPRT source limits; default company limits stay unchanged."""
+"""Bind primary requests to the portfolio registry and the issuer in scope."""
 from __future__ import annotations
 import json
 from pathlib import Path
 from underwriting_contract import require
 
 def configure_source_budget(root,ticker):
-    if ticker!='CPRT':return
+    if ticker!='CPRT':
+        # The original four studies retain their separate review arrangements.
+        research=Path(root)/'_system/config/compounder_research.json'
+        registry=Path(root)/'_system/portfolio/registry.json'
+        if ticker in ('AMZN','ICE','SPGI') or not research.is_file() or not registry.is_file():return
+        if ticker not in json.loads(research.read_text(encoding='utf8')).get('companies',{}):return
+        holdings=json.loads(registry.read_text(encoding='utf8')).get('holdings') or {}
+        cik=str(((holdings.get(ticker) or {}).get('download') or {}).get('cik') or '')
+        if cik.isdigit() and int(cik)>0:
+            from underwriting_foreign_financials import source_budget
+            source_budget().configure_issuer_citations(str(int(cik)))
+        return
     path=Path(root)/'_system/config/underwriting_policy.json'
     policy=json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
     profile=(policy.get('owner_source_exceptions') or {}).get(ticker)

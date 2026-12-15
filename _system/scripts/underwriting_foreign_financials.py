@@ -39,10 +39,25 @@ def bounded_sources(function):
 
 
 class ReferenceBudget:
-    """Shared capacity including failures; only an explicit dated owner profile differs."""
+    """Share one response ledger across collectors, including failures and resumed packets."""
     def __init__(self):
         self._urls=[[],[]];self._responses={};self._profile=None;self._target_active=False
+        self._citation_cik=None
+    def configure_issuer_citations(self,cik):
+        if (not re.fullmatch(r'[1-9]\d{0,9}',cik) or self._profile
+                or self._citation_cik not in (None,cik)):
+            raise ValueError('Cannot transfer requested issuer citations')
+        self._citation_cik=cik
+    def issuer_citations(self,cik):
+        return bool(self._citation_cik and str(cik).isdigit() and str(int(cik))==self._citation_cik
+                    and not self._target_active)
+    def _validate_citation(self,url):
+        if not (self._citation_cik and isinstance(url,str) and re.fullmatch(
+                r'https://www\.sec\.gov/Archives/edgar/data/0*'+self._citation_cik+
+                r'/\d{18}/(?:[a-zA-Z0-9_.-]+\.html?|\d{10}-\d{2}-\d{6}\.txt)',url)):
+            raise ValueError('Requested citation outside the registered SEC issuer')
     def configure_owner_profile(self,profile):
+        if self._citation_cik:raise ValueError('Cannot combine source profiles')
         if (profile.get('id')!='CPRT-owner-20261111-v3' or profile.get('parent_cik')!='900075'
                 or profile.get('target_cik')!='1637873' or profile.get('document_context_characters')!=450000
                 or profile.get('parent_references')!=4 or profile.get('target_references')!=13
@@ -101,13 +116,14 @@ class ReferenceBudget:
         if (self._profile and re.fullmatch(r'https://www\.sec\.gov/Archives/edgar/data/'+cik+r'/[0-9]{18}/[A-Za-z0-9_.-]+\.(?:html?|txt)',url)):
             return 450000
         return 350000
-    def fetch(self,url,layer,fetch):
+    def fetch(self,url,layer,fetch,*,issuer_citation=False):
         actual=self.mapped_layer(layer)
+        if issuer_citation:self._validate_citation(url)
         if url in self._responses:
             result=self._responses[url]
             if isinstance(result,Exception):raise result
             return result
-        if not self.remaining(layer):raise ValueError('Primary reference capacity exhausted for this layer')
+        if not issuer_citation and not self.remaining(layer):raise ValueError('Primary reference capacity exhausted for this layer')
         self._urls[actual].append(url)
         try:
             if self._profile and self._target_active and url not in self._profile['target_reference_urls']:
@@ -119,6 +135,9 @@ class ReferenceBudget:
     def snapshot(self):
         result={'counts':[len(u) for u in self._urls],'urls_by_layer':[list(u) for u in self._urls],
             'maximum_references_per_layer':4,'maximum_layers':2}
+        if self._citation_cik and any(len(u)>4 for u in self._urls):
+            result.update(maximum_references_per_layer=None,requested_citation_cik=self._citation_cik,
+                          discovery_limit_per_layer=4)
         if self._profile:
             result.update(maximum_references_per_layer=13,maximum_references_by_layer=[4,13],maximum_total_references=17,
                 owner_authorized_scope={'id':self._profile['id'],'parent':'CPRT','target_cik':self._profile['target_cik'],
@@ -127,6 +146,13 @@ class ReferenceBudget:
         return result
     def resume(self,snapshot):
         urls=snapshot.get('urls_by_layer');limits=[4,13] if self._profile else [4,4]
+        if 'requested_citation_cik' in snapshot:
+            if (not self._citation_cik or snapshot['requested_citation_cik']!=self._citation_cik or
+                    not isinstance(urls,list) or len(urls)!=2 or any(not isinstance(u,list) for u in urls)):
+                raise ValueError('Consumed citations lack their original issuer scope')
+            for group in urls:
+                for url in group[4:]:self._validate_citation(url)
+            limits=[max(4,len(group)) for group in urls]
         if (not isinstance(urls,list) or len(urls)!=2
                 or any(not isinstance(u,list) or len(u)>limits[i] for i,u in enumerate(urls))
                 or snapshot.get('counts')!=[len(u) for u in urls]
