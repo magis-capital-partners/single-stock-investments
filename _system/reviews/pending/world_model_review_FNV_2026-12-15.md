@@ -6,7 +6,6 @@ Context only — do **not** edit `implied_return` here.
 ## KPI fails
 
 - [ ] `gold_spot_proxy` → `stance-only` — annotate assumption under [HUMAN REVIEW]
-- [ ] `gdx_gld_ratio` → `stance-only` — annotate assumption under [HUMAN REVIEW]
 
 ## Promotion (optional)
 

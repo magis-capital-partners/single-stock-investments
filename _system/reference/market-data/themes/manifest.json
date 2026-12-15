@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T16:58:55Z",
+  "generated_at": "2026-12-15T22:42:43Z",
   "as_of": "2026-12-15",
   "staleness_max_days": 10,
   "disclaimer": "Context only. Tailwinds inform stance and overlay sizing; never auto-inflate Lawrence base IRR (human review promotes to base).",
@@ -10,29 +10,31 @@
       "series": {
         "vix_level": {
           "label": "VIX index level",
-          "latest": 24.989999771118164,
+          "latest": 25.399999618530273,
           "as_of": "2026-12-15",
           "prior_year": 16.5,
-          "yoy_pct": 51.5,
+          "yoy_pct": 53.9,
           "direction": "up",
           "good_for": "vol_regime",
           "source": "yahoo:^VIX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "spy_20d_realized_vol": {
           "label": "SPY 20-day realized vol (annualized %)",
-          "latest": 26.98,
+          "latest": 27.31,
           "as_of": "2026-12-15",
           "prior_year": 11.8,
-          "yoy_pct": 128.6,
+          "yoy_pct": 131.4,
           "direction": "up",
           "good_for": "equity_vol",
           "source": "realized_vol:SPY:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -47,6 +49,7 @@
           "source": "realized_vol:^N225:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -61,6 +64,7 @@
           "source": "realized_vol:^HSI:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -75,6 +79,7 @@
           "source": "realized_vol:^AXJO:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -89,6 +94,7 @@
           "source": "realized_vol:^FTSE:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -103,6 +109,7 @@
           "source": "realized_vol:^STOXX50E:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -117,20 +124,22 @@
           "source": "etf_dashboard:vrp_health.json:derived_health_score",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "vol_term_slope": {
           "label": "Vol term-structure slope (VIX3M - VIX)",
-          "latest": 0.5,
+          "latest": 0.43,
           "as_of": "2026-12-15",
           "prior_year": 3.18,
-          "yoy_pct": -84.3,
+          "yoy_pct": -86.5,
           "direction": "down",
           "good_for": "vol_term_structure",
           "source": "vix_term:VIX3M-VIX",
           "optional": true,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": "Positive = contango; negative = inversion stress. Replaces obsolete vol_shape latest.slope path."
         }
@@ -151,6 +160,7 @@
           "source": "repo:valuation.json/ai_overlay",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": "Derived from ai_overlay in GOOGL/AMZN/META/MSFT valuation.json; filing-cited",
           "contributors": [
@@ -161,15 +171,16 @@
         },
         "henry_hub_gas": {
           "label": "Natural gas (USD/MMBtu; spot or futures fallback)",
-          "latest": 3.888000011444092,
+          "latest": 3.880000114440918,
           "as_of": "2026-12-15",
           "prior_year": 4.01200008392334,
-          "yoy_pct": -3.1,
+          "yoy_pct": -3.3,
           "direction": "down",
           "good_for": "power_cost",
           "source": "yahoo:NG=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
@@ -184,20 +195,22 @@
           "source": "fred:APU000072610",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
         "wti_crude": {
           "label": "WTI crude (USD/bbl)",
-          "latest": 75.91999816894531,
+          "latest": 76.12000274658203,
           "as_of": "2026-12-15",
           "prior_year": 56.81999969482422,
-          "yoy_pct": 33.6,
+          "yoy_pct": 34.0,
           "direction": "up",
           "good_for": "permian_cashflow",
           "source": "yahoo:CL=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
@@ -212,6 +225,7 @@
           "source": "fred:IPN213111S (US oil and gas extraction industrial production index (not kbbl/d))",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 60,
           "error": null,
           "note": "EIA Permian when EIA_API_KEY set; else FRED oil/gas extraction IP proxy"
         },
@@ -226,48 +240,52 @@
           "source": "filing_panel:tpl_operating_panel.csv:water_revenue_m",
           "optional": true,
           "stale": false,
+          "staleness_max_days": 400,
           "error": null,
           "note": null
         },
         "ust_10y": {
           "label": "US Treasury 10Y yield (%)",
-          "latest": 4.855000019073486,
+          "latest": 4.8389997482299805,
           "as_of": "2026-12-15",
           "prior_year": 4.182000160217285,
-          "yoy_pct": 16.1,
+          "yoy_pct": 15.7,
           "direction": "up",
           "good_for": "discount_rate",
           "source": "yahoo:^TNX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "ust_2y": {
           "label": "US Treasury 2Y yield (%)",
-          "latest": 4.682000160217285,
+          "latest": 4.672999858856201,
           "as_of": "2026-12-15",
           "prior_year": 3.7330000400543213,
-          "yoy_pct": 25.4,
+          "yoy_pct": 25.2,
           "direction": "up",
           "good_for": "discount_rate",
           "source": "yahoo:^FVX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "hy_oas": {
           "label": "High-yield OAS credit spread (%)",
-          "latest": -2.25,
+          "latest": -2.36,
           "as_of": "2026-12-15",
           "prior_year": 0.74,
-          "yoy_pct": -404.1,
+          "yoy_pct": -418.9,
           "direction": "down",
           "good_for": "risk_regime",
           "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         }
@@ -279,49 +297,52 @@
       "series": {
         "hy_oas": {
           "label": "High-yield OAS credit spread (%)",
-          "latest": -2.25,
+          "latest": -2.36,
           "as_of": "2026-12-15",
           "prior_year": 0.74,
-          "yoy_pct": -404.1,
+          "yoy_pct": -418.9,
           "direction": "down",
           "good_for": "risk_regime",
           "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "ust_10y": {
           "label": "US Treasury 10Y yield (%)",
-          "latest": 4.855000019073486,
+          "latest": 4.8389997482299805,
           "as_of": "2026-12-15",
           "prior_year": 4.182000160217285,
-          "yoy_pct": 16.1,
+          "yoy_pct": 15.7,
           "direction": "up",
           "good_for": "rates_regime",
           "source": "yahoo:^TNX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "ust_2y": {
           "label": "US Treasury 2Y yield (%)",
-          "latest": 4.682000160217285,
+          "latest": 4.672999858856201,
           "as_of": "2026-12-15",
           "prior_year": 3.7330000400543213,
-          "yoy_pct": 25.4,
+          "yoy_pct": 25.2,
           "direction": "up",
           "good_for": "rates_regime",
           "source": "yahoo:^FVX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "dxy_broad": {
           "label": "Trade-weighted USD index (broad)",
-          "latest": 105.83599853515625,
+          "latest": 105.7969970703125,
           "as_of": "2026-12-15",
           "prior_year": 98.1500015258789,
           "yoy_pct": 7.8,
@@ -330,48 +351,52 @@
           "source": "yahoo:DX-Y.NYB",
           "optional": true,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "vix_level": {
           "label": "VIX index level",
-          "latest": 24.989999771118164,
+          "latest": 25.399999618530273,
           "as_of": "2026-12-15",
           "prior_year": 16.5,
-          "yoy_pct": 51.5,
+          "yoy_pct": 53.9,
           "direction": "up",
           "good_for": "vol_regime",
           "source": "yahoo:^VIX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "credit_impulse_1m": {
           "label": "HYG vs TLT 1-month return spread (%)",
-          "latest": -4.61,
+          "latest": -4.85,
           "as_of": "2026-12-15",
           "prior_year": 2.73,
-          "yoy_pct": -268.9,
+          "yoy_pct": -277.7,
           "direction": "down",
           "good_for": "credit_impulse",
           "source": "spread:HYG-TLT:21d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "spy_20d_realized_vol": {
           "label": "SPY 20-day realized vol (annualized %)",
-          "latest": 26.98,
+          "latest": 27.31,
           "as_of": "2026-12-15",
           "prior_year": 11.8,
-          "yoy_pct": 128.6,
+          "yoy_pct": 131.4,
           "direction": "up",
           "good_for": "equity_vol",
           "source": "realized_vol:SPY:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -386,6 +411,7 @@
           "source": "expert_horizon:agi",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 180,
           "error": null,
           "note": null
         },
@@ -400,6 +426,7 @@
           "source": "expert_horizon:robotaxi",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 180,
           "error": null,
           "note": null
         }
@@ -411,43 +438,46 @@
       "series": {
         "gold_futures_usd_oz": {
           "label": "Gold futures (GC, USD/troy oz)",
-          "latest": 3717.300048828125,
+          "latest": 3724.89990234375,
           "as_of": "2026-12-15",
           "prior_year": 4335.2001953125,
-          "yoy_pct": -14.3,
+          "yoy_pct": -14.1,
           "direction": "down",
           "good_for": "gold_price",
           "source": "yahoo:GC=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "gdx_etf": {
           "label": "GDX miners ETF (USD)",
-          "latest": 76.7249984741211,
+          "latest": 76.47000122070312,
           "as_of": "2026-12-15",
           "prior_year": 84.8499984741211,
-          "yoy_pct": -9.6,
+          "yoy_pct": -9.9,
           "direction": "down",
           "good_for": "royalty_sentiment",
           "source": "yahoo:GDX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "gdx_gld_ratio": {
           "label": "GDX / GLD ratio (miners vs bullion)",
-          "latest": 0.2264,
+          "latest": 0.2255,
           "as_of": "2026-12-15",
           "prior_year": 0.2144,
-          "yoy_pct": 5.6,
+          "yoy_pct": 5.2,
           "direction": "up",
           "good_for": "royalty_multiple_sentiment",
           "source": "ratio:GDX/GLD",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         }
@@ -468,20 +498,22 @@
           "source": "filing_panel:tpl_operating_panel.csv:water_revenue_m",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 400,
           "error": null,
           "note": null
         },
         "wti_crude": {
           "label": "WTI crude (USD/bbl)",
-          "latest": 75.91999816894531,
+          "latest": 76.12000274658203,
           "as_of": "2026-12-15",
           "prior_year": 56.81999969482422,
-          "yoy_pct": 33.6,
+          "yoy_pct": 34.0,
           "direction": "up",
           "good_for": "permian_cashflow",
           "source": "yahoo:CL=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
@@ -496,6 +528,7 @@
           "source": "fred:IPN213111S (US oil and gas extraction IP proxy)",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
@@ -510,6 +543,7 @@
           "source": "repo:valuation.json/ai_overlay",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null,
           "contributors": [
@@ -535,6 +569,7 @@
           "source": "fred:HOUST",
           "optional": false,
           "stale": true,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
@@ -549,20 +584,22 @@
           "source": "fred:PERMIT",
           "optional": false,
           "stale": true,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
         "ust_10y": {
           "label": "US Treasury 10Y yield (%)",
-          "latest": 4.855000019073486,
+          "latest": 4.8389997482299805,
           "as_of": "2026-12-15",
           "prior_year": 4.182000160217285,
-          "yoy_pct": 16.1,
+          "yoy_pct": 15.7,
           "direction": "up",
           "good_for": "mortgage_discount",
           "source": "yahoo:^TNX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         }
@@ -574,29 +611,31 @@
       "series": {
         "btc_usd": {
           "label": "Bitcoin spot (USD)",
-          "latest": 44958.2109375,
+          "latest": 44880.83984375,
           "as_of": "2026-12-15",
           "prior_year": 86419.78125,
-          "yoy_pct": -48.0,
+          "yoy_pct": -48.1,
           "direction": "down",
           "good_for": "miner_revenue",
           "source": "yahoo:BTC-USD",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "henry_hub_gas": {
           "label": "Natural gas (USD/MMBtu; spot or futures fallback)",
-          "latest": 3.888000011444092,
+          "latest": 3.880000114440918,
           "as_of": "2026-12-15",
           "prior_year": 4.01200008392334,
-          "yoy_pct": -3.1,
+          "yoy_pct": -3.3,
           "direction": "down",
           "good_for": "power_cost",
           "source": "yahoo:NG=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
@@ -611,6 +650,7 @@
           "source": "fred:APU000072610",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
@@ -625,6 +665,7 @@
           "source": "repo:valuation.json/ai_overlay",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null,
           "contributors": [
@@ -641,29 +682,31 @@
       "series": {
         "wti_crude": {
           "label": "WTI crude (USD/bbl)",
-          "latest": 75.91999816894531,
+          "latest": 76.12000274658203,
           "as_of": "2026-12-15",
           "prior_year": 56.81999969482422,
-          "yoy_pct": 33.6,
+          "yoy_pct": 34.0,
           "direction": "up",
           "good_for": "royalty_price",
           "source": "yahoo:CL=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "henry_hub_gas": {
           "label": "Natural gas (USD/MMBtu; spot or futures fallback)",
-          "latest": 3.888000011444092,
+          "latest": 3.880000114440918,
           "as_of": "2026-12-15",
           "prior_year": 4.01200008392334,
-          "yoy_pct": -3.1,
+          "yoy_pct": -3.3,
           "direction": "down",
           "good_for": "gas_royalty_price",
           "source": "yahoo:NG=F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
@@ -678,6 +721,7 @@
           "source": "fred:IPN213111S (US oil and gas extraction IP proxy)",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         }
@@ -689,43 +733,46 @@
       "series": {
         "xlv_etf": {
           "label": "XLV health-care ETF (USD)",
-          "latest": 176.27999877929688,
+          "latest": 175.88999938964844,
           "as_of": "2026-12-15",
           "prior_year": 156.10000610351562,
-          "yoy_pct": 12.9,
+          "yoy_pct": 12.7,
           "direction": "up",
           "good_for": "pharma_sentiment",
           "source": "yahoo:XLV",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "xbi_etf": {
           "label": "XBI biotech ETF (USD)",
-          "latest": 155.7100067138672,
+          "latest": 155.00999450683594,
           "as_of": "2026-12-15",
           "prior_year": 122.83999633789062,
-          "yoy_pct": 26.8,
+          "yoy_pct": 26.2,
           "direction": "up",
           "good_for": "biotech_sentiment",
           "source": "yahoo:XBI",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "ust_10y": {
           "label": "US Treasury 10Y yield (%)",
-          "latest": 4.855000019073486,
+          "latest": 4.8389997482299805,
           "as_of": "2026-12-15",
           "prior_year": 4.182000160217285,
-          "yoy_pct": 16.1,
+          "yoy_pct": 15.7,
           "direction": "up",
           "good_for": "duration_discount",
           "source": "yahoo:^TNX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         }
@@ -737,15 +784,16 @@
       "series": {
         "ura_etf": {
           "label": "URA uranium miners ETF (USD)",
-          "latest": 28.81999969482422,
+          "latest": 28.610000610351562,
           "as_of": "2026-12-15",
           "prior_year": 44.630001068115234,
-          "yoy_pct": -35.4,
+          "yoy_pct": -35.9,
           "direction": "down",
           "good_for": "uranium_sentiment",
           "source": "yahoo:URA",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
@@ -760,6 +808,7 @@
           "source": "repo:valuation.json/ai_overlay",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null,
           "contributors": [
@@ -779,6 +828,7 @@
           "source": "fred:APU000072610",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
@@ -793,6 +843,7 @@
           "source": "expert_horizon:agi",
           "optional": true,
           "stale": true,
+          "staleness_max_days": 180,
           "error": null,
           "note": null
         }
@@ -804,43 +855,46 @@
       "series": {
         "vix_level": {
           "label": "VIX index level",
-          "latest": 24.989999771118164,
+          "latest": 25.399999618530273,
           "as_of": "2026-12-15",
           "prior_year": 16.5,
-          "yoy_pct": 51.5,
+          "yoy_pct": 53.9,
           "direction": "up",
           "good_for": "vol_regime",
           "source": "yahoo:^VIX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
         "spy_20d_realized_vol": {
           "label": "SPY 20-day realized vol (annualized %)",
-          "latest": 26.98,
+          "latest": 27.31,
           "as_of": "2026-12-15",
           "prior_year": 11.8,
-          "yoy_pct": 128.6,
+          "yoy_pct": 131.4,
           "direction": "up",
           "good_for": "equity_vol",
           "source": "realized_vol:SPY:20d",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 10,
           "error": null,
           "note": null
         },
         "ust_10y": {
           "label": "US Treasury 10Y yield (%)",
-          "latest": 4.855000019073486,
+          "latest": 4.8389997482299805,
           "as_of": "2026-12-15",
           "prior_year": 4.182000160217285,
-          "yoy_pct": 16.1,
+          "yoy_pct": 15.7,
           "direction": "up",
           "good_for": "discount_rate",
           "source": "yahoo:^TNX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         }
@@ -861,6 +915,7 @@
           "source": "fred:PCU212312212312",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 90,
           "error": null,
           "note": "Independent read on crushed-stone pricing; cross-check against company freight-adjusted ASP"
         },
@@ -875,6 +930,7 @@
           "source": "fred:PCU212321212321",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 90,
           "error": null,
           "note": null
         },
@@ -889,6 +945,7 @@
           "source": "fred:WPU1321",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 90,
           "error": null,
           "note": "Longer history than the industry PPIs; use for cycle work"
         },
@@ -903,6 +960,7 @@
           "source": "fred:WPU1322",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 90,
           "error": null,
           "note": null
         },
@@ -917,6 +975,7 @@
           "source": "fred:PCU327320327320",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 90,
           "error": null,
           "note": null
         },
@@ -931,6 +990,7 @@
           "source": "fred:PCU324121324121",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 90,
           "error": null,
           "note": null
         },
@@ -945,6 +1005,7 @@
           "source": "fred:HOUST",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 85,
           "error": null,
           "note": null
         },
@@ -959,6 +1020,7 @@
           "source": "fred:HOUST1F",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 85,
           "error": null,
           "note": "Single-family consumes far more aggregate per unit than multi-family"
         },
@@ -973,6 +1035,7 @@
           "source": "fred:PERMIT",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 85,
           "error": null,
           "note": null
         },
@@ -987,6 +1050,7 @@
           "source": "fred:PERMIT1",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 85,
           "error": null,
           "note": null
         },
@@ -1001,6 +1065,7 @@
           "source": "fred:TTLCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": null
         },
@@ -1015,6 +1080,7 @@
           "source": "fred:PRRESCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": null
         },
@@ -1029,6 +1095,7 @@
           "source": "fred:PNRESCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": null
         },
@@ -1043,6 +1110,7 @@
           "source": "fred:TLNRESCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": null
         },
@@ -1057,6 +1125,7 @@
           "source": "fred:TLPBLCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": "The counter-cyclical leg; sized against residential before assuming it cushions a housing downturn"
         },
@@ -1071,6 +1140,7 @@
           "source": "fred:TLHWYCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": "Single most important public series for aggregates volume"
         },
@@ -1085,6 +1155,7 @@
           "source": "fred:TLMFGCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": "Fab and megaproject build"
         },
@@ -1099,6 +1170,7 @@
           "source": "fred:TLPWRCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 100,
           "error": null,
           "note": "Data centre and grid build"
         },
@@ -1113,20 +1185,22 @@
           "source": "fred:MORTGAGE30US",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 21,
           "error": null,
           "note": null
         },
         "ust_10y": {
           "label": "US Treasury 10Y yield (%)",
-          "latest": 4.855000019073486,
+          "latest": 4.8389997482299805,
           "as_of": "2026-12-15",
           "prior_year": 4.182000160217285,
-          "yoy_pct": 16.1,
+          "yoy_pct": 15.7,
           "direction": "up",
           "good_for": "rate_gate",
           "source": "yahoo:^TNX",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 45,
           "error": null,
           "note": null
         },
@@ -1141,6 +1215,7 @@
           "source": "fred:USCONS",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 60,
           "error": null,
           "note": null
         },
@@ -1155,6 +1230,7 @@
           "source": "fred:CES2023700001",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 60,
           "error": null,
           "note": "Labor is what converts funded backlog into shipped tons"
         },
@@ -1169,6 +1245,7 @@
           "source": "fred:GASDESW",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 21,
           "error": null,
           "note": "Cost side, and the source of unadjusted-ASP noise"
         },
@@ -1183,6 +1260,7 @@
           "source": "filing_panel:aggregates_unit_economics.csv:vmc_cash_gross_profit_per_ton",
           "optional": false,
           "stale": false,
+          "staleness_max_days": 400,
           "error": null,
           "note": "The metric the sector turns on. Curated from the 10-K; read_filing_panel does not filter by ticker, so every company needs its own metric column"
         },
@@ -1197,6 +1275,7 @@
           "source": "filing_panel:aggregates_unit_economics.csv:vmc_freight_adj_asp_per_ton",
           "optional": true,
           "stale": false,
+          "staleness_max_days": 400,
           "error": null,
           "note": "Freight-adjusted strips pass-through haulage; compare against the crushed-limestone PPI"
         },
@@ -1211,6 +1290,7 @@
           "source": "filing_panel:aggregates_unit_economics.csv:vmc_aggregates_tons_mm",
           "optional": true,
           "stale": false,
+          "staleness_max_days": 400,
           "error": null,
           "note": null
         },
@@ -1225,6 +1305,7 @@
           "source": "filing_panel:aggregates_unit_economics.csv:crh_aggregates_tons_mm",
           "optional": true,
           "stale": false,
+          "staleness_max_days": 400,
           "error": null,
           "note": null
         }

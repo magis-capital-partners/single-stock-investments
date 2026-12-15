@@ -7,7 +7,6 @@ Context only — do **not** edit `implied_return` here.
 
 - [ ] `easements_growth_y1_5` → `segment_build.segments[1].growth_y1_5` — annotate assumption under [HUMAN REVIEW]
 - [ ] `surface_royalties_growth_y1_5` → `segment_build.segments[0].growth_y1_5` — annotate assumption under [HUMAN REVIEW]
-- [ ] `wti_crude_usd` → `growth_explanation.theory_implied.y1_5` — annotate assumption under [HUMAN REVIEW]
 - [ ] `theory_growth_y1_5` → `growth_explanation.theory_implied.y1_5` — annotate assumption under [HUMAN REVIEW]
 - [ ] `agi_years_ahead` → `stance-only` — annotate assumption under [HUMAN REVIEW]
 
