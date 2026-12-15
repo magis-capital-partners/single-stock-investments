@@ -27,6 +27,43 @@ test('real unfiltered publisher inventories include every release with Eastern c
  assert.throws(()=>publisherInventory('<html><h1>Newsroom</h1></html>','globenewswire',publisherArchiveURL('globenewswire',1,'2026-11-06')),/no validated inventory/);
  assert.throws(()=>publisherClock('12:00 ET'),/missing/);
 });
+test('an archive access denial backs off across gaps without blocking other publishers', async t => {
+ const db = new DatabaseSync(':memory:');
+ t.after(() => db.close());
+ for (const name of readdirSync(new URL('./reverse-split-live/migrations/', import.meta.url)).filter(n => n.endsWith('.sql')).sort()) {
+  db.exec(readFileSync(new URL('./reverse-split-live/migrations/' + name, import.meta.url), 'utf8'));
+ }
+ const now = '2026-12-15T14:00:00Z';
+ const insert = db.prepare('INSERT INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)');
+ insert.run('prn-new', 'prnewswire', '2026-12-15T13:00:00Z', '2026-12-15T13:01:00Z', now);
+ insert.run('prn-old', 'prnewswire', '2026-12-15T12:00:00Z', '2026-12-15T12:01:00Z', now);
+ insert.run('globe', 'globenewswire', '2026-12-15T11:00:00Z', '2026-12-15T11:01:00Z', now);
+ db.prepare('INSERT INTO rs_state VALUES(?,?,?)')
+  .run('publisher_recovery:prn-old', JSON.stringify({version:'public_inventory.v2',page:2,attempts:0,pages:[],items:[]}), now);
+ const requested = [];
+ const env = {DB:localAdapter(db)};
+ const options = {
+  hash,
+  enqueue: async () => assert.fail('A failed archive cannot enqueue articles'),
+  fetchDocument: async url => {
+   const host = new URL(url).hostname;
+   requested.push(host);
+   if (host === 'www.prnewswire.com') {
+    throw Object.assign(new Error('Source returned HTTP 429'), {status:429,retryAfter:'7200'});
+   }
+   throw new Error('Different publisher temporarily unavailable');
+  },
+ };
+ await recoverPublisherGaps(env, {...options,now});
+ assert.deepEqual(requested, ['www.prnewswire.com', 'rss.globenewswire.com']);
+ requested.length = 0;
+ await recoverPublisherGaps(env, {...options,now:'2026-12-15T15:30:00Z'});
+ assert.deepEqual(requested, ['rss.globenewswire.com'], 'The publisher Retry-After applies to all of its open gaps');
+ requested.length = 0;
+ await recoverPublisherGaps(env, {...options,now:'2026-12-15T16:00:00Z'});
+ assert.deepEqual(requested, ['www.prnewswire.com', 'rss.globenewswire.com']);
+ assert.equal(db.prepare('SELECT count(*) n FROM rs_source_gaps WHERE resolved_at IS NULL').get().n, 3);
+});
 test('publisher gaps close only after full interval inventory and all archived article jobs complete',async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());for(const name of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+name,import.meta.url),'utf8'));
  const now='2026-11-09T18:00:00Z',objects=new Map(),env={DB:localAdapter(db),EVIDENCE:{put:async(k,v)=>objects.set(k,v)}};

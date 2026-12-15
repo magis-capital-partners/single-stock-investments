@@ -25,6 +25,8 @@ MAX_PILOT_TARGET_NOTIONAL = 10_000
 MAX_AGE = 180
 SOURCE_ALERT_DELAY = timedelta(minutes=2)
 SOURCE_RECOVERY_DELAY = timedelta(minutes=3)
+COVERAGE_PREFIX = "coverage:"
+LEGACY_COVERAGE_REASON = "Source reachable; earlier announcement coverage is incomplete"
 ARMED_ALERT = "RS pilot armed for the approved session. Check SSI for gates and ticket status."
 
 
@@ -157,7 +159,20 @@ def read_alert_state(path, day):
         if raw.startswith(day + " "):
             state["last_alert"] = raw[len(day) + 1:]
         return state
-    return saved if isinstance(saved, dict) and saved.get("day") == day else state
+    if not isinstance(saved, dict):
+        return state
+    if saved.get("day") == day:
+        return saved
+    # Archive coverage remains unresolved across the session boundary. Daily
+    # arm notices and current source health still start a new session.
+    state["sources"] = {
+        name: {"first_seen": issue["first_seen"], "notified": True}
+        for name, issue in (saved.get("sources") or {}).items()
+        if name.startswith(COVERAGE_PREFIX) and issue.get("notified")
+    }
+    state["observed_at"] = saved.get("observed_at")
+    state["arm_announced"] = False
+    return state
 
 
 def sustained_source_issues(report, state, observed):
@@ -171,12 +186,25 @@ def sustained_source_issues(report, state, observed):
     continuous = last and observed - datetime.fromisoformat(last) <= SOURCE_ALERT_DELAY
     clock = observed.isoformat()
     state["last_source_observation"] = clock
-    behind = {row["source"] for row in issues}
+    behind, unknown_coverage = set(), set()
+    for row in issues:
+        name = row["source"]
+        coverage_only = (row.get("kind") == "archive_coverage"
+                         or row.get("reason") == LEGACY_COVERAGE_REASON)
+        if coverage_only or row.get("coverage_gap") is True:
+            behind.add(COVERAGE_PREFIX + name)
+        if not coverage_only:
+            behind.add(name)
+            if "coverage_gap" not in row:
+                # Older reporters often exposed only the current failure.
+                unknown_coverage.add(COVERAGE_PREFIX + name)
     sources = state["sources"]
     for name, incident in list(sources.items()):
         if name in behind:
             if not continuous or ("clear_since" in incident and not incident["notified"]):
                 incident["first_seen"] = clock
+            incident.pop("clear_since", None)
+        elif name in unknown_coverage:
             incident.pop("clear_since", None)
         elif not incident["notified"]:
             del sources[name]
@@ -189,7 +217,7 @@ def sustained_source_issues(report, state, observed):
     for name in behind:
         sources.setdefault(name, {"first_seen": clock, "notified": False})
     return sorted(name for name in behind if not sources[name]["notified"]
-                  and observed - datetime.fromisoformat(sources[name]["first_seen"]) >= SOURCE_ALERT_DELAY)[:8]
+                  and observed - datetime.fromisoformat(sources[name]["first_seen"]) >= SOURCE_ALERT_DELAY)
 
 
 def write_alert_state(path, state):
@@ -213,7 +241,9 @@ def notify_slack(report, webhook, state_path, *, opener=None):
     if last_observed and observed <= datetime.fromisoformat(last_observed):
         return
     state["observed_at"] = observed.isoformat()
-    names = sustained_source_issues(report, state, observed)
+    incidents = sustained_source_issues(report, state, observed)
+    live = [name for name in incidents if not name.startswith(COVERAGE_PREFIX)]
+    chosen = (live or incidents)[:8]
     primary = alert_state(report)
     armed = report.get("armed") is True
     if "arm_announced" not in state:
@@ -226,10 +256,12 @@ def notify_slack(report, webhook, state_path, *, opener=None):
         state["last_alert"] = None
     health_alert = primary not in (None, ARMED_ALERT) and primary != state["last_alert"]
     arm_alert = primary == ARMED_ALERT and not state["arm_announced"]
-    source_alert = not (health_alert or arm_alert) and bool(names)
+    source_alert = not (health_alert or arm_alert) and bool(chosen)
     message = primary if health_alert or arm_alert else None
     if source_alert:
-        message = f"RS sources need attention. Check SSI Execution for {', '.join(names)}."
+        names = ", ".join(name.removeprefix(COVERAGE_PREFIX) for name in chosen)
+        message = (f"RS sources need attention. Check SSI Execution for {names}." if live
+                   else f"RS announcement archive coverage is incomplete for {names}. Check SSI Execution.")
     if message:
         request = Request(webhook, data=json.dumps({"text": message}).encode(),
                           headers={"Content-Type": "application/json"}, method="POST")
@@ -243,7 +275,7 @@ def notify_slack(report, webhook, state_path, *, opener=None):
             print("RS Slack delivery failed", file=sys.stderr)
         else:
             if source_alert:
-                for name in names:
+                for name in chosen:
                     state["sources"][name]["notified"] = True
             elif arm_alert:
                 state["arm_announced"] = True

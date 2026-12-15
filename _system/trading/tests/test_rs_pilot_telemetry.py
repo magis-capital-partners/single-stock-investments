@@ -137,6 +137,52 @@ def test_slack_source_incidents_debounce_and_track_recovery_independently(tmp_pa
     assert len(calls) == 3 and "businesswire" in calls[2] and "prnewswire" not in calls[2]
 
 
+def test_slack_keeps_an_open_archive_warning_across_sessions_and_alerts_on_live_failure(tmp_path):
+    start = datetime(2026, 12, 14, 14, 5, tzinfo=timezone.utc)
+    webhook = "https://hooks.slack.com/services/TTEST/BTEST/synthetic"
+    path = tmp_path / "last"
+    calls = []
+
+    class MemorySlack:
+        def open(self, request, timeout):
+            calls.append(json.loads(request.data)["text"])
+            return BytesIO(b"ok")
+
+    def observe(day, minute, *, gap=True, timed_out=False):
+        at = start + timedelta(days=day, minutes=minute)
+        source = {"id": "prnewswire", "kind": "news", "last_success": at.isoformat(),
+                  "coverage_gap": int(gap)}
+        if timed_out:
+            source.update(status="degraded", error="Source request timed out")
+        report = {**sample(at), "ticket": {}, "armed": True,
+                  "sources_behind": pilot_status.source_lag({"sources": [source]}, at.isoformat())}
+        telemetry.notify_slack(report, webhook, path, opener=MemorySlack())
+
+    for minute in range(4):
+        observe(0, minute)
+    assert len(calls) == 2
+
+    for minute in range(4):
+        observe(1, minute)
+    assert calls.count(telemetry.ARMED_ALERT) == 2
+    assert len(calls) == 3
+    assert sum("archive coverage" in message for message in calls) == 1
+
+    for minute in range(4, 7):
+        observe(1, minute, timed_out=True)
+    assert sum("sources need attention" in message for message in calls) == 1
+
+    for minute in range(7, 11):
+        observe(1, minute)
+    assert sum("archive coverage" in message for message in calls) == 1
+
+    for minute in range(11, 15):
+        observe(1, minute, gap=False)
+    for minute in range(15, 18):
+        observe(1, minute)
+    assert sum("archive coverage" in message for message in calls) == 2
+
+
 @pytest.mark.parametrize("stale", [False, True])
 def test_sender_uses_the_local_watchdog_ticket_even_when_its_sandbox_cannot_open_wal(tmp_path, monkeypatch, stale):
     from _system.trading.tests.test_rs_live_guards import live_config, signal
