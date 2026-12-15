@@ -287,17 +287,16 @@ def retry_market_symbols(errors):
 
 
 def collect_market(cache, states, quote_day, stamp, workers, skip_options=False):
-    symbols = {
-        symbol
-        for state in states
-        for symbol in listed_tickers(state).values()
-        if symbol
-    }
-    prices = collect_quotes(cache, symbols, quote_day, stamp, workers)
+    roles = {}
+    for state in states:
+        for role, symbol in listed_tickers(state).items():
+            if symbol and roles.setdefault(symbol, role) != role:
+                roles[symbol] = "ambiguous"
+    prices = collect_quotes(cache, roles.keys(), quote_day, stamp, workers, roles=roles)
     retries = retry_market_symbols({symbol: error for symbol, _, error in prices})
     if retries and not cache.offline:
         time.sleep(3)
-        refreshed = collect_quotes(cache, retries, quote_day, stamp, min(workers, 3))
+        refreshed = collect_quotes(cache, retries, quote_day, stamp, min(workers, 3), roles=roles)
         prices = [p for p in prices if p[0] not in retries] + refreshed
     print(f"Delayed quotes checked for {len(prices)} symbols", flush=True)
     by_symbol = {symbol: result for symbol, result, _ in prices}
@@ -461,6 +460,9 @@ def refresh(args, *, clock=None):
                 "session": quote_day,
                 "responses": sum(row is not None for row in by_symbol.values()),
                 "errors": len(price_errors),
+                "traded_this_session": sum(
+                    (q or {}).get("last_trade_date") == quote_day for q in by_symbol.values()
+                ),
                 "failed_quote_symbols": sorted(s for s, row in by_symbol.items() if row is None),
                 "failed_options_symbols": sorted(s for s, row in options.items() if row.get("error")),
                 "options_errors": sum("error" in chain for chain in options.values()),
@@ -488,6 +490,17 @@ def refresh(args, *, clock=None):
         prices = feed["health"]["prices"]
         if not feed["rows"] or not prices["responses"] or prices["session"] != dashboard_close:
             raise ValueError("Missing SPAC close observations. Keeping the last published tracker.")
+        previous_health = old_feed.get("health", {})
+        previous = previous_health.get("prices", {})
+        if previous.get("session") == dashboard_close:
+            # One same-session catch-up for partial public releases. Never
+            # replace the better batch if a provider deteriorated on retry.
+            if (prices["responses"] < previous.get("responses", 0)
+                    or prices["errors"] > previous.get("errors", 0)
+                    or prices["options_errors"] > previous.get("options_errors", 0)
+                    or feed["health"]["edgar_errors"] > previous_health.get("edgar_errors", 0)):
+                raise ValueError("SPAC recovery lost source coverage. Keeping the published tracker.")
+            prices["recovery_attempted"] = True
         if len(feed["rows"]) < 0.8 * len(old_feed.get("rows", [])):
             raise ValueError("SPAC coverage fell by over 20%. Review sources before replacing the tracker.")
     if frozen and not args.correction:

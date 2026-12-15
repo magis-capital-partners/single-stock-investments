@@ -14,7 +14,7 @@ from spac.model import build_row, hedge_math, unhedged_math
 from spac.paper import PaperBook, journal
 from spac.publish import new_alerts, validate_feed
 from spac.refresh import import_correction, refresh, replay
-from spac.sources import build_universe
+from spac.sources import PublicDataError, build_universe, chart, chart_symbol
 from spac.timeline import issuer_state, sponsor_record
 
 DATE = "2026-12-10"
@@ -211,6 +211,41 @@ class ResearchCalculations(unittest.TestCase):
             (group["cik"], group["common"], group["right"], group["unit"]),
             (CIK, "TEST", "TEST.R", "TEST.U"),
         )
+
+    def test_preferred_class_cannot_displace_spac_common(self):
+        info = {
+            "fields": ["cik", "name", "ticker", "exchange"],
+            "data": [[1999999, "ClearThink 1 Acquisition Corp", "CTAA", "Nasdaq"]],
+        }
+        listings = [
+            {"ticker": "CTAA", "name": "ClearThink 1 Acquisition Corp - Class A Ordinary Shares",
+             "venue": "Nasdaq", "fin_status": "N"},
+            {"ticker": "CTAAU", "name": "ClearThink 1 Acquisition Corp - Units",
+             "venue": "Nasdaq", "fin_status": "N"},
+            {"ticker": "CTA$A", "name": "EIDP, Inc. Preferred Stock", "venue": "NYSE", "fin_status": None},
+        ]
+        (row,) = build_universe(listings, info)
+        self.assertEqual(row["common"], "CTAA")
+        self.assertEqual(row["unit"], "CTAAU")
+
+    def test_chart_ticker_is_role_specific_and_verified(self):
+        self.assertEqual(chart_symbol("TEST.U", "unit"), "TEST-UN")
+        self.assertEqual(chart_symbol("TEST.W", "warrant"), "TEST-WT")
+        self.assertEqual(chart_symbol("TEST.W", "common"), "TEST-W")
+        self.assertEqual(chart_symbol("TESTU", "unit"), "TESTU")
+        def quote_cache(symbol, currency):
+            result = {"meta": {"symbol": symbol, "currency": currency},
+                      "timestamp": [int(session_close(DATE).timestamp())],
+                      "indicators": {"quote": [{"close": [10.5], "volume": [5]}]}}
+            return SimpleNamespace(data=lambda *a, **kw: ({"chart": {"result": [result]}}, DATE))
+
+        item = chart(quote_cache("TEST-UN", "USD"), "TEST.U", "2026-12-11", DATE, role="unit")
+        self.assertEqual(item["sym"], "TEST.U")
+        self.assertIn("/TEST-UN?", item["source"])
+        self.assertEqual(item["last_trade_date"], DATE)
+        for symbol, currency in (("TEST", "USD"), ("TEST-UN", "CAD")):
+            with self.assertRaises(PublicDataError):
+                chart(quote_cache(symbol, currency), "TEST.U", DATE, DATE, role="unit")
 
     def test_boolean_equity_evidence(self):
         text = "We may enter a letter of intent, confidentiality or other similar agreement and terminate the agreement as stated."
@@ -463,6 +498,14 @@ class RefreshArtifacts(unittest.TestCase):
                 self.assertTrue(args.dashboard_feed.exists())
                 self.assertFalse((out / "daily_snapshots/2026-12-11.json").exists())
                 self.assertFalse((out / "ledger/paper_ledger.jsonl").exists())
+                repeated = refresh(args, clock=now)
+                self.assertTrue(repeated["health"]["prices"]["recovery_attempted"])
+                prior = json.loads(args.dashboard_feed.read_text(encoding="utf-8"))
+                prior["health"]["prices"]["responses"] += 1
+                args.dashboard_feed.write_text(json.dumps(prior), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "lost source coverage"):
+                    refresh(args, clock=now)
+                self.assertEqual(json.loads(args.dashboard_feed.read_text(encoding="utf-8")), prior)
                 args.dashboard_close = "2026-12-10"
                 with self.assertRaisesRegex(ValueError, "latest completed"):
                     refresh(args, clock=now)
