@@ -40,6 +40,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
+import os
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -130,7 +132,7 @@ def fetch_chains(symbols: list[str], workers: int = 3) -> dict[str, dict]:
             if payload and isinstance(payload.get("data"), dict):
                 out[sym] = payload["data"]
         if not out and len(symbols) > len(sample):
-            print("::error::Cboe sample unavailable. Retaining the last complete signal.", file=sys.stderr)
+            print("::warning::Cboe sample unavailable. Checking configured alternatives.", file=sys.stderr)
             return {}
         for sym, payload in ex.map(one, [s for s in symbols if s not in sample]):
             if payload and isinstance(payload.get("data"), dict):
@@ -144,6 +146,94 @@ def fetch_chains(symbols: list[str], workers: int = 3) -> dict[str, dict]:
                 out[sym] = payload["data"]
             time.sleep(1.0)
     return out
+
+
+def snapshot_rows(symbol, results, today, now):
+    """Translate dated standard contracts. Never estimate quotes or Greeks."""
+    from zoneinfo import ZoneInfo
+    options = []
+    spot = None
+    for row in results:
+        asset, details = row.get("underlying_asset") or {}, row.get("details") or {}
+        quote, greeks = row.get("last_quote") or {}, row.get("greeks") or {}
+        if asset.get("ticker") != symbol or details.get("shares_per_contract") != 100:
+            continue
+        name = str(details.get("ticker") or "").removeprefix("O:")
+        match = OCC.fullmatch(name)
+        if not match or match["root"] != symbol.replace(".", ""):
+            continue
+        try:
+            ts = quote["last_updated"] / 1e9
+            if not math.isfinite(ts) or ts > now + 60 or now - ts > 86400:
+                continue
+            if datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).date() != today:
+                continue
+            price, bid, ask = asset["price"], quote["bid"], quote["ask"]
+            delta, iv = greeks["delta"], row["implied_volatility"]
+            if not all(math.isfinite(x) for x in (price, bid, ask, delta, iv)):
+                continue
+            if price <= 0 or not 0 < bid <= ask or not -1 <= delta <= 1 or iv <= 0.01:
+                continue
+            expiry = date.fromisoformat(details["expiration_date"])
+            if match["yy"] + match["mm"] + match["dd"] != expiry.strftime("%y%m%d"):
+                continue
+        except (TypeError, KeyError, ValueError):
+            continue
+        spot = spot or price
+        options.append({"option": name, "bid": bid, "ask": ask, "delta": delta, "iv": iv,
+                        "open_interest": row.get("open_interest") or 0})
+    return spot, options
+
+
+def fetch_snapshot_chains(symbols, today, token, *, open_url=urllib.request.urlopen):
+    """Use the existing Polygon entitlement only when the primary source is down."""
+    host = "https://api.polygon.io"
+    query = urllib.parse.urlencode({"expiration_date.gte": (today + timedelta(days=1)).isoformat(),
+                                    "expiration_date.lte": (today + timedelta(days=50)).isoformat(),
+                                    "limit": 250, "order": "asc", "sort": "ticker"})
+    chains = {}
+    deadline = time.monotonic() + 17 * 60
+    sample = [s for s in ("MSFT", "AAPL", "NVDA") if s in symbols]
+    ordered = sample + [s for s in symbols if s not in sample]
+    calls = 0
+    for index, symbol in enumerate(ordered):
+        if index >= 3 and not chains:
+            print("::warning::No complete current Polygon chains with quotes, IV, spot and delta")
+            break
+        path = "/v3/snapshot/options/" + urllib.parse.quote(symbol, safe="")
+        url = host + path + "?" + query
+        spot, options = None, []
+        for _ in range(6):
+            if calls >= 1200 or time.monotonic() >= deadline:
+                print("::warning::Snapshot request budget reached")
+                return chains
+            request = urllib.request.Request(url, headers={"Accept": "application/json"})
+            request.add_unredirected_header("Authorization", "Bearer " + token)
+            try:
+                calls += 1
+                with open_url(request, timeout=15) as response:
+                    doc = json.load(response)
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403, 429):
+                    print(f"::warning::Options snapshot unavailable (HTTP {exc.code}). Stopping requests.")
+                    return chains
+                break
+            except (OSError, ValueError):
+                break
+            price, rows = snapshot_rows(symbol, doc.get("results") or [], today, time.time())
+            spot = spot or price
+            options.extend(rows)
+            if not doc.get("next_url"):
+                if spot and options:
+                    chains[symbol] = {"current_price": spot, "options": options, "provider": "Polygon"}
+                break
+            # Keep credentials off URLs. Only reuse the cursor for this exact chain.
+            parts = urllib.parse.urlsplit(doc["next_url"])
+            cursor = urllib.parse.parse_qs(parts.query).get("cursor")
+            if parts.path != path or not cursor or len(cursor) != 1:
+                break
+            url = host + path + "?" + urllib.parse.urlencode({"cursor": cursor[0]})
+    return chains
 
 
 def _norm(sym: str) -> str:
@@ -491,7 +581,9 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         "schema": "darwin_cc.v1",
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "trading_date": today.isoformat(),
-        "quote_source": "Cboe delayed quotes (about 15 minutes delayed); only derived values are published",
+        "quote_source": ("Polygon options snapshot, dated quotes and reported Greeks"
+                         if any(c.get("provider") == "Polygon" for c in chains.values())
+                         else "Cboe delayed quotes (about 15 minutes delayed); only derived values are published"),
         "universe": {"count": len(universe), "scored": len(live), "coverage": round(coverage, 3),
                      "missing": sorted(n["symbol"] for n in names if n["status"] != "ok")},
         "earnings": earnings_meta or {},
@@ -537,6 +629,8 @@ def main(argv=None) -> int:
         chains = json.loads(cache.read_text(encoding="utf-8"))
     else:
         chains = fetch_chains(universe, workers=args.workers)
+        if not chains and os.getenv("POLYGON_API_KEY") and not cache:
+            chains = fetch_snapshot_chains(universe, today, os.environ["POLYGON_API_KEY"])
         if cache:
             cache.write_text(json.dumps(chains), encoding="utf-8")
     print(f"  {len(chains)} chains in {time.time() - t0:.0f}s", flush=True)

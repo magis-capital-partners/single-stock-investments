@@ -369,3 +369,27 @@ def test_chain_outage_is_bounded_and_keeps_the_coverage_gate(monkeypatch):
     assert len(seen) == 3
     assert all(url.startswith("https://cdn.cboe.com/") for url in seen)
     assert cc.MIN_COVERAGE == 0.80
+
+
+def test_snapshot_entitlement_failure_stops_entire_fallback():
+    requests = []
+    def denied(req, timeout):
+        requests.append(req)
+        raise cc.urllib.error.HTTPError(req.full_url, 403, "denied", {}, None)
+    assert cc.fetch_snapshot_chains(["MSFT", "AAPL"], cc.date(2026, 12, 15), "unit-test", open_url=denied) == {}
+    assert len(requests) == 1 and "unit-test" not in requests[0].full_url
+    assert requests[0].get_header("Authorization") == "Bearer unit-test"
+
+
+def test_snapshot_requires_dated_quote_spot_iv_and_reported_delta():
+    today = cc.date(2026, 12, 15)
+    now = cc.datetime(2026, 12, 15, 18, tzinfo=cc.timezone.utc).timestamp()
+    item = {"details": {"ticker": "O:ABC261218C00100000", "expiration_date":"2026-12-18", "shares_per_contract":100},
+            "underlying_asset":{"ticker":"ABC","price":99.0}, "last_quote":{"bid":1.2,"ask":1.3,"last_updated":int(now*1e9)},
+            "implied_volatility":0.35, "greeks":{"delta":0.31}}
+    spot, rows = cc.snapshot_rows("ABC", [item], today, now)
+    assert spot == 99 and rows[0]["option"] == "ABC261218C00100000"
+    for k in ("greeks","last_quote","underlying_asset","implied_volatility"):
+        assert not cc.snapshot_rows("ABC", [{**item,k:None}], today, now)[1]
+    assert not cc.snapshot_rows("XYZ", [item], today, now)[1]
+    assert not cc.snapshot_rows("ABC", [item], today, now+90000)[1]
