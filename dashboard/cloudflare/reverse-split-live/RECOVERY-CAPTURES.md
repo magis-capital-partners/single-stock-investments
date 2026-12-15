@@ -32,6 +32,15 @@ idempotent and retains the previous recovery state and an archived manifest.
 An updated request can be delivered without restarting the collector. Keep
 the source files immutable and readable by `research` until the repair finishes.
 
+For missing historical 8-K and 6-K accessions, `sec_filings` can list up to 30
+`{accession,cik,form,published_at}` entries with original complete EDGAR
+submissions in `documents`. The collector checks the accession, filer, form,
+and acceptance clock in the official filing header. Each filing must be at
+least one day old. The normal filing job preserves the actual intake time
+and archives analyzed submissions. Individual pinned SEC submissions can
+be up to 64 MiB. This repairs the listed accessions without marking an
+entire daily index or coverage interval complete.
+
 An optional `replays` array names up to 20 verified split sources. Each entry
 includes `url`, `cik`, `ticker`, `ratio`, and the exchange `action_day`.
 SEC entries include the already collected `accession`. PR Newswire entries

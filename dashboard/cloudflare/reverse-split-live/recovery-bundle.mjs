@@ -3,13 +3,41 @@
 import {readFileSync,realpathSync,existsSync} from 'node:fs';
 import {dirname,resolve,relative,isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
-import {sourceURL,enqueue,consume} from './worker.mjs';
+import {sourceURL,enqueue,consume,addFilings} from './worker.mjs';
+import {DAY,easternTime} from './core.mjs';
+import {MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
 import {publisherInventory} from './publisher-inventory.mjs';
 import {publisherArchiveURL} from './publisher-recovery.mjs';
 import {archiveIndexedDocument} from './document-archive.mjs';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const encoded=value=>new TextEncoder().encode(JSON.stringify(value));
 const clock=value=>{if(typeof value!=='string'||!Number.isFinite(Date.parse(value))||!/(?:Z|[+-]\d\d:\d\d)$/.test(value))throw new Error('Recovery capture clock missing');return Date.parse(value);};
+function secCaptureURL({cik,accession}={}){
+ if(!/^\d{1,10}$/.test(cik||'')||Number(cik)<1||!/^\d{10}-\d{2}-\d{6}$/.test(accession||''))throw new Error('Invalid recovered SEC accession');
+ return `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replaceAll('-','')}/${accession}.txt`;
+}
+function secCaptureRows(manifest){
+ if(manifest.sec_filings===undefined)return [];
+ const rows=manifest.sec_filings;
+ if(!Array.isArray(rows)||!rows.length||rows.length>30||new Set(rows.map(row=>row.accession)).size!==rows.length)throw new Error('Invalid SEC capture inventory');
+ return rows;
+}
+function verifiedSecCapture(bundle,row,now){
+ const url=secCaptureURL(row),document=bundle.read(url);
+ if(!document)throw new Error('Recovered SEC submission is missing');
+ const header=new TextDecoder().decode(document.bytes.subarray(0,64*1024)).split('<DOCUMENT>',1)[0];
+ const accession=/^[ \t]*ACCESSION NUMBER:[ \t]*([\d-]+)/mi.exec(header)?.[1];
+ const form=/^[ \t]*CONFORMED SUBMISSION TYPE:[ \t]*([^\r\n]+)/mi.exec(header)?.[1]?.trim();
+ const ciks=[...header.matchAll(/^[ \t]*CENTRAL INDEX KEY:[ \t]*(\d{1,10})\b/gmi)].map(m=>Number(m[1]));
+ const accepted=/<ACCEPTANCE-DATETIME>(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\b/i.exec(header);
+ if(accession!==row.accession||form!==row.form||!/^(?:8-K|6-K)(?:\/A)?$/.test(form||'')||!ciks.includes(Number(row.cik))||!accepted)throw new Error('Recovered SEC submission identity mismatch');
+ const [,year,month,day,hour,minute,second]=accepted;
+ const acceptance=easternTime(`${year}-${month}-${day}`,`${hour}:${minute}:${second}`);
+ if(clock(acceptance)!==clock(row.published_at)||clock(document.retrieved_at)<clock(acceptance)||clock(document.retrieved_at)>clock(now)||clock(now)-clock(acceptance)<DAY)
+  throw new Error('Recovered SEC acceptance clock is invalid or still current');
+ return {accession,cik:String(Number(row.cik)),form,published_at:acceptance,publication_clock:'timestamp',
+  discovery_path:'sec_archive_catchup',sec_capture:true,recovery_bundle_sha256:bundle.sha256};
+}
 function datedArchiveURL(anchor,page){
  const date=anchor?.date,hour=anchor?.hour;
  if(typeof date!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(date)||typeof hour!=='string'||!/^([01]\d|2[0-3])$/.test(hour))throw new Error('Invalid publisher archive anchor');
@@ -22,7 +50,12 @@ export function openRecoveryBundle(file,{expectedSha256}={}){
  const bytes=readFileSync(file);if(bytes.length>2*1024*1024||!expectedSha256||digest(bytes)!==expectedSha256)throw new Error('Recovery manifest hash or size mismatch');
  const manifest=JSON.parse(bytes),root=realpathSync(dirname(file)),documents=new Map();
  if(manifest.schema!=='reverse_split_recovery_bundle.v1'||!Array.isArray(manifest.documents)||manifest.documents.length>2000)throw new Error('Unsupported recovery manifest');
- for(const row of manifest.documents){const url=sourceURL(row.url).href;if(documents.has(url)||!row.path||isAbsolute(row.path)||!/^([a-f0-9]{64})$/.test(row.sha256)||!Number.isInteger(row.bytes)||row.bytes<1||row.bytes>24*1024*1024)throw new Error('Invalid recovery document identity');clock(row.retrieved_at);documents.set(url,row);}
+ const capturedSec=new Set(secCaptureRows(manifest).map(secCaptureURL));
+ for(const row of manifest.documents){
+  const url=sourceURL(row.url).href,maximum=capturedSec.has(url)?MAX_CAPTURED_SEC_SUBMISSION_BYTES:24*1024*1024;
+  if(documents.has(url)||!row.path||isAbsolute(row.path)||!/^([a-f0-9]{64})$/.test(row.sha256)||!Number.isInteger(row.bytes)||row.bytes<1||row.bytes>maximum)throw new Error('Invalid recovery document identity');
+  clock(row.retrieved_at);documents.set(url,row);
+ }
  const read=url=>{
   const row=documents.get(url);if(!row)return null;
   const path=realpathSync(resolve(root,row.path)),rel=relative(root,path);if(rel.startsWith('..')||isAbsolute(rel))throw new Error('Recovery path escapes bundle');
@@ -63,6 +96,7 @@ export async function reconcileUnavailableFiling(env,bundle,{now=new Date().toIS
 export async function installRecoveryBundle(env,bundle,{now=new Date().toISOString()}={}){
  const marker='repair:public_capture:'+bundle.sha256;if(await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(marker).first())return {already_installed:true};
  env.assertCollectorLease?.();const input=bundle.manifest.publisher,plans=[],replays=[];clock(now);
+ const secFilings=secCaptureRows(bundle.manifest).map(row=>verifiedSecCapture(bundle,row,now));
  if(bundle.manifest.replays!==undefined){
   const rows=bundle.manifest.replays;
   if(!Array.isArray(rows)||rows.length>20||new Set(rows.map(row=>row.url)).size!==rows.length)throw new Error('Invalid reviewed replay list');
@@ -129,13 +163,25 @@ export async function installRecoveryBundle(env,bundle,{now=new Date().toISOStri
    await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind('publisher_recovery:'+plan.gap.id,JSON.stringify(state),now).run();
   }
  }
+ if(secFilings.length){
+  env.assertCollectorLease?.();
+  await addFilings(env,secFilings,9);
+  for(const filing of secFilings){
+   await env.DB.prepare(`UPDATE rs_jobs SET payload=json_set(payload,'$.recovery_bundle_sha256',?,'$.sec_capture',json('true')),
+    state='pending',attempts=0,available_at=0,error=NULL,updated_at=?
+    WHERE id=? AND kind='filing' AND state IN ('pending','failed')
+     AND json_extract(payload,'$.url')=? AND coalesce(json_extract(payload,'$.recovery_bundle_sha256'),'')<>?`)
+    .bind(bundle.sha256,now,'filing:'+filing.accession,secCaptureURL(filing),bundle.sha256).run();
+  }
+ }
  const reconciliation=await reconcileUnavailableFiling(env,bundle,{now});
  for(const {kind,doc,payload} of replays){
   const id='reviewed-split-replay:'+bundle.sha256+':'+digest(doc.url);
   await enqueue(env,kind,{...payload,recovery_bundle_sha256:bundle.sha256},9,id);
  }
- const proof={schema:'reverse_split_recovery_capture_install.v1',installed_at:now,manifest:bundle.manifest,manifest_sha256:bundle.sha256,gaps_still_require_archived_body_jobs:plans.map(p=>p.gap.id),reviewed_replay_count:replays.length,...reconciliation},bytes=encoded(proof);await env.EVIDENCE.put('review/repairs/'+digest(bytes)+'.json',bytes,{httpMetadata:{contentType:'application/json'}});
- env.assertCollectorLease?.();await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(marker,JSON.stringify({at:now,gaps:plans.length,replays:replays.length,...reconciliation}),now).run();return {installed:true,gaps:plans.length,replays:replays.length,...reconciliation};
+ const proof={schema:'reverse_split_recovery_capture_install.v1',installed_at:now,manifest:bundle.manifest,manifest_sha256:bundle.sha256,gaps_still_require_archived_body_jobs:plans.map(p=>p.gap.id),sec_accessions:secFilings.map(filing=>filing.accession),reviewed_replay_count:replays.length,...reconciliation},bytes=encoded(proof);await env.EVIDENCE.put('review/repairs/'+digest(bytes)+'.json',bytes,{httpMetadata:{contentType:'application/json'}});
+ const result={gaps:plans.length,replays:replays.length,sec_filings:secFilings.length,...reconciliation};
+ env.assertCollectorLease?.();await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(marker,JSON.stringify({at:now,...result}),now).run();return {installed:true,...result};
 }
 
 // The operator can deliver a completed immutable capture without another service

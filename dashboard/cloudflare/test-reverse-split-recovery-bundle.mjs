@@ -49,6 +49,39 @@ test('a dated PR Newswire capture must preserve the exact day, hour, and page UR
  await assert.rejects(installRecoveryBundle(wrongDay.env,wrongDay.bundle,{now:at}),/outside the dated archive day/);
  assert.equal(wrongDay.objects.size,0);
 });
+test('an original SEC capture fills a missing accession through the writer and filing consumer',async t=>{
+ const {db,env,dir}=setup(t);
+ const accession='0001493152-26-055644',cik='2015691',form='6-K',published_at='2026-11-18T13:15:20.000Z';
+ const url=`https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll('-','')}/${accession}.txt`;
+ const original=Buffer.from(`<SEC-DOCUMENT>
+<SEC-HEADER>
+<ACCEPTANCE-DATETIME>20261118081520
+ACCESSION NUMBER: ${accession}
+CONFORMED SUBMISSION TYPE: ${form}
+ CENTRAL INDEX KEY: ${cik}
+</SEC-HEADER>
+<DOCUMENT><TYPE>6-K<TEXT>Ordinary update to the issuer's address.</TEXT></DOCUMENT>`);
+ writeFileSync(join(dir,'submission.txt'),original);
+ const manifest={schema:'reverse_split_recovery_bundle.v1',
+  documents:[{url,path:'submission.txt',bytes:original.length,sha256:hash(original),content_type:'text/plain',retrieved_at:at}],
+  sec_filings:[{accession,cik,form,published_at}]};
+ const bytes=JSON.stringify(manifest),file=join(dir,'sec.json');writeFileSync(file,bytes);
+ const bundle=openRecoveryBundle(file,{expectedSha256:hash(bytes)});
+ const mismatched={...bundle,manifest:{...manifest,sec_filings:[{accession,cik,form,published_at:'2026-11-18T13:15:23Z'}]}};
+ await assert.rejects(installRecoveryBundle(env,mismatched,{now:at}),/acceptance clock/);
+ assert.equal(db.prepare('SELECT count(*) n FROM rs_filings').get().n,0);
+ assert.equal((await installRecoveryBundle(env,bundle,{now:at})).sec_filings,1);
+ const queued=JSON.parse(db.prepare('SELECT payload FROM rs_jobs WHERE id=?').get('filing:'+accession).payload);
+ assert.equal(queued.recovery_bundle_sha256,bundle.sha256);
+ assert.equal(queued.published_at,published_at);
+ assert.ok(Date.parse(queued.first_seen_at)>Date.parse(published_at));
+ env.recoveryBundle=bundle;env.recoveryDocument=bundle.fetchDocument;
+ assert.equal((await drainRecoveryBodies(env)).jobs,1);
+ assert.equal(db.prepare('SELECT state FROM rs_filings WHERE accession=?').get(accession).state,'complete');
+ assert.equal(db.prepare('SELECT sha256 FROM rs_documents WHERE url=?').get(url).sha256,hash(original));
+ assert.equal(db.prepare('SELECT count(*) n FROM rs_events').get().n,0);
+ assert.equal((await installRecoveryBundle(env,bundle,{now:at})).already_installed,true);
+});
 test('ordinary source checks always fetch current bytes; captured bytes require a matching repair job context',async t=>{
  const previous=globalThis.fetch;t.after(()=>globalThis.fetch=previous);let calls=0;globalThis.fetch=async()=>{calls++;return new Response('live bytes');};const env={recoveryBundle:{sha256:'a'.repeat(64)},recoveryDocument:async()=>({bytes:Buffer.from('capture')})};
  assert.equal(new TextDecoder().decode((await limitedFetch(env,article)).bytes),'live bytes');assert.equal(new TextDecoder().decode((await limitedFetch({...env,recoveryCapture:'a'.repeat(64)},article)).bytes),'capture');assert.equal(new TextDecoder().decode((await limitedFetch({...env,recoveryCapture:'b'.repeat(64)},article)).bytes),'live bytes');assert.equal(calls,2);

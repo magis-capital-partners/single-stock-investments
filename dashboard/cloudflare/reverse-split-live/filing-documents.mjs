@@ -1,6 +1,7 @@
 // Bounded primary-report fallback; never download the images in an oversized SGML bundle.
 import {plain,decode} from './core.mjs';
 const MAX=24*1024*1024;
+export const MAX_CAPTURED_SEC_SUBMISSION_BYTES=64*1024*1024;
 export function filingIndexDocuments(html,p){
   if(!/^\d{1,10}$/.test(p.cik||'')||!/^\d{10}-\d{2}-\d{6}$/.test(p.accession||''))throw new Error('Filing identity is invalid');
   const accession=p.accession.replaceAll('-',''),prefix=`/Archives/edgar/data/${Number(p.cik)}/${accession}/`,base='https://www.sec.gov'+prefix+p.accession+'-index.html',documents=[];
