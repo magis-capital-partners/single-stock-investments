@@ -8,7 +8,7 @@
 //
 // Deploy (manual, like market-risk-ingest-worker.js):
 //   wrangler deploy dashboard/cloudflare/quotes-ingest-worker.js \
-//     --name magis-quotes-ingest --triggers "*/5 13-21 * * 1-5"
+//     --name magis-quotes-ingest --triggers "*/5 13-21 * * mon-fri"
 // Secrets / vars: DASHBOARD_URL (Pages origin), QUOTES_INGEST_TOKEN,
 // QUOTES_SYMBOLS (optional, comma list; default SPY,QQQ).
 

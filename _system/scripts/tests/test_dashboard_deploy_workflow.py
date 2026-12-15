@@ -44,6 +44,13 @@ def load(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def test_public_quotes_cover_monday_through_friday_on_cloudflare():
+    # Workers starts its numeric week on Sunday. Use names to include Friday.
+    steps = load(ACTION)["runs"]["steps"]
+    worker = next(s["run"] for s in steps if "market-risk-ingest-worker.js" in s.get("run", ""))
+    assert 'triggers: {crons: ["*/5 13-21 * * mon-fri"]}' in worker
+
+
 def test_deployment_materializes_only_the_pinned_checkpoint():
     steps = load(ACTION)["runs"]["steps"]
     checkout = next(
