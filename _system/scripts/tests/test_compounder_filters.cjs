@@ -141,7 +141,8 @@ test('the published comparison follows the roster, screens expired drafts and fl
   s.part=1;s.sha256='a'.repeat(64);
   const index={schema:'compounder-index/1',studies:[s]};
   const companies=[{ticker:'TEST',review:{quarter:{period:'2026-12-31',status:'observed'}}},
-    {ticker:'NEW',review:{next_check:'Margins <script>'}}];
+    {ticker:'NEW',review:{next_check:'Margins <script>',plan:{question:'<script>renewals?',
+      method:'Check retention',joint_stress:'Higher churn <svg>',as_of:'2026-12-13'}}}];
   const show=(now='2027-02-01')=>ui.publication(index,companies,now);
   const current=show();
   assert.equal(current.live.length,1);
@@ -149,6 +150,10 @@ test('the published comparison follows the roster, screens expired drafts and fl
   assert.match(current.html,/New results/);
   assert.match(current.html,/No study/);
   assert.match(current.html,/Margins &lt;script&gt;/);
+  assert.match(current.html,/Check retention/);
+  assert.match(current.html,/Higher churn &lt;svg&gt;/);
+  assert.match(current.html,/compounders\/NEW\?section=valuation/);
+  assert.doesNotMatch(current.html,/<svg>|<script>/);
   assert.match(current.html,/TEST · Alternative/);
   assert.equal(ui.publication(index,companies.slice(1),'2027-02-01').live.length,0);
   const late=show('2027-12-14');

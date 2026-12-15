@@ -34,8 +34,12 @@ def test_comparison_stays_in_artifact_and_does_not_invent_issuer_history(tmp_pat
     assert total['n'] == sum(r['cash']['n'] for r in rows.values() if r.get('cash'))
     assert 0 < total['fixed_hits'] < total['joint_hits'] <= total['n']
     assert total['screen_width'] < total['joint_width']
-    for row in rows.values():
-        assert set(row) <= {'screen_status', 'screen_as_of', 'route', 'next_check', 'cash', 'quarter'}
+    briefs = json.loads((ROOT / '_system/config/compounder_research.json').read_bytes())
+    for ticker, row in rows.items():
+        assert set(row) <= {'screen_status', 'screen_as_of', 'route', 'next_check', 'cash', 'quarter', 'plan'}
+        if ticker in briefs['companies']:
+            assert row['plan'] == {'as_of': briefs['as_of'], **{
+                k: briefs['companies'][ticker][k] for k in ('family', 'question', 'method', 'joint_stress')}}
         if row.get('quarter'):
             assert set(row['quarter']) == {'status', 'as_of', 'period'}
     assert 'forward_irr_pct' not in dest.read_text(encoding='utf-8')

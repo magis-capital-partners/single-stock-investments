@@ -221,6 +221,17 @@
     });
     if (book) draw();
   }
+  function modelPlan(company) {
+    const review=company.review, p=review?.plan;
+    if (!p) return '';
+    return `<section class="cs-plan"><h3>${esc(company.ticker)} · ${esc(p.question)}</h3>
+      <p>${esc(p.method)}</p>
+      <p><strong>Joint downside</strong> · ${esc(p.joint_stress)}</p>
+      <p><strong>Next check</strong> · ${esc(review.next_check)}</p>
+      <p class="desk-caption">Research brief · ${esc(p.as_of)} ·
+        ${review.screen_status==='available'?'Screen available':'Screen unavailable'} as of ${esc(review.screen_as_of)} ·
+        <a href="#/research/compounders/${encodeURIComponent(company.ticker)}?section=valuation">View forecast status</a></p></section>`;
+  }
   function publication(index, companies, now=today()) {
     if (index.schema!=='compounder-index/1' || !Array.isArray(index.studies)) throw Error('Invalid index');
     const entries=new Map(), parts=new Set(), live=[];
@@ -240,12 +251,16 @@
       return [c.ticker,status,row?.as_of || '—',row?.review_due || '—',
         reported?'New results · check assumptions':c.review?.next_check || 'Check latest filing'];
     });
+    const plans=companies.filter(c=>c.review?.plan).sort((a,b)=>a.ticker.localeCompare(b.ticker));
+    const planSelector=plans.length?`<div class="cs-controls"><label>Modeling plan<select data-plan-select>
+      ${plans.map((c,i)=>`<option value="${i}">${esc(c.ticker)} · ${esc(c.name)}</option>`).join('')}
+      </select></label></div><div data-plan-content>${modelPlan(plans[0])}</div>`:'';
     const dates=[...new Set(live.map(s=>s.as_of))];
     const count=live.length+' of '+companies.length+' companies with published drafts';
     const html=`<p><strong>${esc(count)}</strong>${dates.length===1?' · As of '+esc(dates[0]):''}</p>
-      ${fold('Coverage and next checks',table('Study coverage',['Company','Study','Price date','Review by','Next check'],coverage))}
+      ${fold('Coverage and modeling plans',planSelector+table('Study coverage',['Company','Study','Price date','Review by','Next check'],coverage))}
       ${comparison(live)}`;
-    return {live,html};
+    return {live,html,plans};
   }
   async function mountPublished(host,companies,load) {
     host.classList.add('cs-study');
@@ -264,12 +279,16 @@
         list.textContent='Published studies are available on the signed-in owner dashboard.';
         return;
       }
-      const {live,html}=publication(index,companies);
+      const {live,html,plans}=publication(index,companies);
       list.innerHTML=html;
+      const plan=list.querySelector('[data-plan-select]');
+      if (plan) plan.onchange=()=>{
+        list.querySelector('[data-plan-content]').innerHTML=modelPlan(plans[Number(plan.value)]);
+      };
       if (!live.length) return;
       list.insertAdjacentHTML('beforeend',`<div class="cs-controls"><label>Company<select data-study-issuer>
         ${live.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join('')}</select></label></div>`);
-      const select=list.querySelector('select');
+      const select=list.querySelector('[data-study-issuer]');
       async function choose() {
         const ticket=++version, row=live[Number(select.value)];
         detail.textContent='Loading scenarios…';
