@@ -3,6 +3,13 @@ import {plain} from './core.mjs';
 import {publisherInventory} from './publisher-inventory.mjs';
 import {putDocument} from './document-archive.mjs';
 export const PUBLISHER_RECOVERY_JOB='publisher-recovery:v4';
+const ARCHIVE_DENIAL_DELAY_MS = 60 * 60_000;
+
+function archiveRetryAt(error, at) {
+ const retryAfter = error.retryAfter?.trim();
+ const requested = /^\d+$/.test(retryAfter || '') ? at + Number(retryAfter) * 1000 : Date.parse(retryAfter);
+ return Math.max(at + ARCHIVE_DENIAL_DELAY_MS, Number.isFinite(requested) ? Math.min(requested, 8.64e15) : 0);
+}
 export async function schedulePublisherRecovery(env,enqueue,at=Date.now()){
  if(!await env.DB.prepare("SELECT id FROM rs_source_gaps WHERE resolved_at IS NULL AND source_id NOT LIKE 'sec-%' LIMIT 1").first())return false;
  const job=await env.DB.prepare('SELECT state FROM rs_jobs WHERE id=?').bind(PUBLISHER_RECOVERY_JOB).first();
@@ -31,7 +38,7 @@ export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=n
  const gaps=(await env.DB.prepare(`SELECT g.* FROM rs_source_gaps g LEFT JOIN rs_state s ON s.key='publisher_recovery:'||g.id
   WHERE g.resolved_at IS NULL AND g.source_id NOT LIKE 'sec-%'
   ORDER BY coalesce(json_extract(s.value,'$.inventory_complete'),0) DESC,g.start_at DESC`).all()).results;
- const pages=new Map();
+ const pages=new Map(),archivePauses=new Map(),at=Date.parse(now);
  for(const gap of gaps){
   const key='publisher_recovery:'+gap.id,old=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first(),previous=old?JSON.parse(old.value):null,state=previous?.version==='public_inventory.v2'?previous:{version:'public_inventory.v2',page:1,attempts:0,pages:[],items:[],previous_recovery:previous};
   const persist=()=>env.DB.prepare(`INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE
@@ -69,6 +76,12 @@ export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=n
   }
   if(state.page>120){state.status='bounded_archive_exhausted';state.coverage_complete=false;state.observed_at=now;await persist();continue;}
   const url=publisherArchiveURL(gap.source_id,state.page,gap.start_at.slice(0,10));if(!url)continue;
+  const pauseKey = 'publisher_archive_pause:' + gap.source_id;
+  if (!archivePauses.has(pauseKey)) {
+   const saved = await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(pauseKey).first();
+   archivePauses.set(pauseKey, Number(saved?.value) || 0);
+  }
+  if (archivePauses.get(pauseKey) > at) continue;
   try{if(!pages.has(url))pages.set(url,fetchDocument(url,{maximum:5*1024*1024}));
    const doc=await pages.get(url),raw=new TextDecoder().decode(doc.bytes),sha256=await hash(doc.bytes),object_key='documents/'+sha256;
    const repeated=state.pages.some(p=>p.sha256===sha256);
@@ -82,7 +95,19 @@ export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=n
    }
    state.pages.push({page:state.page,url,sha256,object_key,newest:items[0].published_at,oldest:items.at(-1).published_at,count:items.length,observed_at:now});
    Object.assign(state,{page:state.page+1,attempts:0,status:'inventory_discovery',source_url:url,source_sha256:sha256,object_key,discovered:state.items.length,next_attempt:new Date(Date.parse(now)+1000).toISOString(),inventory_complete:state.upper_bound_observed&&Date.parse(items.at(-1).published_at)<Date.parse(gap.start_at)-60000,coverage_complete:false,error:null});
-  }catch(error){state.attempts++;Object.assign(state,{status:'archive_unavailable',error:error.message,next_attempt:new Date(Date.parse(now)+Math.min(3600000,30000*2**Math.min(state.attempts,6))).toISOString(),coverage_complete:false});}
+  }catch(error){
+   state.attempts++;
+   let retryAt = at + Math.min(3600000, 30000 * 2 ** Math.min(state.attempts, 6));
+   if ([403,429].includes(error.status)) {
+    retryAt = archiveRetryAt(error, at);
+    await env.DB.prepare(`INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE
+     SET value=excluded.value,updated_at=excluded.updated_at
+     WHERE CAST(rs_state.value AS INTEGER)<CAST(excluded.value AS INTEGER)`)
+     .bind(pauseKey,String(retryAt),now).run();
+    archivePauses.set(pauseKey, retryAt);
+   }
+   Object.assign(state,{status:'archive_unavailable',error:error.message,next_attempt:new Date(retryAt).toISOString(),coverage_complete:false});
+  }
   state.observed_at=now;await persist();
   if(env.deadline&&Date.now()+3000>=env.deadline)break;
  }

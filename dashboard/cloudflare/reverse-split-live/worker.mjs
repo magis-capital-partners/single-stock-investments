@@ -100,7 +100,14 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
     throw error;
   }
   if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1,timeoutMs});}
-  if(!response.ok){await response.body?.cancel();if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}if(sec&&[403,429].includes(response.status))await secDenial(env,url,response);throw new Error(`Source returned HTTP ${response.status}`);}
+  if(!response.ok){
+    await response.body?.cancel();
+    if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}
+    if(sec&&[403,429].includes(response.status))await secDenial(env,url,response);
+    throw Object.assign(new Error(`Source returned HTTP ${response.status}`),{
+      status:response.status,retryAfter:response.headers.get('retry-after'),
+    });
+  }
   return {bytes,content_type:response.headers.get('content-type')||'',url:url.href};
 }
 async function archive(env,doc){

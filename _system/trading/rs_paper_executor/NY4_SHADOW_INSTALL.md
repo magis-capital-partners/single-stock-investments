@@ -58,10 +58,15 @@ Box R's Slack relay waits for two minutes of degraded source observations
 before alerting. Each source alerts again after three minutes of observed
 recovery followed by a new issue. A stale overall feed is reported immediately
 and provides no evidence of source recovery. A feed recovery does not send a
-new armed notice. Check each source's last
-successful read in SSI. A reachable publisher can still have an unresolved
-gap in earlier announcements. Leave the gap open until the original release
-inventory and documents establish coverage.
+new armed notice. Check each source's last successful read in SSI.
+
+The relay reports an open archive coverage issue once across trading sessions
+until coverage recovers. Live source failures still alert separately. An
+archive request denied with HTTP 403 or 429 pauses archive requests for that
+publisher for at least one hour and honors a longer Retry-After. Live feeds,
+other publishers and verification of already discovered articles continue.
+Leave the gap open until the original release inventory and documents establish
+coverage.
 
 An urgent candidate review requires a mapped ticker, a future effective date,
 verified split terms and prior split history, and a passing financial screen.

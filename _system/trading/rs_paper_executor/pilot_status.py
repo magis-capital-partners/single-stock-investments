@@ -224,17 +224,21 @@ def source_lag(operations, now):
     for name, row, budget in sources:
         if not name:
             continue
+        kind = "source_health"
+        coverage_gap = bool(row.get("coverage_gap"))
         if row.get("status") in ("degraded", "error", "unavailable", "backoff"):
             reason = "Latest source check failed"
             if row.get("error") in ("Source request timed out", "Feed archive timed out", "Empty or unreadable priority feed"):
                 reason += " (" + row["error"] + ")"
         elif not current(row.get("last_success"), now, budget):
             reason = "Source check overdue"
-        elif row.get("coverage_gap"):
+        elif coverage_gap:
+            kind = "archive_coverage"
             reason = "Source reachable; earlier announcement coverage is incomplete"
         else:
             continue
-        lag.append({"source": name, "last_success": row.get("last_success"), "reason": reason})
+        lag.append({"source": name, "last_success": row.get("last_success"), "reason": reason,
+                    "kind": kind, "coverage_gap": coverage_gap})
     return lag
 
 
