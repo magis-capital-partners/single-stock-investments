@@ -1,0 +1,583 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br><div class="information" style="text-align:center; font-weight:bold;">
+									(Amendment No. <span style="color:blue;">49</span>)
+								</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">KINGSWAY FINANCIAL SERVICES INC</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Common Shares, no par value</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">496904202</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Mr. Joseph Stilwell<br>200 Calle del Santo Cristo,
+								Segundo Piso<br>San Juan,
+								PR,
+								00901<br>787-985-2193</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">12/17/2025</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">496904202</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Stilwell Activist Fund, L.P.</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (a)
+						<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">WC, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">3,703,073.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">12.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">PN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Shares of Common Stock reported include (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock (as defined below) that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock (as defined below) that are immediately convertible.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">496904202</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Stilwell Activist Investments, L.P.</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (a)
+						<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">WC, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">3,703,073.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">12.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">PN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Shares of Common Stock reported include (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">496904202</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">STILWELL ASSOCIATES L P</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (a)
+						<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">WC, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">3,703,073.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">12.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">PN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Shares of Common Stock reported include (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">496904202</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Stilwell Value Partners VII, L.P.</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (a)
+						<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">WC, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">3,703,073.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">12.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">PN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Shares of Common Stock reported include (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">496904202</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Stilwell Value LLC</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (a)
+						<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-checked.jpg" alt="Checkbox checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">3,703,073.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">12.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">OO</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Shares of Common Stock reported include (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">496904202</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">STILWELL JOSEPH</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (a)
+						<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">PF, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				UNITED STATES
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">3,703,073.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">3,703,073.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">12.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">IN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Shares of Common Stock reported include (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Common Shares, no par value</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">KINGSWAY FINANCIAL SERVICES INC</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">10 S. RIVERSIDE PLAZA, SUITE 1520, CHICAGO, 
+				ILLINOIS
+			, 60606.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">This is the forty-ninth amendment (this "Forty-Ninth Amendment") to the original Schedule 13D, which was filed on November 7, 2008 (the "Original Schedule 13D"), and amended on November 14, 2008 (the "First Amendment"), on November 17, 2008 (the "Second Amendment"), on November 24, 2008 (the "Third Amendment"), on December 29, 2008 (the "Fourth Amendment"), on January 12, 2009 (the "Fifth Amendment"), on February 2, 2009 (the "Sixth Amendment"), on February 17, 2009 (the "Seventh Amendment"), on February 18, 2009 (the "Eighth Amendment"), on April 9, 2009 (the "Ninth Amendment"), on April 28, 2009 (the "Tenth Amendment"), on August 4, 2009 (the "Eleventh Amendment"), on November 16, 2009 (the "Twelfth Amendment"), on April 8, 2010 (the "Thirteenth Amendment"), on April 20, 2010 (the "Fourteenth Amendment"), on June 7, 2010 (the "Fifteenth Amendment"), on June 29, 2010 (the "Sixteenth Amendment"), on September 24, 2012 (the "Seventeenth Amendment"), on November 30, 2012 (the "Eighteenth Amendment"), on June 11, 2013 (the "Nineteenth Amendment"), on September 20, 2013 (the "Twentieth Amendment"), on December 27, 2013 (the "Twenty-First Amendment"), on February 12, 2014 (the "Twenty-Second Amendment"), on September 22, 2014 (the "Twenty-Third Amendment"), on September 30, 2016 (the "Twenty-Fourth Amendment"), on December 15, 2017 (the "Twenty-Fifth Amendment"), on May 24, 2018 (the "Twenty-Sixth Amendment"), on July 19, 2018 (the "Twenty-Seventh Amendment"), on January 3, 2019 (the "Twenty-Eighth Amendment"), on March 29, 2019 (the "Twenty-Ninth Amendment"), on July 17, 2020 (the "Thirtieth Amendment"), on September 9, 2020 (the "Thirty-First Amendment"), on September 21, 2020 (the "Thirty-Second Amendment"), on June 15, 2021 (the "Thirty-Third Amendment"), on November 29, 2021 (the "Thirty-Fourth Amendment"), on March 28, 2022 (the "Thirty-Fifth Amendment"), on June 22, 2022 (the "Thirty-Sixth Amendment"), on July 18, 2022 (the "Thirty-Seventh Amendment"), on January 4, 2023 (the "Thirty-Eighth Amendment"), on March 14, 2023 (the "Thirty-Ninth Amendment"), on May 11, 2023 (the "Fortieth Amendment"), on November 21, 2023 (the "Forty-First Amendment"), on December 20, 2024 (the "Forty-Second Amendment"), on February 14, 2025 (the "Forty-Third Amendment"), on March 27, 2025 (the "Forty-Fourth Amendment"), on April 2, 2025 (the "Forty-Fifth Amendment"), on May 12, 2025 (the "Forty-Sixth Amendment"), on August 19, 2025 (the "Forty-Seventh Amendment"), and on December 15, 2025 (the "Forty-Eighth Amendment"). This Forty-Ninth Amendment is being filed jointly by Stilwell Activist Fund, L.P., a Delaware limited partnership ("Stilwell Activist Fund"); Stilwell Activist Investments, L.P., a Delaware limited partnership ("Stilwell Activist Investments"); Stilwell Associates, L.P., a Delaware limited partnership ("Stilwell Associates"); Stilwell Value Partners VII, L.P., a Delaware limited partnership ("Stilwell Value Partners VII"); Stilwell Value LLC, a Delaware limited liability company ("Stilwell Value LLC") and the general partner of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, and Stilwell Value Partners VII; and Joseph Stilwell, the managing member and owner of Stilwell Value LLC. All the filers of this statement are collectively referred to herein as the "Group." The amended joint filing agreement of the members of the Group was filed as Exhibit 31 to the Twenty-Eighth Amendment. Joseph Stilwell, a member of the Group, was appointed to the board of directors of the Issuer on April 23, 2009, and since that date he has continuously served as a director.
+
+This statement is filed by Joseph Stilwell with respect to the shares of Common Stock beneficially owned by Joseph Stilwell, including shares of Common Stock held in the names of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, and Stilwell Value Partners VII, in Joseph Stilwell's capacities as the managing member and owner of Stilwell Value LLC, which is the general partner of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, and Stilwell Value Partners VII.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The business address of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, Stilwell Value Partners VII, and Stilwell Value LLC is 111 Broadway, 12th Floor, New York, New York 10006. The business address of Joseph Stilwell is 200 Calle del Santo Cristo, Segundo Piso, San Juan, Puerto Rico 00901.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The principal employment of Joseph Stilwell is investment management. Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, and Stilwell Value Partners VII are private investment partnerships engaged in the purchase and sale of securities for their own accounts. Stilwell Value LLC serves as the general partner of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, Stilwell Value Partners VII, and a related partnership.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the past five years, no member of the Group has been convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the past five years, no member of the Group has been a party to a civil proceeding of a judicial or administrative body of competent jurisdiction and, as a result of such proceeding, was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, Federal or State securities laws or finding any violation with respect to such laws, except as indicated in Schedule B, attached hereto and incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Joseph Stilwell is a citizen of the United States.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">Since we last reported purchases and sales of Common Stock, Stilwell Associates has not expended any monies to acquire securities of the Issuer.
+
+Since we last reported purchases and sales of Common Stock, Stilwell Activist Fund has not expended any monies to acquire securities of the Issuer.
+
+Since we last reported purchases and sales of Common Stock, Stilwell Activist Investments has not expended any monies to acquire securities of the Issuer.
+
+Since we last reported purchases and sales of Common Stock, Stilwell Value Partners VII has not expended any monies to acquire securities of the Issuer.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">We are filing this Forty-Ninth Amendment to report that members of the Group have sold shares of Common Stock pursuant to the terms of the Option Agreements dated March 31, 2025, as amended each on December 17, 2025, by the Option Agreement Amendments. The Option Agreements and the Option Agreement Amendments are defined and further discussed in Item 6 of this Forty-Ninth Amendment. A copy of the form of an Option Agreement Amendment is attached as Exhibit 18 to this Forty-Ninth Amendment.
+
+Our purpose in acquiring shares of Common Stock of the Issuer was to profit from the appreciation in the market price of the shares of Common Stock through asserting shareholder rights. We have succeeded and intend to gradually reduce our position over time.
+
+Members of the Group may seek to make additional purchases or sales of shares of Common Stock. Except as described in this filing, no member of the Group has any plans or proposals which relate to, or could result in, any of the matters referred to in paragraphs (a) through (j), inclusive, of Item 4 of Schedule 13D. Members of the Group may, at any time and from time to time, review or reconsider their positions and formulate plans or proposals with respect thereto.
+
+Since 2000, members or affiliates of the Group have taken an 'activist position' in 78 other publicly-traded companies. In each instance, our purpose has been to profit from the appreciation in the market price of the shares we held by asserting shareholder rights. In addition, we believed that the values of the companies' assets were not adequately reflected in the market prices of their shares.
+
+Our actions with respect to such publicly-traded companies are described in Schedule A, attached hereto and incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The members of the Group beneficially own an aggregate of 3,703,073 shares of Common Stock, including (i) 105,263 shares of Common Stock issuable upon conversion of the Issuer's Class C Preferred Stock (the "Class C Preferred Stock") that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock (the "Class D Preferred Stock") that are immediately convertible. The percentages used in this filing are calculated based on 28,956,152 shares of Common Stock outstanding as of November 6, 2025, as reported in the Issuer's 10-Q filed with the Securities and Exchange Commission on November 6, 2025, plus the shares of Common Stock underlying the Class C Preferred Stock and Class D Preferred Stock that can be converted.
+
+Each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, Stilwell Value Partners VII, Stilwell Value LLC and Joseph Stilwell may be deemed to beneficially own 3,703,073 shares of Common Stock, including (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible, constituting approximately 12.7% of the shares of Common Stock outstanding.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, Stilwell Value Partners VII, Stilwell Value LLC and Joseph Stilwell may be deemed to share the power to vote and dispose of 3,703,073 shares of Common Stock, including (i) 105,263 shares of Common Stock issuable upon conversion of the Class C Preferred Stock that are immediately convertible and (ii) 52,631 shares of Common Stock issuable upon conversion of the Class D Preferred Stock that are immediately convertible, owned in the aggregate by Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, Stilwell Value Partners VII, and Joseph Stilwell.
+
+Because he is the managing member and owner of Stilwell Value LLC, which is the general partner of each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII, Joseph Stilwell has the power to direct the affairs of each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII, including the voting and disposition of shares of Common Stock held in the name of each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII. Therefore, Joseph Stilwell is deemed to share voting and disposition power with each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII with regard to those shares of Common Stock.
+
+Because he is the managing member and owner of Stilwell Value LLC, Joseph Stilwell has the power to direct the affairs of Stilwell Value LLC. Stilwell Value LLC is the general partner of each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII. Therefore, Stilwell Value LLC may be deemed to share with Joseph Stilwell voting and disposition power with regard to the shares of Common Stock held by each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Since the filing of the Forty-Eighth Amendment, each of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Value Partners VII, and Stilwell Associates sold the Issuer's securities as set forth in Schedule C, attached hereto and incorporated herein by reference. Since the filing of the Forty-Eighth Amendment, Joseph Stilwell has not purchased or sold any shares of Common Stock. Stilwell Value LLC has not purchased or sold any shares of Common Stock.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">No person other than Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates, Stilwell Value Partners VII, Stilwell Value LLC and Joseph Stilwell is known to have the right to receive, or the power to direct the receipt of dividends from, or proceeds from the sale of, the shares of Common Stock.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">As previously reported, on May 8, 2025, Stilwell Associates entered into the Class D Subscription Agreement for the purchase of shares of the Issuer's Class D Preferred Stock. The shares of the Class D Preferred Stock have a stated value of $25 per share and are convertible at any time into shares of Common Stock of the Issuer at a conversion basis equal to 2.63158 shares of Common Stock for each share of Class D Preferred Stock, which conversion basis may be subject to certain adjustments, per the terms of the Class D Subscription Agreement. All outstanding shares of Class D Preferred Stock shall be redeemed by the Issuer on May 7, 2032. For additional terms of the Class D Preferred Stock and the Class D Subscription Agreement, see the Class D Subscription Agreement and the Certificate of Designations of Class D Preferred Stock (Annex I to the Class D Subscription Agreement), filed as Exhibit 17 to the Forty-Sixth Amendment.
+
+As previously reported, on February 12, 2025, each of Stilwell Activist Fund and Stilwell Activist Investments entered into a Subscription Agreement with the Issuer (each, a "Subscription Agreement") for the purchase of shares of the Issuer's Class C Preferred Stock. The shares of the Class C Preferred Stock have a stated value of $25 per share and are convertible at any time into shares of Common Stock of the Issuer at a conversion basis equal to 2.63158 shares of Common Stock for each share of Class C Preferred Stock, which conversion basis may be subject to certain adjustments, per the terms of the Subscription Agreement. All outstanding shares of Class C Preferred Stock shall be redeemed by the Issuer on February 12, 2032. For additional terms of the Class C Preferred Stock and the Subscription Agreement, see the form of Subscription Agreement and the Certificate of Designations of Class C Preferred Stock (Annex I to the Subscription Agreement), filed as Exhibit 15 to the Forty-Third Amendment.
+
+As previously reported, on March 31, 2025, Stilwell Value LLC entered into three Option Agreements (collectively, the "Option Agreements") with certain counterparties (collectively, the "Buyers"), in substantially the form attached as Exhibit 16 to the Forty-Fifth Amendment, pursuant to which Stilwell Value LLC granted each of the Buyers an option (each an "Option") to purchase, respectively, (i) 815,000 shares of Common Stock, (ii) 660,000 shares of Common Stock and (iii) 275,000 shares of Common Stock, at an exercise price of $8.25 per share, in each case, pursuant to the terms and conditions set forth in each Buyer's respective Option Agreement. Pursuant to the Option Agreements, the term of each Option commenced on March 31, 2025, and terminates at 5:00 pm (EST) (the "Expiration Time") on December 29, 2025 (the "Expiration Date"), and each Option may be exercised solely with respect to all, but not less than all, of the shares of Common Stock underlying such Option, at the discretion of the respective Buyer on the Expiration Date and prior to the Expiration Time.
+
+On December 17, 2025, Stilwell Value LLC and the respective Buyers entered into an Option Agreement Amendment to each of the Option Agreements (collectively, the "Option Agreement Amendments"), in substantially the form attached as Exhibit 18 to this Forty-Ninth Amendment, pursuant to which (i) certain of these members of the Group, Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Value Partners VII, and Stilwell Associates (collectively with Stilwell Value LLC, the "Sellers"), were added to certain of the Option Agreements, and (ii) the Buyers, respectively, may exercise each Option solely with respect to all, but not less than all, of the shares of Common Stock underlying such Option, at the discretion of those Buyers, at any time prior to the Expiration Time on the Expiration Date.
+
+On December 17, 2025, the Buyers exercised their respective Options pursuant to the terms of each of the Option Agreements, as amended.
+
+The foregoing description of the Option Agreements and the Option Agreement Amendments does not purport to be complete and is qualified in its entirety by reference to the form of an Option Agreement filed as Exhibit 16 to the Forty-Fifth Amendment, and the form of an Option Agreement Amendment filed as Exhibit 18 to this Forty-Ninth Amendment, both of which are incorporated herein by reference.
+
+Other than the form of an Option Agreement Amendment filed as Exhibit 18 to this Forty-Ninth Amendment, the Class D Subscription Agreement filed as Exhibit 17 to the Forty-Sixth Amendment, the form of an Option Agreement filed as Exhibit 16 to the Forty-Fifth Amendment, the Subscription Agreement filed as Exhibit 15 to the Forty-Third Amendment, and the Amended Joint Filing Agreement filed as Exhibit 31 to the Twenty-Eighth Amendment, there are no contracts, arrangements, understandings or relationships among the persons named in Item 2 hereof and between such persons and any person with respect to any securities of the Issuer, including but not limited to transfer or voting of any of the securities, finders' fees, joint ventures, loan or option arrangements, puts or calls, guarantees of profits, divisions of profits or losses, or the giving or withholding of proxies, except for sharing of profits. Stilwell Value LLC, in its capacity as general partner of Stilwell Activist Fund, Stilwell Activist Investments, Stilwell Associates and Stilwell Value Partners VII, and Joseph Stilwell, in his capacities as the managing member and owner of Stilwell Value LLC, are entitled to an allocation of a portion of profits.
+
+See Item 1 above regarding disclosure of the relationships between members of the Group, which disclosure is incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">Schedule A - Stilwell Activist History
+
+Schedule B - Item 2(e)
+
+Schedule C - Transactions in Securities
+
+Exhibit 1 - Joint Filing Agreement, dated November 7, 2008, filed with the Original Schedule 13D
+
+Exhibit 2 - Amended Joint Filing Agreement, dated November 14, 2008, filed with the First Amendment
+
+Exhibit 3 - Amended Joint Filing Agreement, dated April 8, 2009, filed with the Ninth Amendment
+
+Exhibit 4 - Amended Joint Filing Agreement, dated April 28, 2009, filed with the Tenth Amendment
+
+Exhibit 5 - Amended Joint Filing Agreement, dated August 4, 2009, filed with the Eleventh Amendment
+
+Exhibit 6 - Amended Joint Filing Agreement, dated November 16, 2009, filed with the Twelfth Amendment
+
+Exhibit 7 - Amended Joint Filing Agreement, dated September 21, 2012, filed with the Seventeenth Amendment
+
+Exhibit 8 - Amended Joint Filing Agreement, dated June 11, 2013, filed with the Nineteenth Amendment
+
+Exhibit 9 - Amended Joint Filing Agreement, dated February 12, 2014
+
+Exhibit 10 - Amended Joint Filing Agreement, dated February 12, 2014, filed with the Twenty-Second Amendment
+
+Exhibit 11 - Amended Joint Filing Agreement, dated October 7, 2016, filed with the Twenty-Fourth Amendment
+
+Exhibit 12 - Amended Joint Filing Agreement, dated December 15, 2017, filed with the Twenty-Fifth Amendment
+
+Exhibit 13 - Amended Joint Filing Agreement, dated May 24, 2018, filed with the Twenty-Sixth Amendment
+
+Exhibit 14 - Amended Joint Filing Agreement, dated January 3, 2019, filed with the Twenty-Eighth Amendment
+
+Exhibit 15 - Form of Subscription Agreement, dated February 12, 2025, and Class C Certificate of Designations, filed with the Forty-Third Amendment
+
+Exhibit 16 - Form of Option Agreement, dated March 31, 2025, between Stilwell Value LLC and the respective Buyers, filed with the Forty-Fifth Amendment
+
+Exhibit 17 - Class D Subscription Agreement, dated May 8, 2025, and Certificate of Designations of Class D Preferred Stock, filed with the Forty-Sixth Amendment
+
+Exhibit 18 - Form of Option Agreement Amendment, dated December 17, 2025, between the respective Sellers and the respective Buyers</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Stilwell Activist Fund, L.P.</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Megan Parisi</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Megan Parisi, Member of Stilwell Value LLC, its General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Stilwell Activist Investments, L.P.</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Megan Parisi</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Megan Parisi, Member of Stilwell Value LLC, its General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">STILWELL ASSOCIATES L P</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Megan Parisi</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Megan Parisi, Member of Stilwell Value LLC, its General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Stilwell Value Partners VII, L.P.</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Megan Parisi</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Megan Parisi, Member of Stilwell Value LLC, its General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Stilwell Value LLC</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Megan Parisi</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Megan Parisi, Member</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">STILWELL JOSEPH</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Joseph Stilwell</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Joseph Stilwell*</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Megan Parisi</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Megan Parisi</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">*Megan Parisi, Attorney-in-Fact</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/19/2025</td></tr></table></td></tr></table></div></div>
+
+<script type="text/javascript"  src="/M-v0/yAld/u/-C/sYTP4QA/aEOYtXr6VfrrzJ/NncmY3J3Bw/ADdUZ/35aGi0"></script></body></html>

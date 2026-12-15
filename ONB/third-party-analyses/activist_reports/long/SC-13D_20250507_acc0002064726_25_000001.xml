@@ -1,0 +1,418 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">OLD NATIONAL BANCORP /IN/</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Common Stock, no par value</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">680033107</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Daniel C. Reardon<br>Otto Bremer Trust, 30 E 7th Street,
+								Suite 2900<br>St. Paul,
+								MN,
+								55101<br>(651) 227-8036</div><br><br><div class="information" style="text-align:center; font-weight:bold; color:blue;">C. Michelle Chen<br>Sullivan &amp; Cromwell LLP,
+								1700 New York Ave NW, Suite 700<br>Washington,
+								DC,
+								20006<br>(202) 956-7500</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">05/01/2025</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="25%" style="font-weight:bold;">CUSIP No.</td><td width="75%"><div style="font-size:.9em; color:#000000">680033107</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Otto Bremer Trust</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+					<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+						<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)
+					</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+					<br><br><div class="text">
+				MINNESOTA
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+								<br><br><div class="text">43,137,330.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+								<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+								<br><br><div class="text">43,137,330.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+								<br><br><div class="text">0.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+					<br><br><div class="text">43,137,330.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+					<br><br><div class="text">11.7 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+					<br><br><div class="text">OO</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">For Rows 7, 9, 11 and 13, see Item 5.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Common Stock, no par value</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">OLD NATIONAL BANCORP /IN/</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">ONE MAIN ST, EVANSVILLE, 
+				INDIANA
+			, 47708.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Otto Bremer Trust (the "Reporting Person")</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">30 E 7 Street, Suite 2900, St. Paul, Minnesota 55101</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is a private charitable trust established in 1944 by its founder Otto Bremer. The Reporting Person is governed by a trust instrument, dated May 22, 1944 (the "Trust Instrument"). The Reporting Person works to combine finance and philanthropy in service of the community. The Reporting Person has no named beneficiaries but the Trust Instrument expressly identifies examples of specific charities and charitable purposes which Otto Bremer desired to fund, including relieving poverty, promoting citizenship, supporting education, advancing religion, and promoting public health, in each case for beneficiaries that are persons, institutions, corporations and municipalities, states or sub-divisions who are residents of or have their situs in the States of Minnesota, Wisconsin, North Dakota or Montana.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person has not, during the last five years, been convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person has not, during the last five years, been a party to a civil proceeding of a judicial or administrative body of competent jurisdiction and as a result of such proceeding was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is governed by the Trust Instrument, which is construed and enforced under the laws of the State of Minnesota.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 5 and 6 of this Statement is hereby incorporated by reference into this Item 3.
+
+On May 1, 2025, pursuant to the Agreement and Plan of Merger, dated November 25, 2024 (the "Merger Agreement"), by and among the Issuer, Bremer Financial Corporation, a Minnesota corporation ("Bremer"), and ONB Merger Sub, Inc., an Indiana corporation and a wholly-owned subsidiary of the Issuer ("Merger Sub"), Merger Sub merged with and into Bremer (the "First Step Merger"), with Bremer surviving the First Step Merger as a wholly owned subsidiary of the Issuer, and immediately following the First Step Merger, and as part of a single, integrated transaction, Bremer merged with and into the Issuer (the "Second Step Merger"), with the Issuer as the surviving entity (the "Second Step Merger" and, together with the First Step Merger, the "Mergers").
+
+In connection with the completion of the First Step Merger, the Reporting Person received, in exchange for its 240,000 shares of the Class A common stock of Bremer and its 10,075,000 shares of the Class B common stock of Bremer, 43,137,330 shares of the Common Stock.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 3 and 6 of this Statement is hereby incorporated by reference into this Item 4.
+
+The Reporting Person acquired the securities reported herein for investment purposes and intends to review its investment in the Issuer on a continuing basis. Any actions the Reporting Person might undertake may be made at any time and from time to time without prior notice and will be dependent upon the Reporting Person's review of numerous factors, including, but not limited to: an ongoing evaluation of the Issuer's business, financial condition, operations and prospects; price levels of the Issuer's securities; various laws and regulations applicable to the Issuer and its affiliates or the Reporting Person; terms of the Investor Agreement (defined in Item 6 below); general market, industry and economic conditions; the relative attractiveness of alternative business and investment opportunities; and other future developments.
+
+Subject to the terms of the Investor Agreement, including the transfer and other restrictions therein, applicable bank regulatory limitations and securities laws, and other considerations, the Reporting Person may, at any time and from time to time, take actions with respect to its investment in the Issuer as it deems appropriate, including changing its current intentions, with respect to any or all matters required to be disclosed in this Statement. Without limiting the foregoing, subject to the Investor Agreement, the Reporting Person may, at any time and from time to time, acquire additional shares of the Common Stock in the open market or otherwise, dispose of any or all of the shares of its Common Stock in the open market or otherwise, or engage in any hedging or similar transactions with respect to the Common Stock, or may continue to hold the shares of the Common Stock. In addition, to the extent permitted under the Investor Agreement and applicable laws, the Reporting Person may propose or take one or more of the actions described in subsections (a) through (j) of Item 4 of Schedule 13D and may discuss such actions with management of the Issuer, the board of directors of the Issuer (the "Issuer Board"), other shareholders of the Issuer and other relevant parties.
+
+As further described in Item 6 below, pursuant to the Investor Agreement, Daniel C. Reardon, a Co-CEO and Trustee of the Reporting Person, was appointed to the Issuer Board effective as of May 1, 2025 (such person, the "Director Designee") and will serve in accordance with the corporate governance guidelines and standards applicable to all directors of the Issuer. Subject to the terms of the Investor Agreement, including those relating to regulatory matters, the Director Designee may influence the corporate activities of the Issuer, including activities that may relate to transactions or other matters described in clauses (a) through (j) of Item 4 of Schedule 13D, and therefore, the Reporting Person may indirectly have such influence through the Director Designee that it has designated.
+
+Other than as described in this Item 4, the Reporting Person does not have any current plans or proposals that relate to or that would result in any of the transactions or other matters specified in clauses (a) through (j) of Item 4 of Schedule 13D; provided that, depending on the factors discussed herein, the Reporting Person may change its purpose or formulate different plans or proposals with respect thereto at any time.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 2, 3 and 6 of this Statement and the cover page of this Statement is hereby incorporated by reference into this Item 5.
+
+As of the date of this Statement, the Reporting Person beneficially owns 43,137,330 shares of the Common Stock, constituting approximately 11.66% of the outstanding shares of the Common Stock. This percentage is based on 369,929,347.83 shares of the Common Stock outstanding as of May 1, 2025 after giving effect to the consummation of the Mergers.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is the beneficial owner, and has the sole power to vote and direct the disposition, of 43,137,330 shares of the Common Stock. The Reporting Person does not have any rights to purchase additional shares of the Common Stock.
+
+The Trust has three Co-CEOs and trustees (the "Trustees"). Any action by the Reporting Person with respect to its shares of Common Stock may be taken only by majority vote of the Trustees and, therefore, no Trustee individually has voting or dispositive power with respect to the shares.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Except as otherwise described in this Statement, the Reporting Person has not effected any transactions in any shares of the Common Stock during the past 60 days.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">To the best knowledge of the Reporting Person, no one other than the Reporting Person has the right to receive or the power to direct the receipt of dividends from, or the proceeds from the sale of, the securities of the Issuer reported as beneficially owned by the Reporting Person herein.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 3, 4 and 5 is hereby incorporated by reference into this Item 6.
+
+In connection with the Merger Agreement, on November 25, 2024, the Issuer and the Trustees entered into an investor agreement (the "Investor Agreement"), which became effective as of the effective time of the First Step Merger (the "Effective Time").
+
+Certain Restrictions on Transfer of Shares. Under the Investor Agreement, subject to certain exceptions, the Trustees agreed not to transfer any shares of the Common Stock acquired in the First Step Merger during the 180-day period beginning at the Effective Time (the "Initial Lock-Up Period"). Thereafter, subject to certain customary exceptions, for an additional 180-day period (the "Extended Lock-Up Period" and together with the Initial Lock-Up Period, the "Lock-Up Period"), the Trustees may not transfer any shares of the Common Stock acquired in the First Step Merger in an amount in excess of 12.5% of the total number of shares of such Common Stock acquired in the First Step Merger in each of the consecutive 90-day periods. During the Lock-Up Period, the Trustees may request that the Issuer purchase the Common Stock held by the Trust on mutually agreed terms, but the Issuer will have no obligation to purchase the Trust's shares of the Common Stock. In addition, until such time as the Reporting Person beneficially owns less than 1% of the outstanding shares of the Common Stock and, subject to certain exceptions, (i) if the Issuer determines to repurchase shares of the Common Stock either on the open market or in privately negotiated transactions or through accelerated share repurchase programs, the Issuer will first offer to repurchase such shares of the Common Stock from the Trustees, and (ii) following the Lock-Up Period, if the Trustees determine to sell any shares of the Common Stock either on the open market or in privately negotiated transactions, the Trustees will first offer to sell such shares of the Common Stock to the Issuer. In each case of (i) and (ii), the party that receives any offer must respond to the offer as promptly as reasonably practicable but will have no obligation to accept the offer.
+
+Director Appointment. The Investor Agreement provides that, effective as of the Effective Time, the Issuer Board will be increased by one director and one of the Trustees serving as a trustee of the Trust immediately prior to the Effective Time (such person to be determined by the Trustees in their sole discretion) will be appointed to the Issuer Board and will serve in accordance with the corporate governance guidelines and standards applicable to all directors of the Issuer. Pursuant to the Investor Agreement, Daniel C. Reardon, a Co-CEO and Trustee of the Reporting Person, was appointed to the Issuer Board effective as of May 1, 2025 and will serve in accordance with the corporate governance guidelines and standards applicable to all directors of the Issuer.
+
+Registration Rights. The Investor Agreement provides that the Trustees are entitled to certain customary demand registration, shelf takedown and piggyback registration rights with respect to their shares of the Common Stock acquired in the First Step Merger that are Registrable Securities (as defined in the Investor Agreement), subject to customary limitations. The registration rights provisions will terminate when the Trustees, in the aggregate, own less than 10% of the outstanding shares of the Common Stock.
+
+Regulatory Matters. The Investor Agreement provides that the Issuer and the Trustees shall, and shall cause each of its and their affiliates to, cooperate with each other and use reasonable best efforts to seek to ensure that no effect, event or circumstance occurs resulting in (i) the Trustees or any of their affiliates (a) directly or indirectly having "control" of the Issuer or Old National Bank for
+purposes of the Bank Holding Company Act of 1956, as amended, and the regulations and guidance thereunder (the "BHC Act"), (b) becoming subject to any filing or notice requirements under the BHC Act or the Change in Bank Control Act of 1978, as amended, and the regulations and guidance thereunder, as a result of their ownership of securities of the Issuer or Old National Bank, (c) becoming subject to any requirement to serve as a source of financial strength to the Issuer or Old National Bank, or (ii) the Trust having "excess business holdings", as such term is defined in Section 4943 of the Internal Revenue Code of 1986, as amended, and the regulations thereunder. If any such effect, event or circumstance shall occur, the Issuer and the Trustees shall, and shall cause each of its or their affiliates to, cooperate to take such action as are mutually agreeable to cure any such effect.
+
+The foregoing description of the Investor Agreement does not purport to be complete and is qualified in its entirety by reference to such agreement, a copy of which is filed as Exhibit A to this Statement and is incorporated herein by reference.
+
+Except as set forth herein, the Reporting Person does not have any contracts, arrangements, understandings or relationships (legal or otherwise) with any person with respect to any securities of the Issuer, including, but not limited to, any contracts, arrangements, understandings or relationships concerning the transfer or voting of such securities, finder's fees, joint ventures, loan or option arrangements, puts or calls, guarantees of profits, division of profits or losses, or the giving or withholding of proxies.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">Exhibit A: Investor Agreement, dated as of November 25, 2024, by and among Old National Bancorp, and Caroline S. Johnson, Francis M. Miley, and Daniel C. Reardon (incorporated by reference from Exhibit 10.3 to the Issuer's Current Report on Form 8-K filed on November 25, 2024).</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Otto Bremer Trust</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Daniel C. Reardon</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Daniel C. Reardon, Co-CEO and Trustee</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">05/07/2025</td></tr></table></td></tr></table></div></div>
+<script type="text/javascript"  src="/M-v0/yAld/u/-C/sYTP4QA/aEOYtXr6VfrrzJ/NncmY3J3Bw/ADdUZ/35aGi0"></script></body></html>
