@@ -7,24 +7,11 @@ import {
   state,
   splitSources,
 } from "./health.js";
-const D = {
-  jobs: {},
-  r: [],
-  db: [{ t: {} }, { t: {} }, { t: {} }],
-  api: [],
-  feeds: [],
-};
-const metadata = fetch("catalog.json", { cache: "no-store" })
-  .then((r) => r.json())
-  .then((data) => Object.assign(D, data));
-try {
-  await metadata;
-} catch {
-  document.getElementById("error").textContent =
-    "Atlas catalog unavailable. Retry after the next dashboard publication.";
-}
+import { atlasPath, atlasRoute } from "./routes.js";
 
-const $ = (id) => document.getElementById(id),
+const D = { jobs: {}, feeds: [], r: [] };
+const panel = document.getElementById("atlas-panel"),
+  $ = (id) => panel.querySelector("#atlas-" + id),
   page = $("page"),
   repo = "https://github.com/magis-capital-partners/single-stock-investments/",
   base = repo + "blob/main/",
@@ -55,26 +42,14 @@ const link = (url, label) =>
 const opts = (arr) =>
     arr.map((x) => "<option>" + esc(x) + "</option>").join(""),
   cap = (s) => '<div class="cap">' + esc(s) + "</div>",
-  h = (title, desc) => "<h1>" + title + "</h1><p>" + desc + "</p>";
-const tabs = [
-    "Overview",
-    "Trace a feed",
-    "Update clock",
-    "Databases",
-    "Dashboard views",
-    "API routes",
-    "Source health",
+  heading = (title, desc) => {
+    $("title").textContent = title;
+    $("intro").textContent = desc;
+  };
+const palette = [
+    "accent-blue", "accent-cyan", "warning", "accent-purple", "negative", "positive",
   ],
-  palette = [
-    ["#225aa0", "#e9f2ff"],
-    ["#08766d", "#e0f4f0"],
-    ["#875613", "#fcf1da"],
-    ["#704699", "#f1eafa"],
-    ["#9c405e", "#fbedf2"],
-    ["#315975", "#e7f0f7"],
-  ];
-const paint = (i) => "--c:" + palette[i % 6][0] + ";--t:" + palette[i % 6][1],
-  sections = [...new Set(D.r.map((r) => r[0]))],
+  paint = (i) => "--flow:var(--" + palette[i % palette.length] + ")",
   names = ["Main SSI", "Split research", "Fund letters"],
   idx = (k) => D.db.findIndex((x) => x.code === k);
 const group = (k) =>
@@ -105,7 +80,7 @@ const group = (k) =>
                         : /restore|migrations|ops_state/.test(k)
                           ? "Administration"
                           : "Valuation & evidence";
-const overview = [
+const overview = () => [
   [
     "Research & marks",
     "SEC · issuers · exchanges",
@@ -174,17 +149,17 @@ const overview = [
   ],
 ];
 function home() {
+  heading(
+    "How SSI reaches the dashboard",
+    "Read each path from left to right. Choose a row to see its sources, schedule, stored records and publication checks.",
+  );
   return (
-    h(
-      "How SSI reaches the dashboard",
-      "Read each path from left to right. Choose a row to see its sources, schedule, stored records and publication checks.",
-    ) +
     '<div class="panel"><div class="flow labels">' +
     ["01 · Source", "02 · Process", "03 · Storage", "04 · Delivery"]
       .map(cap)
       .join("") +
     "</div>" +
-    overview
+    overview()
       .map(
         (a, i) =>
           '<button class="flow lane" style="' +
@@ -245,12 +220,13 @@ function refs(r) {
 }
 function trace(n) {
   const r = D.r[n],
-    i = idx(r[10]);
+    i = idx(r[10]),
+    sections = [...new Set(D.r.map((route) => route[0]))];
+  heading(
+    "Trace a feed",
+    "Follow one data product from its source to the dashboard. Times are configured targets. ET follows New York daylight saving time.",
+  );
   return (
-    h(
-      "Trace a feed",
-      "Follow one data product from its source to the dashboard. Times are configured targets. ET follows New York daylight saving time.",
-    ) +
     '<div class="side"><aside class="stack" aria-label="Data products">' +
     sections
       .map(
@@ -271,7 +247,7 @@ function trace(n) {
     r[6] +
     "</p>" +
     traceHealth(n) +
-    '<div class="detail"><div>' +
+    '<div class="atlas-detail"><div>' +
     ["Inputs", "Processing", "Storage", "Visible in"]
       .map(
         (s, k) =>
@@ -358,11 +334,11 @@ const status = (r) =>
       " " +
       tag(
         r[3] || r[2],
-        r[3] === "success" ? "ok" : r[3] === "skipped" ? "dim" : "warn",
+        tone(r[3] || r[2]),
       )
     : "No sample";
 const tbl = (head, rows) =>
-  '<div class="panel tbl"><table><thead><tr>' +
+  '<div class="workspace-scroll tbl"><table><thead><tr>' +
   head.map((t) => "<th>" + t + "</th>").join("") +
   "</tr></thead><tbody>" +
   rows
@@ -418,13 +394,13 @@ const special = [
 ];
 function controls(options, ph) {
   return (
-    '<div class="control row"><select id="filter" aria-label="Category">' +
+    '<div class="control row"><select id="atlas-filter" aria-label="Category">' +
     opts(options) +
-    '</select><input type="search" id="query" placeholder="' +
+    '</select><input type="search" id="atlas-query" placeholder="' +
     ph +
     '" aria-label="' +
     ph +
-    '"><span id="total" class="sub" aria-live="polite"></span></div><div id="results"></div>'
+    '"><span id="atlas-total" class="sub" aria-live="polite"></span></div><div id="atlas-results"></div>'
   );
 }
 function wire(fn, q = "", f = "") {
@@ -435,18 +411,21 @@ function wire(fn, q = "", f = "") {
       $("filter").value,
       $("query").value.toLowerCase().trim(),
     );
-    $("total").textContent = rows.length + " results";
+    $("total").textContent = rows.length + (rows.length === 1 ? " result" : " results");
+    for (const chip of panel.querySelectorAll("[data-health]")) {
+      chip.setAttribute("aria-pressed", chip.dataset.health === $("filter").value);
+    }
     $("results").innerHTML = html;
   };
   $("filter").onchange = $("query").oninput = show;
   show();
 }
 function clock(q) {
+  heading(
+    "Update clock",
+    "Scheduled workflows plus event-driven workflows and host timers. Recent starts sample the latest 100 main-branch runs across all triggers. A missing run means no sample. A green run can skip a job.",
+  );
   page.innerHTML =
-    h(
-      "Update clock",
-      "Scheduled workflows plus event-driven workflows and host timers. Recent starts sample the latest 100 main-branch runs across all triggers. A missing run means no sample. A green run can skip a job.",
-    ) +
     '<div class="tip">The schedule is a target. GitHub can queue jobs for hours. The Lightsail collector replaces the GitHub collector and status jobs, so skipped fallback runs can be expected. Host timer configuration does not verify service uptime.</div>' +
     controls(
       ["All triggers", "Scheduled", "Event only", "Host timers"],
@@ -513,11 +492,11 @@ function clock(q) {
 function databases(i, t) {
   let db = D.db[i],
     tables = db.t;
+  heading(
+    "Database relationships",
+    "Application schema from versioned migrations. Arrows connect a referencing column to its declared parent key. Application-managed links are shown separately. Infrastructure tables are omitted.",
+  );
   page.innerHTML =
-    h(
-      "Database relationships",
-      "Application schema from versioned migrations. Arrows connect a referencing column to its declared parent key. Application-managed links are shown separately. Infrastructure tables are omitted.",
-    ) +
     '<div class="row">' +
     D.db
       .map((d, j) =>
@@ -534,7 +513,7 @@ function databases(i, t) {
       "The REVERSE_SPLITS service reads its own database. Relationships use application IDs without declared foreign keys. Evidence bytes are in R2.",
       "The dedicated letter store serves reviewed releases. Matching table names in the main database do not imply a second live writer.",
     ][i] +
-    '</p><div id="entity"></div></div>' +
+    '</p><div id="atlas-entity"></div></div>' +
     controls(
       ["All families", ...new Set(Object.keys(tables).map(group))],
       "Find a table or column",
@@ -626,11 +605,11 @@ function databases(i, t) {
     "</details>";
 }
 function views() {
+  heading(
+    "Dashboard views",
+    "Entries from the dashboard health registry. The age limit is a warning boundary, not the update interval. A frozen study can have a very large limit.",
+  );
   page.innerHTML =
-    h(
-      "Dashboard views",
-      "Entries from the dashboard health registry. The age limit is a warning boundary, not the update interval. A frozen study can have a very large limit.",
-    ) +
     controls(["All views", "File", "API"], "Find a view, timestamp or path");
   wire((f, q) => {
     const rows = D.feeds
@@ -658,11 +637,11 @@ function views() {
   });
 }
 function apis() {
+  heading(
+    "API routes",
+    "Pages function source files grouped by route. Links open code only. Bracketed names are dynamic URL segments. Auth, ingest, reads and actions have different permissions.",
+  );
   page.innerHTML =
-    h(
-      "API routes",
-      "Pages function source files grouped by route. Links open code only. Bracketed names are dynamic URL segments. Auth, ingest, reads and actions have different permissions.",
-    ) +
     controls(
       [
         "All routes",
@@ -827,18 +806,18 @@ function health() {
           .join(" ")
           .toLowerCase(),
         cells: [
-          tag(st, tone(st)) +
-            "<br><b>" +
+          "<b>" +
             esc(a.label) +
             "</b>" +
-            (route >= 0
-              ? '<div class="chips">' + btn("Trace", "1/" + route) + "</div>"
-              : "") +
+            '<div class="row source-links">' +
+            (route >= 0 ? btn("Trace", "1/" + route) : "") +
             "<details><summary>Source</summary><code>" +
             esc(a.artifact || a.api) +
             "</code>" +
             (a.hash ? link(site + a.hash, "Open view") : "") +
-            "</details>",
+            (a.next_action ? "<small>" + esc(a.next_action) + "</small>" : "") +
+            "</details></div>",
+          tag(st, tone(st)),
           fmt(a.stamp) +
             "<small>" +
             esc(note) +
@@ -856,24 +835,31 @@ function health() {
         order.indexOf(a.st) - order.indexOf(b.st) ||
         a.label.localeCompare(b.label),
     );
+  heading(
+    "Source health",
+    "Compare each source date with its next scheduled check. A workflow can succeed while skipping an individual feed.",
+  );
+  if (busy && !checked && !source.length) {
+    page.innerHTML = '<p class="display-empty">Reading source dates and workflow results…</p>';
+    return;
+  }
   page.innerHTML =
-    h(
-      "Source health",
-      "Source dates can describe a trading session or a publication. Next check shows the scheduled attempt in New York time. Job results are separate, especially when one workflow updates several feeds.",
-    ) +
-    '<div class="summary">' +
+    '<div class="summary" role="group" aria-label="Filter by source health">' +
     order
       .map((st) => {
-        let count = source.filter((a) => a.st === st).length;
-        return count ? tag(count + " " + st, tone(st)) : "";
+        const count = source.filter((a) => a.st === st).length;
+        return count
+          ? '<button type="button" class="tag ' + tone(st) + '" data-health="' +
+              st + '" aria-pressed="false">' + count + " " + st + "</button>"
+          : "";
       })
       .join("") +
     "</div>" +
-    '<p class="table-note">Published feed registry · ' +
+    '<p class="sub table-note">Registry · ' +
     fmt(published) +
-    "<br>Workflow sample · " +
+    " &nbsp; · &nbsp; Workflow sample · " +
     (ghChecked ? fmt(ghChecked) : "Unavailable") +
-    " · latest 100 main runs. Observed means a timestamp exists without a configured age limit.</p>" +
+    " · Last 100 runs on main. Observed sources have no age limit.</p>" +
     controls(
       ["All sources", "Needs attention", "Workflow failed", ...order],
       "Search sources or jobs",
@@ -891,7 +877,8 @@ function health() {
       a,
       tbl(
         [
-          "Source & health",
+          "Source",
+          "Health",
           "Last data / as of",
           "Next check · ET",
           "Latest workflow · UTC",
@@ -902,20 +889,16 @@ function health() {
   });
 }
 function render(preserve = false) {
-  const [k, a, b] = location.hash.slice(1).split("/"),
-    i = k ? Number(k) : 6;
+  const [i, a, b] = atlasRoute(location.hash);
   const y = preserve ? scrollY : 0,
-    old = document.querySelector("aside")?.scrollTop || 0;
+    old = page.querySelector("aside")?.scrollTop || 0;
   const q = preserve ? $("query")?.value : "",
     f = preserve ? $("filter")?.value : "";
   const focus = preserve && document.activeElement === $("query");
-  $("nav").innerHTML = [6, 0, 1, 2, 3, 4, 5]
-    .map((j) => btn(tabs[j], j, j === i))
-    .join("");
   if (i === 0) page.innerHTML = home();
   else if (i === 1) {
     page.innerHTML = trace(D.r[+a] ? +a : 0);
-    const el = document.querySelector("aside"),
+    const el = page.querySelector("aside"),
       hit = el.querySelector("[aria-pressed=true]");
     el.scrollTop = old;
     if (
@@ -934,7 +917,7 @@ function render(preserve = false) {
     $("filter").value = f;
     $("query").value = q;
     $("filter").onchange();
-    if (focus) $("query").focus();
+    if (focus) $("query").focus({ preventScroll: true });
   }
   window.scrollTo(0, y);
 }
@@ -967,38 +950,41 @@ async function checkGithub() {
   }
 }
 async function check() {
-  if (busy || document.hidden) return;
+  if (busy || document.hidden || !panel.classList.contains("active")) return;
   busy = true;
   $("reload").disabled = true;
   $("checked").textContent = "Checking sources…";
   let err = "";
   try {
-    const github = checkGithub();
-    // A tab can span a Pages release. Refresh the build-derived clocks and
-    // reload the matching catalog if the published dashboard changed.
-    if (checked) {
-      try {
-        const latest = await json("catalog.json");
-        if (!latest.jobs || !latest.r) throw Error();
-        D.news = latest.news;
-        D.publicFunds = latest.publicFunds;
-        for (const [key, w] of Object.entries(latest.jobs)) {
-          w.runs = D.jobs[key]?.runs || [];
-        }
-        D.jobs = latest.jobs;
-        D.lanes = latest.lanes;
-      } catch {
-        err =
-          "Catalog unavailable. Showing previous schedules and archive clocks. ";
+    // Fetch the deployed catalog with every check. Keep the last known
+    // schedule if a deployment temporarily makes the catalog unavailable.
+    try {
+      const latest = await json("atlas/catalog.json");
+      if (!latest.jobs || !latest.r?.length || !latest.db?.length) throw Error();
+      const first = !D.r.length;
+      for (const [key, w] of Object.entries(latest.jobs)) {
+        w.runs = D.jobs[key]?.runs || [];
       }
+      Object.assign(D, latest, { news: latest.news, publicFunds: latest.publicFunds });
+      if (first && timer) render();
+    } catch {
+      if (!D.r.length) {
+        $("checked").textContent = "Catalog unavailable";
+        $("error").textContent = "Could not read the Atlas catalog. Choose Check now to retry.";
+        return;
+      }
+      err = "Catalog unavailable. Showing previous schedules and archive clocks. ";
     }
+    const github = checkGithub();
     let registry;
     try {
-      registry = await json("../data/feed_status.json");
+      registry = await json("data/feed_status.json");
       if (!Array.isArray(registry.surfaces) || !registry.surfaces.length)
         throw Error();
       published = registry.generated_at;
-    } catch {
+      window.DashboardDisplay?.record("data/feed_status.json", registry);
+    } catch (error) {
+      window.DashboardDisplay?.record("data/feed_status.json", null, error);
       err += "Feed registry could not be read. File clocks are unverified.";
       registry = {
         surfaces: D.feeds
@@ -1076,34 +1062,41 @@ async function check() {
     checked = Date.now();
     $("checked").textContent = "Checked " + fmt(checked);
     $("error").textContent = [err, notice].filter(Boolean).join(" ");
-    if (
-      !location.hash ||
-      ["6", "1", "2", "4"].includes(location.hash.slice(1).split("/")[0])
-    )
-      render(true);
+    if (timer && [1, 2, 4, 6].includes(atlasRoute(location.hash)[0])) render(true);
   } finally {
     busy = false;
     $("reload").disabled = false;
   }
 }
-if (D.r.length) {
-  document.addEventListener("click", (e) => {
-    const el = e.target.closest("[data-go]");
-    if (el) {
-      history.replaceState(null, "", "#" + el.dataset.go);
-      render();
-    }
-  });
-  window.onhashchange = () => render();
-  $("reload").onclick = check;
-  render();
-  check();
-  const due = () => {
-    if (Date.now() - checked >= 600000) check();
-  };
-  setInterval(due, 60000);
+let timer;
+function due() {
+  if (Date.now() - checked >= 600000) check();
+}
+
+panel.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-go], [data-health]");
+  if (!target) return;
+  if (target.dataset.go) {
+    location.hash = atlasPath(target.dataset.go);
+  } else {
+    const filter = $("filter");
+    const selected = target.dataset.health;
+    filter.value = filter.value === selected ? "All sources" : selected;
+    filter.onchange();
+  }
+});
+$("reload").onclick = check;
+
+export function open() {
+  if (D.r.length) render();
+  if (timer) return;
+  timer = setInterval(due, 60000);
   document.addEventListener("visibilitychange", due);
-} else {
-  $("reload").onclick = () => location.reload();
-  $("checked").textContent = "Catalog unavailable";
+  due();
+}
+
+export function close() {
+  clearInterval(timer);
+  timer = null;
+  document.removeEventListener("visibilitychange", due);
 }
