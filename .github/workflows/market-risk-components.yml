@@ -51,6 +51,8 @@ jobs:
           git -C "$source_root" sparse-checkout init --no-cone
           git -C "$source_root" sparse-checkout set \
             _system/scripts/build_market_risk_components.py \
+            _system/scripts/criticality_universe.py \
+            dashboard/data/criticality_summary.json \
             _system/scripts/market_sessions.py \
             _system/scripts/market_risk_publication.py \
             _system/scripts/buyback_calendar.py \
@@ -61,10 +63,10 @@ jobs:
           mkdir -p _system/scripts dashboard/data
           cp "$source_root/_system/scripts/build_market_risk_components.py" \
             _system/scripts/build_market_risk_components.py
-          for script in market_sessions market_risk_publication buyback_calendar; do
+          for script in criticality_universe market_sessions market_risk_publication buyback_calendar; do
             cp "$source_root/_system/scripts/$script.py" "_system/scripts/$script.py"
           done
-          for name in technical_summary spx_surface_latest vol_metrics_latest; do
+          for name in criticality_summary technical_summary spx_surface_latest vol_metrics_latest; do
             cp "$source_root/dashboard/data/$name.json" "dashboard/data/$name.json"
           done
 
@@ -184,3 +186,11 @@ jobs:
         if: steps.publish.outcome == 'failure'
         run: |
           echo "::warning::Live market-risk ingest failed; the validated committed fallback was refreshed."
+
+      # The initial close signal precedes breadth. Use the completion event,
+      # the daily safety run or a targeted replay for the actual symbol rows.
+      - name: Publish signed criticality observations
+        if: "!cancelled() && github.event.action != 'market-risk-source-ready'"
+        run: |
+          python _system/scripts/build_market_risk_components.py \
+            --publish-criticality dashboard/data/criticality_summary.json

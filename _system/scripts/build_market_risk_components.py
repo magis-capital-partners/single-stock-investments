@@ -11,6 +11,7 @@ import math
 import secrets
 import statistics
 import time
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -627,7 +628,10 @@ def publish(url: str, token: str, payload: dict) -> dict:
         "generated_at": payload["generated_at"],
         "source": payload["source"],
         "components": payload["components"],
-    }, separators=(",", ":")).encode("utf-8")
+        **({"criticality": payload["criticality"]} if "criticality" in payload else {}),
+    }, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if len(body) > 512_000:
+        raise ValueError("Market risk payload exceeds the signed endpoint limit")
     timestamp = str(int(time.time()))
     nonce = secrets.token_hex(16)
     signature = hmac.new(token.encode(), f"{timestamp}\n{nonce}\n".encode() + body, hashlib.sha256).hexdigest()
@@ -638,6 +642,39 @@ def publish(url: str, token: str, payload: dict) -> dict:
     })
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def publish_criticality(url, token, doc, expected, *, send=publish, sleep=time.sleep):
+    """Submit the committed basket separately, with one signed batch and an exact receipt."""
+    from criticality_universe import US_SYMBOLS, UNIVERSE
+    by_symbol = doc.get("by_symbol") or {}
+    missing = [k for k in US_SYMBOLS if (by_symbol.get(k) or {}).get("as_of") != expected]
+    if missing:
+        raise ValueError(f"Missing {expected} criticality observations: {missing}")
+    rows = []
+    for symbol in UNIVERSE:
+        row = by_symbol.get(symbol)
+        if symbol not in US_SYMBOLS and not row:
+            continue
+        if row.get("symbol") != symbol or row.get("scope") != UNIVERSE[symbol]["scope"] or not row.get("as_of"):
+            raise ValueError(f"Invalid snapshot identity: {symbol}")
+        rows.append(row)
+    packet = {"source": "criticality_summary", "generated_at": doc["generated_at"],
+              "components": [], "criticality": rows}
+    for attempt in range(3):
+        try:
+            response = send(url, token, packet)
+            accepted = (response.get("accepted") or {}).get("criticality")
+            if accepted != len(rows):
+                raise ValueError(f"Expected {len(rows)} accepted criticality rows, received {accepted}")
+            return {"session": expected, "accepted": accepted, "request_id": response.get("request_id")}
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (500, 502, 503, 504) or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+        sleep(5 * 2 ** attempt)
 
 
 def main() -> int:
@@ -653,7 +690,17 @@ def main() -> int:
         action="store_true",
         help="Publish the already-built --output payload without rebuilding it",
     )
+    publish_group.add_argument("--publish-criticality", type=Path)
     args = parser.parse_args()
+    if args.publish_criticality:
+        import os
+        token = os.environ["MARKET_RISK_INGEST_TOKEN"]
+        url = os.environ["MARKET_RISK_INGEST_URL"]
+        if not token or not url:
+            parser.error("Signed criticality publication requires configured ingest credentials")
+        summary = json.loads(args.publish_criticality.read_text(encoding="utf-8"))
+        print(json.dumps(publish_criticality(url, token, summary, completed_session(delay_minutes=20))))
+        return 0
     if args.publish_only:
         payload = json.loads(args.output.read_text(encoding="utf-8"))
     else:
