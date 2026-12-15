@@ -23,8 +23,9 @@ READ_COMMAND = "read-rs-pilot-summary"
 MAX_BYTES = 96_000
 MAX_PILOT_TARGET_NOTIONAL = 10_000
 MAX_AGE = 180
-SOURCE_ALERT_DELAY = timedelta(minutes=2)
-SOURCE_RECOVERY_DELAY = timedelta(minutes=3)
+MAX_SOURCE_OBSERVATION_GAP = timedelta(minutes=2)
+LIVE_SOURCE_DELAYS = (timedelta(minutes=5), timedelta(minutes=10))
+ARCHIVE_AND_ANALYSIS_DELAYS = (timedelta(minutes=2), timedelta(minutes=3))
 COVERAGE_PREFIX = "coverage:"
 LEGACY_COVERAGE_REASON = "Source reachable; earlier announcement coverage is incomplete"
 ARMED_ALERT = "RS pilot armed for the approved session. Check SSI for gates and ticket status."
@@ -175,6 +176,12 @@ def read_alert_state(path, day):
     return state
 
 
+def source_alert_delays(name):
+    if name.startswith(COVERAGE_PREFIX) or name == "announcement analysis":
+        return ARCHIVE_AND_ANALYSIS_DELAYS
+    return LIVE_SOURCE_DELAYS
+
+
 def sustained_source_issues(report, state, observed):
     issues = report.get("sources_behind")
     if (not isinstance(issues, list) or report.get("post_close_review")
@@ -183,7 +190,7 @@ def sustained_source_issues(report, state, observed):
         state.pop("last_source_observation", None)
         return []
     last = state.get("last_source_observation")
-    continuous = last and observed - datetime.fromisoformat(last) <= SOURCE_ALERT_DELAY
+    continuous = last and observed - datetime.fromisoformat(last) <= MAX_SOURCE_OBSERVATION_GAP
     clock = observed.isoformat()
     state["last_source_observation"] = clock
     behind, unknown_coverage = set(), set()
@@ -212,12 +219,16 @@ def sustained_source_issues(report, state, observed):
             if not continuous:
                 incident.pop("clear_since", None)
             clear_since = incident.setdefault("clear_since", clock)
-            if observed - datetime.fromisoformat(clear_since) >= SOURCE_RECOVERY_DELAY:
+            _, recovery_delay = source_alert_delays(name)
+            if observed - datetime.fromisoformat(clear_since) >= recovery_delay:
                 del sources[name]
+    ready = []
     for name in behind:
-        sources.setdefault(name, {"first_seen": clock, "notified": False})
-    return sorted(name for name in behind if not sources[name]["notified"]
-                  and observed - datetime.fromisoformat(sources[name]["first_seen"]) >= SOURCE_ALERT_DELAY)
+        incident = sources.setdefault(name, {"first_seen": clock, "notified": False})
+        alert_delay, _ = source_alert_delays(name)
+        if not incident["notified"] and observed - datetime.fromisoformat(incident["first_seen"]) >= alert_delay:
+            ready.append(name)
+    return sorted(ready)
 
 
 def write_alert_state(path, state):

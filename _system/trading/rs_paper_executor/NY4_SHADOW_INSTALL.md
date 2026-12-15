@@ -54,11 +54,13 @@ generation time and its saved-state time. Box R typically publishes every ten
 seconds and uses a 195-second publication deadline. NY4 verifies the original
 JSON against Box R's receipt after decoding the compressed report.
 
-Box R's Slack relay waits for two minutes of degraded source observations
-before alerting. Each source alerts again after three minutes of observed
-recovery followed by a new issue. A stale overall feed is reported immediately
-and provides no evidence of source recovery. A feed recovery does not send a
-new armed notice. Check each source's last successful read in SSI.
+Box R's Slack relay waits for five minutes of degraded observations before
+alerting about a live source. Another warning for that source requires ten
+minutes of observed recovery followed by a new issue. Archive coverage and
+delayed analysis alerts use a two-minute alert delay and a three-minute
+recovery period. A stale overall feed is reported immediately and provides no
+evidence of source recovery. A feed recovery does not send a new armed notice.
+Check each source's last successful read in SSI.
 
 The relay reports an open archive coverage issue once across trading sessions
 until coverage recovers. Live source failures still alert separately. An
