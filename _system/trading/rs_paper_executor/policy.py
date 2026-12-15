@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import asdict, dataclass
 from datetime import time
 import hashlib
@@ -65,6 +66,7 @@ class Policy:
     cushion_flatten: float | None = None
     premarket_entry_window_seconds: int | None = None
     entry_cutoff_et: str | None = None
+    allow_overnight_entries: bool = False
 
     def validate(self):
         for name in (
@@ -118,6 +120,8 @@ class Policy:
         if self.premarket_entry_window_seconds is not None:
             integer(self.premarket_entry_window_seconds, "premarket entry window seconds", minimum=1)
         entry_cutoff_time(self.entry_cutoff_et)
+        if not isinstance(self.allow_overnight_entries, bool):
+            raise SafetyError("allow_overnight_entries must be boolean")
         if not isinstance(self.pre_action_exit, bool):
             raise SafetyError("pre_action_exit must be boolean")
         if self.spx_reserve <= 0 or self.daily_loss_limit <= 0:
@@ -160,6 +164,8 @@ class Policy:
             del inputs["premarket_entry_window_seconds"]
         if self.entry_cutoff_et is None:
             del inputs["entry_cutoff_et"]
+        if not self.allow_overnight_entries:
+            del inputs["allow_overnight_entries"]
         if self.entry_clip_notional is None:
             for key in ("entry_clip_notional", "entry_clip_wait_seconds", "entry_max_clips"):
                 del inputs[key]
@@ -177,9 +183,18 @@ class Calendar:
         )
         self.rows = json.loads(Path(path).read_text(encoding="utf-8"))["sessions"]
         self.by_day = {row["day"]: row for row in self.rows}
+        self.opens = [timestamp(row["open"]) for row in self.rows]
 
     def for_day(self, day):
         return self.by_day.get(day)
+
+    def next_open_session(self, now):
+        """Return the next session only when the preceding close is covered."""
+        at = timestamp(now)
+        if not self.rows or at < timestamp(self.rows[0]["close"]):
+            return None
+        index = bisect_right(self.opens, at)
+        return self.rows[index] if index < len(self.rows) else None
 
     def session(self, now):
         at = timestamp(now)

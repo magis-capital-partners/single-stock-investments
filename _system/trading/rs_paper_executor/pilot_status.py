@@ -16,7 +16,7 @@ from .inbox import candidate_proposal, read_json, require_fresh_operations, requ
 from .operations_feed import read_local
 from .operations_payload import OPERATIONS_FRESH_SECONDS
 from .pilot_journal import empty_ticket, read_ticket
-from .pilot_timing import entry_window, opening_research_blocker, require_opening_research
+from .pilot_timing import entry_window, entry_research_blocker, require_entry_research
 from .policy import Calendar, Policy
 from .safety import LIVE_APPROVAL, endpoint_from_config, fresh, integer, number, timestamp
 
@@ -151,7 +151,7 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         mode = "automatic" if attempt.get("launch_mode") == "automatic" else "supervised"
         return {**item, "outcome": "qualified", "reason": f"Reached the {mode} ticket checks", "qualified_at": attempt.get("at")}
 
-    opening_blocker = opening_research_blocker(row, window, now) if window.kind == "premarket" else None
+    opening_blocker = entry_research_blocker(row, window, now) if window.kind != "regular" else None
     reason = opening_blocker
     if not reason and (financials.get("status") == "financial_source_conflict"
                        or (row.get("checks") or {}).get("fundamentals", {}).get("reason") == "financial_source_conflict"):
@@ -188,15 +188,14 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
             integer(proposal["signal_count"], "supported factors", minimum=3)
             if number(proposal["score"], "financial score", minimum=0) > 100:
                 raise ValueError("Financial score exceeds 100")
-            if window.kind == "premarket":
-                require_opening_research(row, proposal, window, now)
+            require_entry_research(row, proposal, window, now)
             if at >= window.opens_at:
                 item.update(market_checks(conid, evidence, policy, now))
                 require_local_market_evidence(proposal, evidence, now, policy)
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = str(exc)[:140]
 
-    alert_due = window.opens_at if window.kind == "premarket" and at < window.opens_at else window.deadline
+    alert_due = window.opens_at if window.kind != "regular" and at < window.opens_at else window.deadline
     score = financials.get("score")
     review_due = (
         row.get("ticker") and row.get("status") == "scheduled" and not row.get("implementation_conditions")
@@ -239,6 +238,12 @@ def source_lag(operations, now):
             continue
         lag.append({"source": name, "last_success": row.get("last_success"), "reason": reason,
                     "kind": kind, "coverage_gap": coverage_gap})
+    analysis = next((row for row in operations.get("dependencies") or []
+                     if row.get("id") == "document_analysis"), {})
+    if type(analysis.get("delayed_jobs")) is int and analysis["delayed_jobs"] > 0:
+        lag.append({"source": "announcement analysis", "last_success": None,
+                    "reason": "Entry-related filing or split history analysis is delayed",
+                    "kind": "source_health", "coverage_gap": False})
     return lag
 
 
@@ -305,8 +310,15 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
     daily = []
     for row in rows:
         try:
-            if et_day(row.get("first_seen_at")) == day and timestamp(row.get("first_seen_at")) <= timestamp(now):
+            seen = row.get("first_seen_at")
+            if timestamp(seen) > timestamp(now):
+                continue
+            if et_day(seen) == day:
                 daily.append(row)
+            elif policy.allow_overnight_entries:
+                window = entry_window(row, calendar, policy)
+                if window.kind == "next_session" and et_day(window.opens_at) == day:
+                    daily.append(row)
         except ValueError:
             continue
     deliveries = delivery_clocks(Path(operations_file).parent, day, daily, now)
@@ -339,6 +351,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
         "arm_reason": arm_reason, "policy_hash": policy.digest,
         "entry_window_seconds": policy.entry_window_seconds,
         "premarket_entry_window_seconds": policy.opening_window_seconds,
+        "allow_overnight_entries": policy.allow_overnight_entries,
         "entry_cutoff_et": policy.entry_cutoff_et,
         "feed": {"fresh": feed_fresh, "receipt_verified": bool(receipt),
                  "max_age_seconds": OPERATIONS_FRESH_SECONDS,

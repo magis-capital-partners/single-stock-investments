@@ -1,6 +1,6 @@
 import {canonicalCik,completedSplitEvidence,issuerHistoryQuery,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
 import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,screen} from './core.mjs';
-import {researchFloor} from './decision-timing.mjs';
+import {researchFloor,researchStillRelevant} from './decision-timing.mjs';
 import {shadowAPI} from './shadow-api.mjs';
 import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
@@ -207,7 +207,7 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
         }
       }
       if(selected.length){
-        const recent = Date.parse(researchFloor(Date.now()));
+        const recent = Date.parse(researchFloor(Date.now(),{includeOvernight:true}));
         const urgent = /^(8-K|6-K)$/.test(source.form) ? selected.filter(item => Date.parse(item.published_at) >= recent) : [];
         const urgentAccessions = new Set(urgent.map(item => item.accession));
         if (urgent.length) await addFilings(env, urgent, 14);
@@ -281,7 +281,7 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
   }
   const selectedEnrichment=enrichment===null?null:Number(enrichment);
-  const floor=researchFloor(now);
+  const floor=researchFloor(now),overnightFloor=researchFloor(now,{includeOvernight:true});
   const rows=(await env.DB.prepare(`SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=?
     AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
     AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
@@ -292,14 +292,16 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     ORDER BY
       CASE WHEN kind IN ('filing','news') AND priority>=14
         AND json_extract(payload,'$.published_at')>=? THEN 0
-        WHEN kind='rescore' AND id LIKE 'history-rescore:%' AND json_extract(payload,'$.published_at')>=? THEN 1
-        WHEN kind IN ('history','history_filing') AND json_extract(payload,'$.requested_at')>=? THEN 2
-        ELSE 3 END,
+        WHEN kind IN ('filing','news') AND priority>=14
+          AND json_extract(payload,'$.published_at')>=? THEN 1
+        WHEN kind='rescore' AND id LIKE 'history-rescore:%' AND json_extract(payload,'$.published_at')>=? THEN 2
+        WHEN kind IN ('history','history_filing') AND json_extract(payload,'$.requested_at')>=? THEN 3
+        ELSE 4 END,
       priority DESC,
       CASE WHEN kind IN ('filing','news') THEN created_at END ASC,
       json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
     .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(repairOnly),Number(announcementOnly),
-      floor,floor,floor,
+      floor,overnightFloor,overnightFloor,overnightFloor,
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
@@ -482,11 +484,16 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
 }
 export function filingText(raw,{includeCertificates=false}={}){const docs=[...raw.matchAll(/<DOCUMENT>([\s\S]*?)<\/DOCUMENT>/gi)];if(!docs.length)return raw;return docs.map(x=>x[1]).filter(t=>/<TYPE>\s*(?:8-K|6-K|10-[KQ]|20-F|40-F|EX-99)/i.test(t)||(includeCertificates&&/<TYPE>\s*EX-3/i.test(t))).join('\n');}
 export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-14.v2';
+const LISTED_CLASS_REPAIR='listed_split_class.2026-12-15.v1';
+const needsListedClassReview=disclosure=>disclosure?.source?.complete&&
+  disclosure.security_classes?.length>1&&!Object.hasOwn(disclosure,'listed_security_class');
 export async function replayAnnouncement(env,id){
   const row=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(id).first();if(!row)return;
   const original=JSON.parse(row.payload);let sources=(original.sources||[]).filter(s=>s.sha256&&!/-index\.html(?:$|\?)/i.test(s.url)&&!s.url.startsWith('https://data.sec.gov/'));
   const existingDisclosure=original.issuer_disclosure;
-  const securityReview=original.status==='scheduled'&&original.multiple_securities&&existingDisclosure?.source?.complete;
+  const classReview=needsListedClassReview(existingDisclosure);
+  const securityReview=original.status==='scheduled'&&existingDisclosure?.source?.complete&&
+    (original.multiple_securities||classReview);
   if(securityReview){
     sources=sources.filter(s=>s.url===existingDisclosure.source.url&&s.sha256===existingDisclosure.source.sha256&&s.accession===existingDisclosure.source.accession);
     if(sources.length!==1)return {changed:false};
@@ -512,10 +519,11 @@ export async function replayAnnouncement(env,id){
     if(!original.ticker) {
       const {submissions}=await issuer(env,original.cik);
       if(!submissions.tickers?.includes(ticker))return {changed:false};
-    } else if(!disclosure.continuing_warrant_symbols.length)return {changed:false};
+    } else if(!disclosure.continuing_warrant_symbols.length&&
+        !(classReview&&disclosure.listed_security_class&&disclosure.new_cusip))return {changed:false};
     // Attribution links the exchange receipt. Security eligibility still requires
     // the existing independent evidence for every listed instrument.
-    parsed={ticker,issuer_disclosure:disclosure};
+    parsed={ticker,trading_date:original.trading_date??disclosure.trading_date,issuer_disclosure:disclosure};
   }else{
     parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
   }
@@ -533,6 +541,16 @@ export async function replayAnnouncement(env,id){
   return {changed:true,original_object_key:key};
 }
 async function queueAnnouncementRepairs(env){
+  const classMarker='repair:'+LISTED_CLASS_REPAIR;
+  if(!await state(env,classMarker)){
+    const now=stamp();
+    const rows=(await env.DB.prepare(`SELECT id,published_at FROM rs_events WHERE effective_date>?
+      AND json_extract(payload,'$.status')='scheduled' AND json_extract(payload,'$.issuer_disclosure.source.complete')=1
+      AND json_array_length(payload,'$.issuer_disclosure.security_classes')>1
+      AND json_type(payload,'$.issuer_disclosure.listed_security_class') IS NULL`).bind(etDay(now)).all()).results;
+    for(const row of rows)await enqueue(env,'classification_replay',row,8,'classification-replay:'+LISTED_CLASS_REPAIR+':'+row.id);
+    await state(env,classMarker,JSON.stringify({at:now,queued:rows.length,historical_decisions_unchanged:true}));
+  }
   const marker='repair:'+ANNOUNCEMENT_TERMS_VERSION;if(await state(env,marker))return;
   const rows=(await env.DB.prepare(`SELECT id,payload FROM rs_events WHERE first_seen_at>=? AND
     (json_extract(payload,'$.status') IN ('authorization','needs_review') OR
@@ -731,7 +749,7 @@ async function historyFiling(env,p){
     const active=(await env.DB.prepare('SELECT id,published_at,result FROM rs_events WHERE cik IN (?,?) AND effective_date>?')
       .bind(cik,cik.padStart(10,'0'),etDay(Date.now())).all()).results;
     for(const r of active)await enqueue(env,'rescore',{id:r.id,published_at:r.published_at},
-      r.result==='needs_review'||r.published_at>=researchFloor(Date.now())?12:7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
+      r.result==='needs_review'||researchStillRelevant(r.published_at,stamp())?12:7,'history-rescore:'+(p.repair_version?p.repair_version+':':'')+p.accession+':'+r.id);
   }
 }
 export async function reconcile(env){

@@ -177,7 +177,7 @@
       snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
         <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}${row.first_pass_at ? `<small>Passed ${date(row.first_pass_at)}</small>` : ""}</td>
         <td>${date(row.pilot_received_at)}${row.pilot_pass_received_at ? `<small>Pass delivered ${date(row.pilot_pass_received_at)}</small>` : ""}</td>
-        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "premarket" ? "Opening window" : ""}</small></td>
+        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "next_session" ? "Next-session window" : row.window === "premarket" ? "Opening window" : ""}</small></td>
         <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}</td>
         <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small>
         ${row.late_stage ? `<small>Late · ${esc(row.late_stage.replaceAll("_", " "))}</small>` : ""}</td></tr>`),

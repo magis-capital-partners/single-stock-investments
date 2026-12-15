@@ -8,7 +8,7 @@ from .book import et_day
 from .inbox import candidate_proposal, require_fresh_operations
 from .operations_feed import read_local, read_local_clocks
 from .pilot import require_protected_health
-from .pilot_timing import require_entry_window, require_opening_research
+from .pilot_timing import require_entry_window, require_entry_research
 from .probe import require_local_ib_listener
 from .safety import SafetyError, integer, number, timestamp
 
@@ -37,8 +37,7 @@ async def check_ticket(executor, operations_file, read_evidence, ticket_id, day)
         evidence = read_evidence()
         proposal = candidate_proposal(row, evidence, operations["generated_at"], current)
         number(proposal.get("score"), "financial score", minimum=60)
-        if window.kind == "premarket":
-            require_opening_research(row, proposal, window, current)
+        require_entry_research(row, proposal, window, current)
         executor.validate_local_entry(proposal, evidence, current, live_pilot=True)
         require_protected_health(executor.book.read_root, current)
         if proposal["ticker"] in executor.claims.foreign(current):

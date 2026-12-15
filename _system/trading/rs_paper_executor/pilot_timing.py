@@ -59,6 +59,16 @@ def entry_window(candidate, calendar, policy):
         raise SafetyError("Original publication time is unverified")
     local = published.astimezone(ET)
     session = calendar.for_day(local.date().isoformat())
+    outside_regular = not session or published >= timestamp(session["close"]) or local.time() < time(4)
+    if policy.allow_overnight_entries and outside_regular:
+        if clock != "timestamp":
+            raise SafetyError("Original overnight publication time is unverified")
+        upcoming = calendar.next_open_session(published)
+        if not upcoming:
+            raise SafetyError("Next regular session is outside the exchange calendar")
+        opens = timestamp(upcoming["open"])
+        cutoff = datetime.combine(opens.astimezone(ET).date(), time(15, 30), ET)
+        return EntryWindow("next_session", opens, min(cutoff, latest_start(upcoming, policy)))
     if not session:
         raise SafetyError("Publication was on a non-session day")
     opens = timestamp(session["open"])
@@ -82,7 +92,7 @@ def require_entry_window(candidate, calendar, policy, now):
     return window
 
 
-def opening_research_blocker(candidate, window, now):
+def entry_research_blocker(candidate, window, now):
     checks = candidate.get("checks") or {}
     financials = candidate.get("financials") or {}
     if "financial_source_conflict" in (checks.get("fundamentals", {}).get("reason"), financials.get("status")):
@@ -91,7 +101,7 @@ def opening_research_blocker(candidate, window, now):
              if candidate.get(field)]
     day = window.opens_at.astimezone(ET).date().isoformat()
     if dates and min(dates) <= day:
-        return "The split is effective by this opening session"
+        return "The split is effective by this entry session"
     if (candidate.get("status") != "scheduled" or candidate.get("implementation_conditions") or not dates
             or checks.get("announcement", {}).get("state") != "pass"):
         return "Split terms are unverified or unresolved"
@@ -99,32 +109,40 @@ def opening_research_blocker(candidate, window, now):
         return "Prior split or research inputs are unverified"
     if candidate.get("result") != "passes_screen" or checks.get("fundamentals", {}).get("state") != "pass":
         return "Financial screen has no verified passing score"
-    proof = candidate.get("opening_research") or {}
+    overnight = window.kind == "next_session"
+    proof = candidate.get("session_research" if overnight else "opening_research") or {}
     try:
         completed = timestamp(proof.get("completed_at"))
         received = timestamp(candidate.get("first_seen_at"))
-        if (received <= completed < window.opens_at and completed <= timestamp(now)
+        boundary = window.deadline if overnight else window.opens_at
+        if (received <= completed < boundary and completed <= timestamp(now)
                 and re.fullmatch(r"[a-f0-9]{64}", proof.get("decision_id") or "")
+                and (not overnight or proof.get("session_day") == day)
                 and proof.get("source_sha256s")):
             return None
     except SafetyError:
         pass
-    return "Verified research was unavailable before the open"
+    return ("Verified research is unavailable for the next-session window" if overnight
+            else "Verified research was unavailable before the open")
 
 
-def require_opening_research(candidate, proposal, window, now):
-    reason = opening_research_blocker(candidate, window, now)
+def require_entry_research(candidate, proposal, window, now):
+    if window.kind == "regular":
+        return
+    reason = entry_research_blocker(candidate, window, now)
     if reason:
         raise SafetyError(reason)
     days = [candidate[field] for field in ("effective_date", "legal_effective_date", "trading_date")
             if candidate.get(field)]
+    proof = candidate["session_research" if window.kind == "next_session" else "opening_research"]
     if (candidate.get("published_at") != proposal["published_at"]
             or candidate.get("first_seen_at") != proposal["first_seen_at"]
             or candidate.get("ratio") != proposal.get("ratio")
             or min(days) != proposal.get("action_day")
-            or proposal["source_sha256"] not in candidate["opening_research"]["source_sha256s"]):
-        raise SafetyError("Verified pre-open terms do not match the current contract review")
-    if proposal.get("terms_basis") == "owner_review" and (
-        not proposal.get("terms_reviewed_at") or timestamp(proposal["terms_reviewed_at"]) >= window.opens_at
-    ):
-        raise SafetyError("Owner terms review was unavailable before the open")
+            or proposal["source_sha256"] not in proof["source_sha256s"]):
+        raise SafetyError("Verified entry terms do not match the current contract review")
+    if proposal.get("terms_basis") == "owner_review":
+        reviewed_at = timestamp(proposal.get("terms_reviewed_at"))
+        review_cutoff = window.deadline if window.kind == "next_session" else window.opens_at
+        if reviewed_at > timestamp(now) or reviewed_at >= review_cutoff:
+            raise SafetyError("Owner terms review was unavailable before the entry research cutoff")

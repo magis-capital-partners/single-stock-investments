@@ -10,6 +10,7 @@ const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/g
 const SHARE_CLASS = /^(?:class [a-z] )?(?:ordinary|common) shares$/;
 const LISTED_SYMBOL = /\bunder\s+(?:the\s+)?(?:Company(?:['’]|&rsquo;)s\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g;
 const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
+const NEW_CUSIP = /\bnew CUSIP(?: number)?(?: for (?:the\s+)?(?:Company(?:['’]|&rsquo;|&#39;)s\s+)?((?:Class [A-Z] )?(?:common|ordinary) shares?))?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{8}\d)\b/gi;
 const stamp = v => Date.parse(v ?? '');
 const unique = values => [...new Set(values)];
 
@@ -17,13 +18,23 @@ function securityClasses(text) {
   return unique([...text.matchAll(SECURITY)].map(m => m[0].toLowerCase().replace(/\s+/g, ' ').replace(/(?:stock|shares?)$/, 'shares')));
 }
 
-export function listedSplitSymbol(text) {
-  const clauses = plain(text).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/);
-  const symbols = unique(clauses.filter(clause =>
+function listedClauses(text) {
+  return text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).filter(clause =>
     /\b(?:ordinary|common)\s+(?:shares?|stock)\b/i.test(clause) &&
-    /post[ -](?:split|(?:share[ -])?consolidation)|(?:split|share consolidation)[ -]adjusted/i.test(clause))
+    /post[ -](?:split|(?:share[ -])?consolidation)|(?:split|share consolidation)[ -]adjusted/i.test(clause));
+}
+
+export function listedSplitSymbol(text) {
+  const symbols = unique(listedClauses(plain(text))
     .flatMap(clause => [...clause.matchAll(LISTED_SYMBOL)].map(match => match[1])));
   return symbols.length === 1 ? symbols[0] : null;
+}
+
+function disclosedSecurityClass(disclosure) {
+  const classes = disclosure.security_classes ?? [];
+  if (classes.length === 1) return classes[0];
+  const listed = disclosure.listed_security_class;
+  return disclosure.split_adjusted_ticker === disclosure.ticker && classes.includes(listed) ? listed : null;
 }
 
 function continuingWarrantSymbols(text) {
@@ -46,7 +57,21 @@ function datedTradingClauses(text) {
 export function issuerSplitDisclosure({terms, text, source, ticker, cik, publishedAt, receivedAt, publicationClock}) {
   const body = plain(text).replace(/\s+/g, ' ');
   const marketDates = unique([terms.trading_date, ...datedTradingClauses(body)].filter(Boolean));
-  const cusips = unique([...body.matchAll(/\bnew CUSIP(?: number)?(?: for the Class [A-Z] (?:common|ordinary) shares)?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{8}\d)\b/gi)].map(m => m[1].toUpperCase()));
+  const classes = securityClasses(body);
+  const listedTicker = listedSplitSymbol(text);
+  const boundClasses = listedClauses(body).filter(clause =>
+    ticker && listedTicker === ticker && marketDates.length === 1 &&
+    datedTradingClauses(clause).includes(marketDates[0]) && !/\b(?:ADS|ADR|depositary)\b/i.test(clause) &&
+    [...clause.matchAll(LISTED_SYMBOL)].some(match => match[1] === ticker)
+  ).map(securityClasses);
+  const listedClasses = unique(boundClasses.flat());
+  const listedClass = boundClasses.length && boundClasses.every(group => group.length === 1) &&
+    listedClasses.length === 1 ? listedClasses[0] : null;
+  const scopedClass = listedClass ?? (classes.length === 1 ? classes[0] : null);
+  const cusips = [...body.matchAll(NEW_CUSIP)];
+  const distinctCusips = unique(cusips.map(match=>match[2].toUpperCase()));
+  const conflictingCusipClass = cusips.some(match=>/\bclass [a-z]\b/i.test(match[1]||'') &&
+    securityClasses(match[1])[0]!==scopedClass);
   const openConditions = Boolean(terms.implementation_conditions?.length) ||
     /\bsubject to\b.{0,90}\b(?:approval|consent|clearance)\b|\b(?:if|pending)\b.{0,24}\b(?:exchange|nasdaq|nyse|shareholder|stockholder)\b.{0,48}\bapproval\b/i.test(body);
   const mechanics = [...body.matchAll(/\b(?:shares|common stock|ordinary stock)\b[^.!?]{0,160}\bdivided by (\d+(?:\.\d+)?)\b/gi)]
@@ -61,8 +86,9 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
     selected_terms: terms.terms_version === 'clause_bound_dates.2026-11-11.v1',
     source, ticker, cik, published_at: publishedAt, received_at: receivedAt,
     publication_clock: publicationClock,
-    security_classes: securityClasses(body), new_cusip: cusips.length === 1 ? cusips[0] : null,
-    split_adjusted_ticker: listedSplitSymbol(text), continuing_warrant_symbols: continuingWarrantSymbols(body),
+    security_classes: classes, listed_security_class:listedClass,
+    new_cusip: distinctCusips.length === 1 && !conflictingCusipClass ? distinctCusips[0] : null,
+    split_adjusted_ticker: listedTicker, continuing_warrant_symbols: continuingWarrantSymbols(body),
   };
 }
 
@@ -75,7 +101,7 @@ export function verifiedOrdinarySplitSecurity(event, tickers) {
       disclosure.ratio_candidates?.length !== 1 || disclosure.ratio_candidates[0] !== event.ratio ||
       disclosure.ticker !== event.ticker || disclosure.split_adjusted_ticker !== event.ticker ||
       !SYMBOL.test(event.ticker ?? '') || disclosure.cik !== event.cik || !/^\d{1,10}$/.test(event.cik ?? '') || !Number(event.cik) ||
-      disclosure.security_classes?.length !== 1 || !SHARE_CLASS.test(disclosure.security_classes[0]) ||
+      !SHARE_CLASS.test(disclosedSecurityClass(disclosure) ?? '') ||
       !CUSIP.test(disclosure.new_cusip ?? '') || !source?.complete || !HASH.test(source.sha256 ?? '') ||
       !Array.isArray(disclosure.continuing_warrant_symbols) ||
       disclosure.continuing_warrant_symbols.includes(event.ticker)) return false;
@@ -108,6 +134,7 @@ export function nasdaqNoticeTerms(html, ticker) {
 
 export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
   const disclosure = event.issuer_disclosure;
+  const securityClass = disclosure && disclosedSecurityClass(disclosure);
   if (!disclosure || event.status !== 'scheduled' || event.multiple_securities ||
       event.implementation_conditions?.length || event.checks?.announcement?.state !== 'pass' ||
       event.publication_clock !== 'timestamp' || disclosure.publication_clock !== 'timestamp' ||
@@ -117,7 +144,7 @@ export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
       disclosure.open_conditions || disclosure.contradictory_mechanics || disclosure.conflicting_trading_dates ||
       !Number.isFinite(event.ratio) || event.ratio <= 1 || disclosure.ratio !== event.ratio ||
       disclosure.ratio_candidates?.length !== 1 || disclosure.ratio_candidates[0] !== event.ratio ||
-      disclosure.security_classes?.length !== 1 || !CUSIP.test(disclosure.new_cusip ?? '')) return null;
+      !SHARE_CLASS.test(securityClass ?? '') || !CUSIP.test(disclosure.new_cusip ?? '')) return null;
   const {source, legal_effective_date, trading_date} = disclosure;
   const day = etDay(at);
   if (!legal_effective_date || !trading_date || legal_effective_date > trading_date ||
@@ -133,7 +160,6 @@ export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
   const received = stamp(disclosure.received_at), captured = stamp(source.captured_at);
   if (!(original <= published && stamp(event.first_seen_at) <= received &&
         published <= received && received <= captured && captured <= stamp(at))) return null;
-  const securityClass = disclosure.security_classes[0];
   // The SEC can prove terms without an exchange notice. An observed conflicting
   // notice for this action withdraws that proof, including a known cancellation.
   const conflict = exchangeAlerts.some(notice => {
@@ -157,13 +183,13 @@ export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
 }
 
 export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublication = disclosure?.published_at,
-                                {approvalPolicy=null}={}) {
+                                {approvalPolicy=null, entryDeadline}={}) {
   const now = stamp(at);
   const published = stamp(disclosure?.published_at);
   const received = stamp(disclosure?.received_at);
   const captured = stamp(disclosure?.source?.captured_at);
   const original = stamp(originalPublication);
-  const cutoff = Math.min(published, original) + WINDOW_MS;
+  const cutoff = entryDeadline ? stamp(entryDeadline) : Math.min(published, original) + WINDOW_MS;
   const issues = [];
   let matching = null;
   if (!disclosure) {
@@ -202,13 +228,13 @@ export function reviewSplitTerms(disclosure, exchangeAlerts, at, originalPublica
       matching = {url: latest.url, sha256: latest.sha256, published_at: latest.published_at,
         observed_at: latest.observed_at, notice_received_at: latest.notice_received_at};
       if (!terms || conflict || terms.ratio !== disclosure.ratio || terms.trading_date !== disclosure.trading_date ||
-          !disclosure.security_classes?.includes(terms.security_class) || terms.new_cusip !== disclosure.new_cusip ||
+          terms.security_class !== disclosedSecurityClass(disclosure) || terms.new_cusip !== disclosure.new_cusip ||
           !CUSIP.test(terms.new_cusip ?? '') ||
           !HASH.test(latest.sha256 ?? '') || !(noticeTime <= observed && observed <= fetched && fetched <= now)) {
         issues.push('exchange_terms_missing_or_disagree');
       }
     }
-    if (!(now <= cutoff)) issues.push('original_window_closed');
+    if (!(entryDeadline ? now < cutoff : now <= cutoff)) issues.push('original_window_closed');
   }
   const approval_enabled=approvalPolicy===AUTO_TERMS_POLICY;
   return {
