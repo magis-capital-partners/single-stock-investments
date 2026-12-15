@@ -24,6 +24,12 @@
     </section>`;
   }
 
+  function afterBorrow(row) {
+    if (row.borrow_usd == null) return '';
+    const pending = row.borrow_issue || row.pending_borrow;
+    return `<small>Borrow ${money(row.borrow_usd)} · ${pending || row.after_borrow_usd == null ? 'Net pending' : 'Net ' + money(row.after_borrow_usd)}</small>`;
+  }
+
   function rowHtml(row) {
     const allocation = row.confidence === 'legacy_inferred' ? 'Historical policy inference' : row.confidence === 'explicit_override' ? 'Documented ownership allocation' : 'Opening order evidence';
     const details = [
@@ -31,6 +37,12 @@
       ['Closed-lot match', row.lot_matched ? 'Broker matched' : 'Execution / booking record'],
       ['Native realized P&L', `${amount(row.realized_native)} ${row.currency}`],
       ['Reported basis', `${amount(row.cost_basis)} ${row.currency}`],
+      ...(row.pnl_group === 'short' ? [
+        ['Short entry per share', `${amount(row.entry_native)} ${row.currency}`],
+        ['Borrow on this cover', `${amount(row.borrow_native)} ${row.currency} · ${money(row.borrow_usd)}`],
+        ['Adjusted basis per share', row.borrow_issue || `${amount(row.adjusted_basis_native)} ${row.currency}`],
+        ['After borrow', money(row.after_borrow_usd)],
+      ] : []),
       ['FX to USD', row.fx_rate || 'Unavailable'],
       ['Ownership', `${allocation} · ${row.allocation_reason}`],
       ['Activity', row.record_kind === 'cancellation_adjustment' ? 'Broker accounting adjustment on a canceled/rebooked execution' : row.record_kind === 'reported_realization' ? 'Reported realization; opening/closing allocation not supplied' : row.notes?.join(', ') || row.event_type],
@@ -38,9 +50,9 @@
     ].map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
     return `<tr><td><details><summary><strong class="mono">${esc(row.contract_label)}</strong></summary>
       <dl class="realized-detail">${details}</dl></details><small>${esc(row.description || row.ticker)}${row.contract_held_now ? ' · Contract also held now' : ''}</small></td>
-      <td class="mono">${esc(row.trade_date)}</td><td class="sleeve-num mono">${amount(row.quantity)}</td>
+      <td class="mono">${esc(row.trade_date)}</td><td class="sleeve-num mono">${amount(row.covered_quantity ?? row.quantity)}</td>
       <td class="mono">${esc(row.settlement_date || '—')}<small>${settlementLabel(row.settlement_status)}</small></td>
-      <td class="sleeve-num mono ${color(row.realized_usd)}">${money(row.realized_usd)}${row.realized_usd == null ? '<small>USD amount unavailable</small>' : ''}</td></tr>`;
+      <td class="sleeve-num mono ${color(row.realized_usd)}">${money(row.realized_usd)}${afterBorrow(row)}${row.realized_usd == null ? '<small>USD amount unavailable</small>' : ''}</td></tr>`;
   }
 
   function renderResults(payload) {
@@ -57,7 +69,7 @@
     if (coverage.observed_from && coverage.from && coverage.observed_from < coverage.from) warnings.push(`Broker restatements include activity dated back to ${coverage.observed_from}. Complete report coverage starts ${coverage.from}; earlier years are incomplete.`);
     if (payload.reconciliation?.unmatched_action_count) warnings.push(`${payload.reconciliation.unmatched_action_count} corporate or option actions lack a linked reported realization and require reconciliation.`);
     if (payload.reconciliation?.status === 'needs_review') warnings.push(`Account reconciliation needs review (${payload.reconciliation.difference_count || 0} differences; ${payload.reconciliation.exception_count || 0} exceptions). ${payload.reconciliation.owner_difference_counts?.[payload.owner] ?? 'Unknown'} differences involve this owner’s identified contracts. Results shown are reported amounts for the identified records.`);
-    return `<div class="realized-totals"><div><span>Realized P&amp;L · selected period</span><strong class="mono ${color(summary.realized_usd)}">${money(summary.realized_usd)}</strong><small>${summary.count} records · commissions already included where reported by IBKR</small></div>
+    return `<div class="realized-totals"><div><span>Realized P&amp;L · selected period</span><strong class="mono ${color(summary.realized_usd)}">${money(summary.realized_usd)}</strong>${afterBorrow(summary)}<small>${summary.count} records · commissions already included where reported by IBKR</small></div>
       <div><span>Available history</span><strong class="mono">${esc(coverage.from || '—')} → ${esc(coverage.through || '—')}</strong><small>Realized P&amp;L is separate from current unrealized gains and account cash.</small></div></div>
       ${warnings.length ? `<details class="realized-quality" open><summary>Coverage and accounting notes</summary>${warnings.map(w => `<p>${esc(w)}</p>`).join('')}</details>` : ''}
       <p class="realized-copy">“Date reached” means the broker’s settlement target is on or before the completed statement date. It is not confirmation of cash settlement. Unknown settlement dates are omitted when filtering by settlement target date.</p>
@@ -71,7 +83,7 @@
 
   function groupHtml(group) {
     const key = encodeURIComponent(group.ticker), count = group.summary.count;
-    return `<tr class="realized-ticker-row"><td><button type="button" class="realized-ticker" data-realized-ticker="${esc(key)}" aria-expanded="false" aria-controls="realized-lots-${esc(key)}" ${group.ticker ? '' : 'disabled'}><span aria-hidden="true">▸</span> <strong class="mono">${esc(group.ticker || 'Unidentified')}</strong></button></td><td>${count} lot${count === 1 ? '' : 's'}<small>Includes broker adjustments</small></td><td class="mono">${esc(group.from)}${group.from === group.through ? '' : ` → ${esc(group.through)}`}</td><td class="sleeve-num mono ${color(group.summary.realized_usd)}">${money(group.summary.realized_usd)}${group.summary.missing_usd ? `<small>${group.summary.missing_usd} USD amounts unavailable</small>` : ''}</td></tr><tr class="realized-lots-row" id="realized-lots-${esc(key)}" data-realized-lots="${esc(key)}" hidden><td colspan="4"><div data-realized-lot-content></div></td></tr>`;
+    return `<tr class="realized-ticker-row"><td><button type="button" class="realized-ticker" data-realized-ticker="${esc(key)}" aria-expanded="false" aria-controls="realized-lots-${esc(key)}" ${group.ticker ? '' : 'disabled'}><span aria-hidden="true">▸</span> <strong class="mono">${esc(group.ticker || 'Unidentified')}</strong></button></td><td>${count} lot${count === 1 ? '' : 's'}<small>Includes broker adjustments</small></td><td class="mono">${esc(group.from)}${group.from === group.through ? '' : ` → ${esc(group.through)}`}</td><td class="sleeve-num mono ${color(group.summary.realized_usd)}">${money(group.summary.realized_usd)}${afterBorrow(group.summary)}${group.summary.missing_usd ? `<small>${group.summary.missing_usd} USD amounts unavailable</small>` : ''}</td></tr><tr class="realized-lots-row" id="realized-lots-${esc(key)}" data-realized-lots="${esc(key)}" hidden><td colspan="4"><div data-realized-lot-content></div></td></tr>`;
   }
 
   async function request(owner, params, signal) {
@@ -90,6 +102,8 @@
 
   function csv(rows) {
     const fields = ['ticker', 'contract_label', 'record_kind', 'trade_date', 'opening_date', 'quantity', 'settlement_date', 'settlement_status', 'currency', 'realized_native', 'fx_rate', 'realized_usd', 'confidence', 'allocation_reason', 'record_id', 'report_id', 'ownership_version'];
+    if (rows.some(r => r.borrow_usd != null)) fields.push('pnl_group', 'covered_quantity', 'entry_native', 'borrow_native',
+      'adjusted_basis_native', 'borrow_usd', 'after_borrow_usd', 'borrow_issue');
     return [fields.join(','), ...rows.map(row => fields.map(k => csvCell(row[k])).join(','))].join('\r\n');
   }
 
@@ -215,5 +229,9 @@
     await load();
   }
 
-  global.SleeveRealized = { shell, attach, renderResults, rowHtml, groupHtml, csv };
+  function selectMichaelHistory(from, to, ticker = '') {
+    states.set('michael', { from, to, ticker, basis: 'trade_date', settlement: 'all' });
+  }
+
+  global.SleeveRealized = { selectMichaelHistory, shell, attach, renderResults, rowHtml, groupHtml, csv };
 })(window);
