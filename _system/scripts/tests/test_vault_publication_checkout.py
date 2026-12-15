@@ -25,6 +25,7 @@ LOOPS = {
 }
 PUBLICATION_CALLERS = set(LOOPS) | {
     "vault-publication-checkout.yml",
+    "repository-health-supervisor.yml",
     "research-quality.yml",
     # Data Pipeline jobs that do not read the letter corpus. Drive adds
     # vic-research and the insight indexes through extra-paths. The company
@@ -148,7 +149,14 @@ def test_publication_only_is_opt_in_and_the_selected_loops_use_it():
     assert preserve["with"]["preserve-company-cache"] == "${{ inputs.preserve-company-cache }}"
 
     opted = set()
-    archive_owned_elsewhere = set(LOOPS.items()) | {("data-pipeline.yml", "activist")}
+    # These publishers read the verified current archive. The company-source
+    # backfill remains the only owner of its much larger extraction history.
+    archive_owned_elsewhere = set(LOOPS.items()) | {
+        ("data-pipeline.yml", "activist"),
+        ("data-pipeline.yml", "intake-full"),
+        ("data-pipeline.yml", "world-model"),
+        ("letter-backfill.yml", "publish-dashboard"),
+    }
     for path in sorted(WORKFLOWS.glob("*.yml")):
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         for job_name, job in (document.get("jobs") or {}).items():

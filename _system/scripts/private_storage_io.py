@@ -283,6 +283,24 @@ def view(vault, storage):
     return records
 
 
+def verified_immutable(vault, relative, entry, path, *, record=False):
+    """Reuse only bytes read back successfully from this job's pinned catalog."""
+    if (os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("RUNNER_TEMP")
+            or not entry or not re.fullmatch(r"dashboard-private/objects/[0-9a-f]{64}", relative)):
+        return False
+    identity = sha(encoded_json([str(vault), os.environ.get("GITHUB_RUN_ID"),
+                                os.environ.get("GITHUB_RUN_ATTEMPT"), relative, entry]))
+    proof = Path(os.environ["RUNNER_TEMP"]) / "verified-snapshot-inputs" / identity
+    if record:
+        proof.parent.mkdir(parents=True, exist_ok=True)
+        proof.touch()
+        return True
+    if not proof.is_file() or path.stat().st_size != entry["bytes"]:
+        return False
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest() == entry["sha256"]
+
+
 def materialize(vault, relative, *, storage=None):
     vault = Path(vault).resolve()
     destination = path_in(vault, relative)
@@ -303,7 +321,8 @@ def materialize(vault, relative, *, storage=None):
     if cache_key not in _VIEW_CACHE:
         _VIEW_CACHE[cache_key] = view(vault, storage)
     records = _VIEW_CACHE[cache_key]
-    storage.restore_to(relative, destination, records=records)
+    if storage.restore_to(relative, destination, records=records):
+        verified_immutable(vault, relative, records.get(relative), destination, record=True)
     return destination
 
 
@@ -355,6 +374,8 @@ def publish_paths(vault, paths, *, storage=None):
                 # An unchanged event stream is not a ledger publication, even
                 # when another author has since appended genuine remote events.
                 continue
+        if verified_immutable(vault, relative, prior, path):
+            continue
         if not relative.endswith('/ledger.jsonl') and storage.reuse_file(relative, path, prior, expected):
             continue
         entry = store_file(storage.objects, path)

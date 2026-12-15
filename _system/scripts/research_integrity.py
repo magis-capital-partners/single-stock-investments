@@ -34,7 +34,13 @@ def correction_rules() -> tuple[dict, ...]:
 
 @lru_cache(maxsize=1)
 def review_candidates() -> tuple[dict, ...]:
-    return tuple(json.loads(REVIEW_QUEUE.read_text(encoding="utf-8"))["rows"])
+    from private_dashboard_assets import read_resolved_json
+
+    document, _ = read_resolved_json(ROOT, REVIEW_QUEUE.relative_to(ROOT).as_posix())
+    rows = document.get("rows")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise RuntimeError("Invalid letter classification review queue. Restore its verified snapshot before regeneration.")
+    return tuple(rows)
 
 
 @lru_cache(maxsize=1)

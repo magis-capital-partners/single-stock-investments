@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '23 3 * * 2-6'
   repository_dispatch:
-    types: [stock-financial-refresh]
+    types: [stock-financial-refresh, heal-stock-summaries]
 permissions:
   contents: read
 concurrency:
@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: github.event.action != 'heal-stock-summaries'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -67,7 +68,7 @@ jobs:
           fi
 
   summaries:
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event.action == 'heal-stock-summaries'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

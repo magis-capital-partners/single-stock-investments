@@ -33,7 +33,7 @@ concurrency:
 jobs:
   supervise:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 38
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
@@ -42,6 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
+          filter: blob:none
           sparse-checkout: |
             .github/actions/commit-main
             .github/actions/preserve-private-dashboard
@@ -58,7 +60,9 @@ jobs:
             dashboard/data/vol_metrics_latest.json
             dashboard/data/spx_surface_latest.json
             dashboard/data/insights/podcasts.json
+            dashboard/data/spac_tracker.json
             dashboard/data/warrants.json
+            dashboard/private-assets.json
             dashboard/data/separations.json
             dashboard/data/desk_briefs.json
             dashboard/data/short_alpha.json
@@ -68,16 +72,30 @@ jobs:
             dashboard/data/buyback_manifest.json
           sparse-checkout-cone-mode: false
           fetch-depth: 1
-      - name: Checkout research vault
-        uses: ./.github/actions/checkout-vault
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Refresh job-level lane receipts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python _system/scripts/build_lane_receipts.py
+        timeout-minutes: 13
+        run: |
+          set -eo pipefail
+          python _system/scripts/build_lane_receipts.py | tee "$RUNNER_TEMP/receipt-summary.json"
+          python _system/scripts/supervise_repository_health.py --checkpoint "$RUNNER_TEMP/receipt-summary.json"
+          bash _system/scripts/push_health_receipts.sh
+      - name: Validate only the selected publication snapshots
+        timeout-minutes: 9
+        uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
+          snapshot-validation-only: "true"
+      - name: Record a report without external actions
+        if: github.event.action == 'supervisor-run'
+        run: python _system/scripts/supervise_repository_health.py --report-sweep
       - name: Supervise lanes, heal, file issues, alert Slack
+        if: github.event.action != 'supervisor-run'
         env:
           GH_TOKEN: ${{ github.token }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -86,10 +104,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python _system/scripts/supervise_repository_health.py --act
-      - name: Commit receipts and supervisor state
-        uses: ./.github/actions/commit-main
-        with:
-          message: "chore(health): refresh workflow receipts and healer state"
-          git_add: >-
-            _system/data/lane_receipts
-            _system/data/repository_health_supervisor.json
+      - name: Publish only the new supervisor state
+        run: bash _system/scripts/push_health_receipts.sh

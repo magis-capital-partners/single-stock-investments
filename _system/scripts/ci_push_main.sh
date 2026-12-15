@@ -338,16 +338,15 @@ sync_self_from_origin_main() {
 }
 
 ensure_main_rebase_history() {
-  # Depth-1 sparse checkouts often cannot compute origin/main...HEAD merge-base
-  # once main advances. Deepen (or unshallow) before rebase/push.
-  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)" = "true" ]; then
-    echo "Deepening shallow clone for rebase onto origin/main..."
-    git fetch --deepen=200 origin main 2>/dev/null \
-      || git fetch --unshallow origin 2>/dev/null \
-      || git fetch origin main
-  else
-    git fetch origin main
-  fi
+  git fetch --no-tags --filter=blob:none origin main
+  if git merge-base origin/main HEAD >/dev/null; then return 0; fi
+  # Deepen incrementally. Never fall back to downloading all historical blobs.
+  for depth in 32 128 512; do
+    git fetch --no-tags --filter=blob:none --deepen="$depth" origin main
+    if git merge-base origin/main HEAD >/dev/null; then return 0; fi
+  done
+  echo "::error::Missing merge base after bounded fetch. Preserve the candidate for review."
+  return 1
 }
 
 # Happy-path files besides this script. The audit is unconditional, and it

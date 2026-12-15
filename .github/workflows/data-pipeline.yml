@@ -7,7 +7,7 @@ on:
   # On-demand buyback repair stays repository_dispatch type heal-buyback-radar;
   # heal-activist re-runs only the activist job.
   repository_dispatch:
-    types: [heal-technicals, heal-warrants, heal-separations, heal-reverse-splits, heal-buyback-radar, heal-activist]
+    types: [heal-technicals, heal-warrants, heal-separations, heal-reverse-splits, heal-buyback-radar, heal-activist, heal-portfolio-news, heal-intake, heal-world-model]
   # Off the hour and off :30: top-of-hour crons queue for hours on GitHub's
   # scheduler. Odd minutes keep the same cadence and the same ET windows.
   schedule:
@@ -93,6 +93,9 @@ jobs:
             "dispatch:heal-separations") separation_discover=true ;;
             "dispatch:heal-reverse-splits") reverse_splits=true ;;
             "dispatch:heal-activist") activist=true ;;
+            "dispatch:heal-portfolio-news") news=true ;;
+            "dispatch:heal-intake") intake_full=true ;;
+            "dispatch:heal-world-model") world_model=true ;;
             "7 3 * * *") intake_full=true ;;
             "17 2 * * 2-6") technicals=true ;;
             "11 6 * * *") activist=true ;;
@@ -132,7 +135,7 @@ jobs:
     # 180 until the verified private catalog view (#1695) added ~55 minutes
     # of object restores (catalog view ~46, publication objects ~9) ahead of
     # the rebuild. The last runs before it took 85-132 minutes.
-    timeout-minutes: 210
+    timeout-minutes: 246
     concurrency:
       # Per-job queue - see the concurrency note at the top of this file.
       group: data-commit-main-intake-full
@@ -207,9 +210,10 @@ jobs:
           steps.intake_rebuild.outcome == 'success' ||
           (steps.intake_rebuild.outcome == 'failure' && steps.intake_rebuild.outputs.dashboard_written != 'true')
           )
-        timeout-minutes: 22
+        timeout-minutes: 55
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: >-
             ${{ steps.intake_rebuild.outcome == 'success'
             && 'chore: nightly intake-full $(date -u +%Y-%m-%d)'
@@ -318,7 +322,9 @@ jobs:
         run: python _system/scripts/build_vol_metrics.py
       - name: Refresh capitulation signals
         if: always()
-        run: python _system/scripts/build_capitulation_daily.py --workers 6
+        run: |
+          test -s "$RUNNER_TEMP/capitulation_started_at" || date -u +%Y-%m-%dT%H:%M:%S+00:00 > "$RUNNER_TEMP/capitulation_started_at"
+          python _system/scripts/build_capitulation_daily.py --workers 6
       # The capitulation builder exits 0 even when it writes nothing (a missing
       # model dependency), so judge it by its artifact, after the commit.
       - id: capitulation_rebuilt
@@ -372,7 +378,7 @@ jobs:
     # job failed silently on every run from 2026-08-03 to 2026-09-24 (last
     # "activist scan sync" commit: 2026-08-02). A step that hits its own
     # limit fails red instead. Typical runs take well under half of this.
-    timeout-minutes: 297
+    timeout-minutes: 300
     concurrency:
       # Per-job queue - see the concurrency note at the top of this file.
       group: data-commit-main-activist
@@ -412,7 +418,7 @@ jobs:
       # whole vault, so no scan ran.
       - id: checkout_workspace
         name: Checkout activist workspace
-        timeout-minutes: 20
+        timeout-minutes: 14
         run: bash _system/scripts/ci_checkout_workspace.sh activist
       # Publication objects for hydration and commit-main, plus the four vault
       # inputs the scan and rebuild read: the letter index (letter_drive_links),
@@ -426,17 +432,19 @@ jobs:
         uses: ./.github/actions/checkout-vault
         with:
           publication-only: "true"
+          publication-scope: workspace
+          hydrate: "false"
           extra-paths: |
             /superinvestor-letters/letters_index.json
             /superinvestor-letters/drive_import_manifest.json
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - uses: actions/setup-python@v5
-        timeout-minutes: 5
+        timeout-minutes: 3
         with:
           python-version: "3.12"
       - name: Install dependencies
-        timeout-minutes: 8
+        timeout-minutes: 6
         run: pip install -r _system/scripts/requirements.txt
       # Each phase has an in-process budget (it stops STARTING work and the
       # next run resumes with the stalest names) inside a `timeout` backstop,
@@ -455,11 +463,11 @@ jobs:
         # files that simply were not checked out. On the finished sparse
         # checkout, commit-main stages with `git add --sparse`, which leaves
         # skip-worktree paths in the index instead of deleting them.
-        if: always() && steps.checkout_workspace.outcome == 'success'
+        if: always() && steps.checkout_workspace.outcome == 'success' && steps.phase_sec.outcome != 'skipped'
         uses: ./.github/actions/commit-main
         with:
-          # Company-source-backfill owns the extraction archive. Keep the
-          # required private dashboard preservation without packing that archive here.
+          # The dashboard stays redacted until phase_rebuild. Save only the scan inputs.
+          scan-checkpoint: "true"
           preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sec phase)"
       - id: phase_sites
@@ -480,9 +488,10 @@ jobs:
       - name: Commit fetch-phase progress
         timeout-minutes: 8
         # Same rule as the SEC phase commit.
-        if: always() && steps.checkout_workspace.outcome == 'success'
+        if: always() && steps.checkout_workspace.outcome == 'success' && steps.phase_sec.outcome != 'skipped'
         uses: ./.github/actions/commit-main
         with:
+          scan-checkpoint: "true"
           preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sites, wires, discovery)"
       - id: phase_finalize
@@ -518,7 +527,7 @@ jobs:
         run: python -m unittest _system/scripts/test_activist_coverage.py _system/scripts/test_activist_taxonomy.py
       - id: phase_rebuild
         name: Rebuild activist dashboard slice
-        timeout-minutes: 35
+        timeout-minutes: 22
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
@@ -526,8 +535,7 @@ jobs:
         with:
           profile: activist
           validate: "true"
-          # rebuild-data clones the vault again. Without these it would take
-          # the whole vault, which is what timed out.
+          reuse-checked-vault: "true"
           vault-publication-only: "true"
           vault-extra-paths: |
             /superinvestor-letters/letters_index.json
@@ -535,7 +543,7 @@ jobs:
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - name: Commit artifacts
-        timeout-minutes: 8
+        timeout-minutes: 19
         uses: ./.github/actions/commit-main
         with:
           preserve-company-cache: "false"
@@ -1300,7 +1308,7 @@ jobs:
     needs: decide
     if: needs.decide.outputs.world_model == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 95
     concurrency:
       # Per-job queue - see the concurrency note at the top of this file.
       group: data-commit-main-world-model
@@ -1367,8 +1375,7 @@ jobs:
         with:
           profile: world-model-weekly
           validate: "false"
-          # rebuild-data clones the vault again. Without these it would take
-          # the whole vault, which is what filled the disk.
+          reuse-checked-vault: "true"
           vault-publication-only: "true"
           vault-extra-paths: |
             /dashboard-private/commodity-inputs/
@@ -1377,6 +1384,7 @@ jobs:
       - name: Commit World Model artifacts
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore: world-model weekly $(date -u +%Y-%m-%d)"
 
   buyback-radar:

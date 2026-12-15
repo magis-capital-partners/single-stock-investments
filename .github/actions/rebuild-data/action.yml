@@ -9,6 +9,10 @@ inputs:
     description: Run validate_dashboard_data.py
     required: false
     default: "false"
+  reuse-checked-vault:
+    description: Use the verified checkout already prepared in the same job.
+    required: false
+    default: "false"
   vault-publication-only:
     description: Forwarded to checkout-vault. true checks out private snapshot objects instead of the whole vault.
     required: false
@@ -34,7 +38,7 @@ runs:
   using: composite
   steps:
     - name: Checkout research vault (when configured)
-      if: env.RESEARCH_VAULT_CLONE_TOKEN != '' && inputs.profile != 'none'
+      if: env.RESEARCH_VAULT_CLONE_TOKEN != '' && inputs.reuse-checked-vault != 'true' && inputs.profile != 'none'
       uses: ./.github/actions/checkout-vault
       with:
         publication-only: ${{ inputs.vault-publication-only }}

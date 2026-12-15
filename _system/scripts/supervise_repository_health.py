@@ -76,7 +76,13 @@ D1_THRESHOLDS = (60, 80)
 # repository_dispatch and workflow_dispatch are different APIs, and a type no
 # workflow listens to would burn the lane's daily budget doing nothing.
 P3_LANE_HEALERS = {
-    "letters": {"workflow": "letter-backfill.yml", "fields": {}},
+    "letters": {"event_type": "heal-letters-publish"},
+    "market-close": {"event_type": "heal-market-close"},
+    "stock-summaries": {"event_type": "heal-stock-summaries"},
+    "data-pipeline-activist": {"event_type": "heal-activist"},
+    "data-pipeline-news": {"event_type": "heal-portfolio-news"},
+    "data-pipeline-intake-full": {"event_type": "heal-intake"},
+    "data-pipeline-world-model": {"event_type": "heal-world-model"},
     "market-risk": {"event_type": "heal-market-risk"},
     "memory-digest": {"event_type": "memory-triage-run"},
     "falsifier": {"event_type": "falsifier-resolution-run"},
@@ -721,7 +727,8 @@ class Supervisor:
 
     # -- supervisor gap ----------------------------------------------------- #
     def check_gap(self):
-        previous = lr.parse_iso(self.prior.get("checked_at"))
+        previous = lr.parse_iso(self.prior.get("previous_checked_at") if self.prior.get("validation") == "pending"
+                                else self.prior.get("checked_at"))
         gap = hours_between(self.now, previous)
         if gap is not None and gap > SUPERVISOR_GAP_HOURS:
             key = f"gap:{iso(previous)}"
@@ -1097,6 +1104,13 @@ class Supervisor:
         wired, why = healer_wired(self.root, (row or {}).get("lane"), healer)
         if not wired:
             return False, why
+        if self.prior.get("validation") == "pending":
+            if not row or not row["judged"] or not row.get("receipt") or name in self.prior.get("unavailable", []):
+                return False, "incomplete receipt evidence"
+            if int(self.prior.get("verified_sweeps", 0)) < 2:
+                return False, "observing the first two successful validation sweeps"
+            if row.get("workflow_state") != "active":
+                return False, "workflow state unavailable or inactive"
         if row is not None:
             if row["in_flight"]:
                 return False, "a run is already queued or in progress"
@@ -1236,6 +1250,19 @@ class Supervisor:
             lane = P6_FEED_LANES.get(feed)
             if lane:
                 wanted.setdefault(lane, f"P6 feed {feed}")
+        if self.prior.get("validation") == "pending":
+            # An on-time no-op receipt does not establish that a close was published.
+            from dashboard_close import plan as close_plan
+            due = close_plan(self.root / "dashboard/data", self.now)
+            if due["missing"]:
+                wanted.setdefault("market-close", "missing completed session " + due["session"])
+            # One public close build serves all five dated risk series.
+            if "market-close" in wanted and wanted.get("data-pipeline-technicals", "").startswith("P6 feed "):
+                wanted.pop("data-pipeline-technicals")
+            # Podcast summaries are curated separately. A stalled mirror cannot
+            # request a full nightly rebuild or replace the reviewed summaries.
+            if wanted.get("data-pipeline-intake-full") == "P6 feed podcast_catalog":
+                wanted.pop("data-pipeline-intake-full")
         held = {}
         for name, reason in wanted.items():
             if name in blocked:
@@ -1440,7 +1467,10 @@ class Supervisor:
         payload = {
             "schema_version": STATE_SCHEMA,
             "checked_at": iso(self.now),
-            "previous_checked_at": self.prior.get("checked_at"),
+            "previous_checked_at": self.prior.get("previous_checked_at") if self.prior.get("validation") == "pending"
+                                   else self.prior.get("checked_at"),
+            "validation": "complete",
+            "verified_sweeps": min(3, int(self.prior.get("verified_sweeps", 0)) + 1),
             "git_head": _head(self.root),
             "hard_violation_count": sum(1 for r in lanes.values() if r["stale"]) + len(violated),
             "lanes": {name: {"stale": row["stale"], "last_success_at": row["last_success_at"],
@@ -1509,13 +1539,44 @@ def clients_from_env(repository: str | None):
     return github, slack, d1
 
 
+def checkpoint(root: Path, report: Path, now: datetime) -> None:
+    """Persist the receipt sweep before any private IO, without clearing previous findings."""
+    state = _load_state(root)
+    if not state and (root / STATE_REL).exists():
+        raise ValueError("Supervisor state is unreadable. Preserve the previous dispatch budget.")
+    summary = json.loads(report.read_text(encoding="utf-8"))
+    if not (summary["written"] or summary["unchanged"]):
+        raise ValueError("No workflow histories were available")
+    state.update(previous_checked_at=state.get("checked_at"), checked_at=iso(now),
+                 validation="pending", unavailable=summary["unavailable"],
+                 verified_sweeps=state.get("verified_sweeps", 0) if state.get("validation") == "complete" else 0)
+    (root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--repository")
     parser.add_argument("--act", action="store_true",
                         help="dispatch healers, write issues and send Slack (default: plan only)")
+    parser.add_argument("--checkpoint", type=Path, help="Persist a receipt-only heartbeat from build_lane_receipts")
+    parser.add_argument("--report-sweep", action="store_true", help="Persist verified checks without writes to other services")
     args = parser.parse_args()
+    if args.checkpoint:
+        checkpoint(args.root, args.checkpoint, datetime.now(timezone.utc))
+        return 0
+    if args.report_sweep:
+        supervisor = Supervisor(args.root, datetime.now(timezone.utc))
+        result = supervisor.run()
+        # No alert, issue or dispatch was delivered. Keep all prior dedupe state.
+        state = supervisor.prior
+        if state.get("validation") != "pending":
+            raise ValueError("Report requires a receipt checkpoint")
+        state.update(validation="complete", verified_sweeps=min(3, state.get("verified_sweeps", 0) + 1),
+                     last_report_at=iso(supervisor.now), feeds_stale=sorted(result["feeds_stale"]))
+        (args.root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+        print(json.dumps(result, indent=2))
+        return 0
     github = slack = d1 = None
     if args.act:
         github, slack, d1 = clients_from_env(args.repository)
