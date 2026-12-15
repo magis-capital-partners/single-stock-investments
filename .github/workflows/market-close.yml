@@ -12,8 +12,11 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: market-close
+  # Both writers replace the same history, breadth and volatility files.
+  # Serialize before checkout so the next one sees the prior session's commit.
+  group: data-commit-main-technicals
   cancel-in-progress: false
+  queue: max
 
 jobs:
   refresh:
