@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
-import {decisionTiming, observedEntryDeadline, openingResearch, nextSessionResearch} from './reverse-split-live/decision-timing.mjs';
+import {decisionTiming, displayTiming, observedEntryDeadline, openingResearch, nextSessionResearch} from './reverse-split-live/decision-timing.mjs';
 import {POLICY} from './reverse-split-live/core.mjs';
+import {issuerSplitDisclosure, verifiedSecSplitTerms} from './reverse-split-live/split-review.mjs';
 import {operationalEvidence} from './reverse-split-live/operational-evidence.mjs';
 function setup(t){const db=new DatabaseSync(':memory:');for(const n of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+n,import.meta.url),'utf8'));t.after(()=>db.close());return db;}
 test('later rescoring cannot replace initial decision latency on the operations dashboard',t=>{
@@ -73,4 +74,53 @@ test('the operations report flags a late priority filing before it has a candida
  assert.equal(late.delayed_jobs,1);
  db.prepare("UPDATE rs_jobs SET state='complete' WHERE id='filing:late'").run();
  assert.equal(analysis('2026-12-14T12:03:28Z').delayed_jobs,0);
+});
+
+test('OPTT verifies a spaced CUSIP without replacing the missed wire clock',t=>{
+ const db=setup(t),cik='1378140',ticker='OPTT',accession='0001493152-26-055850';
+ const published='2026-12-08T21:05:39Z',received='2026-12-08T21:06:52Z',now='2026-12-09T14:30:01Z';
+ const source={url:'https://www.sec.gov/Archives/edgar/data/1378140/000149315226055850/0001493152-26-055850.txt',
+  accession,form:'8-K',sha256:'a'.repeat(64),captured_at:'2026-12-08T23:01:43Z',
+  complete:true,representation:'complete_submission'};
+ const terms={status:'scheduled',ratio:6.6,ratio_candidates:[6.6],effective_date:'2026-12-11',
+  legal_effective_date:'2026-12-11',trading_date:'2026-12-14',terms_version:'clause_bound_dates.2026-11-11.v1'};
+ const text='On December 3, 2026, the issuer issued its press release announcing its reverse stock split. '+
+  'The CUSIP number of Common Stock will change to 674870 704.';
+ const disclosure=issuerSplitDisclosure({terms,text,source,ticker,cik,publishedAt:published,receivedAt:received,publicationClock:'timestamp'});
+ const event={...terms,id:'sec:'+accession,cik,ticker,published_at:published,first_seen_at:received,
+  publication_clock:'timestamp',sources:[source],issuer_disclosure:disclosure,
+  financials:{score:67.2,signal_count:4},result:'passes_screen',
+  checks:Object.fromEntries(['announcement','repeat','fundamentals','timing'].map(key=>[key,{state:'pass'}]))};
+ db.prepare('INSERT INTO rs_events(id,first_seen_at,payload) VALUES(?,?,?)').run(event.id,received,JSON.stringify(event));
+ db.prepare('INSERT INTO rs_decisions(id,event_id,recorded_at,policy,payload) VALUES(?,?,?,?,?)')
+  .run('a'.repeat(64),event.id,'2026-12-08T23:02:37Z',POLICY.id,JSON.stringify(event));
+ assert.equal(disclosure.new_cusip,'674870704');
+ const exhibit=issuerSplitDisclosure({terms,source,ticker,cik,publishedAt:published,receivedAt:received,
+  publicationClock:'timestamp',text:'The new CUSIP for the Common Stock following the Reverse Stock Split will be 674870 704.'});
+ assert.equal(exhibit.new_cusip,'674870704');
+ assert.equal(verifiedSecSplitTerms(event,[],now)?.new_cusip,'674870704');
+ assert.equal(nextSessionResearch(db,event,now),null);
+ const reported=operationalEvidence(db,now).candidates[0];
+ assert.equal(reported.entry_deadline,null);
+ assert.match(reported.original_publication_blocker,/press release/i);
+
+ const wire={representation:'original_release',sha256:'b'.repeat(64),published_at:'2026-12-03T21:46:00Z'};
+ const restored={...event,published_at:wire.published_at,sources:[wire,source]};
+ assert.equal(displayTiming(restored).entry_session_day,'2026-12-04');
+ assert.equal(displayTiming(restored).entry_deadline,'2026-12-04T20:30:00.000Z');
+ assert.equal(nextSessionResearch(db,restored,now),null);
+
+ const sameDay=issuerSplitDisclosure({terms,text:text.replace('December 3','December 8'),source,ticker,cik,
+  publishedAt:published,receivedAt:received,publicationClock:'timestamp'});
+ assert.equal(displayTiming({...event,issuer_disclosure:sameDay}).entry_deadline,null);
+ const sameOpening=displayTiming({...event,published_at:'2026-12-08T12:05:39Z',first_seen_at:'2026-12-08T12:06:52Z',
+  issuer_disclosure:sameDay});
+ assert.equal(sameOpening.opening_research_due_before,'2026-12-08T14:30:00.000Z');
+ const initial=issuerSplitDisclosure({terms,text:text.split('. ')[1],source,ticker,cik,
+  publishedAt:published,receivedAt:received,publicationClock:'timestamp'});
+ assert.equal(displayTiming({...event,issuer_disclosure:initial}).entry_session_day,'2026-12-09');
+ const previous=issuerSplitDisclosure({terms,source,ticker,cik,publishedAt:published,receivedAt:received,
+  publicationClock:'timestamp',text:'We previously announced the reverse split in a press release dated December 3, 2026.'});
+ assert.deepEqual(previous.press_release_reference,{day:'2026-12-03'});
+ assert.equal(displayTiming({...event,issuer_disclosure:previous}).entry_deadline,null);
 });

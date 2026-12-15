@@ -57,6 +57,8 @@ def require_fresh_operations(operations, now, *, max_age_seconds=OPERATIONS_FRES
 
 
 def candidate_proposal(candidate, evidence, generated_at, now):
+    if reason := candidate.get("original_publication_blocker"):
+        raise SafetyError(reason)
     ticker = candidate.get("ticker")
     checks = candidate.get("checks") or {}
     financials = candidate.get("financials") or {}

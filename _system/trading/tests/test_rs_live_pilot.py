@@ -415,11 +415,15 @@ def test_automatic_and_supervised_share_one_client_lock(ticket):
     assert ticket.broker.calls.count("connect") == 1
 
 
-def test_automatic_rechecks_changed_financial_screen_after_margin(ticket, monkeypatch):
+@pytest.mark.parametrize("change", [
+    {"result": "needs_review"},
+    {"original_publication_blocker": "Original press release publication time is unverified"},
+], ids=["financial-screen", "publication-clock"])
+def test_automatic_rechecks_changed_candidate_after_margin(ticket, monkeypatch, change):
     arm_automatic(ticket)
 
     async def change_during_preview(conid, shares, price):
-        ticket.operations["candidates"][0]["result"] = "needs_review"
+        ticket.operations["candidates"][0].update(change)
         ticket.publish_generation()
         return ticket.broker.preview
 
@@ -586,18 +590,21 @@ def test_after_close_carries_to_one_exchange_session_with_an_exclusive_cutoff():
     assert monday.expired("2026-11-30T20:30:00Z")
 
 
-@pytest.mark.parametrize(("now", "creates_ticket"), [
-    ("2026-11-18T19:00:00Z", True),
-    ("2026-11-18T20:30:00Z", False),
+@pytest.mark.parametrize(("now", "publication_blocker", "creates_ticket"), [
+    ("2026-11-18T19:00:00Z", None, True),
+    ("2026-11-18T19:00:00Z", "Original press release publication time is unverified", False),
+    ("2026-11-18T20:30:00Z", None, False),
 ])
-def test_next_session_automatic_ticket_can_enter_when_a_late_passing_decision_arrives(ticket, now, creates_ticket):
+def test_next_session_automatic_ticket_can_enter_when_a_late_passing_decision_arrives(
+    ticket, now, publication_blocker, creates_ticket,
+):
     config_path = ticket.root.parent / "config.json"
     config = json.loads(config_path.read_text())
     config["policy"].update(allow_overnight_entries=True, entry_cutoff_et="15:30")
     config_path.write_text(json.dumps(config))
     candidate = set_opening_case(ticket, now=now)
     candidate.update(published_at="2026-11-17T21:05:39Z", first_seen_at="2026-11-17T21:06:52Z",
-                     analyzed_at="2026-11-18T18:59:00Z")
+                     analyzed_at="2026-11-18T18:59:00Z", original_publication_blocker=publication_blocker)
     candidate["session_research"] = {**candidate.pop("opening_research"),
                                      "completed_at": candidate["analyzed_at"], "session_day": "2026-11-18"}
     arm_automatic(ticket)

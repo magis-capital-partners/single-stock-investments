@@ -50,6 +50,8 @@ def observation_deadline(calendar, now):
 
 
 def entry_window(candidate, calendar, policy):
+    if reason := candidate.get("original_publication_blocker"):
+        raise SafetyError(reason)
     published = timestamp(candidate.get("published_at"))
     received = timestamp(candidate.get("first_seen_at"))
     if received < published - timedelta(seconds=2):

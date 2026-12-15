@@ -11,7 +11,7 @@ import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recove
 import {historySearchURL,historySearchPage,recoverHistorySearch,queueHistorySearch,HISTORY_SEARCH_VERSION} from './history-search.mjs';
 import {archiveIndexedDocument} from './document-archive.mjs';
 import {NYSE_ACTION_URL, permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
-import {issuerSplitDisclosure,listedSplitSymbol,verifiedOrdinarySplitSecurity} from './split-review.mjs';
+import {issuerSplitDisclosure,listedSplitSymbol,reportedPressRelease,verifiedOrdinarySplitSecurity} from './split-review.mjs';
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
 import {buildFinancialProfile} from './financials-core.mjs';
@@ -407,12 +407,15 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
       return old;
     const original=[old,event].filter(row=>row.published_at).sort((a,b)=>Date.parse(a.published_at)-Date.parse(b.published_at))[0];
     const older=event.published_at&&latest&&(event.published_at<latest||(old.status==='cancelled'&&event.published_at<=latest));
+    const releaseReference = [reportedPressRelease(old), reportedPressRelease(event)].filter(Boolean)
+      .sort((a,b) => (a.day ?? '9999').localeCompare(b.day ?? '9999'))[0];
     event={
       ...old,...event,
       ...(older?{status:old.status,reason:old.reason,ratio:old.ratio,effective_date:old.effective_date,
         legal_effective_date:old.legal_effective_date??null,trading_date:old.trading_date??null,
         implementation_conditions:old.implementation_conditions||[],primary_content_complete:old.primary_content_complete??null,
         issuer_disclosure:old.issuer_disclosure??null}:{}),
+      ...(releaseReference ? {press_release_reference:releaseReference} : {}),
       id:previous.id,first_seen_at:[old.first_seen_at,event.first_seen_at].filter(Boolean).sort()[0],
       published_at:original?.published_at??null,publication_clock:original?.publication_clock??'unknown',
       latest_publication_at:[latest,event.published_at].filter(Boolean).sort().at(-1)||null,
@@ -484,7 +487,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
 }
 export function filingText(raw,{includeCertificates=false}={}){const docs=[...raw.matchAll(/<DOCUMENT>([\s\S]*?)<\/DOCUMENT>/gi)];if(!docs.length)return raw;return docs.map(x=>x[1]).filter(t=>/<TYPE>\s*(?:8-K|6-K|10-[KQ]|20-F|40-F|EX-99)/i.test(t)||(includeCertificates&&/<TYPE>\s*EX-3/i.test(t))).join('\n');}
 export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-14.v2';
-const LISTED_CLASS_REPAIR='listed_split_class.2026-12-15.v1';
+const DISCLOSURE_REPAIR='split_disclosure.2026-12-15.v2';
 const needsListedClassReview=disclosure=>disclosure?.source?.complete&&
   disclosure.security_classes?.length>1&&!Object.hasOwn(disclosure,'listed_security_class');
 export async function replayAnnouncement(env,id){
@@ -492,8 +495,10 @@ export async function replayAnnouncement(env,id){
   const original=JSON.parse(row.payload);let sources=(original.sources||[]).filter(s=>s.sha256&&!/-index\.html(?:$|\?)/i.test(s.url)&&!s.url.startsWith('https://data.sec.gov/'));
   const existingDisclosure=original.issuer_disclosure;
   const classReview=needsListedClassReview(existingDisclosure);
+  const publicationReview=existingDisclosure?.source?.accession &&
+    !Object.hasOwn(existingDisclosure,'press_release_reference');
   const securityReview=original.status==='scheduled'&&existingDisclosure?.source?.complete&&
-    (original.multiple_securities||classReview);
+    (original.multiple_securities||classReview||publicationReview);
   if(securityReview){
     sources=sources.filter(s=>s.url===existingDisclosure.source.url&&s.sha256===existingDisclosure.source.sha256&&s.accession===existingDisclosure.source.accession);
     if(sources.length!==1)return {changed:false};
@@ -515,11 +520,11 @@ export async function replayAnnouncement(env,id){
       terms:original,text:text[0],source:existingDisclosure.source,ticker,cik:existingDisclosure.cik,
       publishedAt:existingDisclosure.published_at,receivedAt:existingDisclosure.received_at,publicationClock:existingDisclosure.publication_clock,
     });
-    if(!ticker||disclosure.split_adjusted_ticker!==ticker)return {changed:false};
+    if(!ticker||(!publicationReview&&disclosure.split_adjusted_ticker!==ticker))return {changed:false};
     if(!original.ticker) {
       const {submissions}=await issuer(env,original.cik);
       if(!submissions.tickers?.includes(ticker))return {changed:false};
-    } else if(!disclosure.continuing_warrant_symbols.length&&
+    } else if(!publicationReview&&!disclosure.continuing_warrant_symbols.length&&
         !(classReview&&disclosure.listed_security_class&&disclosure.new_cusip))return {changed:false};
     // Attribution links the exchange receipt. Security eligibility still requires
     // the existing independent evidence for every listed instrument.
@@ -534,21 +539,24 @@ export async function replayAnnouncement(env,id){
   if(!securityReview&&original.cik&&env.onFinancialDisclosure){const source=sources[0];await env.onFinancialDisclosure({cik:original.cik,ticker:original.ticker,form:source.form||'6-K',url:source.url,accession:source.accession,filed:source.filed||etDay(original.published_at),published_at:original.published_at,first_seen_at:original.first_seen_at,source_sha256:source.sha256,changes_financial_statements:changesFinancialStatements(source.form,text.join(' '))});}
   if(!parsed||(!securityReview&&['status','ratio','effective_date','legal_effective_date','trading_date','terms_version'].every(k=>parsed[k]===original[k])
     &&JSON.stringify(parsed.implementation_conditions||[])===JSON.stringify(original.implementation_conditions||[])))return {changed:false};
-  const at=stamp(),raw=JSON.stringify({schema:'reverse_split_announcement_repair.v1',version:ANNOUNCEMENT_TERMS_VERSION,recorded_at:at,original_event:original,corrected_terms:parsed,not_original_clock_fill:true}),key='review/repairs/'+await sha(raw)+'.json';
+  const version=securityReview?DISCLOSURE_REPAIR:ANNOUNCEMENT_TERMS_VERSION;
+  const at=stamp(),raw=JSON.stringify({schema:'reverse_split_announcement_repair.v1',version,recorded_at:at,original_event:original,corrected_terms:parsed,not_original_clock_fill:true}),key='review/repairs/'+await sha(raw)+'.json';
   await env.EVIDENCE.put(key,new TextEncoder().encode(raw),{httpMetadata:{contentType:'application/json'}});
   const published_at=securityReview?original.published_at:original.latest_publication_at||original.published_at;
-  await recordEvent(env,{...original,...parsed,published_at,classification_repair:{version:ANNOUNCEMENT_TERMS_VERSION,at,original_object_key:key}},{preserveEventId:true});
+  await recordEvent(env,{...original,...parsed,published_at,classification_repair:{version,at,original_object_key:key}},{preserveEventId:true});
   return {changed:true,original_object_key:key};
 }
 async function queueAnnouncementRepairs(env){
-  const classMarker='repair:'+LISTED_CLASS_REPAIR;
+  const classMarker='repair:'+DISCLOSURE_REPAIR;
   if(!await state(env,classMarker)){
     const now=stamp();
     const rows=(await env.DB.prepare(`SELECT id,published_at FROM rs_events WHERE effective_date>?
       AND json_extract(payload,'$.status')='scheduled' AND json_extract(payload,'$.issuer_disclosure.source.complete')=1
-      AND json_array_length(payload,'$.issuer_disclosure.security_classes')>1
-      AND json_type(payload,'$.issuer_disclosure.listed_security_class') IS NULL`).bind(etDay(now)).all()).results;
-    for(const row of rows)await enqueue(env,'classification_replay',row,8,'classification-replay:'+LISTED_CLASS_REPAIR+':'+row.id);
+      AND ((json_array_length(payload,'$.issuer_disclosure.security_classes')>1
+        AND json_type(payload,'$.issuer_disclosure.listed_security_class') IS NULL)
+        OR (json_extract(payload,'$.issuer_disclosure.source.accession') IS NOT NULL
+        AND json_type(payload,'$.issuer_disclosure.press_release_reference') IS NULL))`).bind(etDay(now)).all()).results;
+    for(const row of rows)await enqueue(env,'classification_replay',row,8,'classification-replay:'+DISCLOSURE_REPAIR+':'+row.id);
     await state(env,classMarker,JSON.stringify({at:now,queued:rows.length,historical_decisions_unchanged:true}));
   }
   const marker='repair:'+ANNOUNCEMENT_TERMS_VERSION;if(await state(env,marker))return;
@@ -723,7 +731,7 @@ async function newsJob(env,p){
   }
   const financial_transaction=representation==='original_release'
     ? transactionContext(article,{url:source.url||p.url,sha256:source.hash,published_at:capturedPublication}) : null;
-  await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
+  await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,published_at:representation==='original_release'?capturedPublication:undefined,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
 }
 async function historyJob(env,p){
   const end=p.end||etDay(Date.now()),start=p.start||new Date(Date.now()-10*365*DAY).toISOString().slice(0,10),offset=p.offset||0;
