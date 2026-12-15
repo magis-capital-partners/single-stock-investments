@@ -1,0 +1,460 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">NovaGold Corporation, a Delaware corporation (the "Issuer")</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Voting Common Stock, par value $0.001 per share (the "Shares")</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><table border="1"><tr><td><div class="information" style="text-align:center; font-weight:bold; color:blue;">66986U102</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div></td></tr><br><br></table><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Chris Davis<br>Kleinberg, Kaplan, Wolff &amp; Cohen P.C.,
+								500 Fifth Avenue<br>New York,
+								NY,
+								10110<br>2128809865</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">12/01/2026</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div style="display:none">
+			schemaVersion:
+			</div>
+<div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">66986U102</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Paulson Advisers LLC</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">102,830,182.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">102,830,182.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">102,830,182.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">19.99 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">IA</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Note to Items 7, 9, 11 and 13: See Note 1 to Item 5 below. Excludes 11,953,125 shares of Voting Common Stock underlying warrants held by the Funds (as defined in Item 2), which are subject to a beneficial ownership limitation that prohibits exercise to the extent that, after giving effect to such exercise, the holder would beneficially own more than 9.99% of the outstanding Voting Common Stock (the "Beneficial Ownership Limitation"), and are therefore not exercisable within 60 days of the date hereof. On November 30, 2026, the holders delivered notice to the Issuer increasing the Beneficial Ownership Limitation from 9.99% to 19.99%, effective on the 61st day after delivery of such notice. Further excludes 168,348,440 shares of Voting Common Stock issuable upon conversion of an equal number of shares of Non-Voting Common Stock held by the Funds, which may be converted only subject to the Voting Common Stock Ownership Limit and the other conditions described in Item 3.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Voting Common Stock, par value $0.001 per share (the "Shares")</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">NovaGold Corporation, a Delaware corporation (the "Issuer")</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">201 South Main Street, Suite 400, Salt Lake City, 
+				UTAH
+			, 84111.</div></td></tr><tr><td colspan="3"><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+									Item 1 Comment:
+								</div><div class="largetext" style="text-align:justify">The Reporting Person furnishes investment advice to and manages the Funds. In its role as investment adviser, or manager, as the case may be, the Reporting Person possesses voting and investment power over the securities of the Issuer described in this Schedule 13D that are owned by the Funds. The pecuniary interest of all securities reported in this Schedule 13D is owned by the Funds. Except for the purposes of determining beneficial ownership under Section 13(d) of the Securities Exchange Act of 1934, as amended, the Reporting Person disclaims beneficial ownership of all securities reported in this Schedule 13D.
+
+For reporting purposes, the aggregate amount of Voting Common Stock deemed to be beneficially owned by the Reporting Person is calculated based on an aggregate 102,830,182 Voting Common Stock held by the Reporting Person as of the date hereof.</div></div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Paulson Advisers LLC (the "Reporting Person").</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The principal business address of the Reporting Person is 180 Lakeview Ave., West Palm Beach, FL 33401.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person furnishes investment advice to, and manages, onshore and offshore pooled investment vehicles and separately managed accounts (collectively, the "Funds"). John Paulson is the Portfolio Manager and controlling person of the Reporting Person (the "Instruction C Person").</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Neither the Reporting Person nor the Instruction C Person, during the last five years, has been convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Neither the Reporting Person nor the Instruction C Person has, during the last five years, been party to a civil proceeding of a judicial or administrative body of competent jurisdiction and as a result of such proceeding was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is a Delaware limited liability company. The Instruction C Person is a citizen of the United States of America.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">On July 21, 2026, the Issuer, NOVAGOLD RESOURCES INC., a corporation existing under the laws of the Province of British Columbia ("Legacy NOVAGOLD"), and the Reporting Person, entered into an Arrangement Agreement (the "Arrangement Agreement"). Under the Arrangement Agreement, the Issuer agreed to acquire all of the issued and outstanding common shares of Legacy NOVAGOLD (the "Legacy NOVAGOLD Shares") by way of a statutory plan of arrangement under Division 5 of Part 9 of the Business Corporations Act (British Columbia) (the "Arrangement"). Pursuant to the Arrangement, each Legacy NOVAGOLD Share (other than Legacy NOVAGOLD Shares held by the Issuer and Legacy NOVAGOLD Shares in respect of which dissent rights have been validly exercised) was exchanged for one share of Voting Common Stock of the Issuer, par value $0.001 per share ("Voting Common Stock"). Upon completion of the Arrangement, Legacy NOVAGOLD became a wholly owned subsidiary of the Issuer.
+
+The description of the Arrangement Agreement contained herein does not purport to be complete and is qualified in its entirety by reference to the full text of such agreement, which is filed herewith as Exhibit 99.1 and is incorporated by reference herein.
+
+Pursuant to the Contribution Agreement, dated July 21, 2026, between the Issuer and the Reporting Person (the "Contribution Agreement"), and the related contribution agreements between the Issuer and certain of the Funds (the "Contributing Funds"), at 12:00 a.m. (Vancouver time) on December 1, 2026, immediately prior to the effective time of the Arrangement, the Contributing Funds contributed to the Issuer all of their equity interests in Donlin Gold Holdings LLC and Donlin Gold Holdings II LLC, which together held a 40% interest in Donlin Gold LLC. In exchange, on December 1, 2026, the Issuer issued to the Contributing Funds 75,592,121 shares of Voting Common Stock and 168,348,440 shares of Non-Voting Common Stock of the Issuer, par value $0.001 per share ("Non-Voting Common Stock"). The Non-Voting Common Stock is not listed on any exchange, has no CUSIP and is held only by the Funds (see Note 1 to Item 5). Each share of Non-Voting Common Stock remains non-voting for so long as it is owned or controlled by the Reporting Person or any of its affiliates (or by a Disqualified Person, as defined in the Issuer's certificate of incorporation). Shares of Non-Voting Common Stock may be converted into an equal number of shares of Voting Common Stock (i) upon written notice delivered not more than once in any six-month period to the Issuer and its transfer agent, provided that the conversion would not result in the Reporting Person (when aggregated with affiliates with whom it is required to aggregate beneficial ownership for purposes of the Securities Exchange Act of 1934, as amended, and any Disqualified Person) beneficially owning in excess of 19.99% of the issued and outstanding Voting Common Stock (the "Voting Common Stock Ownership Limit"), or (ii) automatically upon transfer to a third party unaffiliated with the Reporting Person and any Disqualified Person. The number of shares issued was based on a 10% discount to the equity value of the 40% interest in Donlin Gold LLC implied by the equity value of Legacy NOVAGOLD based on the 10-day volume-weighted average price of the Legacy NOVAGOLD Shares as of July 21, 2026.
+
+The description of the Contribution Agreement contained herein does not purport to be complete and is qualified in its entirety by reference to the full text of such agreement, which is filed herewith as Exhibit 99.2 and is incorporated by reference herein.
+
+In addition, pursuant to the Arrangement, each of the 27,238,061 Legacy NOVAGOLD Shares held by the Funds was exchanged for one share of Voting Common Stock. Warrants held by the Funds to purchase 11,953,125 Legacy NOVAGOLD Shares became exercisable for shares of Voting Common Stock in accordance with their terms, subject to a beneficial ownership limitation that prohibits exercise to the extent that, after giving effect to such exercise, the holder would beneficially own more than 9.99% of the outstanding Voting Common Stock (the "Beneficial Ownership Limitation"). On November 30, 2026, the holders delivered notice to the Issuer increasing the Beneficial Ownership Limitation from 9.99% to 19.99%, effective on the 61st day after delivery of such notice.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 3 and 6 is incorporated herein by reference.
+
+The Reporting Person acquired the securities reported herein in connection with the Arrangement and the Contribution Agreement, as a result of which the Issuer owns 100% of Donlin Gold LLC. The Reporting Person's rights and obligations with respect to the Issuer are governed by the Investor Rights Agreement, dated July 21, 2026, between the Issuer and the Reporting Person (the "Investor Rights Agreement"), and by the Issuer's certificate of incorporation and bylaws.
+
+As of December 1, 2026, the board of directors of the Issuer (the "Board") consists of 11 directors. John Paulson and Thomas Kaplan serve as co-chairs. Under the Investor Rights Agreement, the Reporting Person may designate two nominees for election to the Board (each, a "Board Designee") for so long as the Reporting Person and its affiliates beneficially own more than 15% of the outstanding shares of the Issuer. The Reporting Person may designate one Board Designee while that ownership is at least 10% but not more than 15%. The Reporting Person may designate no Board Designees once that ownership falls below 10%. The initial Board Designees are John Paulson and Marcelo Kim. Because Mr. Paulson and Mr. Kim serve on the Board, they may participate in deliberations and decisions of the Board regarding matters described in clauses (a) through (j) of Item 4 of Schedule 13D.
+
+A replacement Board Designee is subject to approval by the Board's nominating and governance committee within 45 days. The Reporting Person has an observer right during that period. While the Reporting Person's ownership is at least 10%, the Issuer's certificate of incorporation fixes the size of the Board at 11, and the Issuer's bylaws exempt Board Designees from the advance notice requirements.
+
+For so long as the Reporting Person and its affiliates beneficially own more than 20% of the outstanding shares of the Issuer, certain actions require approval by a majority of the Board that includes John Paulson or another Board Designee. These actions include:
+
+i.	mergers, acquisitions and dispositions exceeding 10% of the Issuer's market capitalization;
+
+ii.	amendments to the Issuer's certificate of incorporation, bylaws or committee charters that are adverse to the Reporting Person;
+
+iii.	voluntary bankruptcy;
+
+iv.	material tax filings;
+
+v.	affiliate transactions exceeding $120,000;
+
+vi.	actions outside the ordinary course of business; and
+
+vii.	incurrence of debt or issuance of equity exceeding $100 million.
+
+For so long as the Reporting Person's ownership is at least 10%, the Reporting Person may participate pro rata in certain issuances of equity securities by the Issuer, subject to customary exceptions.
+
+The Issuer has agreed to file a resale shelf registration statement within 60 days after December 1, 2026. It has also granted the Reporting Person demand rights for up to two underwritten offerings per year of at least $25 million each, together with piggyback rights. The Issuer will bear registration expenses, including up to $150,000 of the Reporting Person's counsel fees. These rights are subject to customary blackout periods and indemnification.
+
+For so long as the Reporting Person's ownership is at least 10%, the Reporting Person has agreed, subject to certain exceptions, not to acquire additional voting securities of the Issuer or to take certain other actions relating to control of the Issuer. The standstill may be waived by two-thirds of the independent directors who are not Board Designees. The exceptions include confidential proposals to the Board, tender offers recommended by the Board, exercise of the participation right, and exercise of the warrants.
+
+Until the Voting Trigger Date, the Reporting Person has agreed to vote its shares in accordance with the Board's recommendation in the election of directors. The Voting Trigger Date is the earlier of six years after December 1, 2026 and one year after sustained nameplate production at the Donlin Gold project. After a Fallaway Event (as defined in the Investor Rights Agreement), the Reporting Person may vote freely in director elections. The Reporting Person has also agreed to be present for quorum purposes, to abstain on related-party transactions, and to vote in accordance with the Board on actions approved under its consent rights.
+
+Under the Issuer's certificate of incorporation, if any event occurs which, if effective, would result in the Reporting Person (aggregated as described in Item 3) beneficially owning Voting Common Stock in excess of the Voting Common Stock Ownership Limit, the shares of Voting Common Stock held by the Funds in excess of that limit will automatically convert into shares of Non-Voting Common Stock on a one-for-one basis. Shares of Non-Voting Common Stock may be converted into Voting Common Stock, and convert automatically upon transfer to an unaffiliated third party, as described in Item 3.
+
+The Reporting Person may not transfer the shares received pursuant to the Contribution Agreement until the earliest of:
+
+i.	the closing of project financing for the Donlin Gold project;
+
+ii.	the Reporting Person's ownership falling below 10%; or
+
+iii.	the third anniversary of December 1, 2026.
+
+These restrictions are subject to exceptions, including transfers to controlled affiliates and tenders into Board-recommended offers. They do not apply to shares received in the Arrangement or to the warrants. The Reporting Person also may not knowingly transfer shares to certain activist, competitor or hostile persons, subject to exceptions for open-market and block transactions. After a Fallaway Event, the Reporting Person's transfers are limited to 5% per quarter on a cumulative basis.
+
+The Investor Rights Agreement terminates when the Reporting Person's ownership falls below 10%.
+
+Subject to the Investor Rights Agreement and applicable law, the Reporting Person intends to review its investment on a continuing basis and may in the future, depending on various factors, acquire additional securities (including through exercise of the warrants, the participation right or conversion of Non-Voting Common Stock), dispose of securities (including pursuant to the registration rights), or engage in discussions with management and the Board. Except as described in this Item 4, the Reporting Person does not have any present plans or proposals that relate to or would result in any of the actions specified in clauses (a) through (j) of Item 4 of Schedule 13D.
+
+The description of the Investor Rights Agreement contained herein does not purport to be complete and is qualified in its entirety by reference to the full text of such agreement, which is filed herewith as Exhibit 99.3 and is incorporated by reference herein.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The aggregate percentage of shares of Voting Common Stock reported owned by the Reporting Person is based upon 514,408,115 shares of Voting Common Stock issued and outstanding as of December 1, 2026, as reported in the Issuer's Current Report on Form 8-K12B filed with the Securities and Exchange Commission on December 1, 2026.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Number of shares of Voting Common Stock as to which the Reporting Person has:
+
+(i)	Sole power to vote or direct the vote: 102,830,182 (see Note 1).
+
+(ii)	Shared power to vote or direct the vote: 0
+
+(iii)	Sole power to dispose or direct the disposition: 102,830,182 (see Note 1).
+
+(iv) 	Shared power to dispose or direct the disposition: 0</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the past sixty (60) days, the Reporting Person has not entered into any transactions in the shares of Voting Common Stock except as set forth in Items 3 and 6, which are incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">See Note 1.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 3 and 4 is incorporated herein by reference. The Reporting Person and/or the Funds are party to the Investor Rights Agreement, the Contribution Agreement and the related contribution agreements, the Arrangement Agreement and the warrants, each as described in Items 3 and 4, and the holders of the warrants delivered the notice described in Item 3 increasing the Beneficial Ownership Limitation.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">Exhibit 99.1	Arrangement Agreement, dated as of July 21, 2026, by and among NovaGold Corporation, NovaGold Resources Inc. and Paulson Advisers LLC (incorporated by reference to Exhibit 2.1 to the Registrant's Current Report on Form 8-K filed with the Securities and Exchange Commission on July 22, 2026).
+
+Exhibit 99.2	Contribution Agreement, dated as of July 21, 2026, by and between NovaGold Corporation and Paulson Advisers LLC (incorporated by reference to Exhibit 10.1 to the Registrant's Current Report on Form 8-K filed with the Securities and Exchange Commission on July 22, 2026).
+
+Exhibit 99.3	Investor Rights Agreement, dated as of July 21, 2026, by and between NovaGold Corporation and Paulson Advisers LLC (incorporated by reference to Exhibit 10.2 to the Registrant's Current Report on Form 8-K filed with the Securities and Exchange Commission on July 22, 2026).</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Paulson Advisers LLC</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Stuart L. Merzer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Stuart L. Merzer, Authorized Signatory</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/01/2026</td></tr></table></td></tr></table></div></div>
+
+<script type="text/javascript"  src="/M-v0/yAld/u/-C/sYTP4QA/aEOYtXr6VfrrzJ/NncmY3J3Bw/ADdUZ/35aGi0"></script></body></html>

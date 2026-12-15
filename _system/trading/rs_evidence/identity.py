@@ -237,7 +237,7 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
                 if opening_calendar is None:
                     continue
                 window = entry_window(candidate, opening_calendar, opening_policy)
-                if window.kind != "premarket" or window.expired(now):
+                if window.kind not in {"premarket", "next_session"} or window.expired(now):
                     continue
         except SafetyError:
             continue
@@ -280,7 +280,8 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         }
         review = reviews.match(candidate) if reviews is not None else None
         sec_terms = None
-        opening_sources = (candidate.get("opening_research") or {}).get("source_sha256s") or []
+        timing_proof = candidate.get("session_research") or candidate.get("opening_research") or {}
+        opening_sources = timing_proof.get("source_sha256s") or []
         primary_source = next((digest for digest in opening_sources if digest in sources), sources[0])
         if terms_mode == SEC_TERMS_BASIS:
             review = None

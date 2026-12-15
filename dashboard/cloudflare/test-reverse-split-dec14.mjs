@@ -168,12 +168,22 @@ test('MEGL future combination passes research with filed June results and prior 
   assert.equal(financials.score,64.3);
   assert.equal(financials.signal_count,3);
   const event={...a,...parsed,id:'sec:'+a.accession,ticker:'MEGL',publication_clock:'timestamp',
-    sources:[{url:a.url,sha256,representation:'complete_submission',form:a.form}]};
+    sources:[{url:a.url,sha256,accession:a.accession,representation:'complete_submission',form:a.form}]};
   const disclosure=issuerSplitDisclosure({terms:parsed,text,ticker:'MEGL',cik:a.cik,publishedAt:a.published_at,
-    receivedAt:a.first_seen_at,publicationClock:'timestamp',source:{url:a.url,sha256,accession:a.accession,complete:true}});
+    receivedAt:a.first_seen_at,publicationClock:'timestamp',source:{url:a.url,sha256,accession:a.accession,complete:true,
+      captured_at:now}});
   assert.equal(disclosure.trading_date,'2026-12-17');
   assert.ok(disclosure.security_classes.length>1);
-  assert.equal(verifiedSecSplitTerms({...event,issuer_disclosure:disclosure,checks:{announcement:{state:'pass'}}},[],now),null);
+  const termsEvent={...event,issuer_disclosure:disclosure,checks:{announcement:{state:'pass'}}};
+  const approval=verifiedSecSplitTerms(termsEvent,[],now);
+  assert.equal(approval?.security_class,'class a ordinary shares');
+  assert.equal(approval.new_cusip,'G5865E139');
+  assert.equal(verifiedSecSplitTerms({...termsEvent,issuer_disclosure:{...disclosure,listed_security_class:null}},[],now),null);
+  const contradictory=issuerSplitDisclosure({terms:parsed,ticker:'MEGL',cik:a.cik,publishedAt:a.published_at,
+    receivedAt:a.first_seen_at,publicationClock:'timestamp',source:disclosure.source,
+    text:text.replace(/for the Company(?:&rsquo;|['’])s ordinary shares is G5865E139/gi,
+      'for the Class B ordinary shares is G5865E139')});
+  assert.equal(verifiedSecSplitTerms({...termsEvent,issuer_disclosure:contradictory},[],now),null);
   assert.equal(screen(event,financials,[],a.first_seen_at).result,'needs_review');
   const evidence=completedSplitEvidence(magic.prior_clauses[0].clause+' (1).',prior);
   assert.equal(evidence[0].date,'2025-02-06');

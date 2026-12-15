@@ -70,6 +70,8 @@ def load_config(path):
         raise SafetyError("terms_mode must be one of " + ", ".join(TERMS_MODES))
     if config.get("premarket_entry_window_seconds") is not None:
         integer(config["premarket_entry_window_seconds"], "premarket entry window seconds", minimum=1)
+    if not isinstance(config.get("allow_overnight_entries", False), bool):
+        raise SafetyError("allow_overnight_entries must be boolean")
     entry_cutoff_time(config.get("entry_cutoff_et"))
     if not config.get("evidence"):
         raise SafetyError("evidence path required")
@@ -147,7 +149,8 @@ class Producers:
         self.state = State()
         self.calendar = Calendar()
         self.opening_policy = Policy(premarket_entry_window_seconds=config.get("premarket_entry_window_seconds"),
-                                     entry_cutoff_et=config.get("entry_cutoff_et"))
+                                     entry_cutoff_et=config.get("entry_cutoff_et"),
+                                     allow_overnight_entries=config.get("allow_overnight_entries", False))
 
     # ----------------------------------------------------------- references
     def _operations(self):

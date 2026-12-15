@@ -276,7 +276,7 @@ def decision_clocks(data, committed):
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
             continue
         try:
-            if _et_day(row.get("first_seen_at")) != day:
+            if _et_day(row.get("first_seen_at")) != day and row.get("entry_session_day") != day:
                 continue
             first = row.get("first_analysis_at")
             if timestamp(first) > timestamp(committed):

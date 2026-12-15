@@ -1,4 +1,4 @@
-import {researchFloor} from './decision-timing.mjs';
+import {researchStillRelevant} from './decision-timing.mjs';
 import {etDay} from './core.mjs';
 import {canonicalCik} from './split-history.mjs';
 export const HISTORY_SEARCH_VERSION='history_cik.2026-11-09.v2';
@@ -19,7 +19,7 @@ export async function queueHistorySearch(env,event,enqueue,now=new Date().toISOS
  const cik=canonicalCik(event.cik);
  if(!cik)return;
  const requested=event.published_at||event.first_seen_at;
- const urgent=Date.parse(requested)<=Date.parse(now)&&Date.parse(requested)>=Date.parse(researchFloor(Date.parse(now)))&&
+ const urgent=researchStillRelevant(requested,now)&&
    (!event.status||event.status==='scheduled')&&!event.duplicate_of;
  const day=etDay(now),id='history:v2:'+cik+':'+day+':0';
  const payload={cik,urgent,...(urgent?{requested_at:requested}:{})};

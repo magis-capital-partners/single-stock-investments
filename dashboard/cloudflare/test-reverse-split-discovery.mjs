@@ -84,6 +84,16 @@ test('the operations report supplies exact SEC terms without Nasdaq and withdraw
   splitDiscoveryEvidence(db,[event],candidates,late);
   assert.equal(candidates[0].sec_split_terms,null);
   assert.ok(verifiedSecSplitTerms(event,[{...alert,observed_at:late}],late));
+  const afterClose='2026-11-25T21:05:39Z', overnightReceipt='2026-11-25T21:06:52Z';
+  const overnight={...event,published_at:afterClose,first_seen_at:overnightReceipt,
+    issuer_disclosure:{...event.issuer_disclosure,published_at:afterClose,received_at:overnightReceipt,
+      source:{...source,captured_at:overnightReceipt}}};
+  const holidayFriday='2026-11-27T16:00:00Z';
+  splitDiscoveryEvidence(db,[overnight],candidates,holidayFriday);
+  assert.equal(candidates[0].sec_split_terms,null);
+  db.prepare("DELETE FROM rs_alerts WHERE kind='split_source_receipt'").run();
+  splitDiscoveryEvidence(db,[overnight],candidates,holidayFriday);
+  assert.equal(candidates[0].sec_split_terms?.published_at,afterClose);
 });
 
 test('isolated newsroom reads preserve the fetch receipt and reject an individual failed site',async()=>{

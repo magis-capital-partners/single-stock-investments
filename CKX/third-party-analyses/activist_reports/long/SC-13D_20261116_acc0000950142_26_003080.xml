@@ -1,0 +1,466 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">CKX LANDS, INC.</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Common Stock, no par value</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><table border="1"><tr><td><div class="information" style="text-align:center; font-weight:bold; color:blue;">12562N104</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div></td></tr><br><br></table><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Bradley S. Jacobs<br>c/o Jacobs Private Equity II, LLC,
+								Five American Lane<br>Greenwich,
+								CT,
+								06831<br>(203) 413-4000</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">11/08/2026</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div style="display:none">
+			schemaVersion:
+			</div>
+<div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">12562N104</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Jacobs Private Equity II, LLC</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">211,795.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">211,795.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">211,795.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">10.3 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">OO</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">(1) Rows 8 and 11: Beneficial ownership of the above referenced Shares (as defined below) is being reported hereunder solely because JPE (as defined below) may be deemed to have beneficial ownership of such Shares as a result of JPE entering into the Voting and Support Agreement (as defined below). In addition to the above referenced Shares, the Voting and Support Agreement provides that any additional Shares acquired by the Supporting Stockholder (as defined below) after the date of the Voting and Support Agreement, whether through the exercise of options, rights or other securities exercisable for or convertible into Shares, will be subject to the Voting and Support Agreement. As of November 8, 2026, the Supporting Stockholder beneficially owned 211,795 Shares. Neither the filing of this Schedule 13D nor any of its contents shall be deemed to constitute an admission by JPE that it is the beneficial owner of any Shares for purposes of Section 13(d) of the Securities Exchange Act of 1934, as amended (the "Exchange Act"), or for any other purpose, and such beneficial ownership thereof is expressly disclaimed by JPE.
+
+(2) Row 13: Calculated based on 2,053,129 Shares outstanding as of November 8, 2026, as represented by the Company (as defined below) in the Investment Agreement (as defined below). This percentage could change in the event that additional Shares become subject to the Voting and Support Agreement, as described in Comment (1) above.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">12562N104</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Bradley S. Jacobs</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				UNITED STATES
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">211,795.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">211,795.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">211,795.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">10.3 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">IN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">(1) Rows 8 and 11: Beneficial ownership of the above referenced Shares (as defined below) is being reported hereunder solely because Mr. Jacobs, as the Managing Member of JPE (as defined below), may be deemed to have beneficial ownership of such Shares as a result of JPE entering into the Voting and Support Agreement (as defined below). In addition to the above referenced Shares, the Voting and Support Agreement provides that any additional Shares acquired by the Supporting Stockholder (as defined below) after the date of the Voting and Support Agreement, whether through the exercise of options, rights or other securities exercisable for or convertible into Shares, will be subject to the Voting and Support Agreement. As of November 8, 2026, the Supporting Stockholder beneficially owned 211,795 Shares. Neither the filing of this Schedule 13D nor any of its contents shall be deemed to constitute an admission by Mr. Jacobs that he is the beneficial owner of any Shares for purposes of Section 13(d) of the Exchange Act, or for any other purpose, and such beneficial ownership thereof is expressly disclaimed by Mr. Jacobs.
+
+(2) Row 13: Calculated based on 2,053,129 Shares outstanding as of November 8, 2026, as represented by the Company (as defined below) in the Investment Agreement (as defined below). This percentage could change in the event that additional Shares become subject to the Voting and Support Agreement, as described in Comment (1) above.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Common Stock, no par value</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">CKX LANDS, INC.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">2417 Shell Beach Drive, Lake Charles, 
+				LOUISIANA
+			, 70601.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Schedule 13D is being filed by Jacobs Private Equity II, LLC, a Delaware limited liability company ("JPE"), and Bradley S. Jacobs, an individual citizen of the United States (together with JPE, the "Reporting Parties"). The agreement among the Reporting Parties to file this Schedule 13D jointly in accordance with Rule 13d-1(k) under the Exchange Act is attached hereto as Exhibit 99.1.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The address of the principal place of business and the principal office of the Reporting Parties is Five American Lane, Greenwich, CT 06831.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">JPE is an investment vehicle formed to make equity investments in companies. Mr. Jacobs is the Managing Member of JPE. Mr. Jacobs also serves as Chairman and Chief Executive Officer of QXO, Inc., a building products distributor, the principal business address of which is Five American Lane, Greenwich, CT 06831.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the last five years, the Reporting Parties have not been convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the last five years, the Reporting Parties have not been a party to a civil proceeding of a judicial or administrative body of competent jurisdiction as a result of which such person was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">See Item 2(a).</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">As a condition to the willingness of JPE to enter into the Investment Agreement (as defined below), on November 8, 2026, W. Gray Stream, CKX Lands, Inc.'s (the "Company") President and Chairman of its board of directors and the beneficial owner, directly and indirectly through certain trusts and other entities of approximately 10.3% of the Company's outstanding common stock (the "Supporting Stockholder"), entered into a Voting and Support Agreement (the "Voting and Support Agreement") with JPE with respect to the common stock, no par value (the "Shares) beneficially owned by the Supporting Stockholder.
+
+As of November 8, 2026, the Supporting Stockholder beneficially owned 211,795 Shares. As described in response to Item 4, the Shares beneficially owned by the Supporting Stockholder have not been purchased by JPE, and thus no funds were used for such purpose. JPE did not pay any monetary consideration to the Supporting Stockholder in connection with the execution and delivery of the Voting and Support Agreement. However, pursuant to the Voting and Support Agreement, JPE may be deemed to be the beneficial owner of, and Mr. Jacobs may be deemed to be the indirect beneficial owner of, in the aggregate 211,795 Shares, or approximately 10.3% of the outstanding Shares. For a description of the Voting and Support Agreement, see Item 4 below, which description is incorporated by reference in response to this Item 3.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The purpose of the Voting and Support Agreement is to facilitate the consummation of the transactions contemplated by the Investment Agreement.
+
+The Investment Agreement
+
+On November 8, 2026, the Company entered into an Investment Agreement (the "Investment Agreement") with JPE and the other investors party thereto (collectively with JPE, the "Investors"), providing for an aggregate investment by the Investors of $1,000,000,000 in cash in the Company (collectively, the "Equity Investment").
+
+Following the closing of the Equity Investment, JPE will be the controlling stockholder of the Company and Mr. Jacobs, who controls JPE, will become Chairman and Chief Executive Officer of the Company.
+
+Prior to the closing of the Equity Investment, the Company will convert from a Louisiana corporation into a Delaware corporation pursuant to a plan of domestication (the "conversion") and, following the conversion, will effect a holding company reorganization pursuant to which a newly formed Delaware corporation ("NewCo") will become the parent company of the Company and the publicly traded company, and each outstanding Share will be converted into one equivalent share of NewCo common stock (the "holding company reorganization"). NewCo will be the issuer of the Securities (as defined below), and references below to the Company with respect to periods following the holding company reorganization refer to NewCo.
+
+In connection with the conversion, the Company will adopt a certificate of incorporation to, among other things, effect a 4.1744380:1 reverse stock split with respect to the Shares. Upon the closing of the Equity Investment and giving effect to the reverse stock split, the Company will issue to the Investors, in the aggregate: (a) 1,000,000 shares of Convertible Perpetual Preferred Stock of the Company (the "Preferred Stock") that, in aggregate, will be convertible into approximately 219 million Shares at an initial conversion price of $4.57 per Share (equivalent to $1.09 per Share pre-split), subject to customary anti-dilution adjustments; and (b) warrants to purchase an additional approximately 219 million Shares (the "Warrants" and, together with the Preferred Stock, the "Securities") at initial exercise prices of $4.57 per Share (equivalent to $1.09 per Share pre-split) with respect to 50% of the Warrants, $6.85 per Share (equivalent to $1.64 per Share pre-split) with respect to 25% of the Warrants, and $13.70 per Share (equivalent to $3.28 per Share pre-split) with respect to the remaining 25% of the Warrants, in each case subject to customary anti-dilution adjustments. Following the closing of the Equity Investment, the Investors will own approximately 99.78% of the Shares on an as-converted basis (before giving effect to the exercise of the warrants).
+
+The Preferred Stock will pay quarterly cash dividends, when, as and if declared by the Company's board of directors, equal to the greater of (a) the as-converted dividends on the underlying Company common stock for the relevant quarter and (b) 9% of the then-applicable liquidation preference (initially $1,000 per share) per annum. Accrued and unpaid dividends for any quarter will accrete to liquidation preference for all purposes. The Preferred Stock will not be redeemable and will vote together with the Company's common stock on an as-converted basis on all matters, except as otherwise required by law, and separately as a class with respect to certain matters implicating the rights of holders of shares of Preferred Stock.
+
+Each Warrant will initially be exercisable at any time and from time to time from the closing date until the tenth anniversary of the closing date, at the option of the holder thereof, into one share of Company common stock at the exercise prices described above, subject to customary anti-dilution adjustments.
+
+Also pursuant to the Investment Agreement, the Company's stockholders as of the date on which the holding company reorganization becomes effective will be entitled to receive an aggregate cash dividend of $20,800,660, to be paid seven days after such date. The dividend will not be paid unless the Equity Investment is consummated.
+
+The Investment Agreement and the transactions contemplated by the Investment Agreement have been unanimously approved by the Company's board of directors. The Equity Investment, the certificate of incorporation (including the 4.1744380:1 reverse stock split contemplated therein), the plan of domestication (including the conversion and the holding company reorganization) and any equity incentive plan proposed by JPE prior to the mailing of the definitive proxy statement are subject to approval by the Company's stockholders at a stockholders' meeting. The transactions are also subject to the receipt of necessary antitrust approvals and the satisfaction of other customary closing conditions.
+
+Following the closing of the Equity Investment, the board of directors of the Company will be reconstituted such that (a) the number of seats on the board of directors will be as directed by JPE, (b) each of such directors (including Mr. Jacobs) will be individuals designated by JPE, (c) each standing committee of the board of directors of the Company will be reconstituted in a manner designated by JPE and (d) Mr. Jacobs will be appointed as the Chairman of the board of directors of the Company and Chief Executive Officer of the Company. In addition, the Company will change its name and trading symbol as determined by JPE.
+
+Under the Investment Agreement, prior to the closing of the Equity Investment, the Company will enter into an employment agreement with Mr. Jacobs, effective as of the closing, pursuant to which Mr. Jacobs will serve as Chief Executive Officer of the Company. The employment agreement is expected to be for a five-year term and to provide for an annual base salary, a target annual bonus, annual equity awards (with the first grant to be made promptly after the closing) and severance protections. Under the employment agreement, Mr. Jacobs will be permitted to continue to provide services to QXO, Inc. and will be bound by non-competition and non-solicitation covenants.
+
+Under the Investment Agreement, the Company is subject to restrictions on its ability to solicit alternative acquisition proposals from third parties, to provide non-public information to third parties and to enter into discussions or negotiations with third parties regarding alternative acquisition proposals, subject to the exceptions set forth in the Investment Agreement. The Investment Agreement contains termination rights for both JPE and the Company, including, among others, for either party if the closing of the Equity Investment has not occurred by June 30, 2027, for the Company if its board of directors changes its recommendation of the Equity Investment to the Company's stockholders in connection with a Superior Proposal (as defined in the Investment Agreement), and for JPE if the Company's board of directors changes its recommendation of the Equity Investment to the Company's stockholders. Upon termination of the Investment Agreement in connection with a Superior Proposal and in certain other circumstances described in the Investment Agreement, the Company may be obligated to pay JPE a termination fee of $1,000,000. JPE may also terminate the Investment Agreement, in its sole discretion, at any time prior to the mailing of the definitive proxy statement, in which case JPE will pay the Company a termination fee of $5,000,000.
+
+Concurrently with the closing of the Equity Investment, the Company and the Investors will enter into a registration rights agreement providing for customary demand, shelf and piggyback registration rights with respect to the shares of Preferred Stock and Warrants and the shares of Company common stock issuable upon conversion or exercise thereof (the "Registration Rights Agreement"). In addition, concurrently with the closing of the Equity Investment, the Company and the Investors will enter into a stockholders agreement (the "Stockholders Agreement"), pursuant to which, among other things, the Investors other than JPE will agree to vote their Securities as directed by JPE (subject to limited exceptions) and not to transfer their Securities for five years following the closing of the Equity Investment (subject to certain exceptions).
+
+The Investment Agreement contains customary representations, warranties and covenants of the parties, including covenants of the Company regarding the conduct of its business prior to the closing of the Equity Investment. If the closing of the Equity Investment occurs, the Company will reimburse JPE for its reasonable costs and expenses incurred in connection with the transactions contemplated by the Investment Agreement.
+
+The foregoing description of the Investment Agreement does not purport to be complete and is subject to, and qualified by, the full text of the Investment Agreement and the Exhibits thereto (including the forms of certificate of incorporation, certificate of designations of the Preferred Stock, Warrants, Registration Rights Agreement and Stockholders Agreement), a copy of which is filed as Exhibit 99.2 and incorporated herein by reference.
+
+The Voting and Support Agreement
+
+On November 8, 2026, concurrently with the execution and delivery of the Investment Agreement, the Supporting Stockholder entered into the Voting and Support Agreement with JPE pursuant to which the Supporting Stockholder has agreed, among other things, to vote in favor of the approval of the Equity Investment and the other transactions contemplated by the Investment Agreement, the certificate of incorporation and the plan of domestication contemplated by the Investment Agreement, and any equity incentive plan proposed by JPE pursuant to the Investment Agreement, and to take, and refrain from taking, certain other actions in connection with the transactions, including not to transfer his Shares, subject to certain exceptions, in each case, on the terms set forth in the Voting and Support Agreement. The Voting and Support Agreement will terminate upon the earliest of the receipt of the required stockholder approvals, the termination of the Investment Agreement and certain other specified events.
+
+The foregoing description of the Voting and Support Agreement does not purport to be complete and is subject to, and qualified by, the full text thereof, a copy of which is filed as Exhibit 99.3 and incorporated herein by reference.
+
+Following the closing of the Equity Investment, the Reporting Parties expect that the Company will seek to grow its business, including through acquisitions and through the issuance of additional equity or debt securities of the Company.
+
+Except as set forth in this Item 4 and in the Investment Agreement (including the exhibits thereto) and the Voting and Support Agreement, the Reporting Parties do not have any present plans or proposals that relate to or would result in any of the actions specified in clauses (a) through (j) of Item 4 of Schedule 13D.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">As a result of the Voting and Support Agreement, JPE may be deemed for the purposes of Rule 13d-3 under the Exchange Act to beneficially own 211,795 Shares and Mr. Jacobs may be deemed for the purposes of Rule 13d-3 under the Exchange Act to indirectly beneficially own 211,795 Shares. This number of Shares represents, for the purposes of Rule 13d-3, approximately 10.3% of the outstanding Shares based on the Company's representations in the Investment Agreement that there were 2,053,129 Shares issued and outstanding at the close of business on November 8, 2026. The Reporting Parties disclaim any beneficial ownership of such Shares, and nothing herein shall be deemed to be an admission by the Reporting Parties as to the beneficial ownership of such Shares.
+
+Except as set forth in this Item 5(a), neither JPE nor Mr. Jacobs beneficially owns any Shares.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">See Rows 7 through 10 of the cover page for each Reporting Party, which are incorporated herein by reference. Except to the extent that they may be deemed to beneficially own Shares by virtue of the Voting and Support Agreement, the Reporting Parties do not have the sole or shared power to vote or to direct the vote or the sole or shared power to dispose or to direct the disposition of any of the Shares.
+
+The following information is provided pursuant to Item 2 of Schedule 13D with respect to the Supporting Stockholder, with whom the Reporting Parties may be deemed to share the power to vote or to direct the vote of the Shares subject to the Voting and Support Agreement: (a) W. Gray Stream; (b) the business address of the Supporting Stockholder is 2417 Shell Beach Drive, Lake Charles, Louisiana 70601; (c) the Supporting Stockholder's present principal occupation is serving as President of Matilda Stream Management, Inc.; (d) and (e) to the knowledge of the Reporting Parties, during the last five years, the Supporting Stockholder has not been convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors) or been a party to a civil proceeding of a judicial or administrative body of competent jurisdiction as a result of which he was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws; and (f) the Supporting Stockholder is a citizen of the United States.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Except for the execution and delivery of the Investment Agreement and the Voting and Support Agreement, neither Reporting Party has effected any transaction in the Shares during the past 60 days.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">To the knowledge of the Reporting Parties, no person other than the Supporting Stockholder and the entities through which he holds such Shares has the right to receive or the power to direct the receipt of dividends from, or the proceeds from the sale of, the Shares reported herein.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">Other than as described in Items 3, 4 and 5, to the knowledge of the Reporting Parties, there are no contracts, arrangements, understandings or relationships (legal or otherwise) among the persons named in Item 2 or between such persons and any other person with respect to any securities of the Company, including, but not limited to, transfer or voting of any of the securities, finder's fees, joint ventures, loan or option arrangements, puts or calls, guarantees of profits, division of profits or loss, or the giving or withholding of proxies, including any securities pledged or otherwise subject to a contingency the occurrence of which would give another person voting power or investment power over such securities, other than standard default and similar provisions contained in loan agreements.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">Exhibit 99.1: Joint Filing Agreement
+
+Exhibit 99.2: Investment Agreement, dated November 8, 2026, by and among CKX Lands, Inc., Jacobs Private Equity II, LLC and the other Investors party thereto (incorporated by reference to Exhibit 2.1 to CKX Lands, Inc.'s Current Report on Form 8-K filed November 10, 2026).
+
+Exhibit 99.3: Voting and Support Agreement, dated November 8, 2026, by and between Jacobs Private Equity II, LLC and W. Gray Stream (incorporated by reference to Exhibit 10.1 to CKX Lands, Inc.'s Current Report on Form 8-K filed November 10, 2026).</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Jacobs Private Equity II, LLC</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Bradley S. Jacobs</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Bradley S. Jacobs, Managing Member</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">11/16/2026</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Bradley S. Jacobs</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Bradley S. Jacobs</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Bradley S. Jacobs</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">11/16/2026</td></tr></table></td></tr></table></div></div>
+
+<script type="text/javascript"  src="/M-v0/yAld/u/-C/sYTP4QA/aEOYtXr6VfrrzJ/NncmY3J3Bw/ADdUZ/35aGi0"></script></body></html>

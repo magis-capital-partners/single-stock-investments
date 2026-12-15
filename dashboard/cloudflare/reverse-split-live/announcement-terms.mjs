@@ -25,11 +25,16 @@ export function selectedAnnouncementTerms(text,day){
   if(selected&&!provisional){const rs=ratios(s);if(rs.length)actions.push(...rs);}
   if(!/split|consolidation|trading|certificate|amendment/i.test(context))continue;
   // A name change can start trading on a different date from the split.
-  const adjusted=/split[ -]adjusted|post[ -](?:split|(?:share[ -])?consolidation)/i.test(s);
+  const adjusted=/(?:split|share consolidation)[ -]adjusted|post[ -](?:split|(?:share[ -])?consolidation)/i.test(s);
   if(/\bname change\b/i.test(s)&&!adjusted&&!/reverse.{0,15}split/i.test(s))continue;
   if(/^(?:beginning|commencing|starting)\b/i.test(s)&&/\btrad(?:e|ing)\b/i.test(s)&&adjusted){
    const stated=dates(s);
    if(stated.length===1&&(!day||stated[0]>=day)){tradingDates.push(stated[0]);evidence.push(s);continue;}
+  }
+  const adjustedTrading=adjusted&&/\b(?:begin|commence|start)\s+trading\b/i.exec(s);
+  if(adjustedTrading){
+   const stated=[...new Set(dates(s.slice(adjustedTrading.index)))];
+   if(stated.length===1&&(!day||stated[0]>=day))tradingDates.push(stated[0]);
   }
   if(!/effective|take effect|takes effect|begin trading|commence trading|start trading|open for trading|trading.{0,45}(?:begin|commence|start)/i.test(s))continue;
   for(const m of s.matchAll(new RegExp(`(?:${month})\\s+\\d{1,2}(?:st|nd|rd|th)?[,]?\\s+20\\d{2}|20\\d{2}-\\d{2}-\\d{2}`,'gi'))){
