@@ -676,7 +676,7 @@
     "panel_json": "CME/research/total_return_panel.json"
   },
   "world_model_context": {
-    "as_of": "2026-10-11",
+    "as_of": "2026-12-15",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
@@ -725,7 +725,22 @@
       }
     ],
     "kpi_fails": [],
-    "kpi_stale": [],
+    "kpi_stale": [
+      {
+        "kpi_id": "spy_20d_realized_vol",
+        "binds_to": {
+          "on_fail": "open_diligence",
+          "note": "Home-market realized vol (US)"
+        }
+      },
+      {
+        "kpi_id": "vix_level",
+        "binds_to": {
+          "on_fail": "open_diligence",
+          "note": "Home-market implied vol (US)"
+        }
+      }
+    ],
     "superorg_gaps": [],
     "horizon_convergence": {},
     "in_base_irr": false,

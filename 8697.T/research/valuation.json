@@ -4491,7 +4491,7 @@
     "live_price_confirmed": false
   },
   "world_model_context": {
-    "as_of": "2026-10-11",
+    "as_of": "2026-12-15",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
@@ -4540,7 +4540,22 @@
       }
     ],
     "kpi_fails": [],
-    "kpi_stale": [],
+    "kpi_stale": [
+      {
+        "kpi_id": "n225_20d_realized_vol",
+        "binds_to": {
+          "on_fail": "open_diligence",
+          "note": "Home-market realized vol (JP) - Nikkei 225 realized until official Nikkei VI feed is stable"
+        }
+      },
+      {
+        "kpi_id": "vix_level_global",
+        "binds_to": {
+          "on_fail": "open_diligence",
+          "note": "Secondary global risk overlay - not the home-market croupier pulse"
+        }
+      }
+    ],
     "superorg_gaps": [],
     "horizon_convergence": {},
     "in_base_irr": false,

@@ -2740,46 +2740,16 @@
     "disclaimer": "Advisory lens blend only. Does not replace Lawrence total-synthesis stance gate without [HUMAN REVIEW]."
   },
   "world_model_context": {
-    "as_of": "2026-10-11",
+    "as_of": "2026-12-15",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
-    "industry_node_ids": [
-      "gold_royalty"
-    ],
-    "industries": [
-      {
-        "node_id": "gold_royalty",
-        "label": "Gold royalty and streaming",
-        "kind": "thesis",
-        "checklist": {
-          "capacity": {
-            "status": "watch",
-            "note": "Attributable ounces and development pipeline — gradual."
-          },
-          "pricing": {
-            "status": "watch",
-            "note": "Gold spot / GLD proxy and GDX-GLD sentiment."
-          },
-          "regulatory": {
-            "status": "uncertain",
-            "note": "Mine-level jurisdiction risk."
-          }
-        }
-      }
-    ],
+    "industry_node_ids": [],
+    "industries": [],
     "theme_ids": [
-      "gold_royalties",
       "macro_regime"
     ],
     "prediction_cards": [
-      {
-        "theme_id": "gold_royalties",
-        "phase_transition": "gradual",
-        "regulatory": "uncertain",
-        "recursive": false,
-        "tam_magnetism": "medium"
-      },
       {
         "theme_id": "macro_regime",
         "phase_transition": "gradual",
@@ -2789,7 +2759,23 @@
       }
     ],
     "kpi_fails": [],
-    "kpi_stale": [],
+    "kpi_stale": [
+      {
+        "kpi_id": "distribution_per_unit",
+        "binds_to": {
+          "valuation_path": "component_valuation.components[0].valuation.calculation_proof.inputs[0]",
+          "on_fail": "human_review",
+          "note": "producing_royalty_stream distribution_per_unit"
+        }
+      },
+      {
+        "kpi_id": "price_usd",
+        "binds_to": {
+          "valuation_path": "inputs.price",
+          "on_fail": "stance_only"
+        }
+      }
+    ],
     "superorg_gaps": [],
     "horizon_convergence": {},
     "in_base_irr": false,

@@ -14142,7 +14142,7 @@
     "live_price_confirmed": false
   },
   "world_model_context": {
-    "as_of": "2026-10-11",
+    "as_of": "2026-12-15",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
@@ -14239,7 +14239,46 @@
       }
     ],
     "kpi_fails": [],
-    "kpi_stale": [],
+    "kpi_stale": [
+      {
+        "kpi_id": "water_revenue_m",
+        "binds_to": {
+          "valuation_path": "growth_explanation.falsifiers[1]",
+          "on_fail": "human_review",
+          "note": "Water uplift falsifier; FY2026 risky prediction targets >$330M"
+        }
+      },
+      {
+        "kpi_id": "consolidated_growth_y1_5",
+        "binds_to": {
+          "valuation_path": "growth_explanation.consolidated_growth.y1_5",
+          "on_fail": "human_review"
+        }
+      },
+      {
+        "kpi_id": "wti_crude_usd",
+        "binds_to": {
+          "valuation_path": "growth_explanation.mechanisms[0]",
+          "on_fail": "human_review",
+          "note": "Permian royalty toll activity context"
+        }
+      },
+      {
+        "kpi_id": "trailing_owner_cash_m",
+        "binds_to": {
+          "valuation_path": "growth_explanation.falsifiers[2]",
+          "on_fail": "human_review",
+          "note": "FY2025 FCF $484.5M from inputs.fcf_source. FY2026 OCF <$550M falsifier still applies when next 10-K lands."
+        }
+      },
+      {
+        "kpi_id": "agi_years_ahead",
+        "binds_to": {
+          "on_fail": "stance_only",
+          "note": "Public arrival-date quotes — Magis observation only, not a forecast"
+        }
+      }
+    ],
     "superorg_gaps": [
       {
         "org_id": "land_power_stack",

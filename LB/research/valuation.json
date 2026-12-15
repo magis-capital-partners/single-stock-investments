@@ -5200,7 +5200,7 @@
     "transaction_count": 19
   },
   "world_model_context": {
-    "as_of": "2026-10-11",
+    "as_of": "2026-12-15",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
@@ -5297,7 +5297,45 @@
       }
     ],
     "kpi_fails": [],
-    "kpi_stale": [],
+    "kpi_stale": [
+      {
+        "kpi_id": "easements_growth_y1_5",
+        "binds_to": {
+          "valuation_path": "segment_build.segments[1].growth_y1_5",
+          "on_fail": "human_review",
+          "note": "easements segment"
+        }
+      },
+      {
+        "kpi_id": "surface_royalties_growth_y1_5",
+        "binds_to": {
+          "valuation_path": "segment_build.segments[0].growth_y1_5",
+          "on_fail": "human_review"
+        }
+      },
+      {
+        "kpi_id": "wti_crude_usd",
+        "binds_to": {
+          "valuation_path": "growth_explanation.theory_implied.y1_5",
+          "on_fail": "human_review",
+          "note": "Delaware Basin activity context for surface fees"
+        }
+      },
+      {
+        "kpi_id": "theory_growth_y1_5",
+        "binds_to": {
+          "valuation_path": "growth_explanation.theory_implied.y1_5",
+          "on_fail": "human_review"
+        }
+      },
+      {
+        "kpi_id": "agi_years_ahead",
+        "binds_to": {
+          "on_fail": "stance_only",
+          "note": "Public arrival-date quotes — Magis observation only, not a forecast"
+        }
+      }
+    ],
     "superorg_gaps": [],
     "horizon_convergence": {
       "agi": {
