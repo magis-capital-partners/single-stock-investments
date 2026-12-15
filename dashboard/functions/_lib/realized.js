@@ -41,10 +41,16 @@ export function addDecimal(left = '0', right = '0') {
 
 export function summarize(rows) {
   const total = { realized_usd: '0', count: 0, missing_usd: 0, inferred_count: 0, native_totals: {} };
+  const hasFees = rows.length && rows.every(r => r.borrow_usd != null);
+  if (hasFees) Object.assign(total, { borrow_usd: '0', pending_borrow: 0 });
   for (const row of rows) {
     total.count += row.count ?? 1;
     if (row.realized_usd == null) total.missing_usd += 1;
     else total.realized_usd = addDecimal(total.realized_usd, row.realized_usd);
+    if (hasFees) {
+      total.borrow_usd = addDecimal(total.borrow_usd, row.borrow_usd);
+      total.pending_borrow += row.pending_borrow ?? Number(Boolean(row.borrow_issue));
+    }
     if (row.native_totals) {
       for (const [currency, amount] of Object.entries(row.native_totals)) total.native_totals[currency] = addDecimal(total.native_totals[currency] || '0', amount);
       total.missing_usd += row.missing_usd || 0;
@@ -54,7 +60,28 @@ export function summarize(rows) {
       if (row.confidence === 'legacy_inferred') total.inferred_count += 1;
     }
   }
+  if (hasFees) {
+    const cost = total.borrow_usd;
+    total.after_borrow_usd = total.pending_borrow || total.missing_usd ? null
+      : addDecimal(total.realized_usd, cost.startsWith('-') ? cost.slice(1) : '-' + cost);
+  }
   return total;
+}
+
+// The realized publisher and the positions publisher can complete minutes apart.
+// A newer holding must never inherit a prior short's borrow or owner allocation.
+export async function michaelPnl(db, book) {
+  if (book.scope !== 'michael' || !book.ownership_version || !book.snapshot?.session_date) return null;
+  const row = await db.prepare(`SELECT g.generation_id, g.manifest_json
+    FROM sleeve_realized_current c JOIN sleeve_realized_generations g
+      ON g.generation_id=c.generation_id AND g.account=c.account
+    WHERE c.account=? AND c.through_date=? AND g.state='complete'`)
+    .bind(book.snapshot.account_alias, book.snapshot.session_date).first();
+  if (!row) return null;
+  const { borrow, through, ownership_version } = JSON.parse(row.manifest_json);
+  if (borrow?.version !== 1 || through !== book.snapshot.session_date || borrow.through !== through
+    || borrow.source_run_id !== book.snapshot.source_run_id || ownership_version !== book.ownership_version) return null;
+  return { ...borrow, generation_id: row.generation_id };
 }
 
 export function validateRecord(row, account) {
@@ -63,7 +90,8 @@ export function validateRecord(row, account) {
     || !['unknown', 'pending', 'date_reached'].includes(row.settlement_status)
     || !SHA.test(row.report_id || '') || typeof row.contract_label !== 'string' || row.contract_label.length > 300
     || !/^[A-Z]{3}$/.test(row.currency || '') || typeof row.ticker !== 'string' || row.ticker.length > 100) throw new TypeError('Invalid realized record');
-  for (const key of ['realized_usd', 'realized_native', 'quantity', 'price', 'cost_basis', 'fx_rate', 'proceeds', 'commission', 'strike', 'multiplier']) {
+  for (const key of ['realized_usd', 'realized_native', 'quantity', 'price', 'cost_basis', 'fx_rate', 'proceeds', 'commission', 'strike', 'multiplier',
+    'borrow_usd', 'borrow_native', 'after_borrow_usd', 'entry_native', 'adjusted_basis_native', 'covered_basis', 'covered_quantity']) {
     if (row[key] != null && !DECIMAL.test(String(row[key]))) throw new TypeError(`Invalid decimal: ${key}`);
   }
   if (JSON.stringify(row).length > 12_000) throw new TypeError('Realized record too large');
@@ -102,6 +130,11 @@ export async function storeRealized(env, payload) {
   }
   if (payload.kind === 'begin') {
     const manifest = payload.manifest;
+    if (manifest?.borrow && (manifest.borrow.version !== 1 || manifest.borrow.through !== manifest.through
+        || !manifest.ownership_version || !manifest.borrow.source_run_id
+        || !Array.isArray(manifest.borrow.active) || !Array.isArray(manifest.borrow.covered))) {
+      throw new TypeError('Invalid borrow projection');
+    }
     if (!manifest || !validDate(manifest.through) || !Array.isArray(manifest.batch_hashes)
       || manifest.batch_hashes.length > 2000 || manifest.batch_hashes.some(x => !SHA.test(x))
       || !['row_v1', 'packed_v1'].includes(manifest.storage || 'row_v1')

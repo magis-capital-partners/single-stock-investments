@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
-import { addDecimal, canonical, loadRealized, storeRealized, summarize, validDate } from '../functions/_lib/realized.js';
+import { addDecimal, canonical, loadRealized, michaelPnl, storeRealized, summarize, validDate } from '../functions/_lib/realized.js';
 import { onRequestPost } from '../functions/api/v1/sleeves/realized-ingest.js';
 import { onRequestGet } from '../functions/api/v1/sleeves/realized.js';
 
@@ -393,4 +393,42 @@ test('realized UI renders closed-only history, escapes descriptions, and exports
   assert.ok(html.includes('&lt;script&gt;')); assert.ok(!html.includes('<script>bad'));
   assert.ok(html.includes('0.10')); assert.ok(html.includes('Date reached'));
   assert.ok(window.SleeveRealized.csv([{ ...record, ticker: '=bad()' }]).includes("'=bad()"));
+});
+
+test('Michael borrow stays tied to the exact complete book, owner, date and daily pages', async () => {
+  const db = database(), env = envFor(db);
+  const borrow = { version: 1, source_run_id: 'snapshot', through: '2026-10-26', covered: [], active: [] };
+  const book = { scope: 'michael', snapshot: { account_alias: 'TEST', session_date: borrow.through, source_run_id: 'snapshot' },
+    ownership_version: 'owner-1' };
+  const base = await stage(env, [
+    row('a', 'michael', { realized_usd: '123.1', borrow_usd: '0.100000000003' }),
+    row('b', 'michael', { realized_usd: '-2', borrow_usd: '-0.02', trade_date: '2026-10-24' }),
+    row('c', 'michael', { ticker: 'CARRY', borrow_usd: '12', borrow_issue: 'prior fees missing' }),
+    row('d', 'drew'),
+  ], '1', { borrow, ownership_version: book.ownership_version });
+  assert.equal(await michaelPnl(db, book), null);
+  await storeRealized(env, { ...base, kind: 'complete' });
+  assert.deepEqual(await michaelPnl(db, book), { ...borrow, generation_id: base.generation_id });
+  for (const change of [{ scope: 'all' }, { scope: 'drew' }, { ownership_version: 'owner-2' },
+    { snapshot: { ...book.snapshot, source_run_id: 'restated' } }, { snapshot: { ...book.snapshot, session_date: '2026-10-27' } }]) {
+    assert.equal(await michaelPnl(db, { ...book, ...change }), null);
+  }
+  const selected = await loadRealized(db, params({ owner: 'michael', view: 'tickers', ticker: 'TEST' }));
+  assert.equal(selected.summary.borrow_usd, '0.080000000003');
+  assert.equal(selected.groups[0].summary.after_borrow_usd, '121.019999999997');
+  const all = await loadRealized(db, params({ owner: 'michael' }));
+  assert.equal(all.summary.pending_borrow, 1);
+  assert.equal(all.summary.after_borrow_usd, null);
+  assert.equal((await loadRealized(db, params({}))).summary.borrow_usd, undefined);
+  db.close();
+});
+
+test('short lot cost, pending status and net survive to the detailed CSV', () => {
+  const window = {};
+  runInNewContext(readFileSync(new URL('../sleeve-realized-viz.js', import.meta.url), 'utf8'), { window, Intl, Number, String, Map });
+  const r = row('cover', 'michael', { pnl_group: 'short', entry_native: '50', borrow_native: '12', adjusted_basis_native: '49.7',
+    borrow_usd: '12', after_borrow_usd: '188', realized_usd: '200' });
+  assert.match(window.SleeveRealized.rowHtml(r), /49.7 USD/);
+  assert.match(window.SleeveRealized.csv([r]), /borrow_usd,after_borrow_usd,borrow_issue/);
+  assert.match(window.SleeveRealized.rowHtml({ ...r, after_borrow_usd: null, borrow_issue: 'missing fees' }), /Net pending/);
 });

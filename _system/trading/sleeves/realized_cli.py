@@ -44,6 +44,9 @@ def publication(history: dict) -> tuple[dict, list[list[dict]]]:
     recon = history["reconciliation"]
     manifest = {k: history[k] for k in ("through", "coverage", "policy_version", "source_reports")}
     manifest["ownership_version"] = history.get("ownership_version")
+    if "borrow" in history:
+        manifest["borrow"] = history["borrow"]
+        manifest["borrow_audit"] = history["borrow_audit"]
     manifest.update({"row_count": len(rows), "batch_hashes": [digest(b) for b in batches],
                      "storage": history.get("storage_version", "row_v1"),
                      "source_generated": max((r["generated"] for r in history["source_reports"]), default=history["through"] + "T00:00:00"),
@@ -76,6 +79,10 @@ def publish(store: RealizedStore, history: dict, *, url: str, token: str) -> dic
         if not compressed.exists():
             compressed.write_bytes(gzip.compress(registry_path.read_bytes(), mtime=0))
         sources.append({"report_id": identity, "path": compressed, "format": "strategy_ownership.json"})
+    for item in history.get("borrow_audit", {}).get("sources", []):
+        identity = item["sha256"]
+        sources.append({"report_id": identity, "path": store.root / "borrow" / (identity + ".xml.gz"),
+                        "format": "xml"})
     for source in sources:
         part_shas = []
         with source["path"].open("rb") as handle:
@@ -152,7 +159,8 @@ def main(argv=None) -> int:
     sync.add_argument("--publish", action="store_true")
     build = commands.add_parser("build")
     build.add_argument("--output", type=Path)
-    commands.add_parser("publish")
+    commands.add_parser("publish").add_argument("--positions", type=Path,
+        help="Attach matched stock borrow from the same Flex run and sealed history")
     fetch = commands.add_parser("fetch")
     fetch.add_argument("--query-id", default=os.environ.get("SLEEVE_CLOSED_LOTS_QUERY_ID", ""))
     fetch.add_argument("--from", dest="start", required=True)
@@ -217,6 +225,9 @@ def main(argv=None) -> int:
                 args.output.write_text(canonical(history), encoding="utf-8")
             should_publish = args.command == "publish" or (args.command == "sync" and args.publish)
             if should_publish:
+                if args.command == "publish" and args.positions:
+                    from .borrow_pnl import attach_borrow
+                    attach_borrow(store, history, args.positions)
                 url = os.environ.get("SLEEVE_REALIZED_INGEST_URL") or os.environ.get("SLEEVE_INGEST_URL") or "https://single-stock-investments-2wt.pages.dev/api/v1/sleeves/ingest"
                 token = os.environ.get("SLEEVE_INGEST_TOKEN", "")
                 if not token:
