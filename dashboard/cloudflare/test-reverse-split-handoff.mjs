@@ -51,5 +51,23 @@ test('a newer durable snapshot publishes current state before the older historic
 });
 test('handoff flushing finishes current views and defers remaining derived history',async t=>{
  const {env,objects,blocked,release}=backgroundFixture(t),cp=await openCheckpoint(env);
- try{await cp.save({publicationMode:'r2',backgroundViews:true});await blocked;const flushing=cp.flush({handoff:true});release();await flushing;assert.ok(objects.has('collector-dashboard/validation.json'));assert.equal(objects.has('collector-dashboard/cards/execution.json'),false);assert.equal(env.publicationHealth.status,'current_published_history_pending');await cp.save({publicationMode:'r2',checkpointOnly:true});}finally{release();await cp.flush();cp.close();}
+ try{await cp.save({publicationMode:'r2',backgroundViews:true});await blocked;const flushing=cp.flush({handoff:true});release();await flushing;assert.ok(objects.has('collector-dashboard/health.json'));assert.ok(objects.has('collector-dashboard/readiness.json'));assert.ok(objects.has('collector-dashboard/validation.json'));assert.equal(objects.has('collector-dashboard/cards/execution.json'),false);assert.equal(env.publicationHealth.status,'current_published_history_pending');await cp.save({publicationMode:'r2',checkpointOnly:true});}finally{release();await cp.flush();cp.close();}
+});
+
+import {readSnapshotAPI} from './reverse-split-live/read-snapshot.mjs';
+test('health uses newer complete source evidence without resetting a stale tick or hiding gaps',async()=>{
+ const now=new Date().toISOString(),old='2020-01-01T00:00:00Z';
+ const objects={'health.json':{state:{last_completed_tick:old},sources:[{id:'sec',failures:1}]},
+   'runtime.json':{heartbeat_at:now,status:'running'},
+   'shadow.json':{readiness:{sources:[{id:'sec',last_attempt:now,failures:0}],status:'needs_attention',
+     unresolved_source_gaps:[{source_id:'prnewswire'}]}}};
+ const env={EVIDENCE:{get:async key=>({json:async()=>objects[key.split('/').pop()]})}};
+ const read=async()=> (await readSnapshotAPI(new URL('https://test.invalid/health'),env)).json();
+ const current=await read();
+ assert.equal(current.state.last_completed_tick,old);
+ assert.equal(current.observed_at,now);
+ assert.equal(current.sources[0].failures,0);
+ assert.equal(current.status,'degraded');
+ objects['runtime.json'].heartbeat_at=old;
+ assert.equal((await read()).status,'stale');
 });

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 from market_sessions import completed_session
+from criticality_universe import us_close
 
 DATA = Path(__file__).resolve().parents[2] / 'dashboard/data'
 
@@ -27,7 +28,7 @@ def observations(data=DATA):
         'spx': read(data, 'spx_surface_latest').get('session_date'),
         'volatility': read(data, 'vol_metrics_latest').get('session_date'),
         'capitulation': read(data, 'capitulation_daily').get('as_of'),
-        'criticality': ((read(data, 'criticality_summary').get('by_symbol') or {}).get('SPY') or {}).get('as_of'),
+        'criticality': us_close(read(data, 'criticality_summary')),
         'breadth': ((tech.get('market_context') or {}).get('internal') or {}).get('as_of'),
         'spac': prices.get('session') if prices.get('responses') else None,
         'warrants': min(dates) if dates and all(dates) else None,

@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dashboard_close import plan, valuation_current
 from market_sessions import NEW_YORK
+from criticality_universe import US_SYMBOLS
 
 
 @pytest.mark.parametrize("time,expected", [
@@ -33,7 +34,7 @@ def test_recover_just_the_missing_feeds(tmp_path):
         'spx_surface_latest': {'session_date': day},
         'vol_metrics_latest': {'session_date': day},
         'capitulation_daily': {'as_of': day},
-        'criticality_summary': {'by_symbol': {'SPY': {'as_of': day}}},
+        'criticality_summary': {'by_symbol': {s: {'as_of': day} for s in US_SYMBOLS}},
         'technical_summary': {'market_context': {'internal': {'as_of': day}}},
         'spac_tracker': {'health': {'prices': {'session': day, 'responses': 3}}},
         'warrants': {'rows': [{'lifecycle': 'active', 'market': {
@@ -44,6 +45,14 @@ def test_recover_just_the_missing_feeds(tmp_path):
             (tmp_path / (key+'.json')).write_text(json.dumps(value))
         return plan(tmp_path, now)
     assert publish()['missing'] == []
+    symbols = files['criticality_summary']['by_symbol']
+    symbols['^N225'] = {'as_of': '2026-12-10'}
+    assert publish()['missing'] == []
+    symbols['XLF'] = {'as_of': '2026-12-10'}
+    assert publish()['missing'] == ['criticality']
+    del symbols['XLF']
+    assert publish()['missing'] == ['criticality']
+    symbols['XLF'] = {'as_of': day}
     files['spac_tracker']['health']['prices']['responses'] = 0
     files['warrants']['rows'][0]['market']['warrant'] = {}
     result = publish()
@@ -65,3 +74,12 @@ def test_valuation_uses_market_observations_and_expected_roster():
     del report['companies']['2']
     assert not valuation_current(report, day)
     assert not valuation_current({}, day)
+
+
+def test_registry_checks_sessions_instead_of_weekend_wall_time():
+    from build_feed_status import session_status
+    now = datetime(2026, 12, 14, 8, tzinfo=NEW_YORK)
+    assert session_status("2026-12-11", now) == "fresh"
+    assert session_status("2026-12-10", now) == "stale"
+    assert session_status("2026-12-12", now) == "unreadable"
+    assert session_status(None, now) == "unreadable"

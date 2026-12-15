@@ -360,3 +360,12 @@ def test_lookup_cells_cover_every_bucket_delta_and_score():
         for delta in cc.DELTAS:
             for score in range(5):
                 assert (tenor, round(delta, 2), score) in keys
+
+
+def test_chain_outage_is_bounded_and_keeps_the_coverage_gate(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cc, "_get_json", lambda url, **kw: seen.append(url))
+    assert cc.fetch_chains(["NEW", "MSFT", "AAPL", "NVDA", "ABC"]) == {}
+    assert len(seen) == 3
+    assert all(url.startswith("https://cdn.cboe.com/") for url in seen)
+    assert cc.MIN_COVERAGE == 0.80

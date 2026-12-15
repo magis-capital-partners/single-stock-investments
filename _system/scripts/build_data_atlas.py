@@ -43,6 +43,7 @@ def catalog():
         }
     graph = json.loads((ROOT / "_system/graph/graph_sources.json").read_text(encoding="utf-8"))
     lanes = {s["name"]: Path(s["workflow_file"]).stem for s in graph["lanes"] if s.get("workflow_file")}
+    cadence = {s["name"]: s["cadence_cron"] for s in graph["lanes"] if s.get("cadence_cron")}
     main = schema("DB", DASH / "cloudflare/migrations")
     split = schema("RS", DASH / "cloudflare/reverse-split-live/migrations")
     letters = {"code": "FL", "name": "FUND_LETTERS_DB",
@@ -50,7 +51,7 @@ def catalog():
     paths = (ROOT / "_system/reference/atlas-routes.txt").read_text(encoding="utf-8")
     api = sorted(file.relative_to(DASH / "functions").with_suffix("").as_posix()
                  for file in (DASH / "functions/api").rglob("*.js") if not file.name.startswith("_"))
-    return {"jobs": jobs, "lanes": lanes, "db": [main, split, letters], "api": api,
+    return {"jobs": jobs, "lanes": lanes, "cadence": cadence, "db": [main, split, letters], "api": api,
             "r": [line.split("|") for line in paths.splitlines() if line.strip()]}
 
 

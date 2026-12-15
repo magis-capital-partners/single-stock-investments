@@ -119,3 +119,40 @@ test("Atlas chapters, feed traces and old bookmarks resolve through the dashboar
   assert.equal(parse("#/atlas-other"), null);
   assert.equal(atlasPath("1/https://example.org"), "#/atlas");
 });
+
+test("paper activity distinguishes a verified empty list from a denied or invalid response", () => {
+  const row = { id: "paper" };
+  const now = Date.parse("2026-12-15T15:30Z");
+  for (const doc of [{}, {orders: "none"}, {error:"denied",orders:[]}, {orders:[{}]}])
+    assert.equal(state(readClock(row, doc, now), now), "Failed");
+  const empty = readClock(row, {orders:[]}, now);
+  assert.equal(empty.stamp, null);
+  assert.equal(state(empty, now), "Empty");
+  assert.equal(Date.parse(empty.checked_at), now);
+  const active = readClock(row, {orders:[{updated_at:"2026-12-13T13:00Z"}]}, now);
+  assert.equal(state(active, now), "Observed");
+});
+
+test("the oldest required observation sets the clock, including Monday before open", () => {
+  const window = {};
+  vm.runInNewContext(readFileSync(new URL("../market-sessions.js", import.meta.url), "utf8"), {window});
+  globalThis.MarketSessions = window.MarketSessions;
+  try {
+    const monday = Date.parse("2026-12-14T14:15Z");
+    const row = {id:"market-risk", required_symbols:["SPY","XLF"]};
+    const by_symbol = {SPY:{as_of:"2026-12-11"}, XLF:{as_of:"2026-12-10"}, "^N225":{as_of:"2026-12-10"}};
+    assert.equal(state(readClock(row, {by_symbol}), monday), "Stale");
+    by_symbol.XLF.as_of="2026-12-11";
+    assert.equal(state(readClock(row, {by_symbol}), monday), "Current");
+    delete by_symbol.XLF;
+    assert.equal(state(readClock(row, {by_symbol}), monday), "Missing");
+    const quotes = ["SPY","QQQ"].map(symbol => ({symbol, price:100, as_of:"2026-12-11T21:00:00Z"}));
+    const read = now => readClock({id:"quotes"}, {quotes}, now);
+    assert.equal(state(read(monday), monday), "Current");
+    const open = Date.parse("2026-12-14T15:30Z");
+    quotes[0].as_of = new Date(open).toISOString();
+    assert.equal(state(read(open), open), "Stale");
+    quotes.pop();
+    assert.equal(state(read(open), open), "Missing");
+  } finally { delete globalThis.MarketSessions; }
+});
