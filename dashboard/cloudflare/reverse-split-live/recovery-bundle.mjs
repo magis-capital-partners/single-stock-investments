@@ -10,6 +10,14 @@ import {archiveIndexedDocument} from './document-archive.mjs';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const encoded=value=>new TextEncoder().encode(JSON.stringify(value));
 const clock=value=>{if(typeof value!=='string'||!Number.isFinite(Date.parse(value))||!/(?:Z|[+-]\d\d:\d\d)$/.test(value))throw new Error('Recovery capture clock missing');return Date.parse(value);};
+function datedArchiveURL(anchor,page){
+ const date=anchor?.date,hour=anchor?.hour;
+ if(typeof date!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(date)||typeof hour!=='string'||!/^([01]\d|2[0-3])$/.test(hour))throw new Error('Invalid publisher archive anchor');
+ const timestamp=new Date(`${date}T${hour}:00:00Z`);
+ if(!Number.isFinite(timestamp.getTime())||timestamp.toISOString().slice(0,10)!==date)throw new Error('Invalid publisher archive anchor');
+ const [year,month,day]=date.split('-');
+ return `https://www.prnewswire.com/news-releases/news-releases-list/?hour=${hour}&month=${month}&day=${day}&year=${year}&page=${page}&pagesize=100`;
+}
 export function openRecoveryBundle(file,{expectedSha256}={}){
  const bytes=readFileSync(file);if(bytes.length>2*1024*1024||!expectedSha256||digest(bytes)!==expectedSha256)throw new Error('Recovery manifest hash or size mismatch');
  const manifest=JSON.parse(bytes),root=realpathSync(dirname(file)),documents=new Map();
@@ -83,12 +91,21 @@ export async function installRecoveryBundle(env,bundle,{now=new Date().toISOStri
  }
  if(input){
   if(input.source!=='prnewswire'||!Array.isArray(input.pages)||!input.pages.length||input.pages.length>120||!Array.isArray(input.gaps)||input.gaps.length>100)throw new Error('Invalid bounded recovery inventory');
-  const pages=input.pages.map((p,i)=>{if(p.page!==i+1||p.url!==publisherArchiveURL(input.source,p.page,'2026-11-20'))throw new Error('Recovery pagination is not contiguous');const doc=bundle.read(p.url);if(!doc)throw new Error('Recovery inventory page missing');return {page:p.page,doc,items:publisherInventory(new TextDecoder().decode(doc.bytes),input.source,p.url)};});
+  const pages=input.pages.map((p,i)=>{
+   const page=i+1,url=input.anchor===undefined?publisherArchiveURL(input.source,page,'2026-11-20'):datedArchiveURL(input.anchor,page);
+   if(p.page!==page||p.url!==url)throw new Error('Recovery pagination is not contiguous');
+   const doc=bundle.read(url);if(!doc)throw new Error('Recovery inventory page missing');
+   return {page,doc,items:publisherInventory(new TextDecoder().decode(doc.bytes),input.source,url)};
+  });
   if(new Set(pages.map(p=>p.doc.sha256)).size!==pages.length)throw new Error('Recovery pagination repeated');
   for(let i=1;i<pages.length;i++)if(clock(pages[i].items[0].published_at)>clock(pages[i-1].items[0].published_at)||clock(pages[i].items.at(-1).published_at)>clock(pages[i-1].items.at(-1).published_at))throw new Error('Recovery pagination order changed');
   for(const wanted of input.gaps){
    const gap=await env.DB.prepare('SELECT * FROM rs_source_gaps WHERE id=?').bind(wanted.id).first();if(!gap||gap.source_id!==input.source||gap.start_at!==wanted.start_at||gap.end_at!==wanted.end_at)throw new Error('Recovery interval identity mismatch');if(gap.resolved_at)continue;
    const start=clock(gap.start_at)-60000,end=clock(gap.end_at)+60000,lower=pages.findIndex(p=>clock(p.items.at(-1).published_at)<start);
+   if(input.anchor){
+    const sameDay=value=>new Date(clock(value)).toISOString().startsWith(input.anchor.date+'T');
+    if(!sameDay(gap.start_at)||!sameDay(gap.end_at))throw new Error('Recovery interval is outside the dated archive day');
+   }
    if(clock(pages[0].items[0].published_at)<end-120000||lower<0||clock(pages[0].items[0].published_at)>clock(now)+2000)throw new Error('Recovery inventory did not cross both bounds');
    const used=pages.slice(0,lower+1),items=[...new Map(used.flatMap(p=>p.items).filter(r=>clock(r.published_at)>=start&&clock(r.published_at)<=end).map(r=>[r.url,r])).values()];for(const item of items)verifyArticle(bundle,item);
    const previous=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind('publisher_recovery:'+gap.id).first();plans.push({gap,used,items,previous:previous?JSON.parse(previous.value):null});

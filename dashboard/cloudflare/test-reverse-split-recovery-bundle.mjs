@@ -10,13 +10,13 @@ import {limitedFetch} from './reverse-split-live/worker.mjs';
 import {openRecoveryBundle,installRecoveryBundle,reconcileUnavailableFiling,drainRecoveryBodies} from './reverse-split-live/recovery-bundle.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const archive='https://www.prnewswire.com/news-releases/news-releases-list/?page=1&pagesize=100',article='https://www.prnewswire.com/news-releases/ordinary-302900002.html',at='2026-11-20T16:00:00Z';
-function setup(t,{missingBody=false}={}){
+function setup(t,{missingBody=false,anchor,inventoryURL=archive}={}){
  const dir=mkdtempSync(join(tmpdir(),'rs-repair-test-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const documents=[];
  const add=(url,name,body)=>{writeFileSync(join(dir,name),body);const d={url,path:name,bytes:Buffer.byteLength(body),sha256:hash(body),content_type:'text/html',retrieved_at:at};documents.push(d);return d;};
  const row=(time,id)=>`<a class="newsreleaseconsolidatelink" href="/news-releases/ordinary-${id}.html"><h3>Ordinary release</h3><small>November 20, 2026, ${time} ET</small></a>`;
- const page=add(archive,'page.html',row('09:30','302900001')+row('09:15','302900002')+row('09:00','302900003'));
+ const page=add(inventoryURL,'page.html',row('09:30','302900001')+row('09:15','302900002')+row('09:00','302900003'));
  if(!missingBody)add(article,'body.html',`<meta property="og:url" content="${article}"><script>{"datePublished":"2026-11-20T14:15:00Z"}</script><section class="release-body">Ordinary report</section>`);
- const manifest={schema:'reverse_split_recovery_bundle.v1',documents,publisher:{source:'prnewswire',pages:[{page:1,url:page.url}],gaps:[{id:'gap',source_id:'prnewswire',start_at:'2026-11-20T14:10:00Z',end_at:'2026-11-20T14:20:00Z'}]}};
+ const manifest={schema:'reverse_split_recovery_bundle.v1',documents,publisher:{source:'prnewswire',anchor,pages:[{page:1,url:page.url}],gaps:[{id:'gap',source_id:'prnewswire',start_at:'2026-11-20T14:10:00Z',end_at:'2026-11-20T14:20:00Z'}]}};
  const bytes=JSON.stringify(manifest),file=join(dir,'manifest.json');writeFileSync(file,bytes);const bundle=openRecoveryBundle(file,{expectedSha256:hash(bytes)});
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());for(const n of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+n,import.meta.url),'utf8'));
  db.prepare('INSERT INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').run('gap','prnewswire','2026-11-20T14:10:00Z','2026-11-20T14:20:00Z',at);
@@ -31,6 +31,23 @@ test('recovery bundle preserves late discovery clocks and cannot close a gap by 
 });
 test('a repair capture never freezes mutable publisher pages or current SEC metadata',async t=>{
  const {bundle}=setup(t);assert.equal(await bundle.fetchDocument(archive),null);assert.ok(await bundle.fetchDocument(article));
+});
+test('a dated PR Newswire capture must preserve the exact day, hour, and page URL',async t=>{
+ const anchor={date:'2026-11-20',hour:'15'};
+ const inventoryURL='https://www.prnewswire.com/news-releases/news-releases-list/?hour=15&month=11&day=20&year=2026&page=1&pagesize=100';
+ const valid=setup(t,{anchor,inventoryURL});
+ assert.equal((await installRecoveryBundle(valid.env,valid.bundle,{now:at})).gaps,1);
+ const state=JSON.parse(valid.db.prepare("SELECT value FROM rs_state WHERE key='publisher_recovery:gap'").get().value);
+ assert.equal(state.pages[0].url,inventoryURL);
+ assert.equal(state.coverage_complete,false);
+
+ const mismatch=setup(t,{anchor,inventoryURL:inventoryURL.replace('hour=15','hour=16')});
+ await assert.rejects(installRecoveryBundle(mismatch.env,mismatch.bundle,{now:at}),/pagination/);
+ assert.equal(mismatch.objects.size,0);
+
+ const wrongDay=setup(t,{anchor:{...anchor,date:'2026-11-21'},inventoryURL:inventoryURL.replace('day=20','day=21')});
+ await assert.rejects(installRecoveryBundle(wrongDay.env,wrongDay.bundle,{now:at}),/outside the dated archive day/);
+ assert.equal(wrongDay.objects.size,0);
 });
 test('ordinary source checks always fetch current bytes; captured bytes require a matching repair job context',async t=>{
  const previous=globalThis.fetch;t.after(()=>globalThis.fetch=previous);let calls=0;globalThis.fetch=async()=>{calls++;return new Response('live bytes');};const env={recoveryBundle:{sha256:'a'.repeat(64)},recoveryDocument:async()=>({bytes:Buffer.from('capture')})};

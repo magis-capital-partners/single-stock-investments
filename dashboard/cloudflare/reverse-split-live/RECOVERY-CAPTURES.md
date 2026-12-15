@@ -17,6 +17,12 @@ SHA-256, content type and actual `retrieved_at`. `publisher` contains
 existing `{id,source_id,start_at,end_at}` gap identities. All interval article
 bodies must be included. Relative paths cannot escape the capture directory.
 
+For older PR Newswire intervals, use its public date and hour archive when
+the general listing runs out of pages. Include `publisher.anchor` with a
+`date` in `YYYY-MM-DD` form and a two-digit `hour`. Preserve the original
+dated page URLs and include only gaps on that UTC day. The same inventory
+boundaries and archived article checks are required.
+
 The active collector validates the pin, raw pages, interval bounds, article
 identities and original publication clocks under its existing writer lease.
 It archives the inventory and queues body analysis at priority 9, below new
