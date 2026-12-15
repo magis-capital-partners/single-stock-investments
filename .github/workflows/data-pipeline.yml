@@ -429,6 +429,28 @@ jobs:
       # whole run. Steps continue on error so progress is always committed and
       # the freshness check always runs; the last step turns any phase
       # failure red.
+      # Publication objects for hydration and commit-main, plus the four vault
+      # inputs the scan and rebuild read: the letter index (letter_drive_links),
+      # the Drive import manifest (validation), the HK index (third-party
+      # inventory) and underwriting packets (valuation receipts).
+      # Private-storage checkouts restore the catalog view and then fetch each
+      # publication object from R2: buyback-radar and technicals spent 8-11
+      # minutes here, and run 43035914495 timed out at 5.
+      - name: Checkout research vault
+        timeout-minutes: 23
+        uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
+          hydrate: "false"
+          extra-paths: |
+            /superinvestor-letters/letters_index.json
+            /superinvestor-letters/drive_import_manifest.json
+            /investment-wisdom/hk_ticker_index.json
+            /valuation-underwriting/packets/
+      - name: Pin the receipts used for the initial vault checkout
+        timeout-minutes: 1
+        run: cp dashboard/private-assets.json "$RUNNER_TEMP/activist-receipts.json"
       - id: saved_scan
         name: Check whether a repair can reuse completed scans
         if: github.event.action == 'heal-activist'
@@ -480,27 +502,6 @@ jobs:
           scan-checkpoint: "true"
           preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sites, wires, discovery)"
-      # The fetch checkpoints can rebase onto a newer private-assets.json.
-      # Materialize the exact objects from that merged generation.
-      # Publication objects for hydration and commit-main, plus the four vault
-      # inputs the scan and rebuild read: the letter index (letter_drive_links),
-      # the Drive import manifest (validation), the HK index (third-party
-      # inventory) and underwriting packets (valuation receipts).
-      # Private-storage checkouts restore the catalog view and then fetch each
-      # publication object from R2: buyback-radar and technicals spent 8-11
-      # minutes here, and run 43035914495 timed out at 5.
-      - name: Checkout research vault
-        timeout-minutes: 26
-        uses: ./.github/actions/checkout-vault
-        with:
-          publication-only: "true"
-          publication-scope: workspace
-          hydrate: "false"
-          extra-paths: |
-            /superinvestor-letters/letters_index.json
-            /superinvestor-letters/drive_import_manifest.json
-            /investment-wisdom/hk_ticker_index.json
-            /valuation-underwriting/packets/
       - id: phase_finalize
         timeout-minutes: 22
         name: "Activist scan: triage, feed and reconcile"
@@ -532,9 +533,20 @@ jobs:
       - name: Activist coverage guards
         timeout-minutes: 3
         run: python -m unittest _system/scripts/test_activist_coverage.py _system/scripts/test_activist_taxonomy.py
+      # The checkpoint rebases can advance private-assets.json. Never hydrate
+      # a newer generation from a checkout selected by older receipts.
+      - id: snapshot
+        name: Check the private generation after both checkpoint pushes
+        timeout-minutes: 1
+        run: |
+          if cmp -s dashboard/private-assets.json "$RUNNER_TEMP/activist-receipts.json"; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+          fi
       - id: phase_rebuild
         name: Rebuild activist dashboard slice
-        timeout-minutes: 26
+        timeout-minutes: 32
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
@@ -542,7 +554,7 @@ jobs:
         with:
           profile: activist
           validate: "true"
-          reuse-checked-vault: "true"
+          reuse-checked-vault: ${{ steps.snapshot.outputs.reuse }}
           vault-publication-only: "true"
           vault-extra-paths: |
             /superinvestor-letters/letters_index.json
@@ -550,7 +562,7 @@ jobs:
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - name: Commit artifacts
-        timeout-minutes: 51
+        timeout-minutes: 46
         uses: ./.github/actions/commit-main
         with:
           preserve-company-cache: "false"

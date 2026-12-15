@@ -52,11 +52,16 @@ def test_discovery_resumes_only_incomplete_firms(tmp_path, monkeypatch):
     assert "progress" not in state["discovery"]
 
 
-def test_vault_restore_follows_the_last_scan_commit_and_timeouts_fit():
+def test_vault_must_match_rebased_receipts_and_timeouts_fit():
     path = Path(__file__).resolve().parents[3] / ".github/workflows/data-pipeline.yml"
     job = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["activist"]
     steps = job["steps"]
     vault = next(i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/checkout-vault")
-    assert all(i < vault for i, s in enumerate(steps) if s.get("with", {}).get("scan-checkpoint") == "true")
+    checks = [i for i, s in enumerate(steps) if s.get("with", {}).get("scan-checkpoint") == "true"]
+    snapshot = next(i for i, s in enumerate(steps) if s.get("id") == "snapshot")
+    rebuild = next(i for i, s in enumerate(steps) if s.get("id") == "phase_rebuild")
+    assert vault < checks[0] < checks[1] < snapshot < rebuild
+    assert "cmp -s dashboard/private-assets.json" in steps[snapshot]["run"]
+    assert "steps.snapshot.outputs.reuse" in steps[rebuild]["with"]["reuse-checked-vault"]
     assert sum(step["timeout-minutes"] for step in steps) + 10 <= job["timeout-minutes"] <= 300
     assert not any("--fetch-sec" in s.get("run","") for s in steps)
