@@ -100,6 +100,21 @@ CORE_MAX_MB = 6.0
 EXTREME_PUBLISHED_IRR_PCT = 25.0
 
 
+def insight_shard_size_errors(paths: list[Path]) -> list[str]:
+    """The Git limit is per file. Keep the Pages and boot budgets independent."""
+    sizes = {path: path.stat().st_size for path in paths}
+    if sizes:
+        largest = max(sizes, key=sizes.get)
+        print(
+            f"Insights: {len(sizes)} shards, {sum(sizes.values()) / 2**20:.1f} MiB total, "
+            f"largest {largest.name} {sizes[largest] / 2**20:.1f} MiB"
+        )
+    return [
+        f"insights/{path.name} is {size / 2**20:.1f} MiB and reaches the GitHub file limit"
+        for path, size in sizes.items() if size >= GITHUB_HARD_LIMIT_BYTES
+    ]
+
+
 def ticker_shard_exceeds_budget(path: Path, *, deploy_only: bool) -> bool:
     if path.stat().st_size <= TICKER_SHARD_MAX_BYTES:
         return False
@@ -401,6 +416,8 @@ def main() -> int:
         errors.append("insights_ref missing path")
 
     insights = {}
+    shard_paths = sorted(INSIGHTS_DIR.glob("*.json"))
+    errors.extend(insight_shard_size_errors(shard_paths))
     if INSIGHTS_PATH.exists():
         if not is_ignored_build_output(INSIGHTS_PATH):
             insights_size = INSIGHTS_PATH.stat().st_size
@@ -418,12 +435,6 @@ def main() -> int:
         else:
             insights = json.loads(raw_insights)
     elif (INSIGHTS_DIR / "manifest.json").exists():
-        shard_paths = sorted(INSIGHTS_DIR.glob("*.json"))
-        total_size = sum(path.stat().st_size for path in shard_paths)
-        if total_size >= GITHUB_HARD_LIMIT_BYTES:
-            errors.append(
-                f"insights shards total {total_size / (1024 * 1024):.1f}MB and exceed GitHub's 100MB limit"
-            )
         for path in shard_paths:
             raw_shard = path.read_text(encoding="utf-8")
             if has_merge_conflict_markers(raw_shard):

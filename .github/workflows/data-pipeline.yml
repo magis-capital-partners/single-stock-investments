@@ -236,9 +236,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
+      # Shared with market-close.yml, including missed-session recovery.
       group: data-commit-main-technicals
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
