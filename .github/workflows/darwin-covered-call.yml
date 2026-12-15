@@ -44,6 +44,8 @@ jobs:
       - name: Build the covered-call signal from Cboe delayed chains
         # ~500 chains at 3 parallel requests with Cboe's rate limit took 11 minutes locally.
         timeout-minutes: 28
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: python _system/scripts/build_darwin_covered_call.py
       - name: Publish the signal
         run: |
