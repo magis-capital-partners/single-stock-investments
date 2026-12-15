@@ -374,7 +374,7 @@ jobs:
     # job failed silently on every run from 2026-08-03 to 2026-09-24 (last
     # "activist scan sync" commit: 2026-08-02). A step that hits its own
     # limit fails red instead. Typical runs take well under half of this.
-    timeout-minutes: 358
+    timeout-minutes: 300
     concurrency:
       group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
@@ -392,7 +392,7 @@ jobs:
       DASHBOARD_PRESERVE_INFRA_ALWAYS: "1"
     steps:
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-        timeout-minutes: 8
+        timeout-minutes: 5
         with:
           tool-cache: false
           android: true
@@ -401,7 +401,7 @@ jobs:
           docker-images: true
           swap-storage: true
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 4
         with:
           sparse-checkout: |
             _system/scripts/ci_checkout_workspace.sh
@@ -421,7 +421,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        timeout-minutes: 6
+        timeout-minutes: 4
         run: pip install -r _system/scripts/requirements.txt
       # Each phase has an in-process budget (it stops STARTING work and the
       # next run resumes with the stalest names) inside a `timeout` backstop,
@@ -432,7 +432,7 @@ jobs:
       - id: saved_scan
         name: Check whether a repair can reuse completed scans
         if: github.event.action == 'heal-activist'
-        timeout-minutes: 2
+        timeout-minutes: 1
         run: python _system/scripts/check_activist_freshness.py --check-reuse >> "$GITHUB_OUTPUT"
       - id: phase_sec
         if: steps.saved_scan.outputs.reuse != 'true'
@@ -461,16 +461,16 @@ jobs:
         run: timeout --kill-after=60s 15m python _system/scripts/scan_activist_sources.py --phase sites --budget-min 12
       - id: phase_wires
         if: steps.saved_scan.outputs.reuse != 'true'
-        timeout-minutes: 17
+        timeout-minutes: 8
         name: "Activist scan: press wires"
         continue-on-error: true
-        run: timeout --kill-after=60s 15m python _system/scripts/scan_activist_sources.py --phase wires
+        run: timeout --kill-after=60s 6m python _system/scripts/scan_activist_sources.py --phase wires
       - id: phase_discovery
         if: steps.saved_scan.outputs.reuse != 'true'
-        timeout-minutes: 27
+        timeout-minutes: 18
         name: "Activist scan: filer discovery (weekly)"
         continue-on-error: true
-        run: timeout --kill-after=60s 25m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5 --budget-min 16
+        run: timeout --kill-after=60s 16m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5 --budget-min 11
       - name: Commit fetch-phase progress
         timeout-minutes: 8
         # Same rule as the SEC phase commit.
@@ -490,7 +490,7 @@ jobs:
       # publication object from R2: buyback-radar and technicals spent 8-11
       # minutes here, and run 43035914495 timed out at 5.
       - name: Checkout research vault
-        timeout-minutes: 30
+        timeout-minutes: 26
         uses: ./.github/actions/checkout-vault
         with:
           publication-only: "true"
@@ -502,22 +502,22 @@ jobs:
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - id: phase_finalize
-        timeout-minutes: 35
+        timeout-minutes: 22
         name: "Activist scan: triage, feed and reconcile"
         continue-on-error: true
-        # 25 minutes inside the phase, saved between tickers. The 30-minute
+        # 15 minutes inside the phase, saved between tickers. The 20-minute
         # timeout is only the backstop if the process stops checkpointing.
         # A finished slice exits 0; a feed that stops moving is still red via
         # check_activist_freshness.py. Short scan and the registry audit are
         # their own steps so a finalize slice cannot skip them.
-        run: timeout --kill-after=60s 30m python _system/scripts/scan_activist_sources.py --phase finalize --reconcile --budget-min 25
+        run: timeout --kill-after=60s 20m python _system/scripts/scan_activist_sources.py --phase finalize --reconcile --budget-min 15
       - id: phase_short
         timeout-minutes: 12
         name: "Activist short scan"
         continue-on-error: true
         run: timeout --kill-after=60s 10m python _system/scripts/short_scan_batch.py
       - id: phase_audit
-        timeout-minutes: 8
+        timeout-minutes: 6
         name: "Activist registry audit"
         continue-on-error: true
         run: timeout --kill-after=60s 5m python _system/scripts/activist_registry_audit.py
@@ -530,11 +530,11 @@ jobs:
           EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
         run: timeout --kill-after=60s 10m python _system/scripts/edinet_activist_scan.py
       - name: Activist coverage guards
-        timeout-minutes: 5
+        timeout-minutes: 3
         run: python -m unittest _system/scripts/test_activist_coverage.py _system/scripts/test_activist_taxonomy.py
       - id: phase_rebuild
         name: Rebuild activist dashboard slice
-        timeout-minutes: 32
+        timeout-minutes: 26
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
@@ -550,7 +550,7 @@ jobs:
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - name: Commit artifacts
-        timeout-minutes: 53
+        timeout-minutes: 51
         uses: ./.github/actions/commit-main
         with:
           preserve-company-cache: "false"
@@ -560,7 +560,7 @@ jobs:
       # is the point: the NEXT run then sees a stale feed and goes red, so the
       # silence that hid three weeks of evictions cannot repeat.
       - name: Assert the activist feed actually moved
-        timeout-minutes: 5
+        timeout-minutes: 3
         if: always()
         run: python _system/scripts/check_activist_freshness.py
       - name: Keep activist phase failures loud after committing progress

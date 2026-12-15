@@ -58,5 +58,5 @@ def test_vault_restore_follows_the_last_scan_commit_and_timeouts_fit():
     steps = job["steps"]
     vault = next(i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/checkout-vault")
     assert all(i < vault for i, s in enumerate(steps) if s.get("with", {}).get("scan-checkpoint") == "true")
-    assert sum(step["timeout-minutes"] for step in steps) + 10 <= job["timeout-minutes"] <= 360
+    assert sum(step["timeout-minutes"] for step in steps) + 10 <= job["timeout-minutes"] <= 300
     assert not any("--fetch-sec" in s.get("run","") for s in steps)
