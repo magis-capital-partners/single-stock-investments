@@ -145,3 +145,13 @@ test("only failed or lagging symbols consult the second source",async()=>{
     assert.equal(db.stored.get("QQQ").price,500);
   }
 });
+
+test("Worker uses supported manual redirects and writes nothing on 3xx",async()=>{
+  const db=fakeDb([]),modes=[];
+  await assert.rejects(refreshPublicQuotes({DB:db},now,async (url,init)=>{
+    modes.push(init.redirect);
+    return Response.redirect("https://example.invalid/",302);
+  }),/SPY, QQQ/);
+  assert.deepEqual(modes,["manual","manual","manual","manual"]);
+  assert.equal(db.stored.size,0);
+});

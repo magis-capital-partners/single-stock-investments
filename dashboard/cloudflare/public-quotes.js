@@ -72,7 +72,9 @@ function warn(symbol, provider, error) {
 }
 
 async function getJSON(url,request) {
-  const response = await request(url, {signal: AbortSignal.timeout(9000), redirect: "error",
+  // This Worker compatibility date supports manual redirects. The status
+  // check below rejects every 3xx without following it to another origin.
+  const response = await request(url, {signal: AbortSignal.timeout(9000), redirect: "manual",
     headers: {accept: "application/json", "user-agent": "MagisResearch/1.0 (public dashboard)"}});
   if (!response.ok) {
     await response.body?.cancel();
