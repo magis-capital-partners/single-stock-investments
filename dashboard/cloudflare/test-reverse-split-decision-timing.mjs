@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
-import {decisionTiming, observedEntryDeadline, openingResearch} from './reverse-split-live/decision-timing.mjs';
+import {decisionTiming, observedEntryDeadline, openingResearch, nextSessionResearch} from './reverse-split-live/decision-timing.mjs';
 import {POLICY} from './reverse-split-live/core.mjs';
 import {operationalEvidence} from './reverse-split-live/operational-evidence.mjs';
 function setup(t){const db=new DatabaseSync(':memory:');for(const n of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+n,import.meta.url),'utf8'));t.after(()=>db.close());return db;}
@@ -45,4 +45,32 @@ test('OPNW conflict at the open stays blocked after an overnight passing rescore
   insert.run('withdrawn:'+day,verified.id,day+'T14:29:59.990Z',POLICY.id,JSON.stringify({...conflict,id:verified.id}));
   assert.equal(openingResearch(db,verified,afterOpen),null);
  }
+});
+
+test('next-session research accepts a passing intraday decision and rejects a later conflict',t=>{
+ const db=setup(t),source={sha256:'a'.repeat(64),representation:'complete_submission'};
+ const event={id:'overnight',cik:'1234',ticker:'TEST',ratio:10,effective_date:'2026-12-11',
+  status:'scheduled',publication_clock:'timestamp',published_at:'2026-12-08T21:05:39Z',first_seen_at:'2026-12-08T21:06:52Z',
+  sources:[source],financials:{score:67.2,signal_count:4},result:'passes_screen',
+  checks:Object.fromEntries(['announcement','repeat','fundamentals','timing'].map(key=>[key,{state:'pass'}]))};
+ const insert=db.prepare('INSERT INTO rs_decisions(id,event_id,recorded_at,policy,payload) VALUES(?,?,?,?,?)');
+ insert.run('pass',event.id,'2026-12-09T19:45:00Z',POLICY.id,JSON.stringify(event));
+ assert.equal(nextSessionResearch(db,event,'2026-12-09T14:30:00Z'),null);
+ assert.equal(nextSessionResearch(db,event,'2026-12-09T19:50:00Z')?.session_day,'2026-12-09');
+ assert.equal(nextSessionResearch(db,{...event,effective_date:'2026-12-09'},'2026-12-09T19:50:00Z'),null);
+ insert.run('conflict',event.id,'2026-12-09T20:00:00Z',POLICY.id,JSON.stringify({...event,result:'needs_review'}));
+ assert.equal(nextSessionResearch(db,event,'2026-12-09T20:01:00Z'),null);
+});
+
+test('the operations report flags a late priority filing before it has a candidate row',t=>{
+ const db=setup(t);
+ db.prepare("INSERT INTO rs_jobs(id,kind,payload,priority,state,created_at,updated_at) VALUES('filing:late','filing',?,14,'pending',?,?)")
+  .run(JSON.stringify({published_at:'2026-12-14T11:59:58Z'}),'2026-12-14T12:01:27Z','2026-12-14T12:01:27Z');
+ const analysis=at=>operationalEvidence(db,at).dependencies.find(item=>item.id==='document_analysis');
+ assert.equal(analysis('2026-12-14T12:03:26Z').delayed_jobs,0);
+ const late=analysis('2026-12-14T12:03:27Z');
+ assert.equal(late.status,'blocked');
+ assert.equal(late.delayed_jobs,1);
+ db.prepare("UPDATE rs_jobs SET state='complete' WHERE id='filing:late'").run();
+ assert.equal(analysis('2026-12-14T12:03:28Z').delayed_jobs,0);
 });

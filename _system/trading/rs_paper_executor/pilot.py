@@ -12,7 +12,7 @@ from .book import et_day
 from .engine import TERMINAL
 from .inbox import candidate_proposal, proposals, read_json, require_fresh_operations
 from .operations_feed import read_local
-from .pilot_timing import PRETRADE_SECONDS, latest_start, require_entry_window, require_opening_research
+from .pilot_timing import PRETRADE_SECONDS, latest_start, require_entry_window, require_entry_research
 from .sec_split_terms import SEC_TERMS_BASIS
 from .policy import CANCEL_CONFIRM_SECONDS
 from .probe import require_local_ib_listener
@@ -285,8 +285,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
                 raise SafetyError("A prior detection owns this issuer's entry window")
             if automatic:
                 require_automatic_screen(row, candidate)
-            if window.kind == "premarket":
-                require_opening_research(row, candidate, window, now)
+            require_entry_research(row, candidate, window, now)
             executor.validate_local_entry(candidate, evidence, now, live_pilot=True)
             if candidate["ticker"] in claimed:
                 raise SafetyError("symbol already claimed by another system")
@@ -302,7 +301,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
 
     def ticket_guard(current):
         entry_guard(current)
-        if automatic or window.kind == "premarket" or candidate.get("terms_basis") == SEC_TERMS_BASIS:
+        if automatic or window.kind != "regular" or candidate.get("terms_basis") == SEC_TERMS_BASIS:
             refreshed, receipt = read_local(operations_file)
             require_fresh_operations(refreshed, current)
             require_pilot_receipt(receipt, automatic)
@@ -322,8 +321,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
                 if any(reviewed[key] != candidate[key] for key in ("score", "period", "signal_count", "ordinal_min")):
                     raise SafetyError("Verified financial or prior split check changed before submission")
                 executor.validate_local_entry(reviewed, current_evidence, current, live_pilot=True)
-            if window.kind == "premarket":
-                require_opening_research(row, reviewed, window, current)
+            require_entry_research(row, reviewed, window, current)
 
     if automatic:
         try:

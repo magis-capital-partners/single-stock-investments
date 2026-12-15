@@ -567,6 +567,44 @@ def test_three_thirty_cutoff_keeps_the_original_regular_clock_and_short_session_
     assert entry_window(early, calendar, policy).deadline < safety.timestamp("2026-11-27T18:00:00Z")
 
 
+def test_after_close_carries_to_one_exchange_session_with_an_exclusive_cutoff():
+    policy = Policy(allow_overnight_entries=True)
+    calendar = Calendar()
+    holiday = signal(published_at="2026-11-25T21:05:39Z",
+                     first_seen_at="2026-11-25T21:06:52Z", publication_clock="timestamp")
+    with pytest.raises(ValueError, match="outside"):
+        entry_window(holiday, calendar, Policy())
+    window = entry_window(holiday, calendar, policy)
+    assert window.kind == "next_session"
+    assert window.opens_at.isoformat() == "2026-11-27T14:30:00+00:00"
+    assert window.deadline < safety.timestamp("2026-11-27T18:00:00Z")
+    after_short_close = signal(published_at="2026-11-27T18:05:39Z",
+                               first_seen_at="2026-11-27T18:06:52Z", publication_clock="timestamp")
+    monday = entry_window(after_short_close, calendar, policy)
+    assert monday.opens_at.isoformat() == "2026-11-30T14:30:00+00:00"
+    assert not monday.expired("2026-11-30T20:29:59Z")
+    assert monday.expired("2026-11-30T20:30:00Z")
+
+
+@pytest.mark.parametrize(("now", "creates_ticket"), [
+    ("2026-11-18T19:00:00Z", True),
+    ("2026-11-18T20:30:00Z", False),
+])
+def test_next_session_automatic_ticket_can_enter_when_a_late_passing_decision_arrives(ticket, now, creates_ticket):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    config["policy"].update(allow_overnight_entries=True, entry_cutoff_et="15:30")
+    config_path.write_text(json.dumps(config))
+    candidate = set_opening_case(ticket, now=now)
+    candidate.update(published_at="2026-11-17T21:05:39Z", first_seen_at="2026-11-17T21:06:52Z",
+                     analyzed_at="2026-11-18T18:59:00Z")
+    candidate["session_research"] = {**candidate.pop("opening_research"),
+                                     "completed_at": candidate["analyzed_at"], "session_day": "2026-11-18"}
+    arm_automatic(ticket)
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == int(creates_ticket)
+    assert [order["side"] for order in ticket.broker.sent] == (["SELL", "BUY"] if creates_ticket else [])
+
 def test_preopen_research_reaches_the_supervised_ticket_once(ticket):
     candidate = set_opening_case(ticket)
     assert ticket.launch() == 0

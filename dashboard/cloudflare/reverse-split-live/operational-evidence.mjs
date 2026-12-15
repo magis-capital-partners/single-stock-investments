@@ -2,7 +2,7 @@
 import {DAY, etDay} from './core.mjs';
 import {brokerGates} from './execution-core.mjs';
 import {PIPELINE_VERSION} from './pipeline-version.mjs';
-import {decisionTiming, displayTiming, openingResearch} from './decision-timing.mjs';
+import {decisionTiming, displayTiming, openingResearch, nextSessionResearch, researchFloor, researchStillRelevant} from './decision-timing.mjs';
 import {financialAssessment} from './financial-assessment.mjs';
 import {splitDiscoveryEvidence} from './split-discovery.mjs';
 import {issuerHistoryQuery, reviewedPriorHistory, WATCHLIST} from './split-history.mjs';
@@ -12,6 +12,14 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
  const sources=db.prepare('SELECT * FROM rs_sources').all().map(s=>({...s,
    last_incident:state('source_incidents:'+s.id)?.at(-1)??null,age_seconds:date(s.last_success)===null?null:(date(now)-date(s.last_success))/1000}));
  const gaps=db.prepare('SELECT * FROM rs_source_gaps WHERE resolved_at IS NULL ORDER BY start_at').all(),failed=db.prepare("SELECT id,kind,error,created_at,updated_at FROM rs_jobs WHERE state='failed' ORDER BY created_at").all();
+ const pendingAnalysis=db.prepare(`SELECT kind,created_at,
+   coalesce(json_extract(payload,'$.requested_at'),json_extract(payload,'$.published_at')) AS published_at
+   FROM rs_jobs WHERE state IN ('pending','queued','running') AND priority>=11
+   AND kind IN ('filing','news','history','history_filing','rescore')
+   AND max(julianday(created_at),coalesce(julianday(json_extract(payload,'$.requested_at')),0))<=julianday(?)
+   AND julianday(coalesce(json_extract(payload,'$.requested_at'),json_extract(payload,'$.published_at')))>=julianday(?)
+   ORDER BY created_at`).all(new Date(date(now)-120_000).toISOString(),
+     researchFloor(date(now),{includeOvernight:true})).filter(row=>researchStillRelevant(row.published_at,now));
  const events=db.prepare('SELECT payload FROM rs_events WHERE first_seen_at>=? ORDER BY first_seen_at DESC').all(plan?.starts_at||'0000').map(parse),tracks=db.prepare("SELECT payload FROM rs_execution_tracks WHERE state<>'retrospective'").all().map(parse);
  // Historical cohorts grow independently of the current event count. Index once
  // so each candidate and eligibility check visits only that event's own tracks.
@@ -43,6 +51,7 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
    published_at:e.published_at,publication_clock:e.publication_clock,first_seen_at:e.first_seen_at,analyzed_at:e.analyzed_at,
    source_to_receipt_seconds:e.source_delay_seconds??null,...decisionTiming(db,e,now),
    ...displayTiming(e),opening_research:e.duplicate_of?null:openingResearch(db,e,now),
+   session_research:e.duplicate_of?null:nextSessionResearch(db,e,now),
    checks:e.checks||{},financial_assessment:financialAssessment(e),financials:{score:e.financials?.score??null,
     signal_count:e.financials?.signal_count??0,period:e.financials?.period,status:e.financials?.status,
     source_profile_version:e.financials?.source_profile_version,evidence_revision:e.financials?.evidence_revision,
@@ -65,7 +74,9 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
  const dependencies=[
   {id:'collection',status:runtime?.status==='running'&&date(now)-date(runtime.heartbeat_at)<=180000?'tracking':'blocked',detail:'Fresh collector heartbeat and checksum-bound checkpoint are required.'},
   {id:'announcement_coverage',status:gaps.length||staleSources.length?'blocked':'tracking',detail:`${gaps.length} unresolved intervals; ${staleSources.length} stale or unobserved sources.`,missing:gaps.map(g=>g.id)},
-  {id:'document_analysis',status:failed.length?'blocked':'tracking',detail:`${failed.length} failed jobs; original failures are retained when repaired.`},
+  {id:'document_analysis',status:failed.length||pendingAnalysis.length?'blocked':'tracking',
+    detail:`${pendingAnalysis.length} entry-related jobs have waited at least two minutes. ${failed.length} terminal failures.`,
+    delayed_jobs:pendingAnalysis.length,oldest_delayed_at:pendingAnalysis[0]?.created_at??null},
   {id:'prepared_financials',status:prepared?.complete_for_declared_universe?'classified':'blocked',detail:'Universe classification does not mean all issuers are scoreable. Per-company inputs and freshness still gate entry.',summary:prepared},
   {id:'quotes',status:runtime?.market_data?.quote_access==='received'?'observed_not_session_validated':'blocked',detail:'Mini selected-venue BBO; connection heartbeats do not prove fresh quotes.',market_data:runtime?.market_data},
   {id:'IBKR_public_borrow',status:quoted.length===universe.length&&universe.length?'observed_indications':'incomplete',detail:`${quoted.length}/${universe.length} resolved symbols have same-day indications; none imply an allocated locate.`},

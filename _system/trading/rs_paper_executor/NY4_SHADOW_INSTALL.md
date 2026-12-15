@@ -251,13 +251,24 @@ A duplicate or rescore keeps the original clocks. Set
 in both the live policy and the evidence producer configuration. A policy
 change requires a new arm.
 
+Set `allow_overnight_entries` to true in both configurations to carry a
+verified post-close release into the next exchange session. Releases before
+04:00 ET and on exchange holidays or weekends use the same rule. Entry can
+start at the next regular open as soon as the research and execution checks
+pass. The entry deadline is 15:30 ET, shortened when the cover reserve needs
+more time. A late decision keeps the original publication and receipt
+clocks. A split already effective on the entry day blocks entry.
+
 With `terms_mode: "sec_verified"`, the observer automatically approves the
 terms when a verified Box R receipt binds a complete SEC 8-K or 6-K to the
 issuer, listed share class, exact selected ratio, effective date, trading date
 and new CUSIP. A late Nasdaq notice can corroborate those terms. An observed
 conflict or cancellation withdraws the approval. NY4 still independently
 verifies the common-share contract and requires fresh eligibility and borrow
-evidence. A supervised ticket starts with an operator. The automatic path
+evidence. A multi-class filing can supply terms when the filing explicitly
+identifies one listed class for split-adjusted trading under the ticker and
+binds an unambiguous CUSIP to that security. A supervised ticket starts with
+an operator. The automatic path
 starts a ticket under the standing owner arm and the same entry rules.
 Use a new shadow journal for the changed policy and retain the earlier
 journal for audit.

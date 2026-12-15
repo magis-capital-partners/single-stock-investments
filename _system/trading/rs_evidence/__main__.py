@@ -60,7 +60,8 @@ def _review(config, args, now):
     if len(match) != 1:
         raise SafetyError("candidate is not in the current operations snapshot")
     candidate = match[0]
-    primary = (candidate.get("opening_research") or {}).get("source_sha256s") or []
+    timing_proof = candidate.get("session_research") or candidate.get("opening_research") or {}
+    primary = timing_proof.get("source_sha256s") or []
     hashes = [s.get("sha256") for s in candidate.get("source_urls", []) if s.get("sha256")]
     if not hashes:
         raise SafetyError("candidate has no primary-source hash to bind")

@@ -77,9 +77,14 @@ test('CYPH pre-open history and its rescore take precedence over stale histories
   assert.equal(completedSplitEvidence(clause,{published_at:'2025-03-27T04:00:00Z'})[0].date,'2023-06-21');
 });
 
-test('OPTT after-close research cannot create a next-day window',()=>{
-  assert.equal(displayTiming({status:'scheduled',published_at:'2026-12-08T21:05:39Z',first_seen_at:'2026-12-08T21:06:52Z',
-    publication_clock:'timestamp',first_pass_at:'2026-12-08T23:02:37.710Z'}).entry_deadline,null);
+test('OPTT after-close research uses the next session and keeps the original publication clock',()=>{
+  const event={status:'scheduled',published_at:'2026-12-08T21:05:39Z',first_seen_at:'2026-12-08T21:06:52Z',
+    publication_clock:'timestamp',first_pass_at:'2026-12-08T23:02:37.710Z',effective_date:'2026-12-11'};
+  const timing=displayTiming(event);
+  assert.equal(timing.entry_session_day,'2026-12-09');
+  assert.equal(Date.parse(timing.next_session_open),Date.parse('2026-12-09T14:30:00Z'));
+  assert.equal(timing.entry_deadline,'2026-12-09T20:30:00.000Z');
+  assert.equal(displayTiming({...event,effective_date:'2026-12-09'}).entry_deadline,null);
 });
 
 test('BGL links the Class A trading symbol to the notice without approving the warrants',async t=>{
