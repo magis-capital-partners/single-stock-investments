@@ -44,6 +44,22 @@
 .cs-metrics strong{display:block;font-size:19px;color:var(--text-primary);font-variant-numeric:tabular-nums}
 .cs-study details{padding:9px 0;border-top:1px solid var(--border)}
 .cs-study summary{cursor:pointer;font-weight:600}
+.cs-compact{display:none}
+.cs-plan{max-width:92ch;margin-bottom:15px}
+.cs-plan h3{font-size:16px;line-height:1.4;margin:8px 0}
+.cs-plan a{text-underline-offset:3px}
+.cs-controls [data-plan-select]{flex:1;width:min(28rem,55vw);text-overflow:ellipsis}
+[data-study-list] .desk-table[aria-label="Study coverage"] td:last-child{min-width:18rem;white-space:normal;text-align:left}
+[data-study-list] .desk-table[aria-label="Base scenarios"] td:nth-child(3){font-weight:650;color:var(--text-primary)}
+[data-study-list] .desk-table tbody tr:first-child{font-weight:400}
+[data-study-list] .desk-table tbody td:first-child{position:sticky;left:0;background:var(--bg-card)}
+@media(max-width:650px){
+  .cs-compact{display:block}
+  .cs-compact>div{display:grid;grid-template-columns:auto auto;gap:1px 8px;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums}
+  .cs-compact span{text-align:right;color:var(--text-secondary)}
+  .cs-compact .desk-caption{margin-top:10px}
+  .cs-study .cs-controls select{font-size:16px}
+}
 .cs-alert{border-left:3px solid var(--warning);padding:8px 12px}
 .cs-exit{border-block:1px solid var(--border);margin:18px 0;padding:6px 0 14px}
 .cs-exit h4{font-size:16px;font-weight:650;margin:14px 0 4px;color:var(--text-primary)}

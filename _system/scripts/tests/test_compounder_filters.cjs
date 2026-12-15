@@ -136,6 +136,49 @@ test('lazy company details refresh the filtered view after core objects are repl
 const ctx = {window:{}};
 vm.runInNewContext(read('dashboard/compounder-study.js'),ctx);
 const ui = ctx.window.CompounderStudy;
+test('the published comparison follows the roster, screens expired drafts and flags new results',()=>{
+  const s=fundedExample().studies[0];
+  s.part=1;s.sha256='a'.repeat(64);
+  const index={schema:'compounder-index/1',studies:[s]};
+  const companies=[{ticker:'TEST',review:{quarter:{period:'2026-12-31',status:'observed'}}},
+    {ticker:'NEW',review:{next_check:'Margins <script>',plan:{question:'<script>renewals?',
+      method:'Check retention',joint_stress:'Higher churn <svg>',as_of:'2026-12-13'}}}];
+  const show=(now='2027-02-01')=>ui.publication(index,companies,now);
+  const current=show();
+  assert.equal(current.live.length,1);
+  assert.match(current.html,/1 of 2 companies/);
+  assert.match(current.html,/New results/);
+  assert.match(current.html,/No study/);
+  assert.match(current.html,/Margins &lt;script&gt;/);
+  assert.match(current.html,/Check retention/);
+  assert.match(current.html,/Higher churn &lt;svg&gt;/);
+  assert.match(current.html,/compounders\/NEW\?section=valuation/);
+  assert.doesNotMatch(current.html,/<svg>|<script>/);
+  assert.match(current.html,/TEST · Alternative/);
+  assert.equal(ui.publication(index,companies.slice(1),'2027-02-01').live.length,0);
+  const late=show('2027-12-14');
+  assert.match(late.html,/Review due/);
+  assert.doesNotMatch(late.html,/Funding gap|Base scenarios|Alternative/);
+  assert.throws(()=>show('2026-12-13'));
+  s.part='../api';
+  assert.throws(()=>show());
+  s.part=1;
+  index.studies.push(s);
+  assert.throws(()=>show());
+});
+test('public study files are checksum-bound placeholders with no issuer content',()=>{
+  const crypto=require('node:crypto');
+  const files=JSON.parse(read('dashboard/private-assets.json')).assets;
+  assert.ok(files['data/compounder-studies/index.json']);
+  for(const [name,record] of Object.entries(files).filter(([n])=>n.startsWith('data/compounder-studies/'))){
+    const raw=read('dashboard/'+name);
+    assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),record.public_sha256);
+    assert.match(record.private_sha256,/^[a-f0-9]{64}$/);
+    const stub=JSON.parse(raw);
+    assert.deepEqual(stub,{private_snapshot:true,source_shape:'object',entry_count:stub.entry_count,collection_counts:{}});
+    assert.ok(Number.isInteger(stub.entry_count));
+  }
+});
 function sample(){
   const gap = {status:'funding_gap',annual:[],gap:3,period:1,phase:'settlement',pv:12345,irr_pct:888,multiples:[]};
   return {schema:'compounder-book/1',studies:[{schema:'compounder-study/1',status:'draft',ticker:'TEST',
