@@ -130,5 +130,12 @@ def test_unit_tests_and_complete_company_assembly_narrow_their_restore():
                         assert str(options.get("snapshot-validation-only", "false")).lower() == "false"
                     elif (path.name, name) == ("market-close.yml", "refresh"):
                         assert options == {"publication-only": "true", "publication-scope": "workspace"}
-    assert callers == {("market-close.yml", "refresh"), ("python-tests.yml", "unit-tests"), ("valuation-underwriting.yml", "underwrite"),
+                    elif name == "supervise":
+                        assert options["snapshot-validation-only"] == "true"
+                    elif name == "activist":
+                        assert options["hydrate"] == "false"
+                    elif name == "publish-dashboard":
+                        assert options["include-source-archive"] == "false"
+    assert callers == {("repository-health-supervisor.yml", "supervise"), ("data-pipeline.yml", "activist"),
+                       ("letter-backfill.yml", "publish-dashboard"), ("market-close.yml", "refresh"), ("python-tests.yml", "unit-tests"), ("valuation-underwriting.yml", "underwrite"),
                        ("autonomous-compounders.yml", "refresh")}

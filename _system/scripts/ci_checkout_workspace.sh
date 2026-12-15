@@ -67,6 +67,7 @@ apply_sparse_paths() {
     echo ".github"
     if [ "$include_dashboard" != "files-only" ] && [ "$include_dashboard" != "listed" ]; then
       echo "dashboard"
+      echo "/Makefile"
     fi
     python3 "$SCRIPT_DIR/ci_sparse_checkout_paths.py" "$PROFILE"
   } >"$paths_file"

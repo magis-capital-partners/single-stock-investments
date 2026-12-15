@@ -34,6 +34,15 @@ runs:
     - name: Checkout private inputs for deploy-only validation
       if: inputs.skip_rebuild == 'true' && env.RESEARCH_VAULT_CLONE_TOKEN != ''
       uses: ./.github/actions/checkout-vault
+      with:
+        publication-only: "true"
+        source-archive-current: "true"
+        extra-paths: |
+          /dashboard-private/public-holdings/
+          /superinvestor-letters/
+          /valuation-underwriting/packets/
+          /dashboard-private/commodity-inputs/
+          /investment-wisdom/hk_ticker_index.json
 
     - name: Restore full inputs before deploy-only validation
       if: inputs.skip_rebuild == 'true'

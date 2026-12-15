@@ -7,6 +7,8 @@ on:
     - cron: "13 16 * * 0"  # moved off the quarter-hour, where GitHub drops and delays scheduled runs
     # Wednesday mid-week catch-up for new quarter drops (recent years only).
     - cron: "11 15 * * 3"  # moved off the quarter-hour, where GitHub drops and delays scheduled runs
+  repository_dispatch:
+    types: [heal-letters-publish]
   workflow_dispatch:
     inputs:
       since_year:
@@ -87,6 +89,7 @@ jobs:
   # gitignores PDFs (only .txt extracts are committed). A separate extract job
   # cannot see PDFs from a prior runner.
   ingest-letters:
+    if: github.event.action != 'heal-letters-publish'
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     needs: prepare
@@ -195,6 +198,10 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     needs: [prepare, ingest-letters]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.ingest-letters.result == 'success' ||
+       (github.event.action == 'heal-letters-publish' && needs.ingest-letters.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 180
     concurrency:
@@ -230,13 +237,16 @@ jobs:
       - name: Install dependencies
         run: pip install -r _system/scripts/requirements.txt
 
-      - name: Checkout research vault
-        uses: ./.github/actions/checkout-vault
-
       - name: Assert Makefile and dashboard present
         run: |
           test -f Makefile
           test -d dashboard/data
+
+      - name: Checkout research vault
+        uses: ./.github/actions/checkout-vault
+        with:
+          include-source-archive: "false"
+          publication-scope: workspace
 
       - name: Letter date parser gold gate
         run: |
@@ -329,6 +339,7 @@ jobs:
       - name: Commit ops repo dashboard updates
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: |
             Refresh dashboard payloads after letter backfill.
 

@@ -77,6 +77,14 @@ runs:
       uses: ./.github/actions/checkout-vault
       with:
         include-investor-history: 'false'
+        publication-only: "true"
+        source-archive-current: "true"
+        extra-paths: |
+          /dashboard-private/public-holdings/
+          /superinvestor-letters/
+          /valuation-underwriting/packets/
+          /dashboard-private/commodity-inputs/
+          /investment-wisdom/hk_ticker_index.json
 
     - name: Install pinned Cloudflare tooling
       shell: bash

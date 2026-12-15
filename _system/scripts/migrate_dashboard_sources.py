@@ -108,6 +108,8 @@ def migrate(root: Path = ROOT, *, paths: list[str] | None = None) -> dict:
     # Content-addressed objects retain old versions used by concurrent builds.
     journal = vault / "dashboard-private/migration-journal.jsonl" if vault else None
     recovered = bool(prior_originals) or (format_changed and bool(entries or repository_entries))
+    # One digest per path, even when many historic generations appear in the journal.
+    journal_hashes = {}
     if journal and journal.is_file():
         for line in journal.read_text(encoding="utf-8").splitlines():
             item = json.loads(line)
@@ -118,7 +120,9 @@ def migrate(root: Path = ROOT, *, paths: list[str] | None = None) -> dict:
                 # An older public checkout must keep its own matching version.
                 public = base / item["path"]
                 previous = collection.get(item["path"], {})
-                if public.is_file() and digest(public) in item["entry"].values() and digest(public) not in previous.values():
+                if public not in journal_hashes:
+                    journal_hashes[public] = digest(public) if public.is_file() else None
+                if journal_hashes[public] and journal_hashes[public] in item["entry"].values() and journal_hashes[public] not in previous.values():
                     collection[item["path"]] = item["entry"]
                     recovered = True
     candidates = sorted(set(paths if paths is not None else [r["path"] for r in audit(root)["findings"]]))
@@ -188,7 +192,11 @@ def migrate(root: Path = ROOT, *, paths: list[str] | None = None) -> dict:
             writer = csv.DictWriter(stream, fieldnames=["private_snapshot", "entry_count"], lineterminator="\n")
             writer.writeheader(); writer.writerow({"private_snapshot": "true", "entry_count": len(rows)})
             text = stream.getvalue()
-        private_hash = preserve_object(vault, payload_path)
+        unchanged = bool(existing and not upgrading and original_hash == existing["private_sha256"]
+                         and hashlib.sha256(text.encode("utf-8")).hexdigest() == existing["public_sha256"])
+        # Hydration is a read, not a new version. Reuse the verified object, but
+        # still restore the allowlisted public stub before any staging takes place.
+        private_hash = original_hash if unchanged else preserve_object(vault, payload_path)
         private = private_object(vault, private_hash)
         if private_hash != digest(private) or private_hash != digest(payload_path):
             raise RuntimeError(f"Private copy failed verification: {key}")
@@ -204,12 +212,15 @@ def migrate(root: Path = ROOT, *, paths: list[str] | None = None) -> dict:
             raise RuntimeError(f"Input changed during migration; retry without overwriting it: {key}")
         temporary.replace(path)
         hydrated.pop(relative, None)
-        changed += 1
+        changed += int(not unchanged)
+    write_hydration(root, hydrated)
+    if not changed and not recovered and not originals:
+        write_public_attributes(root, manifest)
+        return {"migrated_or_updated_assets": 0, "managed_private_assets": len(managed), "originals_migrated": 0}
     manifest["schema_version"] = 1
     manifest["publication_format"] = "metadata-only-v1"
     manifest["originals_migrated_count"] = max(manifest.get("originals_migrated_count", 0), len(set(prior_originals) | set(originals)))
     manifest_text = json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n"
-    write_hydration(root, hydrated)
     write_public_attributes(root, manifest)
     for destination in (source / "private-assets.json", vault / "dashboard-private/manifest.json"):
         temporary = destination.with_suffix(".json.tmp")

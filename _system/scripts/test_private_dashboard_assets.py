@@ -44,7 +44,7 @@ def test_private_preservation_public_redaction_idempotence_and_new_versions(work
     assert assets.hydrate(source) == 1
     journal = vault / "dashboard-private/migration-journal.jsonl"
     previous_journal = journal.read_bytes()
-    migration.migrate(root, paths=[])
+    assert migration.migrate(root, paths=[])["migrated_or_updated_assets"] == 0
     assert journal.read_bytes() == previous_journal
     assets.hydrate(source)
     original["count"] = 4

@@ -13,6 +13,14 @@
   ],
   "lanes": [
     {
+      "name": "stock-summaries",
+      "workflow_file": "stock-research-refresh.yml",
+      "job": "summaries",
+      "work_step": "Refresh descriptions and daily closes",
+      "cadence_cron": ["23 3 * * 2-6"],
+      "freshness_hours": 102
+    },
+    {
       "name": "stock-financial-research",
       "workflow_file": "stock-research-refresh.yml",
       "job": "refresh",

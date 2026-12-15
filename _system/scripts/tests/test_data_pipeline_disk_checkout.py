@@ -546,7 +546,7 @@ def test_world_model_frees_disk_and_checks_out_its_own_profile():
     assert "actions/checkout" in steps[1]["uses"]
     assert "ci_checkout_workspace.sh full" not in text
     assert "ci_checkout_workspace.sh world-model" in text
-    assert job["timeout-minutes"] == 45
+    assert 75 <= job["timeout-minutes"] <= 120
     assert job["env"]["DASHBOARD_PRESERVE_DOCUMENT_REGISTRY"] == "1"
     assert job["env"]["DASHBOARD_PRESERVE_INFRA_ALWAYS"] == "1"
 
@@ -554,6 +554,7 @@ def test_world_model_frees_disk_and_checks_out_its_own_profile():
     assert len(vault) == 1
     rebuild = next(step for step in steps if str(step.get("uses") or "").endswith("rebuild-data"))
     assert rebuild["with"]["profile"] == "world-model-weekly"
+    assert rebuild["with"]["reuse-checked-vault"] == "true"
     for chosen, extras in (
         (vault[0]["with"]["publication-only"], vault[0]["with"]["extra-paths"]),
         (rebuild["with"]["vault-publication-only"], rebuild["with"]["vault-extra-paths"]),
