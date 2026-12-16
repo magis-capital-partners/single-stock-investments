@@ -10,6 +10,12 @@ on:
   #   21:47  17:47 EDT / 16:47 EST   after close, retain a verified session if quotes have stopped
   # Scheduled runs here start late (up to several hours), so treat the
   # intraday runs as "refreshed during the day", not as a timetable.
+  # A second clock for days when scheduled runs arrive after the close.
+  # Never check out an upstream commit or consume its artifacts.
+  workflow_run:
+    workflows: ["Repository Health Supervisor"]
+    types: [completed]
+    branches: [main]
   repository_dispatch:
     types: [heal-darwin-covered-call]
   schedule:
@@ -19,11 +25,17 @@ on:
     - cron: "47 21 * * 1-5"
 permissions:
   contents: write
-concurrency:
-  group: darwin-covered-call
-  cancel-in-progress: false
 jobs:
   signal:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_run'))
+    concurrency:
+      group: darwin-covered-call
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -58,15 +70,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install "requests>=2.32.4,<3" "openpyxl>=3.1.5,<4" "defusedxml>=0.7.1,<1"
+      - name: Check whether the current session needs a signal
+        id: catchup
+        if: github.event_name == 'workflow_run'
+        run: |
+          python - <<'PY'
+          import os, sys
+          from datetime import datetime, timezone
+          sys.path.insert(0, '_system/scripts')
+          from build_darwin_covered_call import session_catchup_due
+          due = session_catchup_due(datetime.now(timezone.utc))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              print(f'due={str(due).lower()}', file=out)
+          print('Missing current signal during trading hours.' if due else 'No session catch-up needed.')
+          PY
+      - name: Install signal dependencies
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
+        run: python -m pip install "requests>=2.32.4,<3" "openpyxl>=3.1.5,<4" "defusedxml>=0.7.1,<1"
       - name: Confirm constituent coverage against the last completed session
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
         run: python _system/scripts/verify_darwin_universe.py
       - name: Build the covered-call signal from dated option chains
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
         timeout-minutes: 34
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: python _system/scripts/build_darwin_covered_call.py
       - name: Publish the signal
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

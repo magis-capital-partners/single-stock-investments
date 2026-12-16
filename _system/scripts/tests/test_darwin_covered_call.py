@@ -614,3 +614,27 @@ def test_slow_calendar_cannot_exhaust_the_backup_window(monkeypatch):
     assert not dates and not cc.calendar_loaded(meta)
     assert meta["attempts"]["deadline"]==1
     assert ticks[0]<=120
+
+
+def test_session_catchup_requires_a_missing_or_unusable_live_session(tmp_path):
+    import json
+    path = tmp_path / "current.json"
+    when = datetime(2026, 12, 16, 15, tzinfo=timezone.utc)
+    assert cc.session_catchup_due(when, path)
+    assert not cc.session_catchup_due(when.replace(hour=14, minute=49), path)
+    assert cc.session_catchup_due(when.replace(hour=14, minute=50), path)
+    assert not cc.session_catchup_due(when.replace(hour=21), path)
+    assert not cc.session_catchup_due(datetime(2026, 11, 27, 18, tzinfo=timezone.utc), path)
+    assert not cc.session_catchup_due(when.replace(day=25), path)
+    assert not cc.session_catchup_due(when.replace(day=19), path)
+    assert cc.session_catchup_due(datetime(2026, 7, 7, 13, 50, tzinfo=timezone.utc), path)
+    row = {"trading_date": "2026-12-16", "generated_at": "2026-12-16T14:58:00Z",
+           "universe": {"count": 503, "scored": 448}}
+    path.write_text(json.dumps(row))
+    assert not cc.session_catchup_due(when, path)
+    for patch in [{"trading_date": "2026-12-15"}, {"generated_at": "2026-12-15T14:59:00Z"},
+                  {"generated_at": "2026-12-16T15:01:00Z"}, {"universe": {"count": 503, "scored": 402}}]:
+        path.write_text(json.dumps({**row, **patch}))
+        assert cc.session_catchup_due(when, path)
+    path.write_text("invalid")
+    assert cc.session_catchup_due(when, path)
