@@ -60,35 +60,45 @@ class Statements:
         self.remaining = limit
         self.recent = {}
 
+    def document(self, cik, accession, form, filed):
+        if self.client is None or self.remaining <= 0 or time.monotonic() >= self.deadline:
+            return None
+        self.remaining -= 1
+        try:
+            if cik not in self.recent:
+                sub = self.client.get_json(SUB.format(cik), timeout=10)
+                if str(sub["cik"]).zfill(10) != cik:
+                    return None
+                rows = sub["filings"]["recent"]
+                self.recent[cik] = {a: (p, f, d) for a, p, f, d in zip(
+                    *(rows[k] for k in ("accessionNumber", "primaryDocument", "form", "filingDate")), strict=True)}
+            path, kind, day = self.recent[cik][accession]
+            if not re.fullmatch(r"[\w.-]+\.html?", path) or kind != form or filed != day:
+                return None
+            url = PREFIX.format(int(cik), accession.replace("-", ""))+path
+            return url, self.client.get_bytes(url, timeout=12)
+        except urllib.error.HTTPError as err:
+            if err.code in (401, 403, 429) or err.code >= 500:
+                self.remaining = 0
+                raise
+            return None
+        except (ValueError, KeyError, TypeError, OSError, AttributeError):
+            return None
+
     def proof(self, cik, accession, form, filed):
         key = cik + "/" + accession
         receipt = self.saved.get(key)
         if receipt is None or (not receipt.get("statement") and receipt.get("reader") != 2):
-            if self.client is None or self.remaining <= 0 or time.monotonic() >= self.deadline:
+            document = self.document(cik, accession, form, filed)
+            if not document:
                 return None
-            self.remaining -= 1
+            url, raw = document
             try:
-                if cik not in self.recent:
-                    sub = self.client.get_json(SUB.format(cik), timeout=10)
-                    if str(sub["cik"]).zfill(10) != cik:
-                        return None
-                    rows = sub["filings"]["recent"]
-                    self.recent[cik] = {a: (p, f, d) for a, p, f, d in zip(
-                        *(rows[k] for k in ("accessionNumber", "primaryDocument", "form", "filingDate")), strict=True)}
-                path, kind, day = self.recent[cik][accession]
-                if not re.fullmatch(r"[\w.-]+\.html?", path) or kind != form or filed != day:
-                    return None
-                url = PREFIX.format(int(cik), accession.replace("-", ""))+path
-                receipt = extract(self.client.get_bytes(url, timeout=12), cik, accession, url)
-                if receipt:
-                    if not receipt.get("statement"):
-                        receipt["reader"] = 2
-                    self.saved[key] = receipt
-            except urllib.error.HTTPError as err:
-                if err.code in (401, 403, 429) or err.code >= 500:
-                    self.remaining = 0
-                    raise
+                receipt = extract(raw, cik, accession, url)
+            except (ValueError, TypeError):
                 return None
-            except (ValueError, KeyError, TypeError, OSError, AttributeError):
-                return None
+            if receipt:
+                if not receipt.get("statement"):
+                    receipt["reader"] = 2
+                self.saved[key] = receipt
         return receipt if validate(receipt, cik, accession) else None

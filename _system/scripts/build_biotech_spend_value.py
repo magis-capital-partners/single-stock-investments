@@ -199,6 +199,9 @@ def build(*, fetch_missing: bool = True, max_fetch: int = 80) -> dict:
                         spend_status="verified", spend_missing_reason=None,
                         spend_evidence={k: receipt[k] for k in ("cik", "session", "price_at", "shares_as_of",
                                                                "shares_accession", "shares_filed", "price_source")})
+            if "share_cover" in receipt:
+                cover = receipt["share_cover"]
+                base["spend_evidence"].update(shares_source=cover["url"], shares_sha256=cover["sha256"])
             spend_values[ticker] = ratio
             continue
         do_fetch = fetch_missing and fetched < max_fetch

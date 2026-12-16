@@ -280,3 +280,72 @@ def test_timeout_resumes_after_unresolved_symbols_then_wraps(monkeypatch):
     result = bio.refresh(signals, next_day, first, seconds=30, fetch=fetch, get_chart=lambda t: chart)
     assert result["by_ticker"]["ABC"]["session"] == str(next_day) and "resume_from" not in result
     assert seen[1] == bio.FACTS.format(CIK) and seen[0] == seen[2]
+
+
+def test_reviewed_cover_uses_the_exact_filing_and_keeps_the_split_gate():
+    cik = bio.covers.ISSUERS["SNDX"]
+    accn = cik + "-26-000002"
+    url = bio.disclosures.PREFIX.format(int(cik), accn.replace("-", "")) + "report.htm"
+    symbol = '<ix:nonNumeric name="dei:TradingSymbol"><span style="color:black">SNDX</span></ix:nonNumeric>'
+    markup = ('<ix:nonNumeric name="dei:EntityCentralIndexKey">' + cik + '</ix:nonNumeric>' + symbol +
+              "As of October 29, 2026, there were 90,028,256 shares of the registrant&#8217;s "
+              "Common Stock, par value $0.0001 per share, outstanding.")
+
+    class Filing:
+        text = markup
+
+        def document(self, identity, key, form, filed):
+            assert (identity, key, form, filed) == (cik, accn, "10-Q", "2026-11-04")
+            return url, self.text.encode()
+
+    f = Filing()
+    company = "Syndax Pharmaceuticals Inc."
+    facts, chart = inputs()
+    facts["cik"] = int(cik)
+    facts["entityName"] = company
+    facts["facts"]["dei"] = {}
+    for rows in facts["facts"]["us-gaap"].values():
+        for item in rows["units"]["USD"]:
+            item["accn"] = item["accn"].replace(CIK, cik)
+    chart["meta"].update(symbol="SNDX", longName=company)
+
+    def run():
+        return bio.evidence("SNDX", {"company": company}, cik, facts, chart, SESSION, f)
+
+    row = run()
+    assert row["shares"] == 90028256 and row["share_cover"]["url"] == url
+    assert bio.verified_inputs(row, "SNDX", company, SESSION)
+    for wrong in [dict(ticker="XYZ"), dict(url=url + "/other"), dict(accession="x"),
+                  dict(sha256="wrong"), dict(shares=1), dict(components={"wrong": 90028256})]:
+        bad = dict(row, share_cover={**row["share_cover"], **wrong})
+        assert not bio.verified_inputs(bad, "SNDX", company, SESSION)
+    for changed in [markup.replace("SNDX", "XYZ"), markup.replace(cik, "0000000003"),
+                    markup.replace("outstanding.", "issuable."), markup + symbol,
+                    markup.replace("October 29", "November 19")]:
+        f.text = changed
+        assert run() is None
+    f.text = markup
+    chart["events"] = {"splits": {"x": {"date": chart["meta"]["regularMarketTime"]}}}
+    assert run() is None
+
+
+@pytest.mark.parametrize("ticker", ["HNGE", "HIMS", "TXG", "ANIP", "FDMT"])
+def test_cover_counts_are_checked_against_the_reviewed_class_set(ticker):
+    cov = bio.covers
+    cik = cov.ISSUERS[ticker]
+    period = {"accession": cik + "-26-000002", "filed": "2026-11-09",
+              "annual": False, "end": "2026-09-30"}
+    url = bio.disclosures.PREFIX.format(int(cik), period["accession"].replace("-", "")) + "report.htm"
+    if ticker in cov.EXCLUDED:
+        components = {cov.COMMON: 4000000, cov.EXCLUDED[ticker]: 25000}
+        total = 4000000
+    else:
+        second = "hims:CommonClassVMember" if ticker == "HIMS" else "us-gaap:CommonClassBMember"
+        components = {"us-gaap:CommonClassAMember": 4000000, second: 25000}
+        total = 4025000
+    receipt = dict(ticker=ticker, cik=cik, form="10-Q", accession=period["accession"], end="2026-11-02",
+                   filed=period["filed"], url=url, sha256="a"*64, shares=total, components=components)
+    assert cov.valid(receipt, ticker, cik, period)
+    assert not cov.valid(dict(receipt, shares=4025000 if total == 4000000 else 4000000), ticker, cik, period)
+    assert not cov.valid(dict(receipt, components={**components, "other": 1}), ticker, cik, period)
+    assert not cov.valid(receipt, ticker, cik, dict(period, filed="2026-11-18"))
