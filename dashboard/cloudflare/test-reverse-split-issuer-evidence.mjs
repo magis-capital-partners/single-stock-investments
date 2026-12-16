@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryMissingExhibit, retryGoldExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
+import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryInmedSymbol, retryMissingExhibit, retryGoldExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
 import {applyAnnouncementReview,REVIEWED_SCAN} from './reverse-split-live/announcement-reviews.mjs';
 import {extractAnnouncementText} from './reverse-split-live/announcement-text.mjs';
 
@@ -179,4 +179,30 @@ test('Gold X2 checks the split signs and extracts nine-month operating cash sepa
   assert.ok(retryGoldExhibit(job));
   for(const wrong of [{error:'Timeout'},{kind:'filing'},{payload:JSON.stringify({id:bmm.id})},{payload:'bad'}])
     assert.ok(!retryGoldExhibit({...job,...wrong}));
+});
+
+const inmed={id:'news:09c5bcad0019704b718b0233702474d0693515c00c65e1f1dbd7dc2ca507e21a',cik:'1728328',ticker:'INM',published_at:'2026-11-06T21:05:00.000Z',
+  sources:[{url:'https://www.prnewswire.com/news-releases/inmed-pharmaceuticals-completes-closing-of-merger-with-mentari-therapeutics-302932393.html',sha256:'2ff5c10963b99d441ce54073ed2fa4e26c0810fac99a0e5bf70f463c172652fe',representation:'original_release'}]};
+
+test('the InMed merger binds one original release to the November 9 transition with no ticker reuse',async()=>{
+  const resolve=ticker=>({ticker,cik:'1728328'});
+  const text='InMed Common Shares were historically listed on The Nasdaq Capital Market under the symbol "INM." On November 9, 2026, shares of Company Common Stock began trading on The Nasdaq Capital Market under the symbol "MTRI."';
+  const read=url=>({url,text,captured_at:'2026-11-11T01:00:00.000Z',
+    hash:'7a6dffdd2a3273fad89490d6147133fe24683a953b077beaed11602fc64f50d7'});
+  const mapping=await verifyWireTransition(inmed,resolve,read);
+  assert.equal(mapping.ticker,'INM');
+  assert.equal(mapping.current_ticker,'MTRI');
+  const identity={cik:'0001728328',tickers:['MTRI'],name:'Mentari Therapeutics, Inc.'};
+  const event={...inmed,issuer_mapping:mapping};
+  assert.ok(verifiedTransition(event,identity));
+  for(const change of [{sources:[]},{ticker:'MTRI'},{cik:'1739410'},{published_at:'2026-11-09T15:00:00.000Z'}])
+    assert.ok(!verifiedTransition({...event,...change},identity));
+  for(const change of [{name:'Unrelated issuer'},{tickers:['MTRI','NEW']},{cik:'1739410'}])
+    assert.ok(!verifiedTransition(event,{...identity,...change}));
+  for(const change of [{text:text.replace('November 9','November 1')},{captured_at:inmed.published_at},{hash:'changed'}])
+    await assert.rejects(verifyWireTransition(inmed,resolve,url=>({...read(url),...change})),/checksum|dates/);
+  const job={kind:'rescore',error:'Wire ticker disagrees with SEC submissions',payload:JSON.stringify({id:inmed.id})};
+  assert.ok(retryInmedSymbol(job));
+  assert.ok(!retryHistoricalSymbol(job));
+  assert.ok(!retryInmedSymbol({...job,error:'Source returned HTTP 404'}));
 });

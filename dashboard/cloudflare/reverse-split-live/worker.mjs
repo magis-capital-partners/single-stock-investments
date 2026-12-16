@@ -8,7 +8,7 @@ import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
 import {preparedAPI} from './prepared-universe.mjs';
 import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
-import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryMissingExhibit,retryGoldExhibit} from './issuer-evidence.mjs';
+import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryInmedSymbol,retryMissingExhibit,retryGoldExhibit} from './issuer-evidence.mjs';
 import {coverWaitingScores} from './score-refresh.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {archiveRetryAt,recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
@@ -1029,6 +1029,8 @@ export async function scheduled(event,env){
       eligibleAnalysis:retryMissingIssuer});
     await recoverReaderFailures(env,{hash:sha,version:'historical_symbol.2026-12-16.v1',retryPriority:15,
       eligible:()=>false,eligibleAnalysis:retryHistoricalSymbol});
+    await recoverReaderFailures(env,{hash:sha,version:'inmed_symbol.2026-12-16.v1',retryPriority:15,
+      eligible:()=>false,eligibleAnalysis:retryInmedSymbol});
     await recoverReaderFailures(env,{hash:sha,version:'blue_moon_exhibit.2026-12-16.v1',retryPriority:15,
       eligible:()=>false,eligibleAnalysis:retryMissingExhibit});
     await recoverReaderFailures(env,{hash:sha,version:'gold_x2_exhibit.2026-12-16.v1',retryPriority:15,

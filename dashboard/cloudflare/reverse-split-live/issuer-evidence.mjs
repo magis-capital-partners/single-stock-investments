@@ -9,10 +9,30 @@ const MAKO_URL='https://www.sec.gov/Archives/edgar/data/1784930/0001062993260059
 const LIBERTY_URL='https://www.sec.gov/Archives/edgar/data/2107904/000162828026077370/libertystream-sx1a1.htm';
 const LIBERTY_HASH='0abf7fc1180e5f4acbe5da8c2599caa35ceede9c9b05b3e19df873212e3cabf2';
 const RALLYBIO_EVENT='news:e80f90eff98ba5147559b861a20e376395fd82161a38306483e4686d45c57c8b';
-const RALLYBIO_URL='https://www.sec.gov/Archives/edgar/data/1739410/000119312526478423/d128039d8k.htm';
-const RALLYBIO_HASH='45c3dc0021a76eb49ae45709083eead2b3adb675eab7abdb767bf49c8939a855';
-const RALLYBIO_FILED='2026-11-25T21:02:16.000Z';
-const RALLYBIO_WIRE='https://www.businesswire.com/news/home/20261108364985/en/Rallybio-Announces-Reverse-Stock-Split-of-Common-Stock-in-Connection-with-the-Proposed-Merger-with-Avenzo/';
+const INMED_EVENT='news:09c5bcad0019704b718b0233702474d0693515c00c65e1f1dbd7dc2ca507e21a';
+// Each entry is evidence for one wire. A symbol by itself is never an alias.
+const MERGERS=new Map([
+  [RALLYBIO_EVENT,{
+    issuer:'Rallybio',cik:'1739410',original:'RLYB',current:'AVZO',name:/^Avenzo Therapeutics, Inc\.?$/i,
+    published:'2026-11-10T22:15:00.000Z',representation:'primary_publisher_rss_excerpt',
+    wire:'https://www.businesswire.com/news/home/20261108364985/en/Rallybio-Announces-Reverse-Stock-Split-of-Common-Stock-in-Connection-with-the-Proposed-Merger-with-Avenzo/',
+    wireHash:'c7b0aff9e77159966816170276a7ec17863773f02ea64213fa041bad25226451',
+    filing:'https://www.sec.gov/Archives/edgar/data/1739410/000119312526478423/d128039d8k.htm',filed:'2026-11-25T21:02:16.000Z',
+    digest:'45c3dc0021a76eb49ae45709083eead2b3adb675eab7abdb767bf49c8939a855',
+    clauses:[/Rallybio.{1,50}common stock were historically listed on The Nasdaq Capital Market under the symbol .RLYB. through the close of trading on November 20, 2026\./i,
+      /commenced trading on The Nasdaq Capital Market on November 23, 2026 under the symbol .AVZO\./i],
+  }],
+  [INMED_EVENT,{
+    issuer:'InMed',cik:'1728328',original:'INM',current:'MTRI',name:/^Mentari Therapeutics, Inc\.?$/i,
+    published:'2026-11-06T21:05:00.000Z',representation:'original_release',
+    wire:'https://www.prnewswire.com/news-releases/inmed-pharmaceuticals-completes-closing-of-merger-with-mentari-therapeutics-302932393.html',
+    wireHash:'2ff5c10963b99d441ce54073ed2fa4e26c0810fac99a0e5bf70f463c172652fe',
+    filing:'https://www.sec.gov/Archives/edgar/data/1728328/000119312526455640/d539218d8k.htm',filed:'2026-11-10T21:45:24.000Z',
+    digest:'7a6dffdd2a3273fad89490d6147133fe24683a953b077beaed11602fc64f50d7',
+    clauses:[/InMed Common Shares were historically listed on The Nasdaq Capital Market under the symbol .INM\../i,
+      /On November 9, 2026, shares of Company Common Stock began trading on The Nasdaq Capital Market under the symbol .MTRI\../i],
+  }],
+]);
 const compact=doc=>plain(doc.text).replace(/\s+/g,' ');
 
 export function repairedAnalysis(row){
@@ -183,35 +203,35 @@ export async function filingFallback(event,read){
     issuer_financials:profile.issuer_financials,filing_inputs:profile.facts};
 }
 
-export function retryHistoricalSymbol(row){
+function retrySymbol(row,eventId){
   if(!['rescore','enrich'].includes(row.kind) || row.error!=='Wire ticker disagrees with SEC submissions')return false;
-  try{return JSON.parse(row.payload)?.id===RALLYBIO_EVENT;}catch{return false;}
+  try{return JSON.parse(row.payload)?.id===eventId;}catch{return false;}
+}
+export const retryHistoricalSymbol=row=>retrySymbol(row,RALLYBIO_EVENT);
+export const retryInmedSymbol=row=>retrySymbol(row,INMED_EVENT);
+
+function mergerWire(event){
+  const m=MERGERS.get(event.id);
+  return m && event.ticker===m.original && event.cik===m.cik && event.published_at===m.published &&
+    event.sources?.some(s=>s.representation===m.representation && s.url===m.wire && s.sha256===m.wireHash)
+    ? m : null;
 }
 
-function rallybioWire(event){
-  // The issuer was identified when the original symbol was still listed.
-  return event.id===RALLYBIO_EVENT && event.ticker==='RLYB' && event.cik==='1739410' &&
-    event.published_at==='2026-11-10T22:15:00.000Z' &&
-    event.sources?.some(s=>s.representation==='primary_publisher_rss_excerpt' && s.url===RALLYBIO_WIRE &&
-      s.sha256==='c7b0aff9e77159966816170276a7ec17863773f02ea64213fa041bad25226451');
-}
-
-async function rallybioTransition(event,resolve,read){
-  const mapping=await resolve('AVZO');
-  if(mapping?.cik!==event.cik || mapping.ticker!=='AVZO')return null;
-  const doc=await read(RALLYBIO_URL);
-  if(doc.url!==RALLYBIO_URL || doc.hash!==RALLYBIO_HASH)throw new Error('Rallybio filing checksum mismatch');
+async function mergerTransition(merger,resolve,read){
+  const mapping=await resolve(merger.current);
+  if(mapping?.cik!==merger.cik || mapping.ticker!==merger.current)return null;
+  const doc=await read(merger.filing);
+  if(doc.url!==merger.filing || doc.hash!==merger.digest)throw new Error(merger.issuer+' filing checksum mismatch');
   const text=compact(doc);
-  if(!(Date.parse(doc.captured_at)>=Date.parse(RALLYBIO_FILED)) ||
-     !/Rallybio.{1,50}common stock were historically listed on The Nasdaq Capital Market under the symbol .RLYB. through the close of trading on November 20, 2026\./i.test(text) ||
-     !/commenced trading on The Nasdaq Capital Market on November 23, 2026 under the symbol .AVZO\./i.test(text))
-    throw new Error('Rallybio symbol dates not verified');
-  return {...mapping,ticker:event.ticker,current_ticker:'AVZO',historical_only:true,
+  if(!(Date.parse(doc.captured_at)>=Date.parse(merger.filed)) ||
+     !merger.clauses.every(clause=>clause.test(text)))
+    throw new Error(merger.issuer+' symbol dates not verified');
+  return {...mapping,ticker:merger.original,current_ticker:merger.current,historical_only:true,
     transition_source:doc.url,transition_sha256:doc.hash,transition_observed_at:doc.captured_at};
 }
 
 export function historicWire(event){
-  if(rallybioWire(event))return true;
+  if(mergerWire(event))return true;
   return event.id===LIBERTY_EVENT && event.ticker==='VLTLF' &&
     event.published_at==='2026-11-30T23:42:00.000Z' &&
     event.sources?.some(s=>s.sha256==='2bf4eed96a047825a1a0398be2e10085d84a0924c251d28ad92fb695417ff045' &&
@@ -220,7 +240,8 @@ export function historicWire(event){
 
 export async function verifyWireTransition(event,resolve,read){
   if(!historicWire(event))return null;
-  if(rallybioWire(event))return rallybioTransition(event,resolve,read);
+  const merger=mergerWire(event);
+  if(merger)return mergerTransition(merger,resolve,read);
   const mapping=await resolve('LSTM');
   if(mapping?.cik!=='2107904'||mapping.ticker!=='LSTM')return null;
   const doc=await read(LIBERTY_URL);
@@ -235,13 +256,14 @@ export async function verifyWireTransition(event,resolve,read){
 
 export function verifiedTransition(event,submissions){
   const m=event.issuer_mapping;
-  if(rallybioWire(event)){
-    return Number(submissions.cik)===1739410 && m?.historical_only===true &&
-      m.cik===event.cik && m.ticker===event.ticker && m.current_ticker==='AVZO' &&
-      m.transition_sha256===RALLYBIO_HASH && m.transition_source===RALLYBIO_URL &&
-      Date.parse(m.transition_observed_at)>=Date.parse(RALLYBIO_FILED) &&
-      /^Avenzo Therapeutics, Inc\.?$/i.test(submissions.name) &&
-      submissions.tickers?.length===1 && submissions.tickers[0]==='AVZO';
+  const merger=mergerWire(event);
+  if(merger){
+    return String(Number(submissions.cik))===merger.cik && m?.historical_only===true &&
+      m.cik===event.cik && m.ticker===event.ticker && m.current_ticker===merger.current &&
+      m.transition_sha256===merger.digest && m.transition_source===merger.filing &&
+      Date.parse(m.transition_observed_at)>=Date.parse(merger.filed) &&
+      merger.name.test(submissions.name) &&
+      submissions.tickers?.length===1 && submissions.tickers[0]===merger.current;
   }
   return historicWire(event) && event.cik==='2107904' && Number(submissions.cik)===2107904 &&
     m?.historical_only===true && m.transition_sha256===LIBERTY_HASH && m.transition_source===LIBERTY_URL &&
