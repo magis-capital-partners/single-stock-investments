@@ -1,0 +1,91 @@
+"""SEC disclosure refreshes cannot silently switch company, period or metric."""
+from datetime import date
+from pathlib import Path
+import sys
+import pytest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import context_filings as filings
+
+NOW=date(2026,12,16)
+
+
+def sub(ticker, form="10-K", end="2026-09-30", filed="2026-11-06"):
+    return {"cik":filings.CIKS[ticker],"tickers":[ticker],"filings":{"recent":{
+        "form":[form],"reportDate":[end],"filingDate":[filed],"accessionNumber":["0000814547-26-000042"],
+        "primaryDocument":["report.htm"],"items":["2.02,9.01"]}}}
+
+
+def row(context, member, tag, value, year=2026, cik="0000814547"):
+    dim=f'<xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">{member}</xbrldi:explicitMember>' if member else ""
+    return f"""<xbrli:context id="{context}"><xbrli:entity>
+        <xbrli:identifier scheme="http://www.sec.gov/CIK">{cik}</xbrli:identifier>{dim}</xbrli:entity>
+        <xbrli:period><xbrli:startDate>{year-1}-10-01</xbrli:startDate>
+        <xbrli:endDate>{year}-09-30</xbrli:endDate></xbrli:period></xbrli:context>
+        <ix:nonFraction name="{tag}" unitRef="usd" contextRef="{context}">{value}</ix:nonFraction>"""
+
+
+def test_fico_uses_only_reconciled_consolidated_segments():
+    rev=filings.REVENUE
+    doc=('<xbrli:unit id="usd"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>'+
+        row("a","fico:SoftwareMember",rev,107)+row("b","fico:SoftwareMember",rev,100,2025)+
+        row("c","fico:ScoresMember",rev,200)+row("d","fico:ScoresMember","us-gaap:OperatingIncomeLoss",170)+
+        row("e","",rev,307))
+    def read(text):
+        return filings.annual_fico(NOW,sub("FICO"),fetch=lambda *a,**kw:text)
+    annual=read(doc)
+    assert annual["software_growth_pct"]==7 and annual["scores_operating_margin_pct"]==85
+    gates=[{"kpi_id":"software_growth_pct","expected":{"op":"gte","value":8}},
+           {"kpi_id":"bureau_revenue_share_pct","status":"stale","actual":63}]
+    filings.apply_fico(gates,annual)
+    assert gates[0]["status"]=="fail"
+    assert gates[1]=={"kpi_id":"bureau_revenue_share_pct","status":"stale","actual":63}
+    for bad in (doc.replace(">307<",">308<"),doc.replace("USD","EUR"),doc.replace("0000814547","99"),
+                doc+row("x","fico:SoftwareMember",rev,109)):
+        with pytest.raises(ValueError):
+            read(bad)
+
+
+def test_future_expired_amended_or_other_company_is_unavailable():
+    for data in [sub("ICE"),sub("FICO","10-K/A"),sub("FICO",end="2024-09-30"),
+                 sub("FICO",filed="2027-01-01")]:
+        with pytest.raises(ValueError):
+            filings.periodic("FICO",data,NOW)
+
+
+def test_source_outage_keeps_actual_and_does_not_renew_check():
+    kpi={"kpi_id":"liquidation_nav_per_share","actual":{"value":11.79,"as_of":"2026-03-31"},
+         "last_checked":"2026-04-01","status":"pass"}
+    assert filings.update_ledger("GYRO",kpi,NOW,fetch=lambda *a,**kw:None)
+    assert kpi["status"]=="stale" and kpi["actual"]["value"]==11.79 and kpi["last_checked"]=="2026-04-01"
+
+
+def test_earnings_attachment_must_match_primary_and_shipment_units():
+    primary='<a href="mlm-ex99_1.htm">Earnings</a>'
+    release=("MARTIN MARIETTA Quarter Ended September 30, Nine Months Ended September 30, 2026 2025 % "
+             "Aggregates product line Shipments (tons) 67.1 57.9 Gross profit 2 $ 512 $ 531 "
+             "Gross profit per ton 2 $ 7.62 Cash gross profit per ton $ 10.36")
+    def fetch(url,raw=False):
+        if not raw:
+            return sub("MLM","8-K",end="2026-11-04")
+        return release if url.endswith("mlm-ex99_1.htm") else primary
+    receipt=filings.measure("MLM",NOW,fetch)
+    assert (receipt["value"],receipt["as_of"])==(7.62,"2026-09-30")
+    release=release.replace("7.62","10.36")
+    with pytest.raises(ValueError):
+        filings.measure("MLM",NOW,fetch)
+    primary='<a href="https://other.example/mlm-ex99_1.htm">'
+    with pytest.raises(ValueError):
+        filings.measure("MLM",NOW,fetch)
+
+
+def test_annual_migration_checks_amount_and_never_regresses(monkeypatch):
+    verified={"url":"https://www.sec.gov/Archives/edgar/data/65172/x.htm","as_of":"2026-01-31","value":1.28}
+    monkeypatch.setattr(filings,"measure",lambda *a,**kw:verified)
+    row={"kpi_id":"distribution_per_unit","actual":{"value":1.28,"as_of":"2026-07-21"},
+         "source":"valuation:component","expected":{"op":"gte","value":0.5}}
+    filings.update_ledger("MSB",row,NOW)
+    assert row["status"]=="pass" and row["actual"]["as_of"]=="2026-01-31"
+    verified.update(as_of="2025-01-31",value=6.93)
+    filings.update_ledger("MSB",row,NOW)
+    assert row["status"]=="stale" and row["actual"]["value"]==1.28

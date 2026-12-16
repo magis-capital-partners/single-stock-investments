@@ -155,7 +155,11 @@ class WatchTests(unittest.TestCase):
         ledger = ledger_from_payload(payload, self.today)
         self.assertLessEqual(len(ledger["kpis"]), 15)
         self.assertTrue(all(kpi["in_base_irr"] is False for kpi in ledger["kpis"]))
-        self.assertEqual(lint_ledger("FICO", ledger), [])
+        # Lint the historical fixture against its own observation clock.
+        from unittest.mock import patch
+        with patch("lint_kpi_ledger.date") as clock:
+            clock.today.return_value = self.today
+            self.assertEqual(lint_ledger("FICO", ledger), [])
 
 
 if __name__ == "__main__":
