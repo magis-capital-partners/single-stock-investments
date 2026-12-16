@@ -213,11 +213,11 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
       let doc;
       try{doc=await fetchDocument(url,{maximum});}
       catch(error){
-        // Only the first page of a live 6-K or 8-K has a second opportunity.
+        // Only the first page of a configured SEC feed can retry within this poll.
         // Re-enter limitedFetch for a new paced slot and a new denial check.
         const remaining=env.deadline-Date.now();
         if(!env.FAST_MONITOR||!env.feedRequest||page!==0||source.kind!=='sec'||
-          !['sec-6-K','sec-8-K'].includes(source.id)||error.name!=='TimeoutError'||
+          !SOURCES.some(s=>s.kind==='sec'&&s.id===source.id&&s.url===url)||error.name!=='TimeoutError'||
           error.status||!(remaining>=4000))throw error;
         const timeoutMs=Math.min(8000,remaining-1500);
         log('sec_feed_timeout_retry',{source:source.id,timeout_ms:timeoutMs});
