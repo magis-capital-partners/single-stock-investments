@@ -1279,6 +1279,13 @@ class Supervisor:
             if lane:
                 wanted.setdefault(lane, f"P6 feed {feed}")
         if self.prior.get("validation") == "pending":
+            # Allow delivery time after a missed scheduled ingest. The warning
+            # threshold and the normal evidence, duplicate and retry guards still apply.
+            for name, row in lanes.items():
+                after = row["lane"].get("recovery_after_hours")
+                if (after and row["judged"] and row["age_hours"] is not None
+                        and 0 < after <= row["age_hours"]):
+                    wanted.setdefault(name, "missed scheduled refresh")
             # An on-time no-op receipt does not establish that a close was published.
             from dashboard_close import plan as close_plan
             due = close_plan(self.root / "dashboard/data", self.now)
