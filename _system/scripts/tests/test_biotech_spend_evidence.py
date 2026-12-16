@@ -1,0 +1,105 @@
+"""Regression coverage for as-reported company facts and price identity."""
+import copy
+from datetime import date, timedelta
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import biotech_spend_evidence as bio
+
+SESSION = date(2026, 12, 15)
+NAME = "Alpha Therapeutics Inc"
+SIGNAL = {"company": NAME, "in_biotech_quant_universe": True}
+CIK = "0000000123"
+
+
+def inputs():
+    flows, sales = [], []
+    for key, start, end, filed, form, cfo, rev in [
+        (1, "2025-01-01", "2025-12-31", "2026-02-17", "10-K", -10, 50),
+        (2, "2025-01-01", "2025-09-30", "2026-11-04", "10-Q", -7, 35),
+        (2, "2026-01-01", "2026-09-30", "2026-11-04", "10-Q", -8, 45),
+    ]:
+        row = dict(start=start, end=end, filed=filed, accn=f"{CIK}-26-{key:06d}", form=form)
+        flows.append(dict(row, val=cfo))
+        sales.append(dict(row, val=rev))
+    shares = dict(end="2026-10-25", filed="2026-11-04", accn=flows[-1]["accn"], form="10-Q", val=100)
+    facts = dict(cik=123, entityName=NAME.upper(), facts={
+        "us-gaap": {bio.CASH: {"units": {"USD": flows}}, "Revenues": {"units": {"USD": sales}}},
+        "dei": {bio.SHARES: {"units": {"shares": [shares]}}}})
+    chart = dict(meta=dict(longName=NAME, currency="USD", exchangeTimezoneName="America/New_York",
+                           instrumentType="EQUITY", symbol="ABC", regularMarketPrice=5,
+                           regularMarketTime=bio.session_close(SESSION).timestamp()),
+                 timestamp=[bio.session_close(SESSION - timedelta(days=120)).timestamp()])
+    return facts, chart
+
+
+def receipt():
+    return bio.evidence("ABC", SIGNAL, CIK, *inputs(), SESSION)
+
+
+def test_contiguous_periods_and_comparable_ytd():
+    row = receipt()
+    assert (row["revenue_ttm"], row["cfo_ttm"], row["spend_ttm"]) == (60, -11, 71)
+    assert row["cumulative_spend"] == 113
+    assert row["market_cap"] == 500
+    assert bio.verified_inputs(row, "ABC", NAME, SESSION)
+    assert not bio.verified_inputs(row, "ABC", NAME, date(2026, 12, 18))
+    assert not bio.verified_inputs(row, "ABC", NAME, SESSION - timedelta(days=1))
+    assert not bio.verified_inputs(row, "ABC", "Different", SESSION)
+    row["market_cap"] += 1
+    assert not bio.verified_inputs(row, "ABC", NAME, SESSION)
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("start", "2026-07-01"), ("accn", "0000000123-26-000003"), ("form", "8-K"),
+    ("filed", "2026-12-17"), ("val", None), ("val", float("nan"))])
+def test_rejects_misaligned_or_unavailable_facts(field, bad):
+    d, _ = inputs()
+    d["facts"]["us-gaap"]["Revenues"]["units"]["USD"][-1][field] = bad
+    assert bio.basis(d, SESSION) is None
+
+
+def test_never_impute_missing_sales_or_combine_currencies():
+    d, _ = inputs()
+    rev = d["facts"]["us-gaap"]["Revenues"]["units"]
+    rev["USD"][-1]["val"] = 0
+    assert bio.basis(d, SESSION)["revenue_ttm"] == 15
+    rev["EUR"] = rev.pop("USD")
+    assert bio.basis(d, SESSION) is None
+
+
+def test_no_implicit_split_or_class_aggregation():
+    d, chart = inputs()
+    chart["events"] = {"splits": {"s": {"date": chart["meta"]["regularMarketTime"]}}}
+    assert bio.equity(d, "ABC", chart, SESSION) is None
+    del chart["events"]
+    rows = d["facts"]["dei"][bio.SHARES]["units"]["shares"]
+    rows.append(dict(rows[0], val=1))
+    assert bio.equity(d, "ABC", chart, SESSION) is None
+    assert not bio.issues({"0": {"ticker": "ABC", "cik_str": 123}, "1": {"ticker": "ABD", "cik_str": 123}})
+
+
+@pytest.mark.parametrize("field,bad", [("currency", "CAD"), ("regularMarketPrice", 0),
+                                        ("symbol", "ABD"), ("instrumentType", "ETF"),
+                                        ("longName", "Other issuer"), ("regularMarketTime", 1000)])
+def test_price_and_issuer_must_match(field, bad):
+    d, chart = inputs()
+    chart["meta"][field] = bad
+    assert bio.evidence("ABC", SIGNAL, CIK, d, chart, SESSION) is None
+
+
+def test_same_session_is_idempotent_and_denial_preserves_original_clocks():
+    directory = {"0": {"ticker": "ABC", "cik_str": 123}}
+    f, chart = inputs()
+    def fetch(url, **kw):
+        return directory if url == bio.TICKERS else f
+    result = bio.refresh({"ABC": SIGNAL}, SESSION, {}, fetch=fetch, get_chart=lambda _: chart)
+    original = copy.deepcopy(result)
+    assert result["by_ticker"]["ABC"]["session"] == str(SESSION)
+    assert bio.refresh({"ABC": SIGNAL}, SESSION, result, fetch=fetch, get_chart=lambda _: pytest.fail()) == original
+    def blocked(url, **kw):
+        raise OSError("unavailable")
+    assert bio.refresh({"ABC": SIGNAL}, SESSION + timedelta(days=1), result, fetch=blocked) == original
