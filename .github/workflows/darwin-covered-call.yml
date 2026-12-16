@@ -36,6 +36,9 @@ jobs:
             /_system/scripts/darwin_nasdaq.py
             /_system/scripts/fetch_float_adv.py
             /_system/scripts/market_sessions.py
+            /_system/scripts/verify_darwin_universe.py
+            /_system/scripts/marketdata/__init__.py
+            /_system/scripts/marketdata/refresh_sp500_constituents.py
             /_system/scripts/buyback_calendar.py
             /_system/data/darwin_cc/
             /_system/reference/market-data/index/sp500_constituents.json
@@ -45,7 +48,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install "requests>=2.32.4,<3"
+      - run: python -m pip install "requests>=2.32.4,<3" "openpyxl>=3.1.5,<4" "defusedxml>=0.7.1,<1"
+      - name: Confirm constituent coverage against the last completed session
+        run: python _system/scripts/verify_darwin_universe.py
       - name: Build the covered-call signal from dated option chains
         timeout-minutes: 28
         env:
@@ -55,7 +60,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dashboard/data/darwin_cc.json
+          git add dashboard/data/darwin_cc.json _system/reference/market-data/index/sp500_constituents.json
           if git diff --cached --quiet; then
             echo "No change to publish."
             exit 0
