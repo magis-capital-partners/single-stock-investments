@@ -389,8 +389,10 @@
       "name": "reverse-split-borrow-history",
       "workflow_file": "reverse-split-borrow-history.yml",
       "job": "archive",
+      "recovery_after_hours": 3,
       "cadence_cron": [
-        "0 13 * * 1-5"
+        "0 13 * * 1-5",
+        "5 15,17,19,21 * * 1-5"
       ],
       "freshness_hours": 102,
       "subject_regex": "^chore: archive reverse-split borrow indications"

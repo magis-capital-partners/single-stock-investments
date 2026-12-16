@@ -74,7 +74,6 @@ export function plan(row, data, now) {
     "ls-algo": "Producer delivery",
     "market-risk": "Signed ingest · on delivery",
     quotes: "Every 5 minutes · weekdays 13–21 UTC",
-    borrow: "On capture",
     "split-monitor": "Continuous · source backoff applies",
 
   };
@@ -94,6 +93,7 @@ export function plan(row, data, now) {
     };
   }
   const overrides = {
+    borrow: "reverse-split-borrow-history",
     valuation: "autonomous-compounders",
     compounders: "data-pipeline",
     "serial-acquirers": "data-pipeline",
@@ -136,7 +136,7 @@ export function plan(row, data, now) {
         )
       )
         continue;
-      if (key === "reverse-split-borrow-history" && slot[0] !== "0 13 * * 1-5")
+      if (id === "reverse-splits" && key === "reverse-split-borrow-history" && slot[0] !== "0 13 * * 1-5")
         continue;
       const at = nextSlot(slot, now);
       if (at && (!best.at || at < best.at))
