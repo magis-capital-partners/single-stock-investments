@@ -147,7 +147,7 @@ def main() -> int:
     ap.add_argument("--refresh-filings",action="store_true",help="Verify supported SEC disclosure metrics")
     args = ap.parse_args()
     if args.refresh_filings:
-        from context_filings import KEYS, update_ledger
+        from context_filings import APLD_KEYS, KEYS, refresh_apld, update_ledger
     wanted = set(args.tickers) if args.tickers else None
 
     updated = 0
@@ -155,8 +155,11 @@ def main() -> int:
     for ticker, path, ledger in wm.iter_kpi_ledgers():
         if wanted and ticker not in wanted:
             continue
-        changed_any = False
+        is_apld = args.refresh_filings and ticker == "APLD"
+        changed_any = refresh_apld(ledger.get("kpis") or [], date.today()) if is_apld else False
         for kpi in ledger.get("kpis") or []:
+            if is_apld and kpi.get("kpi_id") in APLD_KEYS:
+                continue
             if args.refresh_filings and KEYS.get(ticker)==kpi.get("kpi_id"):
                 changed_any = update_ledger(ticker,kpi,date.today()) or changed_any
             elif refresh_kpi(ticker, kpi, mark_auto=args.mark_auto):

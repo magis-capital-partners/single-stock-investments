@@ -89,3 +89,57 @@ def test_annual_migration_checks_amount_and_never_regresses(monkeypatch):
     verified.update(as_of="2025-01-31",value=6.93)
     filings.update_ledger("MSB",row,NOW)
     assert row["status"]=="stale" and row["actual"]["value"]==1.28
+
+
+SCHEDULE = (
+    "Investor Presentation APPLIED DIGITAL November 2026 "
+    "In negotiation 100 MW Not yet signed "
+    "Contracted subtotal 1,560 MW $41.13B $98.36B Capital expansion 100 MW 2027 "
+    "Total with expansion 1,660 MW Marked option. Not yet contracted "
+    "Applied has secured $41.13 billion in contracted base-term lease value "
+    "$41.13 billion in total contracted baseline revenue"
+)
+
+
+def test_base_lease_and_unsigned_option_are_distinct_and_reconciled():
+    values, signed = filings.parse_apld_schedule(SCHEDULE, date(2026,11,25))
+    assert values == {"contracted_backlog_m":41130, "uncontracted_mw":100}
+    assert signed == 1560
+
+
+@pytest.mark.parametrize("change", [
+    ("$41.13B", "$98.36B"), ("1,660 MW", "1,650 MW"), ("negotiation 100", "negotiation 15"),
+    ("Not yet contracted", "Contracted"), ("November 2026", "June 2026"),
+    ("total contracted baseline", "including uncontracted"),
+])
+def test_apld_requires_independent_totals_and_consistent_period(change):
+    with pytest.raises(ValueError):
+        filings.parse_apld_schedule(SCHEDULE.replace(*change),date(2026,11,25))
+
+
+def test_apld_uses_posting_date_and_withholds_when_a_newer_filing_arrives():
+    from copy import deepcopy
+    report={"form":["8-K"],"reportDate":["2026-11-25"],"filingDate":["2026-11-27"],
+            "items":["7.01,9.01"],"accessionNumber":["0001144879-26-000069"],
+            "primaryDocument":["apld-20261125.htm"]}
+    def fetch(url,raw=False):
+        if not raw:
+            return {"cik":1144879,"tickers":["APLD"],"filings":{"recent":report}}
+        if url.endswith("/apld-20261125.htm"):
+            return ('On November 25, 2026, the Company posted an updated investor presentation '
+                    '<a href="apldpresentation11232026.htm">Exhibit</a>')
+        assert url.endswith('/apldpresentation11232026.htm')
+        return SCHEDULE
+    rows=[{"kpi_id":key,"unit":unit,"expected":{"op":"gte","value":1},"in_base_irr":False}
+          for key,unit in filings.APLD_KEYS.items()]
+    untouched={"kpi_id":"agi_years_ahead","status":"stale"}
+    assert filings.refresh_apld([*rows, untouched],NOW,fetch)
+    assert untouched=={"kpi_id":"agi_years_ahead","status":"stale"}
+    assert rows[0]["actual"]=={"value":41130,"as_of":"2026-11-25"}
+    assert rows[1]["status"]=="pass"
+    assert not filings.refresh_apld(rows,NOW,fetch)
+    originals=deepcopy(rows)
+    for k,v in report.items():
+        v.append({"form":"10-Q","filingDate":"2026-12-15","reportDate":"2026-11-30"}.get(k,v[0]))
+    assert filings.refresh_apld(rows,NOW,fetch)
+    assert all(a==dict(b,status="stale") for a,b in zip(rows, originals))
