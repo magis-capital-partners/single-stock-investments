@@ -6,6 +6,7 @@ import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
 import {preparedAPI} from './prepared-universe.mjs';
 import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
+import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis} from './issuer-evidence.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
 import {historySearchURL,historySearchPage,recoverHistorySearch,queueHistorySearch,HISTORY_SEARCH_VERSION} from './history-search.mjs';
@@ -326,7 +327,10 @@ async function issuer(env,cik,{refresh=false}={}){
   await env.DB.prepare('INSERT INTO rs_issuers(cik,ticker,company,submissions_key,refreshed_at) VALUES(?,?,?,?,?) ON CONFLICT(cik) DO UPDATE SET ticker=excluded.ticker,company=excluded.company,submissions_key=excluded.submissions_key,refreshed_at=excluded.refreshed_at').bind(cik,submissions.tickers?.length===1?submissions.tickers[0]:null,submissions.name,doc.key,stamp()).run();
   row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();return {row,submissions};
 }
-async function financials(env,cik,cutoff,refresh=false){
+async function archivedIssuerSource(env,url){
+  return archive(env,await limitedFetch(env,url,{maximum:8*1024*1024}));
+}
+async function financials(env,cik,cutoff,refresh=false,event=null){
   let recovered=env.scoreFinancialProfile?.(cik,cutoff);
   if(recovered)return recovered;
   if(env.ensureFinancialProfile)try{
@@ -346,7 +350,15 @@ async function financials(env,cik,cutoff,refresh=false){
     if(object){raw=await object.json();hash=row.cache_key.split('/').at(-1);capturedAt=row.facts_captured_at;}
   }
   if(!raw){
-    const doc=await archive(env,await limitedFetch(env,url));
+    let doc;
+    try{doc=await archive(env,await limitedFetch(env,url));}
+    catch(error){
+      if(error.message==='Source returned HTTP 404'){
+        const score=await filingFallback(event,u=>archivedIssuerSource(env,u));
+        if(score)return score;
+      }
+      throw error;
+    }
     raw=JSON.parse(doc.text);
     if(String(Number(raw.cik))!==cik)throw new Error('Companyfacts issuer identity mismatch');
     hash=doc.hash;capturedAt=doc.captured_at;
@@ -423,10 +435,10 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
     };
   }
   const now=stamp();
-  if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
+  if(!historicWire(event)&&event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
   // Persist detection before external enrichment: even an outage cannot hide a company.
   const {revision}=await env.DB.prepare("INSERT INTO rs_events(id,cik,ticker,company,effective_date,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET cik=coalesce(rs_events.cik,excluded.cik),effective_date=excluded.effective_date,published_at=excluded.published_at,first_seen_at=excluded.first_seen_at,payload=excluded.payload,revision=rs_events.revision+1 RETURNING revision").bind(event.id,event.cik||null,event.ticker||null,event.company||null,event.effective_date,event.published_at,event.first_seen_at,JSON.stringify(event)).first();
-  if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
+  if(!historicWire(event)&&env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
   let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null,identityUnavailable=false;
   let warrantListingReconciled=false;
   if(unmappedWire(event)){
@@ -440,7 +452,8 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
     try{
       const {row,submissions}=await issuer(env,event.cik);
       if(event.id.startsWith('news:')&&event.ticker){
-        if(canonicalCik(submissions.cik)!==canonicalCik(event.cik)||!submissions.tickers?.includes(event.ticker))
+        const validTicker=historicWire(event)?verifiedTransition(event,submissions):submissions.tickers?.includes(event.ticker);
+        if(canonicalCik(submissions.cik)!==canonicalCik(event.cik)||!validTicker)
           throw new Error('Wire ticker disagrees with SEC submissions');
         if(event.issuer_mapping)event.issuer_mapping={...event.issuer_mapping,submissions_key:row.submissions_key,submissions_at:row.refreshed_at};
       }
@@ -452,7 +465,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
       event.multiple_securities=tickers.length>1&&!warrantListingReconciled;
     }catch(e){metadataError=e.message;identityUnavailable=true;}
     try{
-      f=await financials(env,event.cik,now,refresh);
+      f=await financials(env,event.cik,now,refresh,event);
     }catch(e){
       metadataError ||= e.message;
       const pending=env.pendingFinancialDisclosure?.(event.cik,stamp());
@@ -463,7 +476,11 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
     prior=(await env.DB.prepare(history.sql).bind(...history.args).all()).results.map(r=>JSON.parse(r.payload));
   }
   const completed=stamp(),decision=screen(event,f,prior,completed);
-  if(event.multiple_securities||identityUnavailable){
+  if(historicWire(event)&&!identityUnavailable){
+    decision.result='needs_review';
+    decision.checks.security={state:'unknown',reason:'Historical issuer verified. Original OTC ticker is no longer listed in SEC submissions.'};
+  }
+  else if(event.multiple_securities||identityUnavailable){
     if(decision.checks.announcement.state!=='fail')decision.result='needs_review';
     decision.checks.security={state:'unknown',reason:identityUnavailable?'Issuer identity source unavailable':'Multiple issuer securities require instrument reconciliation'};
   }
@@ -645,7 +662,9 @@ function unmappedWire(event) {
     event.sources?.some(s=>['primary_publisher_rss_excerpt','original_release'].includes(s.representation));
 }
 async function bindWireIssuer(env,event) {
-  const mapping=await resolveWireIssuer(env,event.ticker);
+  const mapping=historicWire(event)
+    ? await verifyWireTransition(event,t=>resolveWireIssuer(env,t),u=>archivedIssuerSource(env,u))
+    : await resolveWireIssuer(env,event.ticker);
   if(!mapping)throw new Error('Wire ticker has no unique SEC issuer');
   return {...event,cik:mapping.cik,issuer_mapping:mapping,
     ...(event.issuer_disclosure?{issuer_disclosure:{...event.issuer_disclosure,cik:mapping.cik}}:{})};
@@ -845,6 +864,12 @@ export async function scheduled(event,env){
     await queueReviewedHistoryRepair(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'extended_primary_pdf.2026-11-10.v1',eligible:(error,row)=>['history-filing:0001015820-24-000069','history-filing:0001193125-22-108042'].includes(row.id)&&/Announcement PDF (?:exceeds byte limit|requires verified readable text)/.test(error||'')});
     await repairReviewedLargePdf(env);
+    await recoverReaderFailures(env,{hash:sha,version:'verified_documents.2026-12-16.v1',
+      eligible:(error,row)=>row.id==='filing:0001027552-26-000131'
+        ? error==='Announcement PDF exceeds byte limit'
+        : ['filing:0001104659-26-133074','filing:0001193125-26-484394','filing:0001193125-26-485886',
+           'filing:0001193125-26-485993'].includes(row.id)&&/OCR candidates require review/.test(error),
+      eligibleAnalysis:repairedAnalysis});
     await recoverReaderFailures(env,{hash:sha,version:'reviewed_rezolve_pdf.2026-11-20.v1',eligible:(error,row)=>row.id==='filing:0001193125-26-467904'&&/^Announcement PDF requires verified readable text/.test(error||'')});
     await recoverHistorySearch(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'oversized_primary.2026-11-09.v1',eligible:error=>/Source exceeds document size limit/.test(error||'')});
