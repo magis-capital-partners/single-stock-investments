@@ -678,6 +678,26 @@ def load_universe() -> list[str]:
     return sorted({str(t).strip().upper() for t in doc.get("tickers") or [] if t})
 
 
+def session_catchup_due(now, path=OUTPUT):
+    """Use a completed supervisor run only to catch a missed live session."""
+    from market_sessions import NEW_YORK, session_close
+    if not quote_window(now):
+        return False
+    day = now.astimezone(NEW_YORK).date()
+    # Leave the post-close quote grace period to finish an in-flight scan.
+    if now >= session_close(day):
+        return False
+    try:
+        prior = json.loads(Path(path).read_text(encoding="utf-8"))
+        u = prior["universe"]
+        at = datetime.fromisoformat(prior["generated_at"].replace("Z", "+00:00"))
+        return not (prior["trading_date"] == str(day) and at.tzinfo is not None
+                    and at <= now and at.astimezone(NEW_YORK).date() == day
+                    and u["count"] > 0 and MIN_COVERAGE * u["count"] <= u["scored"] <= u["count"])
+    except (FileNotFoundError, KeyError, AttributeError, ValueError, TypeError):
+        return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--output", default=str(OUTPUT))
