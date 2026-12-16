@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryMissingExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
+import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryMissingExhibit, retryGoldExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
 import {applyAnnouncementReview,REVIEWED_SCAN} from './reverse-split-live/announcement-reviews.mjs';
 import {extractAnnouncementText} from './reverse-split-live/announcement-text.mjs';
 
@@ -146,4 +146,37 @@ test('Blue Moon binds the nine-month CAD exhibit to the exact 6-K and reconciles
   assert.ok(retryMissingExhibit(job));
   for(const wrong of [{error:'Source returned HTTP 403'},{kind:'filing'},{payload:'{}'},{payload:'invalid'}])
     assert.ok(!retryMissingExhibit({...job,...wrong}));
+});
+
+const auxx={id:'sec:0001104659-26-126904',cik:'1961592',ticker:'AUXX',company:'Gold X2 Mining Inc.',
+  published_at:'2026-11-13T19:29:17.000Z',sources:[{accession:'0001104659-26-126904',form:'6-K',
+    url:'https://www.sec.gov/Archives/edgar/data/1961592/000110465926126904/0001104659-26-126904.txt',
+    sha256:'02da02c170e8408546489cbee204201e74cd212ac09d834819c30af32a81002e',representation:'complete_submission'}]};
+
+test('Gold X2 checks the split signs and extracts nine-month operating cash separately from quarterly losses',async()=>{
+  const heading='GOLD X2 MINING INC. Condensed Consolidated Interim Financial Statements For the three and nine months ended September 30, 2026 and 2025 Expressed in Canadian Dollars';
+  const tables=[[['September30,2026$','December31,2025$'],['Cash and cash equivalents (Note 10)','80','30'],
+    ['Total Assets','200','70'],['Total equity','140','50'],['Total liabilities','60','20'],
+    ['Total Liabilities and Equity','200','70']],[],
+    [['ThreemonthsendedSeptember30,','NinemonthsendedSeptember30,'],['2026$','2025$','2026$','2025$'],
+     ['Loss from operating activities','(11',')','(3',')','(42',')','(25',')'],
+     ['Loss and comprehensive loss for the period','(9',')','(2',')','(34',')','(19',')']],[],
+    [['NinemonthsendedSeptember30,'],['2026$','2025$'],['Loss for the period','(34',')','(19',')'],
+     ['Cash and cash equivalents used in operating activities','(37',')','(17',')'],
+     ['Cash and cash equivalents, end of period (Note 10)','80','30'],['Change in cash and cash equivalents','50','15']]];
+  const text=heading+tables.map(t=>'<table>'+t.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>').join('');
+  const read=url=>({url,text,captured_at:'2026-12-16T19:00:00.000Z',hash:'19ed2b4bb19539c4d5ba871bdf9fb926f9c3a8fab6e1d25a5dbfab54a572cb21'});
+  const result=await filingFallback(auxx,read);
+  assert.equal(result.score,null);
+  assert.deepEqual(result.filing_inputs.filter(f=>f.start).map(f=>[f.metric,f.currency,f.value]).sort(),
+    [['cfo','CAD',-37],['net_income','CAD',-34],['operating_income','CAD',-42]]);
+  for(const change of [{ticker:'ALT'},{cik:'1'},{sources:[]},{published_at:null}])
+    assert.equal(await filingFallback({...auxx,...change},assert.fail),null);
+  for(const wrong of [{hash:'bad'},{text:text.replace('(37','37')},{text:text.replace('Canadian','US')},
+      {text:text.replace('(34','(39')},{text:text.replace('140','148')},{text:text.replace('2026$','2025$')}])
+    await assert.rejects(filingFallback(auxx,url=>({...read(url),...wrong})),/Gold X2/);
+  const job={kind:'rescore',payload:JSON.stringify({id:auxx.id}),error:'Source returned HTTP 404'};
+  assert.ok(retryGoldExhibit(job));
+  for(const wrong of [{error:'Timeout'},{kind:'filing'},{payload:JSON.stringify({id:bmm.id})},{payload:'bad'}])
+    assert.ok(!retryGoldExhibit({...job,...wrong}));
 });

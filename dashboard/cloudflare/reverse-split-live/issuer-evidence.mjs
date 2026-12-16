@@ -33,6 +33,87 @@ export function retryMissingExhibit(row){
   try{return JSON.parse(row.payload)?.id==='sec:'+BLUE_MOON;}catch{return false;}
 }
 
+function statementCells(doc,issuer){
+  // These exhibits split digits across inline spans. Keep cell boundaries
+  // and the comparative columns while removing whitespace inside each cell.
+  const tables=[...doc.text.matchAll(/<table\b[^>]*>([^]*?)<\/table>/gi)].slice(0,7).map(t=>
+    [...t[1].matchAll(/<tr\b[^>]*>([^]*?)<\/tr>/gi)].map(r=>
+      [...r[1].matchAll(/<td\b[^>]*>([^]*?)<\/td>/gi)].map(c=>plain(c[1]).replace(/\s+/g,'')).filter(Boolean)));
+  const row=(table,label,count,occurrences=1)=>{
+    const hits=(tables[table]||[]).filter(c=>c[0]===label&&c.length===count);
+    if(hits.length!==occurrences||hits.some(r=>r.join('|')!==hits[0].join('|')))
+      throw new Error(issuer+' row unavailable or ambiguous: '+label);
+    return hits[0];
+  };
+  const amount=s=>{
+    if(!/^(?:\d{1,3}(?:,\d{3})*|\(\d{1,3}(?:,\d{3})*\))$/.test(s))throw new Error(issuer+' amount invalid');
+    return Number(s.replace(/[,()]/g,''))*(s.startsWith('(')?-1:1);
+  };
+  return {row,amount};
+}
+
+// Both reviewed exhibits report the same nine-month CAD period. Keep the
+// filing and capture clocks separate and never fill the missing quarter.
+function interimCadProfile(event,doc,accession,inputs){
+  const url=doc.url;
+  const facts=inputs.map(([metric,cells,value])=>({
+    cik:event.cik,accession,metric,scope:'consolidated',confidence:'verified',
+    value,currency:'CAD',end:'2026-09-30',...(['net_income','operating_income','cfo'].includes(metric)?{start:'2026-01-01'}:{}),
+    filed:event.published_at.slice(0,10),published_at:event.published_at,observed_at:doc.captured_at,
+    source_url:url,source_sha256:doc.hash,locator:cells.join(' | '),kind:'html_table'
+  }));
+  const profile=buildFinancialProfile({cik:event.cik,ticker:event.ticker,company:event.company,
+    facts,as_of:doc.captured_at,sources:[{form:'6-K',accession,url,sha256:doc.hash}]});
+  if(profile.facts.length!==facts.length)throw new Error('CAD exhibit evidence reconciliation failed');
+  return {...profile.policy_financials,source_sha256:doc.hash,source_url:url,
+    issuer_financials:profile.issuer_financials,filing_inputs:profile.facts};
+}
+
+const GOLD_X2='0001104659-26-126904';
+const GOLD_BASE='https://www.sec.gov/Archives/edgar/data/1961592/000110465926126904/';
+
+export function retryGoldExhibit(row){
+  if(!['rescore','enrich'].includes(row.kind)||row.error!=='Source returned HTTP 404')return false;
+  try{return JSON.parse(row.payload)?.id==='sec:'+GOLD_X2;}catch{return false;}
+}
+
+async function goldX2Filing(event,read){
+  if(event.cik!=='1961592'||event.ticker!=='AUXX'||event.published_at!=='2026-11-13T19:29:17.000Z'||
+     !event.sources?.some(s=>s.form==='6-K'&&s.accession===GOLD_X2&&s.representation==='complete_submission'&&
+       s.url===GOLD_BASE+GOLD_X2+'.txt'&&
+       s.sha256==='02da02c170e8408546489cbee204201e74cd212ac09d834819c30af32a81002e'))return null;
+  const url=GOLD_BASE+'tm2629346d1_ex99-1.htm',doc=await read(url);
+  if(doc.url!==url||doc.hash!=='19ed2b4bb19539c4d5ba871bdf9fb926f9c3a8fab6e1d25a5dbfab54a572cb21')
+    throw new Error('Gold X2 exhibit checksum mismatch');
+  if(!(Date.parse(doc.captured_at)>=Date.parse(event.published_at))||
+     !compact(doc).includes('GOLD X2 MINING INC. Condensed Consolidated Interim Financial Statements For the three and nine months ended September 30, 2026 and 2025 Expressed in Canadian Dollars'))
+    throw new Error('Gold X2 statement scope changed');
+  const {row,amount}=statementCells(doc,'Gold X2');
+  // The closing parenthesis occupies a separate cell. Require every sign
+  // and both comparative periods before using the nine-month column.
+  const negative=(cells,index)=>{
+    if(cells[index+1]!==')'||!cells[index].startsWith('('))throw new Error('Gold X2 amount sign missing');
+    return amount(cells[index]+')');
+  };
+  const cash=row(0,'Cashandcashequivalents(Note10)',3),assets=row(0,'TotalAssets',3),equity=row(0,'Totalequity',3);
+  const loss=row(4,'Lossfortheperiod',5),operating=row(2,'Lossfromoperatingactivities',9);
+  const used=row(4,'Cashandcashequivalentsusedinoperatingactivities',5);
+  row(4,'NinemonthsendedSeptember30,',1);
+  if(row(0,'September30,2026$',2)[1]!=='December31,2025$'||
+     row(2,'ThreemonthsendedSeptember30,',2)[1]!=='NinemonthsendedSeptember30,'||
+     row(2,'2026$',4).join('|')!=='2026$|2025$|2026$|2025$'||row(4,'2026$',2)[1]!=='2025$'||
+     amount(assets[1])!==amount(row(0,'Totalliabilities',3)[1])+amount(equity[1])||
+     assets[1]!==row(0,'TotalLiabilitiesandEquity',3)[1]||
+     cash[1]!==row(4,'Cashandcashequivalents,endofperiod(Note10)',3)[1]||
+     amount(cash[1])!==amount(cash[2])+amount(row(4,'Changeincashandcashequivalents',3)[1])||
+     negative(loss,1)!==negative(row(2,'Lossandcomprehensivelossfortheperiod',9),5))
+    throw new Error('Gold X2 statement reconciliation failed');
+  return interimCadProfile(event,doc,GOLD_X2,[
+    ['cash',cash,amount(cash[1])],['total_assets',assets,amount(assets[1])],
+    ['stockholders_equity',equity,amount(equity[1])],['net_income',loss,negative(loss,1)],
+    ['operating_income',operating,negative(operating,5)],['cfo',used,negative(used,1)]]);
+}
+
 async function blueMoonFiling(event,read){
   if(event.cik!=='1732379'||event.ticker!=='BMM'||event.published_at!==BLUE_MOON_PUBLISHED||
      !event.sources?.some(s=>s.form==='6-K'&&s.accession===BLUE_MOON&&s.representation==='complete_submission'&&
@@ -43,21 +124,7 @@ async function blueMoonFiling(event,read){
   if(!(Date.parse(doc.captured_at)>=Date.parse(BLUE_MOON_PUBLISHED))||
      !compact(doc).includes('Blue Moon Metals Inc. Unaudited Condensed Interim Consolidated Financial Statements For the three and nine months ended September 30, 2026 and 2025 (Expressed in Canadian dollars)'))
     throw new Error('Blue Moon statement scope changed');
-  // This exhibit splits digits across inline spans. Keep cell boundaries
-  // and the comparative columns while removing whitespace inside each cell.
-  const tables=[...doc.text.matchAll(/<table\b[^>]*>([^]*?)<\/table>/gi)].slice(0,7).map(t=>
-    [...t[1].matchAll(/<tr\b[^>]*>([^]*?)<\/tr>/gi)].map(r=>
-      [...r[1].matchAll(/<td\b[^>]*>([^]*?)<\/td>/gi)].map(c=>plain(c[1]).replace(/\s+/g,'')).filter(Boolean)));
-  const row=(table,label,count,occurrences=1)=>{
-    const hits=(tables[table]||[]).filter(c=>c[0]===label&&c.length===count);
-    if(hits.length!==occurrences||hits.some(r=>r.join('|')!==hits[0].join('|')))
-      throw new Error('Blue Moon row unavailable or ambiguous: '+label);
-    return hits[0];
-  };
-  const amount=s=>{
-    if(!/^(?:\d{1,3}(?:,\d{3})*|\(\d{1,3}(?:,\d{3})*\))$/.test(s))throw new Error('Blue Moon amount invalid');
-    return Number(s.replace(/[,()]/g,''))*(s.startsWith('(')?-1:1);
-  };
+  const {row,amount}=statementCells(doc,'Blue Moon');
   const cash=row(1,'Cashandcashequivalents',4),assets=row(1,'ASSETS',3);
   const loss=row(4,'NETLOSS',5,2),operating=row(6,'CASHUSEDINOPERATINGACTIVITIES',3);
   row(6,'FortheninemonthsendedSeptember30,',1);
@@ -71,20 +138,11 @@ async function blueMoonFiling(event,read){
   // total equity includes non-controlling interests. Leave both unresolved.
   const inputs=[['cash',cash,amount(cash[2])],['total_assets',assets,amount(assets[1])],
     ['net_income',loss,-amount(loss[3])],['cfo',operating,amount(operating[1])]];
-  const facts=inputs.map(([metric,cells,value])=>({
-    cik:event.cik,accession:BLUE_MOON,metric,scope:'consolidated',confidence:'verified',
-    value,currency:'CAD',end:'2026-09-30',...(['net_income','cfo'].includes(metric)?{start:'2026-01-01'}:{}),
-    filed:'2026-11-12',published_at:BLUE_MOON_PUBLISHED,observed_at:doc.captured_at,
-    source_url:url,source_sha256:doc.hash,locator:cells.join(' | '),kind:'html_table'
-  }));
-  const profile=buildFinancialProfile({cik:event.cik,ticker:event.ticker,company:event.company,
-    facts,as_of:doc.captured_at,sources:[{form:'6-K',accession:BLUE_MOON,url,sha256:doc.hash}]});
-  if(profile.facts.length!==facts.length)throw new Error('Blue Moon filing evidence reconciliation failed');
-  return {...profile.policy_financials,source_sha256:doc.hash,source_url:url,
-    issuer_financials:profile.issuer_financials,filing_inputs:profile.facts};
+  return interimCadProfile(event,doc,BLUE_MOON,inputs);
 }
 
 export async function filingFallback(event,read){
+  if(event?.id==='sec:'+GOLD_X2)return goldX2Filing(event,read);
   if(event?.id==='sec:'+BLUE_MOON)return blueMoonFiling(event,read);
   if(event?.id!==MAKO_EVENT || event.cik!=='1784930' || event.ticker!=='MAKO' ||
      !event.sources?.some(s=>s.accession==='0001062993-26-006154' &&
