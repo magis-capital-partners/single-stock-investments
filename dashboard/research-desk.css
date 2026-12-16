@@ -44,7 +44,14 @@
 .cs-metrics strong{display:block;font-size:19px;color:var(--text-primary);font-variant-numeric:tabular-nums}
 .cs-study details{padding:9px 0;border-top:1px solid var(--border)}
 .cs-study summary{cursor:pointer;font-weight:600}
-.cs-compact{display:none}
+.cs-prices button{background:none;border:0;padding:3px 0;color:var(--accent-blue);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.cs-prices button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.cs-prices th:first-child{left:0;z-index:2}
+.cs-prices :is(td,th):nth-child(3){background:color-mix(in srgb,var(--accent-blue) 8%,var(--bg-card));color:var(--text-primary)}
+.cs-prices tbody tr:hover{background:color-mix(in srgb,var(--accent-blue) 4%,var(--bg-card))}
+.cs-study .cs-prices{max-height:min(36rem,60vh)}
+.cs-study [data-study-detail] h4{margin:12px 0 4px}
+.cs-study [data-update]{font-size:13px}
 .cs-plan{max-width:92ch;margin-bottom:15px}
 .cs-plan h3{font-size:16px;line-height:1.4;margin:8px 0}
 .cs-plan a{text-underline-offset:3px}
@@ -54,10 +61,9 @@
 [data-study-list] .desk-table tbody tr:first-child{font-weight:400}
 [data-study-list] .desk-table tbody td:first-child{position:sticky;left:0;background:var(--bg-card)}
 @media(max-width:650px){
-  .cs-compact{display:block}
-  .cs-compact>div{display:grid;grid-template-columns:auto auto;gap:1px 8px;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums}
-  .cs-compact span{text-align:right;color:var(--text-secondary)}
-  .cs-compact .desk-caption{margin-top:10px}
+  [data-study-list] .cs-prices :is(th,td){padding:7px 5px;font-size:12px}
+  .cs-prices button{min-height:36px;max-width:6rem;white-space:normal;text-align:left}
+  .cs-study .cs-prices{max-height:55vh}
   .cs-study .cs-controls select{font-size:16px}
 }
 .cs-alert{border-left:3px solid var(--warning);padding:8px 12px}
