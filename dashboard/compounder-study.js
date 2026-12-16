@@ -135,57 +135,70 @@
       table('Durable scenarios',['Company','Y7 EPS','P/E for 10%','10% buyer','7Y IRR','9% buyer','7Y IRR','8% buyer','7Y IRR'],rows)) : '';
   }
   const metrics=['DCF / share','7Y IRR','EPS CAGR','DCF exit P/E','P/E for 10%','IRR at 25×','Safety margin'];
-  function latestPrices(live,now) {
-    const rows=[];
-    for (const s of live) {
-      const m=s.close, r=s.cases.base;
-      if (!m || !(m.price>0) || !Number.isFinite(m.price) || m.as_of<=s.as_of ||
-          m.as_of>now || !/^\d{4}-\d\d-\d\d$/.test(m.as_of) ||
-          new Date(m.as_of).toISOString().slice(0,10)!==m.as_of ||
-          (new Date(now)-new Date(m.as_of))>7*86400000) continue;
-      let pv=null,irr=null;
-      if (r.status==='draft') {
-        // The study expires before its first distribution. Retain the original
-        // sale and dividend dates and discount from the new entry date.
-        const elapsed=(new Date(m.as_of)-new Date(s.as_of))/(365.25*86400000);
-        const flows=r.annual.slice(0,7);
-        const value=rate=>flows.reduce((v,a,i)=>v+(a.dividend_ps+(i===6?r.sale:0))/
-          (1+rate)**(a.year-elapsed),0);
-        pv=value(.10);
-        let lo=-.99, hi=10;
-        if (value(lo)>=m.price && value(hi)<=m.price) {
-          for (let i=0;i<60;i++) {
-            const mid=(lo+hi)/2;
-            if (value(mid)>m.price) lo=mid; else hi=mid;
-          }
-          irr=100*hi;
-        }
+  // A new closing price moves the discount date only. Dividends and the sale
+  // stay on the dates in the published model, including fractional years.
+  function closeFor(s,now) {
+    const m=s.close || s.quote;
+    if (!Number.isFinite(m.price) || m.price<=0 || m.as_of<s.as_of || m.as_of>now ||
+        !/^\d{4}-\d\d-\d\d$/.test(m.as_of) || !Number.isFinite(Date.parse(m.as_of)) ||
+        new Date(m.as_of).toISOString().slice(0,10)!==m.as_of ||
+        new Date(now)-new Date(m.as_of)>7*86400000 ||
+        (m.ticker && m.ticker!==s.ticker) || (m.currency && m.currency!==s.currency)) return null;
+    return m;
+  }
+  function atClose(s,r,m) {
+    if (!m || r.status!=='draft') return null;
+    if (r.annual.length!==r.years || r.years<10 || r.years>20) throw Error('Incomplete study');
+    const elapsed=(new Date(m.as_of)-new Date(s.as_of))/(365.25*86400000);
+    const flows=r.annual.slice(0,7);
+    if (elapsed>=flows[0].year) return null;
+    const value=rate=>flows.reduce((v,a,i)=>v+(a.dividend_ps+(i===6?r.sale:0))/
+      (1+rate)**(a.year-elapsed),0);
+    const pv=value(.10);
+    if (!Number.isFinite(pv) || pv<=0) return null;
+    let lo=-.99, hi=10, irr=null;
+    if (value(lo)>=m.price && value(hi)<=m.price) {
+      for (let i=0;i<60;i++) {
+        const mid=(lo+hi)/2;
+        if (value(mid)>m.price) lo=mid; else hi=mid;
       }
-      rows.push([s.ticker,s.currency+' '+fmt(m.price),m.as_of,s.as_of,
-        r.status==='draft'?fmt(pv):'Funding gap',pct(irr),pv>0?pct(100*(1-m.price/pv)):'—']);
+      irr=100*hi;
     }
-    return rows.length ? '<p class="desk-caption">Newer closing prices use the original base cash flows and sale date. Assumptions keep their original review deadline.</p>'+
-      table('Latest completed closes',['Company','Close','Price date','Study date','DCF / share','IRR to sale','Safety margin'],rows) : '';
+    return {pv,irr,margin:100*(1-m.price/pv)};
+  }
+  function scenarios(s) {
+    const k=s.exit_review?.metrics?.case;
+    return s.cases.base.status==='funding_gap' && s.exit_review?.metrics?.ticker===s.ticker &&
+      Object.hasOwn(s.cases,k) && s.cases[k].status==='draft' ? ['base',k] : ['base'];
+  }
+  function latestPrices(live,now) {
+    const rows=live.map((s,i)=>{
+      const m=closeFor(s,now);
+      return scenarios(s).map(key=>{
+        const r=s.cases[key], p=atClose(s,r,m);
+        const name=key==='base'?s.ticker:s.ticker+' · '+label(key);
+        const amount=r.status==='funding_gap'?'Funding gap':fmt(p?.pv);
+        return `<tr><td><button type="button" data-issuer="${i}" data-scenario="${esc(key)}">${esc(name)}</button></td>
+          <td>${m?esc(s.currency)+' '+fmt(m.price):'Stale close'}</td><td><strong>${amount}</strong></td>
+          <td>${pct(p?.irr)}</td><td>${pct(p?.margin)}</td><td>${p?pe(r.exit_pe):'—'}</td>
+          <td>${esc(m?.as_of || '—')}</td><td>${esc(s.as_of)}</td></tr>`;
+      }).join('');
+    });
+    return `<p class="desk-caption">Select a company for scenarios and evidence. The 10% price discounts dividends and the year-seven sale to the close date. A positive margin means the close is below that price. All amounts use the listing currency.</p>
+      <div class="desk-table cs-prices" tabindex="0" role="region" aria-label="Valuations at the latest close">
+        <table><thead><tr>${['Company','Close','10% price','IRR to sale','Safety margin','Exit P/E','Price date','Model date']
+          .map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>
+      </div>`;
   }
   function comparison(live,now) {
     if (!live.length) return '';
-    const overview = live.flatMap(x=>{
-      const quote=x.currency+' '+fmt(x.quote.price);
-      const rows=[[x.ticker,quote,...summary(x.cases.base),x.as_of]];
-      const k=x.exit_review?.metrics?.case;
-      if(x.cases.base.status==='funding_gap' && x.exit_review?.metrics?.ticker===x.ticker &&
-          Object.hasOwn(x.cases,k) && x.cases[k].status==='draft'){
-        rows.push([x.ticker+' · '+label(k),quote,...summary(x.cases[k]),x.as_of]);
-      }
-      return rows;
-    });
-    return `<p class="desk-caption">Research drafts · 10% hurdle · dated prices. These studies await independent review and do not set watchlist entry prices.</p>
-      ${latestPrices(live,now)}
-      <div class="cs-compact">${overview.map(([ticker,quote,value,irr])=>
-        `<div><b>${esc(ticker)}</b><span>${esc(quote)}</span><strong>${value.startsWith('Funding gap')?'Funding gap':esc(value)+' DCF'}</strong><span>${irr==='—'?'':esc(irr)+' IRR'}</span></div>`
-      ).join('')}<p class="desk-caption">Scroll across the table for exit multiples and assumptions.</p></div>
-      ${table('Base scenarios',['Company','Quote',...metrics,'As of'],overview)}
-      ${durationComparison(live)}`;
+    const overview=live.flatMap(x=>scenarios(x).map(key=>[
+      key==='base'?x.ticker:x.ticker+' · '+label(key),x.currency+' '+fmt(x.quote.price),...summary(x.cases[key]),x.as_of
+    ]));
+    const originals=table('Base scenarios',['Company','Quote',...metrics,'As of'],overview);
+    return (now ? latestPrices(live,now)+fold('Original model dates and returns',originals)
+      : '<p class="desk-caption">Research estimates · 10% hurdle · model-date prices.</p>'+originals)
+      +durationComparison(live);
   }
   function render(book,index=0,key='base',now=today(),detailOnly=false) {
     if (book.schema!=='compounder-book/1' || !Array.isArray(book.studies)) throw Error('Unknown file');
@@ -202,11 +215,14 @@
          Mature growth of ${pct(100*r.terminal_growth)} requires ${pct(100*r.terminal_roe)} on incremental equity in this case.</p>
          ${table('Earnings multiples',['Exit P/E','PV at 10%','7Y IRR','EPS needed for 10%'],r.multiples.map(x=>
           [pe(x.pe),fmt(x.pv),pct(x.irr_pct),fmt(x.required_eps)]))}`;
+    const m=detailOnly && closeFor(s,now), p=atClose(s,r,m);
+    const mark=p && m.as_of!==s.as_of ?
+      `<p><strong>At the ${esc(m.as_of)} close of ${esc(s.currency)} ${fmt(m.price)}</strong> · 10% price ${fmt(p.pv)} · IRR to sale ${pct(p.irr)} · margin ${pct(p.margin)}</p>`:'';
     return `${detailOnly?'':comparison(book.studies.filter(x=>check(x,now)))}
       <div class="cs-controls">${selector}<label>Scenario<select data-study-case>${Object.keys(s.cases).map(name=>
         `<option value="${esc(name)}" ${key===name?'selected':''}>${esc(label(name))}</option>`).join('')}</select></label>
-        <span>${esc(s.ticker)} · ${esc(s.currency)} ${fmt(s.quote.price)} on ${esc(s.as_of)} · review by ${esc(s.review_due)}</span></div>
-      <h3>${esc(s.ticker)} · ${esc(label(key))}</h3><p>${esc(s.advantage)}</p><p>${esc(r.reason)}</p>${detail}
+        <span>${esc(s.ticker)} · Model inputs · ${esc(s.currency)} ${fmt(s.quote.price)} on ${esc(s.as_of)} · review by ${esc(s.review_due)}</span></div>
+      <h3>${esc(s.ticker)} · ${esc(label(key))}</h3>${mark}<p>${esc(s.advantage)}</p><p>${esc(r.reason)}</p>${detailOnly?'<h4>Model-date results</h4>':''}${detail}
       ${exitReview(s,r)}
       <p class="desk-caption">Amounts and shares in millions except per-share figures. EPS growth runs from year one to year seven.
       The safety margin is one minus price divided by DCF. Exit multiples are separate tests on normalized parent earnings.
@@ -217,8 +233,8 @@
       ${fold('Assumptions and source record',s.notes.map(x=>`<p>${esc(x)}</p>`).join('')+
         s.sources.map(x=>`<p class="desk-caption">${esc(x.Name || '')} ${esc(x.Source || x)} ${esc(x.SHA256)}</p>`).join(''))}`;
   }
-  function mount(host, initial=null, detailOnly=false) {
-    let book=initial, index=0, key='base', seq=0;
+  function mount(host, initial=null, detailOnly=false, scenario='base') {
+    let book=initial, index=0, key=scenario, seq=0;
     host.classList.add('cs-study');
     host.innerHTML = initial ? '<div data-study-content></div>' :
       `<p>Open a local study JSON file to compare funded growth, repurchases and downside scenarios. It stays in this tab.</p>
@@ -278,7 +294,7 @@
     }
     const coverage=companies.map(c=>{
       const row=entries.get(c.ticker);
-      const status=!row?'No study':live.includes(row)?'Draft':'Review due';
+      const status=!row?'No study':live.includes(row)?'Published':'Review due';
       const q=c.review?.quarter;
       const reported=q?.status==='observed' && q.period>row?.as_of;
       return [c.ticker,status,row?.as_of || '—',row?.review_due || '—',
@@ -288,55 +304,120 @@
     const planSelector=plans.length?`<div class="cs-controls"><label>Modeling plan<select data-plan-select>
       ${plans.map((c,i)=>`<option value="${i}">${esc(c.ticker)} · ${esc(c.name)}</option>`).join('')}
       </select></label></div><div data-plan-content>${modelPlan(plans[0])}</div>`:'';
-    const dates=[...new Set(live.map(s=>s.as_of))];
-    const count=live.length+' of '+companies.length+' companies with published drafts';
-    const html=`<p><strong>${esc(count)}</strong>${dates.length===1?' · As of '+esc(dates[0]):''}</p>
-      ${fold('Coverage and modeling plans',planSelector+table('Study coverage',['Company','Study','Price date','Review by','Next check'],coverage))}
-      ${comparison(live,now)}`;
+    live.sort((a,b)=>a.ticker.localeCompare(b.ticker));
+    const funded=live.filter(s=>s.cases.base.status==='draft').length;
+    const count=live.length+' of '+companies.length+' companies with published valuations';
+    const html=`<p><strong>${esc(count)}</strong> · ${funded} funded base cases · Research estimates</p>
+      ${comparison(live,now)}
+      ${fold('Coverage and modeling plans',planSelector+table('Study coverage',['Company','Study','Model date','Review by','Next check'],coverage))}`;
     return {live,html,plans};
   }
   async function mountPublished(host,companies,load) {
     host.classList.add('cs-study');
-    host.innerHTML='<div data-study-list aria-live="polite">Loading valuations…</div>'+
-      '<div data-study-detail></div><details><summary>Preview a local study</summary><div data-preview></div></details>';
+    host.innerHTML=`<div class="cs-controls"><button type="button" data-refresh>Refresh valuations</button>
+      <span role="status" data-update></span></div><div data-study-list></div>
+      <div data-study-detail></div><details><summary>Preview a local study</summary><div data-preview></div></details>`;
     mount(host.querySelector('[data-preview]'));
     const list=host.querySelector('[data-study-list]'), detail=host.querySelector('[data-study-detail]');
-    let version=0;
-    function retry(target) {
-      target.innerHTML='<div class="cs-controls"><span role="alert">Could not verify the published study.</span><button type="button">Reload valuations</button></div>';
-      target.querySelector('button').onclick=()=>mountPublished(host,companies,load);
+    const update=host.querySelector('[data-update]'), button=host.querySelector('[data-refresh]');
+    let version=0, fingerprint='', ticker='', pending=false, lastCheck=0, showing=false;
+    function restricted() {
+      version++;
+      fingerprint='';ticker='';
+      list.textContent='Sign in as the owner to see published valuations.';
+      detail.textContent='';update.textContent='';
+      host.closest('.compounder-desk').querySelector('[data-shared]').open=true;
+      showing=false;
     }
-    try {
-      const index=await load('index');
-      if (index.private_snapshot===true) {
-        list.textContent='Published studies are available on the signed-in owner dashboard.';
-        return;
+    async function refresh() {
+      if (pending) return;
+      pending=true;
+      lastCheck=Date.now();
+      button.disabled=true;
+      update.textContent='Checking valuations…';
+      try {
+        const index=await load('index');
+        if (!host.isConnected) return;
+        if (index.private_snapshot===true) return restricted();
+        const now=today(), stamp=now+JSON.stringify(index.studies.map(r=>[r.ticker,r.part,r.sha256,r.close,r.status,r.review_due]));
+        if (stamp!==fingerprint) {
+          const {live,html,plans}=publication(index,companies,now);
+          const key=detail.querySelector('[data-study-case]')?.value || 'base';
+          const prior=list.querySelector('.cs-prices');
+          const scroll=[prior?.scrollLeft || 0,prior?.scrollTop || 0];
+          version++;
+          list.innerHTML=html;
+          detail.textContent='';
+          const plan=list.querySelector('[data-plan-select]');
+          if (plan) plan.onchange=()=>{
+            list.querySelector('[data-plan-content]').innerHTML=modelPlan(plans[Number(plan.value)]);
+          };
+          fingerprint=stamp;
+          if (!live.length) {
+            update.textContent='No current valuations.';
+            return;
+          }
+          if (!showing) host.closest('.compounder-desk').querySelector('[data-shared]').open=false;
+          showing=true;
+          list.insertAdjacentHTML('beforeend',`<div class="cs-controls"><label>Company<select data-study-issuer>
+            ${live.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join('')}</select></label></div>`);
+          const select=list.querySelector('[data-study-issuer]');
+          async function choose(scenario='base') {
+            const ticket=++version, row=live[Number(select.value)];
+            ticker=row.ticker;
+            detail.textContent='Loading scenarios…';
+            try {
+              const study=await load(row.part,row.sha256);
+              if (ticket!==version || !host.isConnected) return;
+              if (['ticker','currency','as_of','review_due','input_hash'].some(k=>study[k]!==row[k]) ||
+                  study.quote.price!==row.quote.price || !check(study,today())) throw Error('Revision changed');
+              detail.innerHTML='<div></div>';
+              mount(detail.firstElementChild,{schema:'compounder-book/1',studies:[{...study,close:row.close}]},true,
+                Object.hasOwn(study.cases,scenario)?scenario:'base');
+            } catch (error) {
+              if (ticket!==version) return;
+              if (error.denied) return restricted();
+              fingerprint='';
+              detail.textContent='Could not verify the scenarios. Refresh valuations to try again.';
+            }
+          }
+          select.onchange=()=>choose();
+          const prices=list.querySelector('.cs-prices');
+          prices.scrollLeft=scroll[0];prices.scrollTop=scroll[1];
+          prices.onclick=e=>{
+            const cell=e.target.closest('button[data-issuer]');
+            if (!cell) return;
+            select.value=cell.dataset.issuer;
+            select.focus({preventScroll:true});
+            select.scrollIntoView({block:'center'});
+            choose(cell.dataset.scenario);
+          };
+          const pos=live.findIndex(s=>s.ticker===ticker);
+          select.value=String(Math.max(0,pos));
+          await choose(pos>=0?key:'base');
+        }
+        if (fingerprint) update.textContent='Checked '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+        else update.textContent='';
+      } catch (error) {
+        if (error.denied) return restricted();
+        update.textContent=fingerprint?'Update failed. Showing the previous dated estimates.':'Could not load valuations. Try refreshing.';
+      } finally {
+        pending=false;button.disabled=false;
       }
-      const {live,html,plans}=publication(index,companies);
-      list.innerHTML=html;
-      const plan=list.querySelector('[data-plan-select]');
-      if (plan) plan.onchange=()=>{
-        list.querySelector('[data-plan-content]').innerHTML=modelPlan(plans[Number(plan.value)]);
-      };
-      if (!live.length) return;
-      list.insertAdjacentHTML('beforeend',`<div class="cs-controls"><label>Company<select data-study-issuer>
-        ${live.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join('')}</select></label></div>`);
-      const select=list.querySelector('[data-study-issuer]');
-      async function choose() {
-        const ticket=++version, row=live[Number(select.value)];
-        detail.textContent='Loading scenarios…';
-        try {
-          const study=await load(row.part,row.sha256);
-          if (ticket!==version) return;
-          if (['ticker','currency','as_of','review_due','input_hash'].some(k=>study[k]!==row[k]) ||
-              study.quote.price!==row.quote.price || !check(study,today())) throw Error('Revision changed');
-          detail.innerHTML='<div></div>';
-          mount(detail.firstElementChild,{schema:'compounder-book/1',studies:[study]},true);
-        } catch { if(ticket===version) retry(detail); }
-      }
-      select.onchange=choose;
-      await choose();
-    } catch { retry(list); }
+    }
+    const doc=host.ownerDocument;
+    function whenVisible() {
+      if (!host.isConnected) {
+        global.clearInterval(timer);
+        doc.removeEventListener('visibilitychange',whenVisible);
+        global.removeEventListener('focus',whenVisible);
+      } else if (!doc.hidden && !host.closest('[hidden]') && Date.now()-lastCheck>=30000) refresh();
+    }
+    button.onclick=refresh;
+    const timer=global.setInterval(whenVisible,5*60*1000);
+    doc.addEventListener('visibilitychange',whenVisible);
+    global.addEventListener('focus',whenVisible);
+    await refresh();
   }
   global.CompounderStudy={mount,render,mountPublished,publication};
 })(window);

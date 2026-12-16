@@ -141,11 +141,82 @@ test('new market closes retain original cash flows and expire',()=>{
   Object.assign(s,{part:1,sha256:'a'.repeat(64),close:{price:37.5,as_of:'2027-01-31'}});
   const index={schema:'compounder-index/1',studies:[s]};
   const show=day=>ui.publication(index,[{ticker:s.ticker}],day).html;
-  assert.match(show('2027-02-01'),/Latest completed closes/);
+  assert.match(show('2027-02-01'),/Valuations at the latest close/);
   assert.match(show('2027-02-01'),/USD 37.50/);
-  assert.doesNotMatch(show('2027-02-09'),/Latest completed closes/);
+  assert.match(show('2027-02-09'),/Stale close/);
+  assert.doesNotMatch(show('2027-02-09'),/USD 37\.50/);
   s.status='review_due';
-  assert.doesNotMatch(show('2027-02-01'),/Latest completed closes/);
+  assert.doesNotMatch(show('2027-02-01'),/Valuations at the latest close/);
+});
+test('mixed model dates use one close table, with assigned funding gaps and no review gate',()=>{
+  const s=fundedExample().studies[0];
+  s.cases.base={...s.cases.alternative,sale:40};
+  Object.assign(s,{part:1,sha256:'a'.repeat(64)});
+  const second=JSON.parse(JSON.stringify(s));
+  second.ticker=second.quote.ticker='OTHER';
+  Object.assign(second,{part:2,sha256:'b'.repeat(64),close:{price:37.5,as_of:'2026-12-15'}});
+  const show=()=>ui.publication({schema:'compounder-index/1',studies:[s,second]},[s,second],'2026-12-15').html;
+  const html=show();
+  assert.match(html,/2 of 2 companies with published valuations/);
+  assert.doesNotMatch(html,/independent review|approval|published drafts/i);
+  assert.match(html,/USD 37\.50[\s\S]+?40\.01<\/strong>[\s\S]+?6\.3%/);
+  assert.match(html,/USD 40\.00[\s\S]+?40\.00<\/strong>[\s\S]+?10\.0%/);
+  assert.equal((html.match(/data-scenario="base"/g)||[]).length,2);
+  for (const invalid of [{currency:'GBP'},{as_of:'2026-12-16'},{as_of:'2026-02-30'},{ticker:'WRONG'},{price:NaN}]) {
+    second.close={price:37.5,as_of:'2026-12-15',...invalid};
+    assert.match(show(),/Stale close/);
+    assert.doesNotMatch(show(),/USD 37\.50/);
+  }
+});
+test('owner view refreshes marks in place, survives a network failure and clears on denial',async()=>{
+  let timer,stopped=false,mode='ok',fetches=0;
+  const win={addEventListener(){},removeEventListener(){},
+    setInterval(fn,ms){timer=fn;assert.equal(ms,300000);return 1;},clearInterval(){stopped=true;}};
+  vm.runInNewContext(read('dashboard/compounder-study.js'),{window:win});
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+  const date=delta=>new Date(Date.parse(today)+delta*86400000).toISOString().slice(0,10);
+  const s=fundedExample().studies[0];
+  s.as_of=s.quote.as_of=date(-1);s.review_due=date(300);s.cases.alternative.sale=40;
+  const row={...s,part:1,sha256:'a'.repeat(64),close:{price:39,as_of:today}};
+  const load=async part=>{
+    if (mode!=='ok') throw Object.assign(Error(),{denied:mode==='denied'});
+    if (part==='index') return {schema:'compounder-index/1',studies:[row]};
+    fetches++;
+    return s;
+  };
+  function stub(){
+    const children=new Map();
+    return {classList:{add(){}},addEventListener(){},insertAdjacentHTML(){},
+      querySelector(k){if(!children.has(k))children.set(k,stub());return children.get(k);}};
+  }
+  const host=stub(),shared=stub(),list=host.querySelector('[data-study-list]');
+  const detail=host.querySelector('[data-study-detail]'),refresh=host.querySelector('[data-refresh]');
+  detail.firstElementChild=stub();
+  Object.assign(host,{isConnected:true,ownerDocument:win,closest:()=>shared});
+  await win.CompounderStudy.mountPublished(host,[s],load);
+  assert.match(list.innerHTML,/USD 39\.00/);
+  assert.equal(shared.querySelector('[data-shared]').open,false);
+  await refresh.onclick();
+  assert.equal(fetches,1);
+  host.querySelector('[data-preview]').localFile='keep';
+  detail.querySelector('[data-study-case]').value='alternative';
+  row.close.price=37;
+  await refresh.onclick();
+  assert.match(list.innerHTML,/USD 37\.00/);
+  assert.match(detail.firstElementChild.querySelector('[data-study-content]').innerHTML,/Alternative<\/h3>.*USD 37\.00/);
+  assert.equal(fetches,2);
+  mode='offline';
+  await refresh.onclick();
+  assert.match(host.querySelector('[data-update]').textContent,/previous/);
+  assert.match(list.innerHTML,/USD 37\.00/);
+  mode='denied';
+  await refresh.onclick();
+  assert.match(list.textContent,/Sign in/);
+  assert.equal(detail.textContent,'');
+  assert.equal(host.querySelector('[data-preview]').localFile,'keep');
+  host.isConnected=false;
+  timer();
+  assert.ok(stopped);
 });
 test('the live endpoint restricts reads to an owner and the current index',async()=>{
   const {onRequest}=await import('../../../dashboard/functions/api/compounder-studies.js');
