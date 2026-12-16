@@ -10,6 +10,15 @@ const SECURITY = /(?:class\s+[a-z]\s+)?(?:ordinary|common)\s+(?:stock|shares?)/g
 const SHARE_CLASS = /^(?:class [a-z] )?(?:ordinary|common) shares$/;
 const LISTED_SYMBOL = /\bunder\s+(?:the\s+)?(?:Company(?:['’]|&rsquo;)s\s+)?(?:(?:existing|same|current)\s+)?(?:(?:trading|ticker)\s+)?symbol\s*(?:["'“‘]|&(?:ldquo|lsquo|quot);)?([A-Z][A-Z0-9.-]{0,11})\b/g;
 const DATE = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+20\d{2}/gi;
+
+// A certificate can take effect on one date and convert the shares on
+// another. Only a dated conversion clause contradicts the report's split
+// date here. A filing date or a separate trading date is not a conversion.
+const CONVERSION = new RegExp(
+  '(' + DATE.source + ')' +
+  String.raw`\s*\(\s*(?:the\s+)?(?:["“]|&ldquo;)?\s*Effective Time\s*(?:["”]|&rdquo;)?\s*\)\s*,?\s*` +
+  String.raw`each\s+(?:set|group)\s+of\b.{0,85}?\bshares\b.{0,380}?\b(?:shall|will)\s+be\s+(?:combined|converted)\s+into\s+(?:one|1)\b`, 'gi',
+);
 const NEW_CUSIP = /\bnew CUSIP(?: number)?(?: for (?:the\s+)?(?:Company(?:['’]|&rsquo;|&#39;)s\s+)?((?:Class [A-Z] )?(?:common|ordinary) (?:stock|shares?))(?: following the (?:reverse (?:stock )?split|share consolidation))?)?(?:\s+(?:will be|of|is|to))?\s*[:#]?\s*([A-Z0-9]{6} ?[A-Z0-9]{2} ?\d)\b/gi;
 const CHANGED_CUSIP = /\bCUSIP number of (?:the\s+)?((?:Class [A-Z] )?(?:common|ordinary) (?:stock|shares?)) will change to\s*([A-Z0-9]{6} ?[A-Z0-9]{2} ?\d)\b/gi;
 const PRESS_RELEASE = new RegExp(
@@ -95,6 +104,7 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
   const releaseMentions = source?.accession ? [...body.matchAll(PRESS_RELEASE), ...body.matchAll(PREVIOUS_RELEASE)] : [];
   const releaseDates = releaseMentions.flatMap(([, date]) => date ? [iso(date + ' UTC')?.slice(0, 10)] : [])
     .filter(Boolean).sort();
+  const conversions = unique([...body.matchAll(CONVERSION)].map(m => iso(m[1])?.slice(0, 10)).filter(Boolean));
   const mechanics = [...body.matchAll(/\b(?:shares|common stock|ordinary stock)\b[^.!?]{0,160}\bdivided by (\d+(?:\.\d+)?)\b/gi)]
     .map(match=>Number(match[1]));
   return {
@@ -103,7 +113,9 @@ export function issuerSplitDisclosure({terms, text, source, ticker, cik, publish
     trading_date: marketDates.length === 1 ? marketDates[0] : null,
     conflicting_trading_dates: marketDates.length > 1,
     open_conditions: openConditions,
-    contradictory_mechanics: mechanics.some(value=>value!==terms.ratio),
+    ...(conversions.length ? {share_conversion_dates: conversions} : {}),
+    contradictory_mechanics: mechanics.some(value=>value!==terms.ratio) ||
+      conversions.some(day => day !== terms.legal_effective_date),
     selected_terms: terms.terms_version === 'clause_bound_dates.2026-11-11.v1',
     source, ticker, cik, published_at: publishedAt, received_at: receivedAt,
     publication_clock: publicationClock,
