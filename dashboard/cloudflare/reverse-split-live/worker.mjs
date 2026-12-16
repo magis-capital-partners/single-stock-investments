@@ -209,7 +209,26 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
     const cutoff=saved.watermark||new Date(Date.now()-3*DAY).toISOString();
     for(let page=0;page<(source.kind==='sec'?4:1);page++){
       stage='request';
-      const url=source.url+(page?'&start='+page*100:''),doc=await fetchDocument(url,{maximum:source.maximum_bytes||3*1024*1024}),items=parseFeed(new TextDecoder().decode(doc.bytes),source.id);
+      const url=source.url+(page?'&start='+page*100:''),maximum=source.maximum_bytes||3*1024*1024;
+      let doc;
+      try{doc=await fetchDocument(url,{maximum});}
+      catch(error){
+        // Only the first page of a live 6-K or 8-K has a second opportunity.
+        // Re-enter limitedFetch for a new paced slot and a new denial check.
+        const remaining=env.deadline-Date.now();
+        if(!env.FAST_MONITOR||!env.feedRequest||page!==0||source.kind!=='sec'||
+          !['sec-6-K','sec-8-K'].includes(source.id)||error.name!=='TimeoutError'||
+          error.status||!(remaining>=4000))throw error;
+        const timeoutMs=Math.min(8000,remaining-1500);
+        log('sec_feed_timeout_retry',{source:source.id,timeout_ms:timeoutMs});
+        try{doc=await fetchDocument(url,{maximum,timeoutMs});}
+        catch(retry){
+          // The first attempt actually timed out, even if the retry could not start.
+          if(retry.message===SOURCE_DEADLINE||retry.message==='SEC request budget occupied')throw error;
+          throw retry;
+        }
+      }
+      const items=parseFeed(new TextDecoder().decode(doc.bytes),source.id);
       if(/RSS channel ID is not available|valid RSS link/i.test(new TextDecoder().decode(doc.bytes).slice(0,5000)))throw new Error('Publisher RSS configuration is invalid');
       stage='inventory';
       observed.push(...items.map(({url,title,published_at})=>({url,title,published_at})));

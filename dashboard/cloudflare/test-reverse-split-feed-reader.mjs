@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createFeedReader} from './reverse-split-live/feed-reader.mjs';
 import {Worker} from 'node:worker_threads';
@@ -10,7 +10,9 @@ import {NASDAQ_ECA_URL} from './reverse-split-live/split-discovery.mjs';
 
 function setup(t){
   const db=new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('./reverse-split-live/migrations/0001_live.sql',import.meta.url),'utf8'));
+  const migrations=new URL('./reverse-split-live/migrations/',import.meta.url);
+  for(const name of readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort())
+    db.exec(readFileSync(new URL(name,migrations),'utf8'));
   t.after(()=>db.close());
   t.mock.method(globalThis,'fetch',async()=>{throw new Error('busy main thread');});
   const sent=[];
@@ -84,4 +86,46 @@ test('a slow collector cannot starve the feed body and the reader never follows 
   await assert.rejects(limitedFetch(env,SOURCES.find(s=>s.id==='prnewswire').url),{name:'TimeoutError'});
   await reader.close();
   await assert.rejects(limitedFetch(env,NASDAQ_ECA_URL),/closed/);
+});
+
+test('a fast SEC poll reserves a second slot after an isolated timeout and cannot spin or bypass a denial',async t=>{
+  const {db,env}=setup(t);
+  const filing=SOURCES.find(s=>s.id==='sec-6-K');
+  const bytes=new TextEncoder().encode('<feed><entry><title>6-K</title><link href="https://www.sec.gov/Archives/edgar/data/10/000000001026000001/0000000010-26-000001-index.htm"/><updated>2026-12-16T13:00:00Z</updated><id>0000000010-26-000001</id></entry></feed>');
+  env.EVIDENCE={put:async()=>{}};
+  const state=()=>db.prepare('SELECT * FROM rs_sources WHERE id=?').get(filing.id);
+  const options={...env,FAST_MONITOR:true,deadline:Date.now()+30000};
+  const slots=[];
+  options.feedRequest=async input=>{
+    slots.push(Number(db.prepare("SELECT value FROM rs_state WHERE key='sec_slot'").get().value));
+    if(slots.length===1)throw new DOMException('timeout','TimeoutError');
+    assert.ok(input.timeoutMs<=8000);
+    return {ok:true,status:200,bytes,contentType:'application/atom+xml'};
+  };
+  await poll(options,filing);
+  assert.equal(slots.length,2);
+  assert.ok(slots[1]>=slots[0]+650);
+  assert.equal(state().failures,0,state().error);
+  assert.equal(db.prepare('SELECT count(*) n FROM rs_filings').get().n,1);
+  let attempts=0;
+  options.feedRequest=async()=>{attempts++;throw new DOMException('timeout','TimeoutError');};
+  await poll(options,filing);
+  assert.equal(attempts,2);
+  assert.equal(state().error,'Source request timed out');
+  db.exec("UPDATE rs_sources SET next_attempt=0");
+  options.feedRequest=async()=>{attempts++;return {ok:false,status:429,retryAfter:'3600'};};
+  await poll(options,filing);
+  assert.equal(attempts,3);
+  assert.equal(state().error,'Source returned HTTP 429');
+  assert.ok(Number(db.prepare("SELECT value FROM rs_state WHERE key='sec_cooldown'").get().value)>Date.now()+3500000);
+});
+
+test('an SEC timeout near the collector deadline gets recorded without a retry',async t=>{
+  const {env,db}=setup(t);
+  let calls=0;
+  await poll({...env,FAST_MONITOR:true,deadline:Date.now()+2500},SOURCES.find(s=>s.id==='sec-8-K'),{fetchDocument:async()=>{
+    calls++;throw new DOMException('timeout','TimeoutError');
+  }});
+  assert.equal(calls,1);
+  assert.equal(db.prepare("SELECT error FROM rs_sources WHERE id='sec-8-K'").get().error,'Source request timed out');
 });
