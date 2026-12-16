@@ -1,9 +1,9 @@
 {
- "run_date": "2026-12-15",
- "git_head": "04917eddf32bb5bc43b9427ec494ffae811ef75d",
- "nodes": 8605,
+ "run_date": "2026-12-16",
+ "git_head": "1e4b52cb816cd46cebf42c54b19b315de5e3d851",
+ "nodes": 8595,
  "edges": 7496,
- "exit_code": 1,
+ "exit_code": 0,
  "ratchet": {
   "armed": [
    "L1",
@@ -65,7 +65,7 @@
    "count": 0,
    "delta": "0",
    "status": "OK",
-   "note": "49 job-anchored lanes wired",
+   "note": "50 job-anchored lanes wired",
    "violations": [],
    "violations_total": 0,
    "waived": []
@@ -86,10 +86,10 @@
    "id": "P5",
    "severity": "report",
    "base_severity": "report",
-   "count": 26,
-   "delta": "0",
+   "count": 27,
+   "delta": "+1",
    "status": "VIOLATIONS",
-   "note": "38/64 validators referenced by CI",
+   "note": "38/65 validators referenced by CI",
    "violations": [
     "audit_dashboard_availability.py",
     "audit_document_registry.py",
@@ -108,25 +108,23 @@
     "check_market_freshness.py",
     "check_podcast_no_audio.py",
     "check_podcast_summary_coverage.py",
+    "check_roster_sources.py",
     "scan_hk_sources.py",
-    "scan_third_party_sources.py",
-    "test_build_review_queue_rollup.py"
+    "scan_third_party_sources.py"
    ],
-   "violations_total": 26,
+   "violations_total": 27,
    "waived": []
   },
   {
    "id": "P6",
    "severity": "hard",
    "base_severity": "hard",
-   "count": 1,
-   "delta": "+1",
-   "status": "VIOLATIONS",
-   "note": "13/14 feeds fresh (buyback_radar 71h, capitulation_daily 84h, criticality_summary 84h, desk_briefs 83h, market_risk_components_committed 67h, podcast_catalog 13h, reverse_splits 73h, separations 35h, short_alpha 31h, special_situations 124h, spx_surface 84h, technical_summary 84h, vol_metrics 84h, warrant_monitor 60h)",
-   "violations": [
-    "special_situations: stale (window 100h)"
-   ],
-   "violations_total": 1,
+   "count": 0,
+   "delta": "-1",
+   "status": "OK",
+   "note": "14/14 feeds fresh (buyback_radar 10h, capitulation_daily 5h, criticality_summary 5h, desk_briefs 4h, market_risk_components_committed 5h, podcast_catalog 5h, reverse_splits 4h, separations 4h, short_alpha 5h, special_situations 4h, spx_surface 5h, technical_summary 5h, vol_metrics 5h, warrant_monitor 4h)",
+   "violations": [],
+   "violations_total": 0,
    "waived": []
   },
   {
@@ -145,33 +143,29 @@
    "id": "P8",
    "severity": "report",
    "base_severity": "report",
-   "count": 49,
-   "delta": "+1",
+   "count": 16,
+   "delta": "-33",
    "status": "VIOLATIONS",
-   "note": "0 lanes fresh; stale lanes alert through the repository-health supervisor, never through this gate",
+   "note": "34 lanes fresh; stale lanes alert through the repository-health supervisor, never through this gate",
    "violations": [
-    "aggregates-screener: last work-done receipt 820.1h old (window 102h)",
-    "autonomous-compounder-irrs: last work-done receipt 814.0h old (window 102h)",
-    "backfill: last work-done receipt 798.2h old (window 24h)",
-    "committee: last work-done receipt 799.9h old (window 24h)",
-    "committee-outcomes: last work-done receipt 805.1h old (window 54h)",
-    "company-underwriting: last work-done receipt 800.2h old (window 96h)",
-    "daily-sync: last work-done receipt 860.1h old (window 56h)",
-    "darwin-covered-call: last work-done receipt 843.1h old (window 80h)",
-    "dashboard-d1-maintenance: no work-done receipt",
-    "dashboard-d1-usage: no work-done receipt",
-    "data-pipeline-activist: last work-done receipt 1168.9h old (window 54h)",
-    "data-pipeline-buyback-radar: last work-done receipt 800.0h old (window 102h)",
-    "data-pipeline-cvr-discover: last work-done receipt 847.1h old (window 342h)",
-    "data-pipeline-downloads: last work-done receipt 847.8h old (window 56h)",
-    "data-pipeline-drive: last work-done receipt 847.1h old (window 54h)",
-    "data-pipeline-intake-full: last work-done receipt 1172.8h old (window 54h)",
-    "data-pipeline-news: last work-done receipt 802.8h old (window 18h)",
-    "data-pipeline-reverse-splits: last work-done receipt 846.8h old (window 342h)",
-    "data-pipeline-separation-discover: last work-done receipt 847.1h old (window 342h)",
-    "data-pipeline-technicals: last work-done receipt 813.2h old (window 102h)"
+    "aggregates-screener: last work-done receipt 841.7h old (window 102h)",
+    "committee-outcomes: last work-done receipt 826.7h old (window 54h)",
+    "company-underwriting: last work-done receipt 821.8h old (window 96h)",
+    "daily-sync: last work-done receipt 881.7h old (window 56h)",
+    "darwin-covered-call: last work-done receipt 864.6h old (window 80h)",
+    "dashboard-d1-usage: last work-done receipt 16.1h old (window 7h)",
+    "data-pipeline-news: no work-done receipt",
+    "forced-flow: last work-done receipt 864.6h old (window 102h)",
+    "licensed-research: last work-done receipt 919.4h old (window 342h)",
+    "ls-algo: last work-done receipt 881.8h old (window 54h)",
+    "research-quality-main: last work-done receipt 836.2h old (window 18h)",
+    "reverse-split-announcement-monitor: last work-done receipt 821.9h old (window 7h)",
+    "reverse-split-public-market-status: last work-done receipt 820.6h old (window 12h)",
+    "reverse-split-shadow-review: last work-done receipt 940.5h old (window 70h)",
+    "two-phase-watch: last work-done receipt 890.1h old (window 342h)",
+    "valuation: last work-done receipt 1191.6h old (window 56h)"
    ],
-   "violations_total": 49,
+   "violations_total": 16,
    "waived": []
   },
   {
@@ -330,10 +324,10 @@
    "id": "L1",
    "severity": "report",
    "base_severity": "report",
-   "count": 546,
-   "delta": "0",
+   "count": 547,
+   "delta": "+1",
    "status": "VIOLATIONS",
-   "note": "195/741 tickers resolve (top-level 54, classification_inputs 139, registry 2)",
+   "note": "195/742 tickers resolve (top-level 54, classification_inputs 139, registry 2)",
    "violations": [
     "3905.T: no payoff_lens on any surface (top-level, classification_inputs, registry)",
     "8697.T: no payoff_lens on any surface (top-level, classification_inputs, registry)",
@@ -356,7 +350,7 @@
     "ARKK: no payoff_lens on any surface (top-level, classification_inputs, registry)",
     "ARM: no payoff_lens on any surface (top-level, classification_inputs, registry)"
    ],
-   "violations_total": 546,
+   "violations_total": 547,
    "waived": []
   },
   {
@@ -383,10 +377,10 @@
    "id": "L3",
    "severity": "report",
    "base_severity": "report",
-   "count": 42,
-   "delta": "0",
+   "count": 43,
+   "delta": "+1",
    "status": "VIOLATIONS",
-   "note": "39 stale, 0 missing where required, 3 undatable, over 741 tickers x 2 artifacts",
+   "note": "40 stale, 0 missing where required, 3 undatable, over 742 tickers x 2 artifacts",
    "violations": [
     "BN: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
     "CPRT: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
@@ -409,7 +403,7 @@
     "BB: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
     "BBAI: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)"
    ],
-   "violations_total": 42,
+   "violations_total": 43,
    "waived": []
   },
   {
