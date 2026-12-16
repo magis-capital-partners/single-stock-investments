@@ -5,7 +5,7 @@ import {putDocument} from './document-archive.mjs';
 export const PUBLISHER_RECOVERY_JOB='publisher-recovery:v4';
 const ARCHIVE_DENIAL_DELAY_MS = 60 * 60_000;
 
-function archiveRetryAt(error, at) {
+export function archiveRetryAt(error, at) {
  const retryAfter = error.retryAfter?.trim();
  const requested = /^\d+$/.test(retryAfter || '') ? at + Number(retryAfter) * 1000 : Date.parse(retryAfter);
  return Math.max(at + ARCHIVE_DENIAL_DELAY_MS, Number.isFinite(requested) ? Math.min(requested, 8.64e15) : 0);
