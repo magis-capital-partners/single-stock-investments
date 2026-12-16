@@ -427,6 +427,23 @@ class InsightManifestGuardTests(unittest.TestCase):
             bds.write_insights_shards(doc, data)
             self.assertEqual((insight / "podcasts.json").read_bytes(), before)
 
+    def test_nightly_rebuild_preserves_independent_media_release_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            folder = data / "insights"
+            folder.mkdir()
+            doc = self._publishable(0)
+            doc.update(events=[], events_by_ticker={})
+            for name, values in [("videos", {"video_index": [{"video_id": "x"}], "video_by_channel": {}}),
+                                 ("podcasts", {"podcast_index": [{"episode_id": "y"}], "podcast_by_show": {}})]:
+                doc.update(values)
+                payload = {"generated_at": "2026-10-12T15:12:01Z", **values}
+                path = folder / (name + ".json")
+                before = json.dumps(payload, indent=2).encode()
+                path.write_bytes(before)
+                bds.write_insights_shards(doc, data)
+                self.assertEqual(path.read_bytes(), before)
+
     def test_newer_doc_still_replaces_an_older_podcast_shard(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp)

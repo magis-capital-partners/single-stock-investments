@@ -46,7 +46,7 @@ def _configure(repo: Path) -> None:
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 class PushVaultTests(unittest.TestCase):
@@ -480,6 +480,19 @@ class InsightManifestSyncTests(unittest.TestCase):
             self.assertEqual(manifest["provenance"]["other"], "keep")
             self.assertEqual(manifest["shards"]["video_details"], "data/insights/video_details/")
             self.assertEqual(manifest["shards"]["podcasts"], "data/insights/podcasts.json")
+
+    def test_sealed_media_source_contributes_its_fields_without_replacing_the_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = Path(tmp) / "source.json", Path(tmp) / "destination.json"
+            src.write_text('{"private_snapshot":true}', encoding="utf-8")
+            current = {"event_count": 1, "letter_count": 17, "source_health": {"filings": {"items": 7}}}
+            media = {"event_count": 88, "letter_count": 99, "source_health": {"videos": {"items": 3}}}
+            with mock.patch.object(lane, "_resolved_manifest", side_effect=lambda p: media if p == src else current), \
+                    mock.patch.object(lane, "_events_beside", return_value=[{}]):
+                lane._sync_insight_manifest(src, dst, videos=True, podcasts=False)
+            result = json.loads(dst.read_text(encoding="utf-8"))
+            self.assertEqual(result["source_health"], {"filings": {"items": 7}, "videos": {"items": 3}})
+            self.assertEqual((result["letter_count"], result["event_count"]), (17, 1))
 
     def test_sync_refuses_to_publish_onto_a_stub(self):
         with tempfile.TemporaryDirectory() as tmp:
