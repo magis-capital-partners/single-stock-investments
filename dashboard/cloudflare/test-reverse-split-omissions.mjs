@@ -151,7 +151,7 @@ test('CENN retries missing SEC identity and binds the saved excerpt without appr
   assert.equal(row.first_seen_at,CENN.first_seen_at);
   assert.equal(row.published_at,CENN.published_at);
   assert.equal(row.checks.announcement.state,'unknown');
-  assert.equal(row.result,'fails_screen');
+  assert.equal(row.result,'needs_review');
   assert.equal(db.prepare('SELECT count(*) n FROM rs_decisions').get().n,2);
 });
 

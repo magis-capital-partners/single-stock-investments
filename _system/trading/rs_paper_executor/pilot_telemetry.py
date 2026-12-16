@@ -135,7 +135,10 @@ def alert_state(report):
     due = {row["ticker"] for row in report.get("candidates", [])
            if row.get("review_due_at") and row.get("ticker")
            and row.get("result") == "passes_screen"
-           and type(row.get("score")) in (int, float) and 60 <= row["score"] <= 100
+           and type(row.get("score")) in (int, float) and 0 <= row["score"] <= 100
+           and (row["score"] >= 60 if report.get("sizing_mode") != "score_bands"
+                else type(row.get("target_ceiling")) in (int, float)
+                and 0 < row["target_ceiling"] <= MAX_PILOT_TARGET_NOTIONAL)
            and (row.get("effective_date") or "") > report["session_day"]}
     if due:
         names = ", ".join(sorted(due)[:8])

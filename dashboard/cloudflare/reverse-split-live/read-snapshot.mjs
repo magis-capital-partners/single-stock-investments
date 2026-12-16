@@ -1,4 +1,5 @@
 // Worker-compatible bounded reads of the current committed research snapshot.
+import {SCREEN} from './repeat-score.mjs';
 import {sourceHealth} from './source-health.mjs';
 import {OPERATIONS_KEY, operationsBody, readOperationsObject} from './operations-wire.mjs';
 const json=(v,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store, private','x-content-type-options':'nosniff'}});
@@ -70,7 +71,7 @@ export async function readSnapshotAPI(url,env){
     let before;try{before=cursor(url.searchParams.get('before'),['9999','']);}catch{return json({error:'Invalid event cursor'},400);}
     const limit=Math.min(100,Math.max(1,Number(url.searchParams.get('limit'))||50)),q=(url.searchParams.get('q')||'').toUpperCase(),result=url.searchParams.get('result')||'';
     const rows=(await read(env,'events.json')||[]).filter(r=>(r.first_seen_at<before[0]||(r.first_seen_at===before[0]&&r.id>before[1]))&&(!result||r.result===result)&&(!q||[r.ticker,r.cik,r.company].some(v=>String(v||'').toUpperCase().includes(q))));
-    return json({events:rows.slice(0,limit),policy:{id:'reverse_split_live.v1',research_only:true,authority:'none'},next_cursor:rows.length>limit?btoa(JSON.stringify([rows[limit-1].first_seen_at,rows[limit-1].id])):null,publication_mode:'private_snapshot'});
+    return json({events:rows.slice(0,limit),policy:SCREEN,next_cursor:rows.length>limit?btoa(JSON.stringify([rows[limit-1].first_seen_at,rows[limit-1].id])):null,publication_mode:'private_snapshot'});
   }
   if(path.startsWith('/events/')){const value=await read(env,'events/'+await keyId(decodeURIComponent(path.slice(8)))+'.json');return value?json(value):null;}
   if(path==='/shadow/borrow'){

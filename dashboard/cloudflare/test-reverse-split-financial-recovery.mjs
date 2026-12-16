@@ -12,7 +12,8 @@ import {replayAnnouncement,sha} from './reverse-split-live/worker.mjs';
 
 test('missing data, genuine financial rejection and excluded instruments are separate',()=>{
  assert.equal(financialAssessment({financials:{score:null,signal_count:2}}).status,'missing_data');
- assert.equal(financialAssessment({financials:{score:0,signal_count:3}}).status,'financial_rejection');
+ assert.equal(financialAssessment({financials:{score:0,signal_count:3}}).status,'meets_financial_filter');
+ assert.equal(financialAssessment({policy:{minimum_score:60},financials:{score:0,signal_count:3}}).status,'financial_rejection');
  assert.equal(financialAssessment({financials:{score:56.5,signal_count:3}}).data_ready,true);
  assert.equal(financialAssessment({financials:{score:75,signal_count:4}}).status,'meets_financial_filter');
  const adr={score:null,status:'instrument_not_in_operating_company_strategy',issuer_financials:{score:53,signal_count:5}};

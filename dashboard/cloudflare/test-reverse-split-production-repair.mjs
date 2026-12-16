@@ -49,7 +49,7 @@ test('new portfolio registration preserves originals and cannot backdate old det
 
 test('source-backed delinquency is a data gap, never a financial fact or low-score rejection',()=>{
  const gap=financialDisclosureGap(new TextEncoder().encode('The Company has not timely filed its Annual Report on Form 10-K for 2025 and Quarterly Reports for March and June 2026.'),{url:'https://www.sec.gov/Archives/example.htm',sha256:'a'.repeat(64),published_at:'2026-10-09T13:30:12Z'},'2026-11-11T20:00:00Z');assert.ok(gap);assert.equal(gap.financial_facts_created,false);
- const missing=financialAssessment({financials:{score:null,signal_count:0,period:'2025-09-30',disclosure_gaps:[gap]}});assert.equal(missing.status,'missing_data');assert.match(missing.reason,/overdue/);assert.equal(financialAssessment({financials:{score:34,signal_count:5,disclosure_gaps:[gap]}}).status,'financial_rejection');
+ const missing=financialAssessment({financials:{score:null,signal_count:0,period:'2025-09-30',disclosure_gaps:[gap]}});assert.equal(missing.status,'missing_data');assert.match(missing.reason,/overdue/);assert.equal(financialAssessment({financials:{score:34,signal_count:5,disclosure_gaps:[gap]}}).status,'meets_financial_filter');
 });
 
 test('exact failed news jobs are archived before a one-time retry',async t=>{

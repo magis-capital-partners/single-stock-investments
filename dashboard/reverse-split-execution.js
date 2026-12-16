@@ -154,7 +154,7 @@
     const covers = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "BUY"));
     const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
     return `<dl class="rse-metrics">
-      ${metric("Pilot size", valueText(price, snapshot.target_notional), "One name · same-day round trip")}
+      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
       ${metric("Ready or waiting", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
       ${metric("Live orders", count(ticket.orders.length), `${count(working.length)} pending · ${count(ticket.fills.length)} recorded fills`)}
       ${metric("Shares short", count(ticket.shares_short), ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
@@ -173,12 +173,12 @@
         ticket.halted ? "Entry halt in journal" : esc(snapshot.arm_reason || "Awaiting validated arm"))}
     </ol>
     ${feedClock(feed, snapshot.observed_at)}
-    ${table("Detected announcements", ["Company", "Publication (ET)", "First receipt (ET)", "First analysis (ET)", "First recorded delivery (ET)", "Entry deadline (ET)", "Score", "Pilot outcome"],
+    ${table("Detected announcements", ["Company", "Publication (ET)", "First receipt (ET)", "First analysis (ET)", "First recorded delivery (ET)", "Entry deadline (ET)", "Score / sizing ceiling", "Pilot outcome"],
       snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
         <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}${row.first_pass_at ? `<small>Passed ${date(row.first_pass_at)}</small>` : ""}</td>
         <td>${date(row.pilot_received_at)}${row.pilot_pass_received_at ? `<small>Pass delivered ${date(row.pilot_pass_received_at)}</small>` : ""}</td>
         <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "next_session" ? "Next-session window" : row.window === "premarket" ? "Opening window" : ""}</small></td>
-        <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}</td>
+        <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}${snapshot.sizing_mode === "score_bands" && Number.isFinite(row.score_multiplier) && Number.isFinite(row.target_ceiling) ? `<small>${row.score_multiplier}× · up to ${valueText(price, row.target_ceiling)}</small>` : ""}</td>
         <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small>
         ${row.late_stage ? `<small>Late · ${esc(row.late_stage.replaceAll("_", " "))}</small>` : ""}</td></tr>`),
       "No announcements in this session report.")}

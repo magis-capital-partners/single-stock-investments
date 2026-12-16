@@ -24,6 +24,14 @@ deployed launcher select it. Client 60 belongs to the reverse-split executor.
 Client 140 remains reserved, and the local watchdog has no broker recovery
 authority.
 
+## Staging the scored repeat policy
+
+The expanded collector emits `reverse_split_live.v2` decisions. The corresponding executor version is `rs_live_scored_repeats.v2`. It verifies the signed-off screen and independently recalculates the multiplier before sizing, after the margin preview and before submission. Each score band uses 50%, 62.5%, 75% or 100% of the approved target, per-name NAV fraction and displayed bid participation. All other protections remain in force.
+
+Stage the verified release under a new commit directory and leave the active links untouched. Keep the candidate configuration separate and point its arm path to an absent, release-specific file. Confirm its policy digest differs from the active digest and it reports disarmed. Do not start a broker session for staging. Do not copy the old arm.
+
+A later cutover requires the owner, the off-hours process below, a flat and reconciled prior journal and a separately registered policy journal. Preserve the old journal and its attempt records. Never reset a used session during a policy change. Keep the canonical state path for automatic launches, and verify the effective policy digest, owner authorization and signed-off feed before enabling the new path.
+
 ## Verify the running services
 
 Run the following as an authorized NY4 administrator. These commands read

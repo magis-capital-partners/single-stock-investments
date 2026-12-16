@@ -14,7 +14,7 @@ from _system.trading.rs_paper_executor.book import BookMargin
 from _system.trading.rs_paper_executor.ibkr import LiveIBKR
 from _system.trading.rs_paper_executor.pilot_status import candidate_status, read_ticket
 from _system.trading.rs_paper_executor.pilot_timing import entry_window
-from _system.trading.rs_paper_executor.policy import Calendar, Policy
+from _system.trading.rs_paper_executor.policy import Calendar, Policy, SCORED_REPEATS, SCREEN_VERSION, score_multiplier
 from _system.trading.rs_paper_executor import watchdog
 from _system.trading.rs_paper_executor.journal import Journal, acquire_file_lock
 from _system.trading.rs_paper_executor.pilot_telemetry import alert_state
@@ -340,6 +340,76 @@ def arm_automatic(ticket, ceiling=10_000, **changes):
     row["checks"]["fundamentals"] = {"state": "pass"}
     row["financials"]["score"] = 65
     ticket.publish_generation()
+
+
+def scored_ticket(ticket, score, weight):
+    config_path = ticket.root.parent / "config.json"
+    config = json.loads(config_path.read_text())
+    config["policy"]["version"] = SCORED_REPEATS
+    config_path.write_text(json.dumps(config))
+    arm_automatic(ticket)
+    row = ticket.operations["candidates"][0]
+    row["financials"].update(score=score, status="scored")
+    row["checks"].update(timing={"state": "pass"}, fundamentals={
+        "state": "pass", "policy": SCREEN_VERSION, "score": score, "multiplier": weight,
+    })
+    ticket.publish_generation()
+    return row
+
+
+@pytest.mark.parametrize(("score", "weight"), [
+    (0, 1), (49.9, 1), (50, 1.25), (59.9, 1.25), (60, 1.5), (69.9, 1.5), (70, 2), (100, 2),
+])
+def test_scored_repeat_sizes_both_limits_before_preview(ticket, score, weight):
+    row = scored_ticket(ticket, score, weight)
+    policy = Policy(**json.loads((ticket.root.parent / "config.json").read_text())["policy"])
+    status = candidate_status(row, ticket.operations, ticket.evidence, policy, Calendar(), NOW)
+    assert status["target_ceiling"] == weight * 5000 and status["score_multiplier"] == weight
+    assert policy.entry_limits(score)["depth_fraction"] == pytest.approx(.05 * weight)
+    assert policy.entry_limits(score)["nav_fraction"] == pytest.approx(.0025 * weight)
+    assert ticket.launch(automatic=True) == 0
+    sell, cover = ticket.broker.sent
+    assert sell["shares"] == int(5000 * weight / ticket.broker.book["ask"])
+    assert cover["shares"] == sell["shares"]
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.calls.count("connect") == 1
+
+
+def test_scored_repeat_respects_displayed_size(ticket):
+    scored_ticket(ticket, 49, 1)
+    ticket.broker.book["bid_size"] = 1000
+    assert ticket.launch(automatic=True) == 0
+    assert ticket.broker.sent[0]["shares"] == 50
+
+
+@pytest.mark.parametrize("broken", ["prior_policy", "mispriced", "too_few", "stale", "unverified", "unknown", "conflict"])
+def test_scored_repeat_rejects_bad_decision_before_broker(ticket, broken):
+    row = scored_ticket(ticket, 35, 1)
+    if broken == "prior_policy":
+        row["checks"]["fundamentals"]["policy"] = "reverse_split_live.v1"
+    elif broken == "mispriced":
+        row["checks"]["fundamentals"]["multiplier"] = 2
+    elif broken == "too_few":
+        row["financials"]["signal_count"] = 2
+    elif broken == "stale":
+        row["financials"]["period"] = "2025-01-01"
+    elif broken == "unverified":
+        row["checks"]["repeat"]["state"] = "unknown"
+    elif broken == "unknown":
+        row["financials"]["score"] = None
+    else:
+        row["financials"]["status"] = "financial_source_conflict"
+    ticket.publish_generation()
+    assert ticket.launch(automatic=True) == 0
+    assert not ticket.broker.calls
+
+
+def test_scored_policy_requires_distinct_authorization():
+    from dataclasses import replace
+    assert Policy().digest != replace(Policy(), version=SCORED_REPEATS).digest
+    for bad in (None, True, float("nan"), -1, "45", 101):
+        with pytest.raises(safety.SafetyError):
+            score_multiplier(bad)
 
 
 def test_automatic_ticket_uses_exact_cap_and_one_attempt_without_an_operator(ticket):
