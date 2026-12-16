@@ -195,3 +195,88 @@ def test_limited_or_hidden_disclosures_do_not_assert_zero(text):
     receipt = d.extract(doc.encode(), CIK, "id", "url")
     assert receipt["statement"] is None
     assert d.extract(doc.encode(), "0000000099", "id", "url") is None
+
+
+@pytest.mark.parametrize("tag", ["ProceedsFromSalesOfBusinessAffiliateAndProductiveAssets",
+                                 "GainLossOnSalesOfAssetsAndAssetImpairmentCharges"])
+def test_disposals_are_not_operating_sales(tag):
+    facts, chart, proofs = no_revenue()
+    gaap = facts["facts"]["us-gaap"]
+    gaap[tag] = copy.deepcopy(gaap["OperatingExpenses"])
+    assert bio.basis(facts, SESSION, proofs)["revenue_ttm"] == 0
+    assert bio.basis(facts, SESSION) is None
+    gaap["SalesRevenueGoodsNet"] = copy.deepcopy(gaap["OperatingExpenses"])
+    assert bio.basis(facts, SESSION, proofs) is None
+
+
+def morning():
+    facts, chart = inputs()
+    opening = bio.session_close(SESSION).replace(hour=9, minute=30)
+    chart["timestamp"].extend([opening.timestamp(), (opening + timedelta(days=1)).timestamp()])
+    chart["meta"].update(dataGranularity="1d", priceHint=2, regularMarketPrice=99,
+                         regularMarketTime=(opening + timedelta(days=1, hours=1)).timestamp())
+    chart["indicators"] = dict(quote=[dict(close=[4, 5.00999975, 99], volume=[100, 200, 300],
+                                          low=[3, 5, 98], high=[9, 6, 100])])
+    return facts, chart
+
+
+def test_delayed_job_uses_only_latest_finished_bar():
+    facts, chart = morning()
+    row = bio.evidence("ABC", SIGNAL, CIK, facts, chart, SESSION)
+    assert row["price"] == 5.01 and row["market_cap"] == 501
+    assert row["price_at"] == bio.session_close(SESSION).isoformat()
+    assert row["price_bar_at"].startswith("2026-12-15T09:30")
+    assert bio.verified_inputs(row, "ABC", NAME, SESSION)
+    row["price_bar_at"] = row["next_session_quote_at"]
+    assert not bio.verified_inputs(row, "ABC", NAME, SESSION)
+
+
+@pytest.mark.parametrize("defect", ["duplicate", "missing", "misaligned", "no_trade", "split",
+                                     "other_session", "adjusted_only", "weekly", "bad_price"])
+def test_reject_ambiguous_or_incomplete_closes(defect):
+    facts, chart = morning()
+    q = chart["indicators"]["quote"][0]
+    if defect == "duplicate":
+        chart["timestamp"][0] = chart["timestamp"][1]
+    if defect == "missing":
+        q["close"][1] = None
+    if defect == "misaligned":
+        q["close"].pop()
+    if defect == "no_trade":
+        q["volume"][1] = 0
+    if defect == "split":
+        chart["events"] = {"splits": {"s": {"date": chart["timestamp"][-1]}}}
+    if defect == "other_session":
+        chart["meta"]["regularMarketTime"] += 86400
+    if defect == "adjusted_only":
+        q["adjclose"] = q.pop("close")
+    if defect == "weekly":
+        chart["meta"]["dataGranularity"] = "1wk"
+    if defect == "bad_price":
+        q["close"][1] = 7
+    assert bio.equity(facts, "ABC", chart, SESSION) is None
+
+
+def test_timeout_resumes_after_unresolved_symbols_then_wraps(monkeypatch):
+    f, chart = inputs()
+    signals = {s: SIGNAL for s in ("AAA", "ABC")}
+    directory = {"0": {"ticker": "AAA", "cik_str": 122}, "1": {"ticker": "ABC", "cik_str": 123}}
+    clock = [0]
+    monkeypatch.setattr(bio.time, "monotonic", lambda: clock[0])
+    seen = []
+
+    def fetch(url, **kwargs):
+        if url == bio.TICKERS:
+            return directory
+        seen.append(url)
+        clock[0] += 10
+        return f if url == bio.FACTS.format(CIK) else {}
+
+    old = dict(by_ticker={"ABC": receipt()})
+    next_day = SESSION + timedelta(days=1)
+    first = bio.refresh(signals, next_day, old, seconds=5, fetch=fetch)
+    assert first["resume_from"] == "ABC" and first["by_ticker"] == old["by_ticker"]
+    chart["meta"]["regularMarketTime"] = bio.session_close(next_day).timestamp()
+    result = bio.refresh(signals, next_day, first, seconds=30, fetch=fetch, get_chart=lambda t: chart)
+    assert result["by_ticker"]["ABC"]["session"] == str(next_day) and "resume_from" not in result
+    assert seen[1] == bio.FACTS.format(CIK) and seen[0] == seen[2]
