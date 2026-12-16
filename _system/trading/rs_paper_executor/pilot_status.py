@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 
 from _system.trading.rs_evidence.identity import duplicate_records
+from _system.trading.rs_evidence.sources import shorthalts_url
 
 from .arm import arm_mode
 from .book import et_day
@@ -70,19 +71,44 @@ def delivery_clocks(directory, day, daily, now):
     return found
 
 
+def _market_components(proof, now, seconds):
+    """Report independent evidence without granting composite entry clearance."""
+    verified = proof.get("complete") is True and proof.get("source_verified") is True
+    if verified and current(proof.get("at"), now, seconds):
+        def label(value):
+            return "pass" if value is False else "restricted" if value is True else "unknown"
+        return label(proof.get("halted")), label(proof.get("ssr"))
+
+    halt = ssr = "stale" if verified else "unverified"
+    if proof.get("producer") != "rs_eligibility_producer.v1":
+        return halt, ssr
+    sources = proof.get("deciding_sources") or {}
+    if proof.get("halt_complete") is True and sources.get("halted"):
+        if not current(proof.get("halt_at"), now, seconds):
+            halt = "stale"
+        elif proof.get("halted") is False:
+            halt = "pass"
+        elif proof.get("halted") is True:
+            halt = "restricted"
+    # A dated listing is restriction-only. Never infer SSR clearance from an
+    # absent symbol, a producer heartbeat, or a previous session's listing.
+    if proof.get("ssr") is True and "nasdaq_rule201_file" in sources.get("ssr", []):
+        today = shorthalts_url(et_day(now))
+        for row in proof.get("components", []):
+            if (row.get("kind") == "ssr_listing" and row.get("source_url") == today
+                    and re.fullmatch("[a-f0-9]{64}", row.get("source_sha256") or "")):
+                ssr = "restricted"
+                break
+    return halt, ssr
+
+
 def market_checks(conid, evidence, policy, now):
     """Explain the same ordered local gates. No approval or external reads."""
     proof = evidence.get("eligibility", {}).get(str(conid)) or {}
     result = {"borrow_check": "not_run"}
     if proof.get("conid") != conid:
         return dict(result, halt_check="missing", ssr_check="missing")
-    if proof.get("complete") is not True or proof.get("source_verified") is not True:
-        return dict(result, halt_check="unverified", ssr_check="unverified")
-    if not current(proof.get("at"), now, policy.evidence_age_seconds):
-        return dict(result, halt_check="stale", ssr_check="stale")
-    for field, key in (("halted", "halt_check"), ("ssr", "ssr_check")):
-        state = proof.get(field)
-        result[key] = "pass" if state is False else "restricted" if state is True else "unknown"
+    result["halt_check"], result["ssr_check"] = _market_components(proof, now, policy.evidence_age_seconds)
     if result["halt_check"] != "pass" or result["ssr_check"] != "pass":
         return result
     borrow = evidence.get("borrow", {}).get(str(conid)) or {}
@@ -194,6 +220,8 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
                 require_local_market_evidence(proposal, evidence, now, policy)
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = str(exc)[:140]
+            if item["ssr_check"] == "restricted" and item["halt_check"] != "restricted":
+                reason = "A short-sale price test restriction is listed for this session"
 
     alert_due = window.opens_at if window.kind != "regular" and at < window.opens_at else window.deadline
     score = financials.get("score")
@@ -273,7 +301,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
     valid_proofs = [row for row in proofs if row.get("complete") is True
                     and row.get("source_verified") is True
                     and current(row.get("at"), now, policy.evidence_age_seconds)]
-    clear_halts = sum(row.get("halted") is False for row in valid_proofs)
+    clear_halts = sum(_market_components(row, now, policy.evidence_age_seconds)[0] == "pass" for row in proofs)
     clear_ssr = sum(row.get("ssr") is False for row in valid_proofs)
     receipt = meta.get("publish_receipt") or {}
     try:
