@@ -55,22 +55,44 @@ test('Nasdaq non-objection remains an open condition even with unambiguous terms
   assert.equal(verifiedSecSplitTerms(event,[],now),null);
 });
 
-test('replay repairs an explicit null using only the archived submission and preserves earlier clocks',async t=>{
+async function archivedClassReview(t,document){
   t.mock.timers.enable({apis:['Date'],now:Date.parse(now)});
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
   const root=new URL('./reverse-split-live/migrations/',import.meta.url);
   for(const n of readdirSync(root).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL(n,root),'utf8'));
-  const event=await candidate(body);
-  Object.assign(event.issuer_disclosure,{listed_security_class:null,new_cusip:null});
+  const event=await candidate(document);
+  delete event.issuer_disclosure.share_conversion_dates;
+  Object.assign(event.issuer_disclosure,{listed_security_class:null,new_cusip:null,contradictory_mechanics:false});
   const original=JSON.stringify(event);
   db.prepare('INSERT INTO rs_events(id,cik,ticker,published_at,first_seen_at,effective_date,payload) VALUES(?,?,?,?,?,?,?)')
     .run(event.id,event.cik,event.ticker,published,received,event.effective_date,original);
   db.prepare('INSERT INTO rs_decisions VALUES(?,?,?,?,?)').run('old',event.id,received,'old',original);
   db.prepare("INSERT INTO rs_issuers(cik,ticker,submissions_key,refreshed_at) VALUES('10','TEST','sub',?)").run(now);
-  const store=new Map([['sub',Buffer.from('{"tickers":["TEST"]}')],['documents/'+await sha(body),Buffer.from(body)]]);
+  const store=new Map([['sub',Buffer.from('{"tickers":["TEST"]}')],['documents/'+await sha(document),Buffer.from(document)]]);
   const env={DB:localAdapter(db),scoreFinancialProfile:()=>({score:null,status:'stale_or_missing_period'}),
     EVIDENCE:{get:async k=>({arrayBuffer:async()=>store.get(k),json:async()=>JSON.parse(store.get(k))}),put:async(k,v)=>store.set(k,v)}};
+  return {db,env,event,original};
+}
+
+test('replay can record a conversion conflict without resolving the listed class',async t=>{
+  const document=body.replaceAll('TEST.','UNMAPPED.')+
+    ' At 12:01 a.m. Eastern Time on December 29, 2026 (the “Effective Time”) each set of five shares shall be combined into one share.';
+  const {db,env,event,original}=await archivedClassReview(t,document);
+  assert.equal((await replayAnnouncement(env,event.id)).changed,true);
+  const saved=JSON.parse(db.prepare('SELECT payload FROM rs_events').get().payload);
+  assert.deepEqual(saved.issuer_disclosure,{...JSON.parse(original).issuer_disclosure,
+    share_conversion_dates:['2026-12-29'],contradictory_mechanics:true});
+  assert.equal(saved.legal_effective_date,'2026-12-18');
+  assert.equal(saved.published_at,published);
+  assert.equal(saved.first_seen_at,received);
+  assert.equal(saved.ticker,'TEST');
+  assert.equal(verifiedSecSplitTerms(saved,[],now),null);
+  assert.equal((await replayAnnouncement(env,event.id)).changed,false);
+});
+
+test('replay repairs an explicit null using only the archived submission and preserves earlier clocks',async t=>{
+  const {db,env,event,original}=await archivedClassReview(t,body);
   const result=await replayAnnouncement(env,event.id);
   assert.equal(result.changed,true);
   const saved=JSON.parse(db.prepare('SELECT payload FROM rs_events').get().payload);
@@ -111,4 +133,21 @@ test('one dated rate lookup per ticker preserves late reports, weekends, and sam
     assert.equal(track.borrow_ledger.find(x=>x.day==='2026-12-14').rate_id,null);
   }
   assert.ok(calls<5000,'Clock reads per tick: '+calls);
+});
+
+test('an explicit share conversion date must agree with the filed split date',async()=>{
+  const certificate=day=>' Section 4.1 At 12:01 a.m. Eastern Time on December '+day+
+    ', 2026 (the &ldquo;Effective Time&rdquo;) each set of five (5) shares of Class A and Class B ordinary shares '+
+    'outstanding immediately before the Effective Time shall be combined into one (1) ordinary share. '+
+    'The effective time of the amendment herein certified shall be 09:01 a.m. Eastern Time on December 17, 2026.';
+  const matching=await candidate(body+certificate(18));
+  assert.ok(verifiedSecSplitTerms(matching,[],now));
+  const conflict=await candidate(body+certificate(29).replace('Effective Time','<b>Effective Time</b>'));
+  assert.equal(verifiedSecSplitTerms(conflict,[],now),null);
+  assert.deepEqual(conflict.issuer_disclosure.share_conversion_dates,['2026-12-29']);
+  assert.equal(conflict.issuer_disclosure.contradictory_mechanics,true);
+  assert.equal(conflict.issuer_disclosure.legal_effective_date,'2026-12-18');
+  assert.equal(conflict.issuer_disclosure.trading_date,'2026-12-18');
+  const mixed=await candidate(body+certificate(18)+certificate(29));
+  assert.equal(verifiedSecSplitTerms(mixed,[],now),null);
 });

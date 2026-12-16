@@ -618,16 +618,24 @@ export async function replayAnnouncement(env,id){
       terms:{...original,implementation_conditions:conditions},text:text[0],source:existingDisclosure.source,ticker,cik:existingDisclosure.cik,
       publishedAt:existingDisclosure.published_at,receivedAt:existingDisclosure.received_at,publicationClock:existingDisclosure.publication_clock,
     });
-    if(!ticker||(!publicationReview&&disclosure.split_adjusted_ticker!==ticker))return {changed:false};
-    if(!original.ticker) {
-      const {submissions}=await issuer(env,original.cik);
-      if(!submissions.tickers?.includes(ticker))return {changed:false};
-    } else if(!publicationReview&&!disclosure.continuing_warrant_symbols.length&&
-        !(classReview&&disclosure.listed_security_class&&disclosure.new_cusip))return {changed:false};
-    // Attribution links the exchange receipt. Security eligibility still requires
-    // the existing independent evidence for every listed instrument.
-    parsed={ticker,trading_date:original.trading_date??disclosure.trading_date,issuer_disclosure:disclosure,
-      ...(conditions.length?{implementation_conditions:conditions,reason:'Implementation conditions remain open'}:{})};
+    const conversions=disclosure.share_conversion_dates;
+    if(conversions?.some(day=>day!==original.legal_effective_date)){
+      // A verified contradiction can only veto the archived terms. Keep the
+      // unresolved class, ticker and source intact even on a new parser.
+      if(existingDisclosure.contradictory_mechanics)return {changed:false};
+      parsed={issuer_disclosure:{...existingDisclosure,share_conversion_dates:conversions,contradictory_mechanics:true}};
+    }else{
+      if(!ticker||(!publicationReview&&disclosure.split_adjusted_ticker!==ticker))return {changed:false};
+      if(!original.ticker) {
+        const {submissions}=await issuer(env,original.cik);
+        if(!submissions.tickers?.includes(ticker))return {changed:false};
+      } else if(!publicationReview&&!disclosure.continuing_warrant_symbols.length&&
+          !(classReview&&disclosure.listed_security_class&&disclosure.new_cusip))return {changed:false};
+      // Attribution links the exchange receipt. Security eligibility still requires
+      // the existing independent evidence for every listed instrument.
+      parsed={ticker,trading_date:original.trading_date??disclosure.trading_date,issuer_disclosure:disclosure,
+        ...(conditions.length?{implementation_conditions:conditions,reason:'Implementation conditions remain open'}:{})};
+    }
   }else{
     parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
   }
