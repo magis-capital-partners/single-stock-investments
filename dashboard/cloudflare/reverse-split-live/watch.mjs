@@ -1,8 +1,8 @@
-import {scanPublisherReceipts,recordMarketLead} from './publisher-leads.mjs';
+import {pollPrnSitemap,scanPublisherReceipts,recordMarketLead} from './publisher-leads.mjs';
 import {initializeAnnouncementQuotes,announcementQuoteTick} from './announcement-quotes.mjs';
 // A bounded continuous process: scheduler delays do not set the in-process polling cadence.
 import {openCheckpoint} from './checkpoint.mjs';
-import {sha,scheduled,dispatch,consume,enqueue,sourceURL,recordEvent,pollSplitExchangeAlerts,pollIssuerNewsroomAlerts,poll,SOURCES} from './worker.mjs';
+import {sha,limitedFetch,scheduled,dispatch,consume,enqueue,sourceURL,recordEvent,pollSplitExchangeAlerts,pollIssuerNewsroomAlerts,poll,SOURCES} from './worker.mjs';
 import {initializeShadow,shadowTick,putState} from './shadow-service.mjs';
 import {etDay} from './core.mjs';
 import {pollIBKRBorrow} from './borrow-service.mjs';
@@ -45,7 +45,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   const remote=env.controlDB,token=crypto.randomUUID(),started=Date.now();let lease,checkpoint,stopping=false,ticks=0,jobs=0,lastSaved=0,lastFullSaved=0,lastRecordCount=0,lastHeartbeat=0,lastImport=0,lastNews=0,lastBorrow=0,lastEnrichment=Date.now(),lastFullEvaluation=0,budgetDay,baseline={},flexTask=null,financialTask=null,sourceTask=null,enrichmentTask=null,newsTask=null,borrowTask=null,evaluation,unsubscribe,leaseTimer,leaseError,renewing=Promise.resolve(),saving=Promise.resolve(),evaluationSavePending=false;let activeSymbols=new Set();
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
-  let prnTask,repairTask,inventoryTask,lastInventory=0,nextArchiveArticle=0;
+  let prnTask,repairTask,inventoryTask,sitemapTask,lastInventory=0,nextArchiveArticle=0;
   let filingRetryTask,lastFilingRetry=0;
   let historyTask,sourceTimer,urgentTimer,urgentJob,needsTask,recentProfileTask,indexTask,lastIndex=0;
   let businessWireTask=null,lastBusinessWire=0;
@@ -204,6 +204,14 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
         })().catch(error=>console.error(JSON.stringify({event:'announcement_repair_deferred',error:error.message})))
           .finally(()=>{repairTask=null;});
       }
+      if(!sitemapTask&&persistentDirectory&&env.COLLECTOR_MODE==='external_collector'){
+        const scoped={...env,deadline:Date.now()+30_000};
+        sitemapTask=pollPrnSitemap(env,{hash:sha,enqueue,recordEvent,
+          fetchDocument:(url,options)=>limitedFetch(scoped,url,options)})
+          .then(result=>{if(result)console.log(JSON.stringify({event:'prn_sitemap_page',...result}));})
+          .catch(error=>console.error(JSON.stringify({event:'prn_sitemap_deferred',error:error.message})))
+          .finally(()=>{sitemapTask=null;});
+      }
       if(!inventoryTask&&Date.now()-lastInventory>=60_000){
         lastInventory=Date.now();
         inventoryTask=scanPublisherReceipts(env,{enqueue,recordEvent,hash:sha})
@@ -355,7 +363,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     draining=true;
     clearInterval(urgentTimer);clearInterval(sourceTimer);
     try{await finishHandoff({keepQuotes:normalHandoff&&!stopping&&!leaseError,
-      drain:async()=>{await Promise.allSettled([prnTask,repairTask,inventoryTask,urgentJob,needsTask,recentProfileTask,indexTask,historyTask,filingRetryTask]);if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(businessWireTask)await businessWireTask;if(publisherRecoveryTask)await publisherRecoveryTask;if(enrichmentTask)await enrichmentTask;if(exchangeTask)await exchangeTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
+      drain:async()=>{await Promise.allSettled([prnTask,repairTask,inventoryTask,sitemapTask,urgentJob,needsTask,recentProfileTask,indexTask,historyTask,filingRetryTask]);if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(businessWireTask)await businessWireTask;if(publisherRecoveryTask)await publisherRecoveryTask;if(enrichmentTask)await enrichmentTask;if(exchangeTask)await exchangeTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
       quiesce:async()=>{stopping=true;clearInterval(evaluationTimer);clearInterval(announcementTimer);clearInterval(operationsTimer);if(operationsTask)await operationsTask;env.onAnnouncementDetection=null;unsubscribe?.();env.onShadowDecision=null;await sessionHealth.flush();await evaluation?.close();},
       persist:async()=>{if(checkpoint){try{await heartbeat(normalHandoff?'handoff':'stopped');}finally{await save({checkpointOnly:true,handoff:true});}}},
       close:async()=>{try{await refresher?.close();}finally{checkpoint?.close();}}});}finally{

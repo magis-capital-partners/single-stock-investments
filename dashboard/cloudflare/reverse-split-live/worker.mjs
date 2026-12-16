@@ -1,3 +1,4 @@
+import {isSplitHeadline} from './publisher-leads.mjs';
 import {filedRelease} from './filed-release.mjs';
 import {canonicalCik,completedSplitEvidence,issuerHistoryQuery,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
 import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,screen} from './core.mjs';
@@ -10,7 +11,7 @@ import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-do
 import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryMissingExhibit,retryGoldExhibit} from './issuer-evidence.mjs';
 import {coverWaitingScores} from './score-refresh.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
-import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
+import {archiveRetryAt,recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
 import {historySearchURL,historySearchPage,recoverHistorySearch,queueHistorySearch,HISTORY_SEARCH_VERSION} from './history-search.mjs';
 import {archiveIndexedDocument} from './document-archive.mjs';
 import {NASDAQ_ECA_URL, NYSE_ACTION_URL, permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
@@ -76,13 +77,14 @@ export async function readSourceResponse({url,maximum,userAgent,timeoutMs}){
       response=await request(signal);
     }finally{clearTimeout(timer);}
   }else response=await request(signal);
+  const challenge=address.hostname==='www.prnewswire.com'&&response.headers.get('cf-mitigated')==='challenge';
   let bytes;
   try{
-    if(response.ok)bytes=await boundedBody(response,maximum);
+    if(response.ok&&!challenge)bytes=await boundedBody(response,maximum);
   }finally{
     if(!response.ok||!bytes)await response.body?.cancel().catch(()=>{});
   }
-  return {ok:response.ok,status:response.status,location:response.headers.get('location'),
+  return {ok:response.ok&&!challenge,status:challenge&&response.ok?403:response.status,challenge,location:response.headers.get('location'),
     contentType:response.headers.get('content-type')||'',retryAfter:response.headers.get('retry-after'),bytes};
 }
 
@@ -147,7 +149,8 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
   if(!response.ok){
     if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}
     if(sec&&[403,429].includes(response.status))await secDenial(env,url,response);
-    throw Object.assign(new Error(`Source returned HTTP ${response.status}`),{
+    const why=response.challenge?' (Cloudflare challenge)':'';
+    throw Object.assign(new Error(`Source returned HTTP ${response.status}${why}`),{
       status:response.status,retryAfter:response.retryAfter,
     });
   }
@@ -246,20 +249,23 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
         for(const row of results)known.add(row.accession);
       }
       for(const item of items){
+        const wireText=item.title+' '+item.excerpt;
+        const wireLead=source.kind==='news'&&(/reverse.{0,20}split|share consolidation|share combination/i.test(wireText)||
+          (source.id==='prnewswire'&&isSplitHeadline(wireText)));
         if(item.published_at&&item.published_at<cutoff){
           complete=true;
           if(source.kind==='sec'){
             if(!item.accession||known.has(item.accession))continue;
             item.discovery_path='sec_overlap_recovery';
           }else{
-            if(!/reverse.{0,20}split|share consolidation|share combination/i.test(item.title+' '+item.excerpt))continue;
+            if(!wireLead)continue;
             if(await env.DB.prepare('SELECT id FROM rs_jobs WHERE id=?').bind('news:'+await sha(item.url)).first())continue;
             item.discovery_path='wire_overlap_recovery';
           }
         }
         count++;
         if(source.kind==='sec')selected.push({...item,form:item.form||source.form});
-        else if(/reverse.{0,20}split|share consolidation|share combination/i.test(item.title+' '+item.excerpt)){
+        else if(wireLead){
           const received=stamp();
           if (item.published_at && Date.parse(item.published_at)<=Date.parse(received)) {
             await recordDiscovery(env,{source:'wire:'+source.id,url:item.url,title:item.title,
@@ -279,10 +285,17 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
       if(items.length<100||source.kind!=='sec')complete=true;
       if(complete)break;
     }
-    if(oldest&&(!complete||(source.kind==='news'&&saved.watermark&&oldest>cutoff)))await env.DB.prepare('INSERT OR IGNORE INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').bind(source.id+':'+cutoff,source.id,cutoff,oldest,stamp()).run();
+    // A 20-item burst can replace the entire RSS list without advancing the
+    // minute. Matching timestamps alone cannot establish continuity.
+    const boundary=source.id==='prnewswire'?observed.filter(r=>r.published_at===newest).map(r=>r.url):undefined;
+    if(boundary&&saved.watermark&&oldest===cutoff&&observed.length>=20){
+      const prior=JSON.parse(await state(env,'source_poll_evidence:'+source.id)||'{}');
+      if(prior.newest===cutoff&&prior.boundary?.length&&!observed.some(r=>prior.boundary.includes(r.url)))complete=false;
+    }
     if(source.kind==='news'&&saved.watermark&&oldest>cutoff)complete=false;
+    if(oldest&&!complete)await env.DB.prepare('INSERT OR IGNORE INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').bind(source.id+':'+cutoff,source.id,cutoff,oldest,stamp()).run();
     stage='archive';
-    const feedRaw=JSON.stringify({source_id:source.id,items:observed}),feedHash=await sha(feedRaw),feedKey='source-polls/'+source.id+'/'+feedHash+'.json';if(await state(env,'source_poll_digest:'+source.id)!==feedHash){await env.EVIDENCE.put(feedKey,new TextEncoder().encode(feedRaw),{httpMetadata:{contentType:'application/json'}});await state(env,'source_poll_digest:'+source.id,feedHash);}await state(env,'source_poll_evidence:'+source.id,JSON.stringify({observed_at:stamp(),object_key:feedKey,sha256:feedHash,oldest,newest,complete_to_watermark:complete}));
+    const feedRaw=JSON.stringify({source_id:source.id,items:observed}),feedHash=await sha(feedRaw),feedKey='source-polls/'+source.id+'/'+feedHash+'.json';if(await state(env,'source_poll_digest:'+source.id)!==feedHash){await env.EVIDENCE.put(feedKey,new TextEncoder().encode(feedRaw),{httpMetadata:{contentType:'application/json'}});await state(env,'source_poll_digest:'+source.id,feedHash);}await state(env,'source_poll_evidence:'+source.id,JSON.stringify({observed_at:stamp(),object_key:feedKey,sha256:feedHash,oldest,newest,boundary,complete_to_watermark:complete}));
     if(saved.failures){
       const key='source_incidents:'+source.id;
       const incidents=JSON.parse(await state(env,key)||'[]');
@@ -832,10 +845,12 @@ async function newsJob(env,p){
       }
     }
   }
+  let bodyRetryAt=0;
   try{if(!source)source=await archive(env,await limitedFetch(env,p.url,{maximum:5*1024*1024}));}
   catch(error){
     const publisher=SOURCES.find(s=>s.kind==='news'&&s.id===p.primary_publisher&&s.url===p.primary_feed_url),host=new URL(p.url).hostname,validHost=publisher&&(publisher.id==='businesswire'?['businesswire.com','www.businesswire.com'].includes(host):publisher.id==='prnewswire'?host==='www.prnewswire.com':['www.globenewswire.com','rss.globenewswire.com'].includes(host));
     if(!validHost||!p.title||(p.excerpt||'').length>64000)throw error;
+    if(publisher.id==='prnewswire'&&[403,429].includes(error.status))bodyRetryAt=archiveRetryAt(error,Date.now());
     source=await archive(env,{url:new URL(p.primary_feed_url),bytes:new TextEncoder().encode(p.title+'\n'+(p.excerpt||''))});representation='primary_publisher_rss_excerpt';
   }
   const capturedPublication=p.published_at||iso(/(?:datePublished[\"']?\s*[:=]\s*[\"']|(?:property|name)=[\"']article:published_time[\"'][^>]*content=[\"'])([^\"'<>]+)/i.exec(source.text)?.[1]);
@@ -858,7 +873,7 @@ async function newsJob(env,p){
     // requirement or cause another fallback job to enqueue itself.
     const at=stamp();
     await env.DB.prepare("INSERT OR IGNORE INTO rs_jobs(id,kind,payload,priority,created_at,updated_at,available_at) VALUES(?,'news',?,14,?,?,?)")
-      .bind('publisher-article:v2:'+await sha(p.url),JSON.stringify({...retry,discovery_path:'publisher_archive_catchup'}),at,at,Date.now()+120000).run();
+      .bind('publisher-article:v2:'+await sha(p.url),JSON.stringify({...retry,discovery_path:'publisher_archive_catchup'}),at,at,Math.max(Date.now()+120000,bodyRetryAt)).run();
   }
   const publicationClock = capturedPublication?'timestamp':'unknown';
   const receivedAt = p.first_seen_at||stamp();
@@ -968,7 +983,11 @@ export async function consume(batch,env){
       await env.DB.prepare("UPDATE rs_jobs SET state='complete',error=NULL,updated_at=? WHERE id=? AND token=?").bind(finished,id,token).run();
       if(score)await coverWaitingScores(env,row,score,now,finished).catch(e=>log('rescore_coalescing_deferred',{id,error:e.message}));
       message.ack();
-    }catch(e){const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Math.max(Date.now()+delay,e.code==='RECONCILIATION_INCOMPLETE'?e.retryAt||0:0),stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
+    }catch(e){
+      const deniedArticle=row.kind==='news'&&[403,429].includes(e.status)&&
+        JSON.parse(row.payload).url?.startsWith('https://www.prnewswire.com/news-releases/');
+      const retryAfter=deniedArticle?archiveRetryAt(e,Date.now()):e.code==='RECONCILIATION_INCOMPLETE'?e.retryAt||0:0;
+      const deferred=e.code==='RECONCILIATION_INCOMPLETE'||/source deadline|SEC access is in backoff|SEC request budget occupied|Source returned HTTP (403|429)|abort|timeout/i.test(e.message),attempts=Math.max(0,row.attempts-(deferred?1:0)),delay=Math.min(3600000,30000*2**Math.min(deferred?2:attempts,7));await env.DB.prepare('UPDATE rs_jobs SET state=?,attempts=?,error=?,available_at=?,updated_at=? WHERE id=? AND token=?').bind(attempts>=6?'failed':'pending',attempts,e.message,Math.max(Date.now()+delay,retryAfter),stamp(),id,token).run();log(deferred?'job_deferred':'job_failure',{id,kind:row.kind,error:e.message,attempt:attempts});message.ack();}
   }
 }
 export async function repairReviewedLargePdf(env){

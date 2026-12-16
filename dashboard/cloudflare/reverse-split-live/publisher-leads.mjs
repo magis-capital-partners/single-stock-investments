@@ -1,10 +1,12 @@
 // A validated publisher page can contain split releases outside the gap for
 // which it was fetched. A headline is evidence of discovery, never of terms.
+import {readPrnPage} from './prn-sitemap.mjs';
 import {publisherInventory} from './publisher-inventory.mjs';
 import {publisherArchiveURL,datedArchiveURL} from './publisher-recovery.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
 
 const split = /\breverse[\s-]+(?:(?:stock|share)[\s-]+)?split\b|\bshare[\s-]+(?:consolidation|combination)\b|\bconsolidation of.{0,30}shares\b/i;
+export const isSplitHeadline=title=>split.test(title)||/\bstock[\s-]+consolidation\b/i.test(title);
 const marker = 'publisher_headlines:v1:';
 
 // Preserve a second-source report even if its linked article is blocked.
@@ -52,9 +54,18 @@ export async function scanPublisherPage(env, source, page, {hash, enqueue, recor
   if (items.length !== page.count || items[0].published_at !== page.newest ||
       items.at(-1).published_at !== page.oldest || Date.parse(page.newest) > Date.parse(page.observed_at)+2000)
     throw new Error('Publisher page clock or count mismatch');
+  return recordInventoryLeads(env,source,items,page,{hash,enqueue,recordEvent,now});
+}
+
+export async function pollPrnSitemap(env,handlers,now) {
+  return readPrnPage(env,handlers,(items,page)=>
+    recordInventoryLeads(env,'prnewswire',items,page,{...handlers,now:page.observed_at}),now);
+}
+
+async function recordInventoryLeads(env,source,items,page,{hash,enqueue,recordEvent,now}) {
   let leads = 0;
   for (const item of items) {
-    if (!split.test(item.title)) continue;
+    if (!isSplitHeadline(item.title)&&!/\bstock splits?\b/i.test(item.keywords||'')) continue;
     const digest = await hash(item.url), id = 'news:' + digest;
     const known = await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(id).first();
     const inventory = {url:page.url, sha256:page.sha256, observed_at:page.observed_at};
