@@ -4,7 +4,8 @@ import {historySearchURL,historySearchPage,queueHistorySearch,recoverHistorySear
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
-import {dispatch,enqueue,sha} from './reverse-split-live/worker.mjs';
+import {retryTimedOutFiling} from './reverse-split-live/watch.mjs';
+import {dispatch,enqueue,consume,sha} from './reverse-split-live/worker.mjs';
 function setup(t){const db=new DatabaseSync(':memory:');for(const n of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+n,import.meta.url),'utf8'));t.after(()=>db.close());return db;}
 test('SEC prior-split searches use a ten-digit company ID and include foreign share-split terminology',()=>{
  const url=new URL(historySearchURL('2022416',{start:'2016-11-09',end:'2026-11-09'}));assert.equal(url.searchParams.get('ciks'),'0002022416');assert.match(url.searchParams.get('q'),/"reverse share split"/);assert.equal(url.searchParams.get('size'),'100');
@@ -39,4 +40,87 @@ test('history inventory deduplicates exhibits, paginates and refuses incomplete 
  const hit={_source:{ciks:['0002022416'],adsh:'0001178913-26-002988',file_date:'2026-05-29'}},page=historySearchPage({hits:{total:{value:101,relation:'eq'},hits:Array.from({length:100},()=>hit)}},'2022416',{offset:0,end:'2026-11-09'});assert.equal(page.filings.length,1);assert.equal(page.next,100);assert.equal(page.complete,false);
  assert.equal(historySearchPage({hits:{total:{value:101,relation:'eq'},hits:[hit]}},'2022416',{offset:100,end:'2026-11-09'}).complete,true);
  assert.throws(()=>historySearchPage({hits:{total:{value:1,relation:'eq'},hits:[]}},'2022416',{end:'2026-11-09'}),/Incomplete/);assert.throws(()=>historySearchPage({hits:{total:{value:1,relation:'eq'},hits:[hit]}},'999',{end:'2026-11-09'}),/issuer/);
+});
+
+test('the isolated filing queue gives timed-out reports a bounded retry and honors denials',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-16T18:00:00Z')});
+  const db=setup(t),sent=[],objects=new Map(),requests=[];
+  const env={DB:localAdapter(db),COLLECTOR_MODE:'external_collector',SEC_USER_AGENT:'offline test',
+    JOBS:{send:async body=>sent.push(body)},EVIDENCE:{put:async (k,v)=>objects.set(k,v)},MAX_DISPATCH:1};
+  const accession='0000000042-26-000010',root='https://www.sec.gov/Archives/edgar/data/42/000000004226000010/';
+  const item={accession,cik:'42',published_at:'2026-09-05T04:00:00Z',form:'6-K',url:root+accession+'.txt'};
+  const index=length=>Array.from({length},(_,i)=>'<tr><td>'+i+'</td><td>Report</td><td><a href="'+root+i+'.htm">doc</a></td><td>'+(i?'EX-99.'+i:'6-K')+'</td></tr>').join('');
+  let cost=3000,denied=false,count=25;
+  t.mock.method(globalThis,'fetch',async input=>{
+    const url=String(input);
+    t.mock.timers.tick(cost);
+    requests.push(url);
+    if(denied)return new Response(null,{status:403});
+    if(url===item.url)return new Response(null,{headers:{'content-length':String(36*1024*1024)}});
+    if(url.endsWith('-index.html'))return new Response(index(count));
+    return new Response('Exhibit '+url.split('/').at(-1));
+  });
+  async function run(id,error,isolated=false,kind='history_filing'){
+    requests.length=0;
+    await enqueue(env,kind,item,12,id);
+    db.prepare('UPDATE rs_jobs SET error=? WHERE id=?').run(error,id);
+    if(isolated)await retryTimedOutFiling(env);
+    else{
+      await dispatch(env,{minimumPriority:11,historyOnly:true});
+      const body=sent.shift();
+      assert.equal(body.id,id);
+      await consume({messages:[{body,ack(){}}]}, {...env,deadline:Date.now()+55_000});
+    }
+    const result=db.prepare('SELECT state,error FROM rs_jobs WHERE id=?').get(id);
+    db.prepare('UPDATE rs_jobs SET available_at=? WHERE id=?').run(Date.now()+600_000,id);
+    return result;
+  }
+  const first=await run('first',null);
+  assert.match(first.error,/source deadline/);
+  assert.ok(requests.length<27);
+  assert.match((await run('shared',first.error,false)).error,/source deadline/);
+  assert.match((await run('unrelated','Source returned HTTP 403')).error,/source deadline/);
+  assert.equal(objects.size,0);
+  assert.equal((await run('retry',first.error,true)).state,'complete');
+  assert.equal(requests.length,27);
+  assert.ok(objects.size>=25);
+  assert.equal((await run('pdf','Announcement PDF text timeout',true)).state,'complete');
+  count=47;
+  cost=2000;
+  assert.equal((await run('current',first.error,true,'filing')).state,'complete');
+  assert.equal(requests.length,49);
+  cost=6000;
+  assert.match((await run('exhausted',first.error,true)).error,/source deadline/);
+  assert.equal(requests.length,20);
+  denied=true;
+  assert.match((await run('denied',first.error,true)).error,/403/);
+  assert.equal(requests.length,1);
+  assert.ok(Number(db.prepare("SELECT value FROM rs_state WHERE key='sec_cooldown'").get().value)>Date.now());
+});
+
+test('a large filing retry does not occupy the announcement or first-pass history queue',async t=>{
+  const db=setup(t),sent=[],env={DB:localAdapter(db),JOBS:{send:async body=>sent.push(body)},MAX_DISPATCH:1};
+  const deadline='Collector source deadline reached; work will retry';
+  async function add(id,kind,priority,error=null){
+    await enqueue(env,kind,{id,published_at:new Date().toISOString()},priority,id);
+    db.prepare('UPDATE rs_jobs SET error=? WHERE id=?').run(error,id);
+  }
+  await add('large','filing',16,deadline);
+  await add('pdf','history_filing',15,'Announcement PDF text timeout');
+  await add('fresh','filing',14);
+  await add('prior','history_filing',11);
+  await add('denied','filing',12,'Source returned HTTP 403');
+  await add('news','news',11,deadline);
+  await add('low','filing',5,'The operation was aborted due to timeout');
+  const claim=async options=>{await dispatch(env,options);return sent.shift()?.id;};
+  env.ISOLATED_FILING_RETRIES=true;
+  assert.equal(await claim({announcementOnly:true,minimumPriority:14}),'fresh');
+  assert.equal(await claim({historyOnly:true,minimumPriority:11,filingRetries:false}),'prior');
+  assert.equal(await claim({minimumPriority:10,filingRetries:false}),'denied');
+  assert.equal(await claim({maximumPriority:9,filingRetries:false}),undefined);
+  assert.equal(await claim({filingRetries:true}),'large');
+  assert.equal(await claim({filingRetries:true}),'pdf');
+  assert.equal(await claim({filingRetries:true}),'low');
+  assert.equal(await claim({filingRetries:true}),undefined);
+  assert.equal(await claim({}),'news');
 });
