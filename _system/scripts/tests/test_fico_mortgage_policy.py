@@ -1,6 +1,5 @@
 """A current price matrix is independent of lender comments and SEC filing times."""
 from datetime import date
-import json
 from pathlib import Path
 import sys
 import pytest
@@ -28,7 +27,15 @@ def get(url):
 
 
 def payload(proof):
-    facts=json.loads(watch.FACTS_PATH.read_text(encoding="utf-8"))
+    def row(key):
+        return {"id": key, "label": key, "display": "prior", "as_of": "2026-09-28", "source": "prior"}
+
+    facts = {
+        "policy": [row(key) for key in ("single_llpa_grid", "manual_underwrite", "fha_10t")],
+        "lenders": [row("lender")],
+        "gates": [{"kpi_id": "mortgage_exclusivity", "label": "Exclusive", "expected": {"op": "eq", "value": 0},
+                   "actual_from": "policy.single_llpa_grid", "recheck_with_policy": True}],
+    }
     p=watch.build_payload(facts,None,None,today=DAY,policy=proof)
     ledger=watch.ledger_from_payload(p,DAY)
     return next(g for g in ledger["kpis"] if g["kpi_id"]=="mortgage_exclusivity"),p["groups"]
