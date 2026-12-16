@@ -1,7 +1,7 @@
 # UEC — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 207 total (0 approved, 0 pending, 207 context)
+**Date:** 2026-12-16
+**Sources:** 210 total (0 approved, 0 pending, 210 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -212,5 +212,8 @@
 | activist_long | acc0001437749 26 020021 | `UEC/third-party-analyses/activist_reports/long/8-K_20260609_acc0001437749_26_020021.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 024336 | `UEC/third-party-analyses/activist_reports/long/8-K_20260723_acc0001437749_26_024336.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 031416 | `UEC/third-party-analyses/activist_reports/long/8-K_20260929_acc0001437749_26_031416.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 035062 | `UEC/third-party-analyses/activist_reports/long/8-K_20261105_acc0001437749_26_035062.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 039097 | `UEC/third-party-analyses/activist_reports/long/8-K_20261208_acc0001437749_26_039097.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 039288 | `UEC/third-party-analyses/activist_reports/long/8-K_20261210_acc0001437749_26_039288.htm` | context | activist/long — local |
 
-Cross-check required: `UEC/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `UEC/research/cross_check_third_party_2026-12-16.md`

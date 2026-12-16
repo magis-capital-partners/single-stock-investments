@@ -1,7 +1,7 @@
 # MLM — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 116 total (0 approved, 0 pending, 116 context)
+**Date:** 2026-12-16
+**Sources:** 117 total (0 approved, 0 pending, 117 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -121,5 +121,6 @@
 | activist_long | acc0000950157 26 000922 | `MLM/third-party-analyses/activist_reports/long/8-K_20260818_acc0000950157_26_000922.htm` | context | activist/long — local |
 | activist_long | acc0000950157 26 000946 | `MLM/third-party-analyses/activist_reports/long/8-K_20260824_acc0000950157_26_000946.htm` | context | activist/long — local |
 | activist_long | acc0000950157 26 001024 | `MLM/third-party-analyses/activist_reports/long/8-K_20260916_acc0000950157_26_001024.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 446178 | `MLM/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_446178.htm` | context | activist/long — local |
 
-Cross-check required: `MLM/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MLM/research/cross_check_third_party_2026-12-16.md`

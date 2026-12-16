@@ -1,7 +1,7 @@
 # VELO — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 110 total (0 approved, 0 pending, 110 context)
+**Date:** 2026-12-16
+**Sources:** 111 total (0 approved, 0 pending, 111 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -115,5 +115,6 @@
 | activist_long | acc0001193125 26 412304 | `VELO/third-party-analyses/activist_reports/long/8-K_20261002_acc0001193125_26_412304.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 046400 | `VELO/third-party-analyses/activist_reports/long/8-K_20261009_acc0001493152_26_046400.htm` | context | activist/long — local |
 | activist_long | acc0001825079 26 000012 | `VELO/third-party-analyses/activist_reports/long/8-K_20261015_acc0001825079_26_000012.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 455425 | `VELO/third-party-analyses/activist_reports/long/8-K_20261110_acc0001193125_26_455425.htm` | context | activist/long — local |
 
-Cross-check required: `VELO/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `VELO/research/cross_check_third_party_2026-12-16.md`

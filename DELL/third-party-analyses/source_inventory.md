@@ -1,7 +1,7 @@
 # DELL — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 55 total (0 approved, 0 pending, 55 context)
+**Date:** 2026-12-16
+**Sources:** 56 total (0 approved, 0 pending, 56 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -60,5 +60,6 @@
 | activist_long | acc0001193125 26 387958 | `DELL/third-party-analyses/activist_reports/long/8-K_20260910_acc0001193125_26_387958.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 391976 | `DELL/third-party-analyses/activist_reports/long/8-K_20260915_acc0001193125_26_391976.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 427920 | `DELL/third-party-analyses/activist_reports/long/8-K_20261021_acc0001193125_26_427920.htm` | context | activist/long — local |
+| activist_long | acc0001571996 26 000050 | `DELL/third-party-analyses/activist_reports/long/8-K_20261124_acc0001571996_26_000050.htm` | context | activist/long — local |
 
-Cross-check required: `DELL/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `DELL/research/cross_check_third_party_2026-12-16.md`

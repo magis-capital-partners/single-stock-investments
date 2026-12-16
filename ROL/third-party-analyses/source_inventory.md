@@ -1,7 +1,7 @@
 # ROL — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 156 total (0 approved, 0 pending, 156 context)
+**Date:** 2026-12-16
+**Sources:** 157 total (0 approved, 0 pending, 157 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -161,5 +161,6 @@
 | activist_long | acc0000084839 26 000032 | `ROL/third-party-analyses/activist_reports/long/8-K_20260527_acc0000084839_26_000032.htm` | context | activist/long — local |
 | activist_long | acc0000084839 26 000038 | `ROL/third-party-analyses/activist_reports/long/8-K_20260722_acc0000084839_26_000038.htm` | context | activist/long — local |
 | activist_long | acc0000084839 26 000042 | `ROL/third-party-analyses/activist_reports/long/8-K_20261021_acc0000084839_26_000042.htm` | context | activist/long — local |
+| activist_long | acc0000950142 26 003142 | `ROL/third-party-analyses/activist_reports/long/8-K_20261123_acc0000950142_26_003142.htm` | context | activist/long — local |
 
-Cross-check required: `ROL/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `ROL/research/cross_check_third_party_2026-12-16.md`

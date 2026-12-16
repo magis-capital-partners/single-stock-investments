@@ -1,7 +1,7 @@
 # RPRX — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 90 total (0 approved, 0 pending, 90 context)
+**Date:** 2026-12-16
+**Sources:** 92 total (0 approved, 0 pending, 92 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -95,5 +95,7 @@
 | activist_long | acc0001193125 26 245163 | `RPRX/third-party-analyses/activist_reports/long/8-K_20260528_acc0001193125_26_245163.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 257432 | `RPRX/third-party-analyses/activist_reports/long/8-K_20260604_acc0001193125_26_257432.htm` | context | activist/long — local |
 | activist_long | acc0001802768 26 000014 | `RPRX/third-party-analyses/activist_reports/long/8-K_20260805_acc0001802768_26_000014.htm` | context | activist/long — local |
+| activist_long | acc0001802768 26 000026 | `RPRX/third-party-analyses/activist_reports/long/8-K_20261104_acc0001802768_26_000026.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 485934 | `RPRX/third-party-analyses/activist_reports/long/8-K_20261203_acc0001193125_26_485934.htm` | context | activist/long — local |
 
-Cross-check required: `RPRX/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `RPRX/research/cross_check_third_party_2026-12-16.md`

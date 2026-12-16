@@ -1,15 +1,13 @@
 # IESC — Activist reconciliation (Milly mechanical)
 
 **Date:** 2026-12-16
-**Reports processed:** 11
+**Reports processed:** 9
 **Human review:** 9
 
 ## Summary
 
 | Firm | Side | Date | Class | Triage | Verdict | Path |
 |------|------|------|-------|--------|---------|------|
-| Tontine Capital Partners, L.P | long | 2026-10-06 | activist_13d | auto_context | context | `IESC/third-party-analyses/activist_reports/long/SC-13D/A_20261006_acc0001104659_26_114099.xml` |
-| Tontine Capital Partners, L.P | long | 2026-01-09 | activist_13d | auto_context | context | `IESC/third-party-analyses/activist_reports/long/SC-13D/A_20260109_acc0001104659_26_002521.xml` |
 | Unresolved SEC filer | long | 2024-06-13 | activist_13d | human_review | needs_human | `IESC/third-party-analyses/activist_reports/long/SC-13D/A_20240613_acc0001104659_24_071332.htm` |
 | Unresolved SEC filer | long | 2024-02-16 | activist_13d | human_review | needs_human | `IESC/third-party-analyses/activist_reports/long/SC-13D/A_20240216_acc0001104659_24_024987.htm` |
 | Unresolved SEC filer | long | 2023-09-08 | activist_13d | human_review | needs_human | `IESC/third-party-analyses/activist_reports/long/SC-13D/A_20230908_acc0001104659_23_099327.htm` |

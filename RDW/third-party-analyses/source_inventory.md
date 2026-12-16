@@ -1,7 +1,7 @@
 # RDW — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 132 total (0 approved, 0 pending, 132 context)
+**Date:** 2026-12-16
+**Sources:** 133 total (0 approved, 0 pending, 133 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -137,5 +137,6 @@
 | activist_long | acc0001819810 26 000084 | `RDW/third-party-analyses/activist_reports/long/8-K_20260701_acc0001819810_26_000084.htm` | context | activist/long — local |
 | activist_long | acc0001819810 26 000104 | `RDW/third-party-analyses/activist_reports/long/8-K_20260714_acc0001819810_26_000104.htm` | context | activist/long — local |
 | activist_long | acc0001819810 26 000121 | `RDW/third-party-analyses/activist_reports/long/8-K_20260805_acc0001819810_26_000121.htm` | context | activist/long — local |
+| activist_long | acc0001819810 26 000139 | `RDW/third-party-analyses/activist_reports/long/8-K_20261104_acc0001819810_26_000139.htm` | context | activist/long — local |
 
-Cross-check required: `RDW/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `RDW/research/cross_check_third_party_2026-12-16.md`

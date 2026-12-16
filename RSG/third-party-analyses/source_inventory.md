@@ -1,7 +1,7 @@
 # RSG — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 63 total (0 approved, 0 pending, 63 context)
+**Date:** 2026-12-16
+**Sources:** 64 total (0 approved, 0 pending, 64 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -68,5 +68,6 @@
 | activist_long | acc0001193125 26 279862 | `RSG/third-party-analyses/activist_reports/long/8-K_20260624_acc0001193125_26_279862.htm` | context | activist/long — local |
 | activist_long | acc0001060391 26 000266 | `RSG/third-party-analyses/activist_reports/long/8-K_20260730_acc0001060391_26_000266.htm` | context | activist/long — local |
 | activist_long | acc0001060391 26 000273 | `RSG/third-party-analyses/activist_reports/long/8-K_20260806_acc0001060391_26_000273.htm` | context | activist/long — local |
+| activist_long | acc0001060391 26 000326 | `RSG/third-party-analyses/activist_reports/long/8-K_20261029_acc0001060391_26_000326.htm` | context | activist/long — local |
 
-Cross-check required: `RSG/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `RSG/research/cross_check_third_party_2026-12-16.md`

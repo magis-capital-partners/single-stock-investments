@@ -1,7 +1,7 @@
 # LGND — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 148 total (0 approved, 0 pending, 148 context)
+**Date:** 2026-12-16
+**Sources:** 149 total (0 approved, 0 pending, 149 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -153,5 +153,6 @@
 | activist_long | acc0000886163 26 000041 | `LGND/third-party-analyses/activist_reports/long/8-K_20260806_acc0000886163_26_000041.htm` | context | activist/long — local |
 | activist_long | acc0000886163 26 000050 | `LGND/third-party-analyses/activist_reports/long/8-K_20260922_acc0000886163_26_000050.htm` | context | activist/long — local |
 | activist_long | acc0000886163 26 000054 | `LGND/third-party-analyses/activist_reports/long/8-K_20260924_acc0000886163_26_000054.htm` | context | activist/long — local |
+| activist_long | acc0000886163 26 000058 | `LGND/third-party-analyses/activist_reports/long/8-K_20261029_acc0000886163_26_000058.htm` | context | activist/long — local |
 
-Cross-check required: `LGND/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `LGND/research/cross_check_third_party_2026-12-16.md`

@@ -1,7 +1,7 @@
 # ICE — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 106 total (106 approved, 0 pending, 0 context)
+**Date:** 2026-12-16
+**Sources:** 107 total (107 approved, 0 pending, 0 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -111,5 +111,6 @@
 | activist_long | acc0001193125 26 359229 | `ICE/third-party-analyses/activist_reports/long/8-K_20260820_acc0001193125_26_359229.htm` | approved | activist/long — local |
 | activist_long | acc0001193125 26 359930 | `ICE/third-party-analyses/activist_reports/long/8-K_20260821_acc0001193125_26_359930.htm` | approved | activist/long — local |
 | activist_long | acc0001104659 26 103230 | `ICE/third-party-analyses/activist_reports/long/8-K_20260828_acc0001104659_26_103230.htm` | approved | activist/long — local |
+| activist_long | acc0001104659 26 119880 | `ICE/third-party-analyses/activist_reports/long/8-K_20261029_acc0001104659_26_119880.htm` | approved | activist/long — local |
 
-Cross-check required: `ICE/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `ICE/research/cross_check_third_party_2026-12-16.md`

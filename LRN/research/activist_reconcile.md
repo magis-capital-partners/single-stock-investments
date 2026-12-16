@@ -1,7 +1,7 @@
 # LRN — Activist reconciliation (Milly mechanical)
 
 **Date:** 2026-12-16
-**Reports processed:** 2
+**Reports processed:** 1
 **Human review:** 1
 
 ## Summary
@@ -9,7 +9,6 @@
 | Firm | Side | Date | Class | Triage | Verdict | Path |
 |------|------|------|-------|--------|---------|------|
 | TCV MEMBER FUND, L.P. | long | 2018-05-14 | activist_13d | human_review | needs_human | `LRN/third-party-analyses/activist_reports/long/SC-13D/A_20180514_acc0001193125_18_161264.htm` |
-| Fivespan Partners | long | 2026-11-10 | activist_13d | auto_context | context | `LRN/third-party-analyses/activist_reports/long/SC-13D_20261110_acc0001213900_26_118179.xml` |
 
 ## Notes (human review)
 

@@ -1,7 +1,7 @@
 # JOBY — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 53 total (0 approved, 0 pending, 53 context)
+**Date:** 2026-12-16
+**Sources:** 55 total (0 approved, 0 pending, 55 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -58,5 +58,7 @@
 | activist_long | acc0001628280 26 055505 | `JOBY/third-party-analyses/activist_reports/long/8-K_20260811_acc0001628280_26_055505.htm` | context | activist/long — local |
 | activist_long | acc0001819848 26 000453 | `JOBY/third-party-analyses/activist_reports/long/8-K_20260909_acc0001819848_26_000453.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 061440 | `JOBY/third-party-analyses/activist_reports/long/8-K_20260911_acc0001628280_26_061440.htm` | context | activist/long — local |
+| activist_long | acc0001819848 26 000531 | `JOBY/third-party-analyses/activist_reports/long/8-K_20261104_acc0001819848_26_000531.htm` | context | activist/long — local |
+| activist_long | acc0001819848 26 000549 | `JOBY/third-party-analyses/activist_reports/long/8-K_20261211_acc0001819848_26_000549.htm` | context | activist/long — local |
 
-Cross-check required: `JOBY/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `JOBY/research/cross_check_third_party_2026-12-16.md`

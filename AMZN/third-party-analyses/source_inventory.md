@@ -1,7 +1,7 @@
 # AMZN — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 77 total (0 approved, 0 pending, 77 context)
+**Date:** 2026-12-16
+**Sources:** 79 total (0 approved, 0 pending, 79 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -82,5 +82,7 @@
 | activist_long | acc0001018724 26 000024 | `AMZN/third-party-analyses/activist_reports/long/8-K_20260730_acc0001018724_26_000024.htm` | context | activist/long — local |
 | activist_long | acc0001018724 26 000036 | `AMZN/third-party-analyses/activist_reports/long/8-K_20260909_acc0001018724_26_000036.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 107526 | `AMZN/third-party-analyses/activist_reports/long/8-K_20260914_acc0001104659_26_107526.htm` | context | activist/long — local |
+| activist_long | acc0001018724 26 000038 | `AMZN/third-party-analyses/activist_reports/long/8-K_20261029_acc0001018724_26_000038.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 134848 | `AMZN/third-party-analyses/activist_reports/long/8-K_20261204_acc0001104659_26_134848.htm` | context | activist/long — local |
 
-Cross-check required: `AMZN/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `AMZN/research/cross_check_third_party_2026-12-16.md`

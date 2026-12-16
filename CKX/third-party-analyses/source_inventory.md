@@ -1,12 +1,14 @@
 # CKX — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 3 total (0 approved, 0 pending, 3 context)
+**Date:** 2026-12-16
+**Sources:** 5 total (0 approved, 0 pending, 5 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
 | activist_long | William Gray Stream — SC 13D/A | `CKX/third-party-analyses/activist_reports/long/SC-13D/A_20220624_acc0001437749_22_015858.htm` | context | activist/long — sec_edgar |
 | activist_long | William Gray Stream — SC 13D/A | `CKX/third-party-analyses/activist_reports/long/SC-13D/A_20220913_acc0001437749_22_022309.htm` | context | activist/long — sec_edgar |
 | activist_long | William Gray Stream — SC 13D | `CKX/third-party-analyses/activist_reports/long/SC-13D_20201203_acc0001437749_20_024764.htm` | context | activist/long — sec_edgar |
+| activist_long | Jacobs Private Equity II, LLC — SC 13D | `CKX/third-party-analyses/activist_reports/long/SC-13D_20261116_acc0000950142_26_003080.xml` | context | activist/long — sec_edgar |
+| activist_long | Stream William Gray — SC 13D/A | `CKX/third-party-analyses/activist_reports/long/SC-13D/A_20261113_acc0001437749_26_036989.xml` | context | activist/long — sec_edgar |
 
-Cross-check required: `CKX/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `CKX/research/cross_check_third_party_2026-12-16.md`

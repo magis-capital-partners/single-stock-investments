@@ -1,7 +1,7 @@
 # PSX — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 189 total (0 approved, 0 pending, 189 context)
+**Date:** 2026-12-16
+**Sources:** 190 total (0 approved, 0 pending, 190 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -194,5 +194,6 @@
 | activist_long | acc0001534701 26 000030 | `PSX/third-party-analyses/activist_reports/long/8-K_20260805_acc0001534701_26_000030.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 361266 | `PSX/third-party-analyses/activist_reports/long/8-K_20260821_acc0001193125_26_361266.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 413219 | `PSX/third-party-analyses/activist_reports/long/8-K_20261005_acc0001193125_26_413219.htm` | context | activist/long — local |
+| activist_long | acc0001534701 26 000035 | `PSX/third-party-analyses/activist_reports/long/8-K_20261028_acc0001534701_26_000035.htm` | context | activist/long — local |
 
-Cross-check required: `PSX/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `PSX/research/cross_check_third_party_2026-12-16.md`

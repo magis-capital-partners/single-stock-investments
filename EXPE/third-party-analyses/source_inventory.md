@@ -1,7 +1,7 @@
 # EXPE — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 122 total (0 approved, 0 pending, 122 context)
+**Date:** 2026-12-16
+**Sources:** 123 total (0 approved, 0 pending, 123 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -127,5 +127,6 @@
 | activist_long | acc0001324424 26 000031 | `EXPE/third-party-analyses/activist_reports/long/8-K_20260507_acc0001324424_26_000031.htm` | context | activist/long — local |
 | activist_long | acc0001324424 26 000042 | `EXPE/third-party-analyses/activist_reports/long/8-K_20260623_acc0001324424_26_000042.htm` | context | activist/long — local |
 | activist_long | acc0001324424 26 000051 | `EXPE/third-party-analyses/activist_reports/long/8-K_20260805_acc0001324424_26_000051.htm` | context | activist/long — local |
+| activist_long | acc0001324424 26 000059 | `EXPE/third-party-analyses/activist_reports/long/8-K_20261104_acc0001324424_26_000059.htm` | context | activist/long — local |
 
-Cross-check required: `EXPE/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `EXPE/research/cross_check_third_party_2026-12-16.md`

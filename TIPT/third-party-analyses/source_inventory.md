@@ -1,7 +1,7 @@
 # TIPT — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 102 total (0 approved, 0 pending, 102 context)
+**Date:** 2026-12-16
+**Sources:** 103 total (0 approved, 0 pending, 103 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -107,5 +107,6 @@
 | activist_long | acc0001393726 26 000031 | `TIPT/third-party-analyses/activist_reports/long/8-K_20260522_acc0001393726_26_000031.htm` | context | activist/long — local |
 | activist_long | acc0001393726 26 000034 | `TIPT/third-party-analyses/activist_reports/long/8-K_20260529_acc0001393726_26_000034.htm` | context | activist/long — local |
 | activist_long | acc0001393726 26 000047 | `TIPT/third-party-analyses/activist_reports/long/8-K_20260729_acc0001393726_26_000047.htm` | context | activist/long — local |
+| activist_long | acc0001393726 26 000055 | `TIPT/third-party-analyses/activist_reports/long/8-K_20261028_acc0001393726_26_000055.htm` | context | activist/long — local |
 
-Cross-check required: `TIPT/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `TIPT/research/cross_check_third_party_2026-12-16.md`

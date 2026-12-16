@@ -1,11 +1,12 @@
 # STT — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 31 total (0 approved, 0 pending, 31 context)
+**Date:** 2026-12-16
+**Sources:** 32 total (0 approved, 0 pending, 32 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
 | activist_long | STATE STREET CORPORATION — SC 13G | `STT/third-party-analyses/activist_reports/long/SC-13G_20260807_acc0000093751_26_000524.xml` | context | activist/long — sec_edgar |
+| activist_long | STATE STREET CORPORATION — SC 13G | `STT/third-party-analyses/activist_reports/long/SC-13G_20261110_acc0000093751_26_000703.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 24 265166 | `STT/third-party-analyses/activist_reports/long/8-K_20241125_acc0001193125_24_265166.htm` | context | activist/long — local |
 | activist_long | acc0000093751 24 000987 | `STT/third-party-analyses/activist_reports/long/8-K_20241220_acc0000093751_24_000987.htm` | context | activist/long — local |
 | activist_long | acc0000093751 25 000004 | `STT/third-party-analyses/activist_reports/long/8-K_20250117_acc0000093751_25_000004.htm` | context | activist/long — local |
@@ -37,4 +38,4 @@
 | activist_long | acc0000093751 26 000592 | `STT/third-party-analyses/activist_reports/long/8-K_20261014_acc0000093751_26_000592.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 426687 | `STT/third-party-analyses/activist_reports/long/8-K_20261020_acc0001193125_26_426687.htm` | context | activist/long — local |
 
-Cross-check required: `STT/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `STT/research/cross_check_third_party_2026-12-16.md`

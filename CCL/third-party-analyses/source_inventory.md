@@ -1,7 +1,7 @@
 # CCL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 153 total (0 approved, 0 pending, 153 context)
+**Date:** 2026-12-16
+**Sources:** 155 total (0 approved, 0 pending, 155 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -158,5 +158,7 @@
 | activist_long | acc0000815097 26 000086 | `CCL/third-party-analyses/activist_reports/long/8-K_20260623_acc0000815097_26_000086.htm` | context | activist/long — local |
 | activist_long | acc0000950142 26 002267 | `CCL/third-party-analyses/activist_reports/long/8-K_20260805_acc0000950142_26_002267.htm` | context | activist/long — local |
 | activist_long | acc0000815097 26 000104 | `CCL/third-party-analyses/activist_reports/long/8-K_20260929_acc0000815097_26_000104.htm` | context | activist/long — local |
+| activist_long | acc0000950142 26 002936 | `CCL/third-party-analyses/activist_reports/long/8-K_20261104_acc0000950142_26_002936.htm` | context | activist/long — local |
+| activist_long | acc0000815097 26 000117 | `CCL/third-party-analyses/activist_reports/long/8-K_20261127_acc0000815097_26_000117.htm` | context | activist/long — local |
 
-Cross-check required: `CCL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `CCL/research/cross_check_third_party_2026-12-16.md`

@@ -1,7 +1,7 @@
 # MAR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 110 total (0 approved, 0 pending, 110 context)
+**Date:** 2026-12-16
+**Sources:** 111 total (0 approved, 0 pending, 111 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -115,5 +115,6 @@
 | activist_long | acc0001048286 26 000033 | `MAR/third-party-analyses/activist_reports/long/8-K_20260803_acc0001048286_26_000033.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 349395 | `MAR/third-party-analyses/activist_reports/long/8-K_20260813_acc0001193125_26_349395.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 401051 | `MAR/third-party-analyses/activist_reports/long/8-K_20260924_acc0001193125_26_401051.htm` | context | activist/long — local |
+| activist_long | acc0001048286 26 000040 | `MAR/third-party-analyses/activist_reports/long/8-K_20261102_acc0001048286_26_000040.htm` | context | activist/long — local |
 
-Cross-check required: `MAR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MAR/research/cross_check_third_party_2026-12-16.md`

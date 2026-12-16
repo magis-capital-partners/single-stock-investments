@@ -1,7 +1,7 @@
 # RIG — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 253 total (0 approved, 0 pending, 253 context)
+**Date:** 2026-12-16
+**Sources:** 259 total (0 approved, 0 pending, 259 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -21,6 +21,8 @@
 | activist_long | Perestroika (Cyprus) Ltd. — SC 13D/A | `RIG/third-party-analyses/activist_reports/long/SC-13D/A_20180703_acc0001104659_18_043836.htm` | context | activist/long — sec_edgar |
 | activist_long | Perestroika (Cyprus) Ltd. — SC 13D/A | `RIG/third-party-analyses/activist_reports/long/SC-13D/A_20180618_acc0001104659_18_040517.htm` | context | activist/long — sec_edgar |
 | activist_long | Frederik (+1) — SC 13D | `RIG/third-party-analyses/activist_reports/long/SC-13D_20180205_acc0001104659_18_006546.htm` | context | activist/long — sec_edgar |
+| activist_long | Perestroika (Cyprus) Ltd — SC 13D/A | `RIG/third-party-analyses/activist_reports/long/SC-13D/A_20261214_acc0001729638_26_000010.xml` | context | activist/long — sec_edgar |
+| activist_long | Greenwich Holdings Limited — SC 13D | `RIG/third-party-analyses/activist_reports/long/SC-13D_20261207_acc0000919574_26_008379.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001558370 18 000150 | `RIG/third-party-analyses/activist_reports/long/8-K_20180118_acc0001558370_18_000150.htm` | context | activist/long — local |
 | activist_long | acc0001558370 18 000166 | `RIG/third-party-analyses/activist_reports/long/8-K_20180119_acc0001558370_18_000166.htm` | context | activist/long — local |
 | activist_long | acc0001558370 18 000205 | `RIG/third-party-analyses/activist_reports/long/8-K_20180123_acc0001558370_18_000205.htm` | context | activist/long — local |
@@ -258,5 +260,9 @@
 | activist_long | acc0001451505 26 000075 | `RIG/third-party-analyses/activist_reports/long/8-K_20261015_acc0001451505_26_000075.htm` | context | activist/long — local |
 | activist_long | acc0001451505 26 000077 | `RIG/third-party-analyses/activist_reports/long/8-K_20261019_acc0001451505_26_000077.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 118513 | `RIG/third-party-analyses/activist_reports/long/8-K_20261023_acc0001104659_26_118513.htm` | context | activist/long — local |
+| activist_long | acc0001451505 26 000083 | `RIG/third-party-analyses/activist_reports/long/8-K_20261102_acc0001451505_26_000083.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 129165 | `RIG/third-party-analyses/activist_reports/long/8-K_20261117_acc0001104659_26_129165.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 131672 | `RIG/third-party-analyses/activist_reports/long/8-K_20261124_acc0001104659_26_131672.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 133435 | `RIG/third-party-analyses/activist_reports/long/8-K_20261201_acc0001104659_26_133435.htm` | context | activist/long — local |
 
-Cross-check required: `RIG/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `RIG/research/cross_check_third_party_2026-12-16.md`

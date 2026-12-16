@@ -1,7 +1,7 @@
 # CART — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 40 total (0 approved, 0 pending, 40 context)
+**Date:** 2026-12-16
+**Sources:** 43 total (0 approved, 0 pending, 43 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -18,6 +18,7 @@
 | activist_long | SEQUOIA CAPITAL GLOBAL GROWTH FUND III - ENDU... — SC 13D/A | `CART/third-party-analyses/activist_reports/long/SC-13D/A_20260812_acc0001193125_26_346963.xml` | context | activist/long — sec_edgar |
 | activist_long | SEQUOIA CAPITAL GLOBAL GROWTH FUND III - ENDU... — SC 13D/A | `CART/third-party-analyses/activist_reports/long/SC-13D/A_20260511_acc0001193125_26_217599.xml` | context | activist/long — sec_edgar |
 | activist_long | SEQUOIA CAPITAL GLOBAL GROWTH FUND III - ENDU... — SC 13D/A | `CART/third-party-analyses/activist_reports/long/SC-13D/A_20250603_acc0000950170_25_081235.xml` | context | activist/long — sec_edgar |
+| activist_long | SEQUOIA CAPITAL GLOBAL GROWTH FUND III - ENDU... — SC 13D/A | `CART/third-party-analyses/activist_reports/long/SC-13D/A_20261030_acc0001193125_26_442148.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 23 240556 | `CART/third-party-analyses/activist_reports/long/8-K_20230922_acc0001193125_23_240556.htm` | context | activist/long — local |
 | activist_long | acc0001579091 23 000009 | `CART/third-party-analyses/activist_reports/long/8-K_20231108_acc0001579091_23_000009.htm` | context | activist/long — local |
 | activist_long | acc0001579091 24 000006 | `CART/third-party-analyses/activist_reports/long/8-K_20240213_acc0001579091_24_000006.htm` | context | activist/long — local |
@@ -45,5 +46,7 @@
 | activist_long | acc0001579091 26 000040 | `CART/third-party-analyses/activist_reports/long/8-K_20260806_acc0001579091_26_000040.htm` | context | activist/long — local |
 | activist_long | acc0001579091 26 000047 | `CART/third-party-analyses/activist_reports/long/8-K_20260925_acc0001579091_26_000047.htm` | context | activist/long — local |
 | activist_long | acc0001579091 26 000050 | `CART/third-party-analyses/activist_reports/long/8-K_20261026_acc0001579091_26_000050.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 437014 | `CART/third-party-analyses/activist_reports/long/8-K_20261029_acc0001193125_26_437014.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 437075 | `CART/third-party-analyses/activist_reports/long/8-K_20261029_acc0001193125_26_437075.htm` | context | activist/long — local |
 
-Cross-check required: `CART/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `CART/research/cross_check_third_party_2026-12-16.md`

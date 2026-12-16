@@ -1,7 +1,7 @@
 # APO — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 154 total (0 approved, 0 pending, 154 context)
+**Date:** 2026-12-16
+**Sources:** 159 total (0 approved, 0 pending, 159 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -159,5 +159,10 @@
 | activist_long | acc0001858681 26 000051 | `APO/third-party-analyses/activist_reports/long/8-K_20260921_acc0001858681_26_000051.htm` | context | activist/long — local |
 | activist_long | acc0001858681 26 000054 | `APO/third-party-analyses/activist_reports/long/8-K_20261005_acc0001858681_26_000054.htm` | context | activist/long — local |
 | activist_long | acc0000950142 26 002794 | `APO/third-party-analyses/activist_reports/long/8-K_20261020_acc0000950142_26_002794.htm` | context | activist/long — local |
+| activist_long | acc0001858681 26 000059 | `APO/third-party-analyses/activist_reports/long/8-K_20261030_acc0001858681_26_000059.htm` | context | activist/long — local |
+| activist_long | acc0001858681 26 000063 | `APO/third-party-analyses/activist_reports/long/8-K_20261103_acc0001858681_26_000063.htm` | context | activist/long — local |
+| activist_long | acc0001858681 26 000070 | `APO/third-party-analyses/activist_reports/long/8-K_20261112_acc0001858681_26_000070.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 460879 | `APO/third-party-analyses/activist_reports/long/8-K_20261113_acc0001193125_26_460879.htm` | context | activist/long — local |
+| activist_long | acc0001858681 26 000074 | `APO/third-party-analyses/activist_reports/long/8-K_20261209_acc0001858681_26_000074.htm` | context | activist/long — local |
 
-Cross-check required: `APO/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `APO/research/cross_check_third_party_2026-12-16.md`

@@ -1,7 +1,7 @@
 # GOLD — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 74 total (0 approved, 0 pending, 74 context)
+**Date:** 2026-12-16
+**Sources:** 77 total (0 approved, 0 pending, 77 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -14,6 +14,7 @@
 | activist_long | Silver Bow Ventures, LLC — SC 13D/A | `GOLD/third-party-analyses/activist_reports/long/SC-13D/A_20260211_acc0001193125_26_047157.xml` | context | activist/long — sec_edgar |
 | activist_long | Tether Global Investments Fund, S.I.C.A.F., S.A — SC 13D | `GOLD/third-party-analyses/activist_reports/long/SC-13D_20260211_acc0001193125_26_046597.xml` | context | activist/long — sec_edgar |
 | activist_long | Silver Bow Ventures, LLC — SC 13D/A | `GOLD/third-party-analyses/activist_reports/long/SC-13D/A_20250304_acc0000950170_25_031414.xml` | context | activist/long — sec_edgar |
+| activist_long | Tether Global Investments Fund, S.I.C.A.F., S.A — SC 13D/A | `GOLD/third-party-analyses/activist_reports/long/SC-13D/A_20261125_acc0001104659_26_131977.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001591588 18 000010 | `GOLD/third-party-analyses/activist_reports/long/8-K_20180322_acc0001591588_18_000010.htm` | context | activist/long — local |
 | activist_long | acc0001591588 18 000025 | `GOLD/third-party-analyses/activist_reports/long/8-K_20180607_acc0001591588_18_000025.htm` | context | activist/long — local |
 | activist_long | acc0001591588 18 000059 | `GOLD/third-party-analyses/activist_reports/long/8-K_20181113_acc0001591588_18_000059.htm` | context | activist/long — local |
@@ -79,5 +80,7 @@
 | activist_long | acc0001193125 26 395284 | `GOLD/third-party-analyses/activist_reports/long/8-K_20260918_acc0001193125_26_395284.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 395292 | `GOLD/third-party-analyses/activist_reports/long/8-K_20260918_acc0001193125_26_395292.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 412530 | `GOLD/third-party-analyses/activist_reports/long/8-K_20261002_acc0001193125_26_412530.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 449344 | `GOLD/third-party-analyses/activist_reports/long/8-K_20261105_acc0001193125_26_449344.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 463356 | `GOLD/third-party-analyses/activist_reports/long/8-K_20261116_acc0001193125_26_463356.htm` | context | activist/long — local |
 
-Cross-check required: `GOLD/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `GOLD/research/cross_check_third_party_2026-12-16.md`

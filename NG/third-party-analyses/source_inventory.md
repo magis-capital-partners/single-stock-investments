@@ -1,7 +1,7 @@
 # NG — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 122 total (0 approved, 0 pending, 122 context)
+**Date:** 2026-12-16
+**Sources:** 127 total (0 approved, 0 pending, 127 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -13,6 +13,8 @@
 | activist_long | The Electrum Group LLC — SC 13D/A | `NG/third-party-analyses/activist_reports/long/SC-13D/A_20250509_acc0000950170_25_068096.xml` | context | activist/long — sec_edgar |
 | activist_long | The Electrum Group LLC — SC 13D/A | `NG/third-party-analyses/activist_reports/long/SC-13D/A_20250423_acc0000950170_25_057379.xml` | context | activist/long — sec_edgar |
 | activist_long | D.E. Shaw — DEFA14A | `NG/third-party-analyses/activist_reports/long/DEFA14A_20261008_acc0001104659_26_114560.htm` | context | activist/long — sec_edgar |
+| activist_long | Paulson Advisers LLC — SC 13D | `NG/third-party-analyses/activist_reports/long/SC-13D_20261202_acc0001013594_26_001244.xml` | context | activist/long — sec_edgar |
+| activist_long | The Electrum Group LLC — SC 13D/A | `NG/third-party-analyses/activist_reports/long/SC-13D/A_20261201_acc0001193125_26_483739.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001171843 18 000608 | `NG/third-party-analyses/activist_reports/long/8-K_20180125_acc0001171843_18_000608.htm` | context | activist/long — local |
 | activist_long | acc0001171843 18 001241 | `NG/third-party-analyses/activist_reports/long/8-K_20180220_acc0001171843_18_001241.htm` | context | activist/long — local |
 | activist_long | acc0001171843 18 002267 | `NG/third-party-analyses/activist_reports/long/8-K_20180326_acc0001171843_18_002267.htm` | context | activist/long — local |
@@ -127,5 +129,8 @@
 | activist_long | acc0001104659 26 113779 | `NG/third-party-analyses/activist_reports/long/8-K_20261005_acc0001104659_26_113779.htm` | context | activist/long — local |
 | activist_long | acc0001171843 26 006528 | `NG/third-party-analyses/activist_reports/long/8-K_20261008_acc0001171843_26_006528.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 118473 | `NG/third-party-analyses/activist_reports/long/8-K_20261023_acc0001104659_26_118473.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 122768 | `NG/third-party-analyses/activist_reports/long/8-K_20261104_acc0001104659_26_122768.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 125328 | `NG/third-party-analyses/activist_reports/long/8-K_20261110_acc0001104659_26_125328.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 131674 | `NG/third-party-analyses/activist_reports/long/8-K_20261124_acc0001104659_26_131674.htm` | context | activist/long — local |
 
-Cross-check required: `NG/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `NG/research/cross_check_third_party_2026-12-16.md`

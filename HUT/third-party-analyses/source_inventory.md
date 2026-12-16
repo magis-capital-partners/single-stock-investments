@@ -1,7 +1,7 @@
 # HUT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 45 total (0 approved, 0 pending, 45 context)
+**Date:** 2026-12-16
+**Sources:** 49 total (0 approved, 0 pending, 49 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -9,6 +9,7 @@
 | activist_long | Hut 8 Corp — SC 13D | `HUT/third-party-analyses/activist_reports/long/SC-13D_20250910_acc0000950170_25_114068.xml` | context | activist/long — sec_edgar |
 | activist_long | Michael Ho — SC 13D/A | `HUT/third-party-analyses/activist_reports/long/SC-13D/A_20260930_acc0001104659_26_112495.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001104659 23 122902 | `HUT/third-party-analyses/activist_reports/long/8-K_20231201_acc0001104659_23_122902.htm` | context | activist/long — local |
+| activist_long | Michael Ho — SC 13D/A | `HUT/third-party-analyses/activist_reports/long/SC-13D/A_20261113_acc0001104659_26_127278.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001104659 24 005229 | `HUT/third-party-analyses/activist_reports/long/8-K_20240119_acc0001104659_24_005229.htm` | context | activist/long — local |
 | activist_long | acc0001104659 24 007239 | `HUT/third-party-analyses/activist_reports/long/8-K_20240126_acc0001104659_24_007239.htm` | context | activist/long — local |
 | activist_long | acc0001104659 24 014634 | `HUT/third-party-analyses/activist_reports/long/8-K_20240212_acc0001104659_24_014634.htm` | context | activist/long — local |
@@ -50,5 +51,8 @@
 | activist_long | acc0001104659 26 084862 | `HUT/third-party-analyses/activist_reports/long/8-K_20260720_acc0001104659_26_084862.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 090041 | `HUT/third-party-analyses/activist_reports/long/8-K_20260804_acc0001104659_26_090041.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 111154 | `HUT/third-party-analyses/activist_reports/long/8-K_20260928_acc0001104659_26_111154.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 122347 | `HUT/third-party-analyses/activist_reports/long/8-K_20261104_acc0001104659_26_122347.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 132818 | `HUT/third-party-analyses/activist_reports/long/8-K_20261130_acc0001104659_26_132818.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 133026 | `HUT/third-party-analyses/activist_reports/long/8-K_20261201_acc0001104659_26_133026.htm` | context | activist/long — local |
 
-Cross-check required: `HUT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `HUT/research/cross_check_third_party_2026-12-16.md`

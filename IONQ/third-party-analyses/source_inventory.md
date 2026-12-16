@@ -1,7 +1,7 @@
 # IONQ — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 85 total (0 approved, 0 pending, 85 context)
+**Date:** 2026-12-16
+**Sources:** 87 total (0 approved, 0 pending, 87 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -90,5 +90,7 @@
 | activist_long | acc0001193125 26 384388 | `IONQ/third-party-analyses/activist_reports/long/8-K_20260908_acc0001193125_26_384388.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 419609 | `IONQ/third-party-analyses/activist_reports/long/8-K_20261013_acc0001193125_26_419609.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 424230 | `IONQ/third-party-analyses/activist_reports/long/8-K_20261016_acc0001193125_26_424230.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 449779 | `IONQ/third-party-analyses/activist_reports/long/8-K_20261105_acc0001193125_26_449779.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 461016 | `IONQ/third-party-analyses/activist_reports/long/8-K_20261113_acc0001193125_26_461016.htm` | context | activist/long — local |
 
-Cross-check required: `IONQ/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `IONQ/research/cross_check_third_party_2026-12-16.md`

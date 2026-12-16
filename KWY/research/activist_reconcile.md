@@ -1,25 +1,13 @@
 # KWY — Activist reconciliation (Milly mechanical)
 
 **Date:** 2026-12-16
-**Reports processed:** 32
+**Reports processed:** 16
 **Human review:** 16
 
 ## Summary
 
 | Firm | Side | Date | Class | Triage | Verdict | Path |
 |------|------|------|-------|--------|---------|------|
-| David Capital Partners, LLC | long | 2026-05-20 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20260520_acc0001104659_26_064061.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-12-19 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20251219_acc0000921895_25_003375.xml` |
-| David Capital Partners, LLC | long | 2025-12-18 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20251218_acc0001104659_25_122562.xml` |
-| Palm Management (US) LLC | long | 2025-12-18 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20251218_acc0001104659_25_122551.xml` |
-| Oakmont Capital Inc | long | 2025-12-18 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20251218_acc0001104659_25_122413.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-12-15 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20251215_acc0000921895_25_003349.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-08-19 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20250819_acc0000921895_25_002339.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-05-12 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20250512_acc0000921895_25_001407.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-04-02 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20250402_acc0000921895_25_000965.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-03-27 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20250327_acc0000921895_25_000900.xml` |
-| Stilwell Activist Fund, L.P | long | 2025-02-14 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20250214_acc0000921895_25_000508.xml` |
-| Stilwell Activist Fund, L.P | long | 2024-12-20 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20241220_acc0000921895_24_003003.xml` |
 | Unresolved SEC filer | long | 2023-11-21 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20231121_acc0001104659_23_120341.htm` |
 | Unresolved SEC filer | long | 2023-05-11 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20230511_acc0001104659_23_059163.htm` |
 | Unresolved SEC filer | long | 2023-03-14 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20230314_acc0001104659_23_032363.htm` |
@@ -31,13 +19,9 @@
 | Unresolved SEC filer | long | 2021-06-15 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20210615_acc0001104659_21_081445.htm` |
 | Unresolved SEC filer | long | 2020-09-21 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20200921_acc0001104659_20_107025.htm` |
 | Unresolved SEC filer | long | 2020-09-09 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20200909_acc0001104659_20_103134.htm` |
-| or I.R.S. Identification No. of Above Person | long | 2020-08-03 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20200803_acc0001193805_20_000916.htm` |
 | Unresolved SEC filer | long | 2020-07-17 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20200717_acc0001104659_20_084385.htm` |
-| or I.R.S. Identification No. of Above Person | long | 2020-05-15 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20200515_acc0001193805_20_000598.htm` |
-| or I.R.S. Identification No. of Above Person | long | 2020-04-28 | activist_13d | auto_context | context | `KWY/third-party-analyses/activist_reports/long/SC-13D_20200428_acc0001193805_20_000526.htm` |
 | Unresolved SEC filer | long | 2019-03-29 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20190329_acc0001144204_19_017066.htm` |
 | Unresolved SEC filer | long | 2019-01-03 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20190103_acc0001144204_19_000424.htm` |
-| Fundamental Global Investors, LLC | long | 2018-12-14 | activist_13d | auto_noise | stale_noise | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20181214_acc0001144204_18_064674.htm` |
 | Unresolved SEC filer | long | 2018-07-19 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20180719_acc0001144204_18_039026.htm` |
 | Unresolved SEC filer | long | 2018-05-24 | activist_13d | human_review | needs_human | `KWY/third-party-analyses/activist_reports/long/SC-13D/A_20180524_acc0001144204_18_030669.htm` |
 

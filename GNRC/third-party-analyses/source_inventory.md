@@ -1,7 +1,7 @@
 # GNRC — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 67 total (0 approved, 0 pending, 67 context)
+**Date:** 2026-12-16
+**Sources:** 68 total (0 approved, 0 pending, 68 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -72,5 +72,6 @@
 | activist_long | acc0001437749 26 020488 | `GNRC/third-party-analyses/activist_reports/long/8-K_20260612_acc0001437749_26_020488.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 024731 | `GNRC/third-party-analyses/activist_reports/long/8-K_20260729_acc0001437749_26_024731.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 030550 | `GNRC/third-party-analyses/activist_reports/long/8-K_20260916_acc0001437749_26_030550.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 033685 | `GNRC/third-party-analyses/activist_reports/long/8-K_20261028_acc0001437749_26_033685.htm` | context | activist/long — local |
 
-Cross-check required: `GNRC/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `GNRC/research/cross_check_third_party_2026-12-16.md`

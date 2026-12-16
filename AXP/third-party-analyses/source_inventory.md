@@ -1,7 +1,7 @@
 # AXP — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 184 total (0 approved, 0 pending, 184 context)
+**Date:** 2026-12-16
+**Sources:** 190 total (0 approved, 0 pending, 190 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -189,5 +189,11 @@
 | activist_long | acc0000004962 26 000376 | `AXP/third-party-analyses/activist_reports/long/8-K_20261008_acc0000004962_26_000376.htm` | context | activist/long — local |
 | activist_long | acc0000004962 26 000383 | `AXP/third-party-analyses/activist_reports/long/8-K_20261015_acc0000004962_26_000383.htm` | context | activist/long — local |
 | activist_long | acc0000004962 26 000405 | `AXP/third-party-analyses/activist_reports/long/8-K_20261023_acc0000004962_26_000405.htm` | context | activist/long — local |
+| activist_long | acc0000004962 26 000411 | `AXP/third-party-analyses/activist_reports/long/8-K_20261030_acc0000004962_26_000411.htm` | context | activist/long — local |
+| activist_long | acc0000004962 26 000434 | `AXP/third-party-analyses/activist_reports/long/8-K_20261116_acc0000004962_26_000434.htm` | context | activist/long — local |
+| activist_long | acc0000004962 26 000440 | `AXP/third-party-analyses/activist_reports/long/8-K_20261125_acc0000004962_26_000440.htm` | context | activist/long — local |
+| activist_long | acc0000004962 26 000443 | `AXP/third-party-analyses/activist_reports/long/8-K_20261203_acc0000004962_26_000443.htm` | context | activist/long — local |
+| activist_long | acc0000004962 26 000450 | `AXP/third-party-analyses/activist_reports/long/8-K_20261210_acc0000004962_26_000450.htm` | context | activist/long — local |
+| activist_long | acc0000004962 26 000454 | `AXP/third-party-analyses/activist_reports/long/8-K_20261215_acc0000004962_26_000454.htm` | context | activist/long — local |
 
-Cross-check required: `AXP/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `AXP/research/cross_check_third_party_2026-12-16.md`

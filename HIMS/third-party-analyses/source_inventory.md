@@ -1,7 +1,7 @@
 # HIMS — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 51 total (0 approved, 0 pending, 51 context)
+**Date:** 2026-12-16
+**Sources:** 53 total (0 approved, 0 pending, 53 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -56,5 +56,7 @@
 | activist_long | acc0001773751 26 000149 | `HIMS/third-party-analyses/activist_reports/long/8-K_20260717_acc0001773751_26_000149.htm` | context | activist/long — local |
 | activist_long | acc0001773751 26 000161 | `HIMS/third-party-analyses/activist_reports/long/8-K_20260810_acc0001773751_26_000161.htm` | context | activist/long — local |
 | activist_long | acc0001773751 26 000220 | `HIMS/third-party-analyses/activist_reports/long/8-K_20261007_acc0001773751_26_000220.htm` | context | activist/long — local |
+| activist_long | acc0001773751 26 000242 | `HIMS/third-party-analyses/activist_reports/long/8-K_20261109_acc0001773751_26_000242.htm` | context | activist/long — local |
+| activist_long | acc0001773751 26 000245 | `HIMS/third-party-analyses/activist_reports/long/8-K_20261109_acc0001773751_26_000245.htm` | context | activist/long — local |
 
-Cross-check required: `HIMS/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `HIMS/research/cross_check_third_party_2026-12-16.md`

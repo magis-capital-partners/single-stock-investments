@@ -1,7 +1,7 @@
 # GME — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-10
-**Reports processed:** 19
+**Date:** 2026-12-16
+**Reports processed:** 20
 **Human review:** 19
 
 ## Summary
@@ -27,6 +27,7 @@
 | Unresolved SEC filer | long | 2020-06-02 | activist_proxy | human_review | needs_human | `GME/third-party-analyses/activist_reports/long/DFAN14A_20200602_acc0000921895_20_001680.htm` |
 | Unresolved SEC filer | long | 2020-06-03 | activist_proxy | human_review | needs_human | `GME/third-party-analyses/activist_reports/long/DFAN14A_20200603_acc0000921895_20_001692.htm` |
 | Unresolved SEC filer | long | 2020-04-03 | activist_proxy | human_review | needs_human | `GME/third-party-analyses/activist_reports/long/PREC14A_20200403_acc0001193805_20_000451.htm` |
+| Cohen Ryan | long | 2026-12-15 | activist_13d | auto_context | context | `GME/third-party-analyses/activist_reports/long/SC-13D/A_20261215_acc0000921895_26_003336.xml` |
 
 ## Notes (human review)
 

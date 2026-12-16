@@ -1,7 +1,7 @@
 # CTAS — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 71 total (0 approved, 0 pending, 71 context)
+**Date:** 2026-12-16
+**Sources:** 74 total (0 approved, 0 pending, 74 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -76,5 +76,8 @@
 | activist_long | acc0000950103 26 013001 | `CTAS/third-party-analyses/activist_reports/long/8-K_20260827_acc0000950103_26_013001.htm` | context | activist/long — local |
 | activist_long | acc0000723254 26 000044 | `CTAS/third-party-analyses/activist_reports/long/8-K_20260923_acc0000723254_26_000044.htm` | context | activist/long — local |
 | activist_long | acc0000950103 26 015293 | `CTAS/third-party-analyses/activist_reports/long/8-K_20261006_acc0000950103_26_015293.htm` | context | activist/long — local |
+| activist_long | acc0000723254 26 000050 | `CTAS/third-party-analyses/activist_reports/long/8-K_20261030_acc0000723254_26_000050.htm` | context | activist/long — local |
+| activist_long | acc0000950103 26 018810 | `CTAS/third-party-analyses/activist_reports/long/8-K_20261203_acc0000950103_26_018810.htm` | context | activist/long — local |
+| activist_long | acc0000950103 26 018828 | `CTAS/third-party-analyses/activist_reports/long/8-K_20261203_acc0000950103_26_018828.htm` | context | activist/long — local |
 
-Cross-check required: `CTAS/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `CTAS/research/cross_check_third_party_2026-12-16.md`

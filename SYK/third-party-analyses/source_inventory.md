@@ -1,7 +1,7 @@
 # SYK — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 103 total (0 approved, 0 pending, 103 context)
+**Date:** 2026-12-16
+**Sources:** 105 total (0 approved, 0 pending, 105 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -108,5 +108,7 @@
 | activist_long | acc0000310764 26 000041 | `SYK/third-party-analyses/activist_reports/long/8-K_20260626_acc0000310764_26_000041.htm` | context | activist/long — local |
 | activist_long | acc0000310764 26 000048 | `SYK/third-party-analyses/activist_reports/long/8-K_20260730_acc0000310764_26_000048.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 414956 | `SYK/third-party-analyses/activist_reports/long/8-K_20261006_acc0001193125_26_414956.htm` | context | activist/long — local |
+| activist_long | acc0000310764 26 000059 | `SYK/third-party-analyses/activist_reports/long/8-K_20261029_acc0000310764_26_000059.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 453635 | `SYK/third-party-analyses/activist_reports/long/8-K_20261109_acc0001193125_26_453635.htm` | context | activist/long — local |
 
-Cross-check required: `SYK/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `SYK/research/cross_check_third_party_2026-12-16.md`

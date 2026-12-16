@@ -1,7 +1,7 @@
 # HL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 148 total (0 approved, 0 pending, 148 context)
+**Date:** 2026-12-16
+**Sources:** 150 total (0 approved, 0 pending, 150 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -153,5 +153,7 @@
 | activist_long | acc0001193125 26 333077 | `HL/third-party-analyses/activist_reports/long/8-K_20260804_acc0001193125_26_333077.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 374615 | `HL/third-party-analyses/activist_reports/long/8-K_20260828_acc0001193125_26_374615.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 030743 | `HL/third-party-analyses/activist_reports/long/8-K_20260918_acc0001437749_26_030743.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 445747 | `HL/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_445747.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 455667 | `HL/third-party-analyses/activist_reports/long/8-K_20261110_acc0001193125_26_455667.htm` | context | activist/long — local |
 
-Cross-check required: `HL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `HL/research/cross_check_third_party_2026-12-16.md`

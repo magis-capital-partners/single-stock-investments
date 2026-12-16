@@ -1,7 +1,7 @@
 # EL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 81 total (1 approved, 0 pending, 80 context)
+**Date:** 2026-12-16
+**Sources:** 85 total (1 approved, 0 pending, 84 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -86,5 +86,9 @@
 | activist_long | acc0001001250 26 000033 | `EL/third-party-analyses/activist_reports/long/8-K_20260724_acc0001001250_26_000033.htm` | context | activist/long — local |
 | activist_long | acc0001001250 26 000038 | `EL/third-party-analyses/activist_reports/long/8-K_20260819_acc0001001250_26_000038.htm` | context | activist/long — local |
 | activist_long | acc0001001250 26 000045 | `EL/third-party-analyses/activist_reports/long/8-K_20260908_acc0001001250_26_000045.htm` | context | activist/long — local |
+| activist_long | acc0001001250 26 000057 | `EL/third-party-analyses/activist_reports/long/8-K_20261102_acc0001001250_26_000057.htm` | context | activist/long — local |
+| activist_long | acc0001001250 26 000066 | `EL/third-party-analyses/activist_reports/long/8-K_20261104_acc0001001250_26_000066.htm` | context | activist/long — local |
+| activist_long | acc0001001250 26 000069 | `EL/third-party-analyses/activist_reports/long/8-K_20261120_acc0001001250_26_000069.htm` | context | activist/long — local |
+| activist_long | acc0001001250 26 000073 | `EL/third-party-analyses/activist_reports/long/8-K_20261207_acc0001001250_26_000073.htm` | context | activist/long — local |
 
-Cross-check required: `EL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `EL/research/cross_check_third_party_2026-12-16.md`

@@ -1,7 +1,7 @@
 # OSCR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 68 total (0 approved, 0 pending, 68 context)
+**Date:** 2026-12-16
+**Sources:** 71 total (0 approved, 0 pending, 71 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -73,5 +73,8 @@
 | activist_long | acc0001568651 26 000059 | `OSCR/third-party-analyses/activist_reports/long/8-K_20260609_acc0001568651_26_000059.htm` | context | activist/long — local |
 | activist_long | acc0001568651 26 000066 | `OSCR/third-party-analyses/activist_reports/long/8-K_20260806_acc0001568651_26_000066.htm` | context | activist/long — local |
 | activist_long | acc0001568651 26 000074 | `OSCR/third-party-analyses/activist_reports/long/8-K_20260916_acc0001568651_26_000074.htm` | context | activist/long — local |
+| activist_long | acc0001568651 26 000082 | `OSCR/third-party-analyses/activist_reports/long/8-K_20261105_acc0001568651_26_000082.htm` | context | activist/long — local |
+| activist_long | acc0001568651 26 000098 | `OSCR/third-party-analyses/activist_reports/long/8-K_20261116_acc0001568651_26_000098.htm` | context | activist/long — local |
+| activist_long | acc0001568651 26 000111 | `OSCR/third-party-analyses/activist_reports/long/8-K_20261201_acc0001568651_26_000111.htm` | context | activist/long — local |
 
-Cross-check required: `OSCR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `OSCR/research/cross_check_third_party_2026-12-16.md`
