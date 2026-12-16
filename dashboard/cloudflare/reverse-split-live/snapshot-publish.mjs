@@ -7,10 +7,37 @@ import {operationsText} from './operations-publication.mjs';
 const id=v=>createHash('sha256').update(v).digest('hex'),parse=r=>JSON.parse(r.payload);
 const trim=t=>{const {book,fills,daily_marks,...rest}=t;return rest;};
 export function trackCard(t){const row=Object.fromEntries(Object.entries(t).filter(([,v])=>v===null||['string','number','boolean'].includes(typeof v)));if(t.decision_snapshot)row.decision_snapshot={score:t.decision_snapshot.score,ordinal_min:t.decision_snapshot.ordinal_min};for(const k of ['pnl','gates','feasibility','public_borrow'])if(t[k])row[k]=t[k];return row;}
-function trackPages(db,type){
- const rows=db.prepare(`SELECT payload FROM rs_${type==='shadow'?'shadow':'execution'}_tracks ORDER BY ${type==='shadow'?'enrolled_at DESC,id':'id'}`).all().map(r=>trackCard(parse(r))),objects=[],prefix='cards/'+type;
- function index(cards,key){const pages=[];for(let n=0;n<cards.length;n+=100){const chunk=cards.slice(n,n+100),pageKey=prefix+'/pages/'+id(JSON.stringify(chunk))+'.json';objects.push({key:pageKey,value:chunk});pages.push({key:pageKey,last:{id:chunk.at(-1).id,enrolled_at:chunk.at(-1).enrolled_at},states:[...new Set(chunk.map(t=>t.state))],lookup:[...new Set(chunk.flatMap(t=>[t.ticker,t.cik].filter(Boolean).map(v=>String(v).toUpperCase())))]});}objects.push({key,value:{schema:'reverse_split_track_pages.v1',count:cards.length,pages}});}
- index(rows,prefix+'/index.json');for(const policy of new Set(rows.map(t=>t.policy_id)))index(rows.filter(t=>t.policy_id===policy),prefix+'/policy/'+id(policy)+'/index.json');return objects;
+// Stream both views in one ordered scan. A page and its hash are immutable.
+// A reader sees a replacement index only after all its pages are acknowledged.
+function* trackPages(db,type){
+  const prefix='cards/'+type;
+  const group=key=>({key,chunk:[],pages:[],count:0});
+  const all=group(prefix+'/index.json'),policies=new Map();
+  function page(view){
+    const chunk=view.chunk;
+    view.chunk=[];
+    const key=prefix+'/pages/'+id(JSON.stringify(chunk))+'.json';
+    const last=chunk.at(-1);
+    view.pages.push({key,last:{id:last.id,enrolled_at:last.enrolled_at},
+      states:[...new Set(chunk.map(t=>t.state))],
+      lookup:[...new Set(chunk.flatMap(t=>[t.ticker,t.cik].filter(Boolean).map(v=>String(v).toUpperCase())))]});
+    return {key,value:chunk};
+  }
+  const sql=type==='shadow'?'SELECT payload FROM rs_shadow_tracks ORDER BY enrolled_at DESC,id':
+    'SELECT payload FROM rs_execution_tracks ORDER BY id';
+  for(const row of db.prepare(sql).iterate()){
+    const card=trackCard(parse(row)),policy=card.policy_id;
+    if(!policies.has(policy))policies.set(policy,group(prefix+'/policy/'+id(policy)+'/index.json'));
+    for(const view of [all,policies.get(policy)]){
+      view.count++;
+      view.chunk.push(card);
+      if(view.chunk.length===100)yield page(view);
+    }
+  }
+  for(const view of [all,...policies.values()]){
+    if(view.chunk.length)yield page(view);
+    yield {key:view.key,value:{schema:'reverse_split_track_pages.v1',count:view.count,pages:view.pages}};
+  }
 }
 // Health must survive a yield before any large inventory is built or uploaded.
 export const CURRENT_KEYS = new Set(['health.json','financial-needs.json','shadow.json',

@@ -36,11 +36,20 @@ async function run(message){
       if(object.key==='operations.json'||object.key==='health.json')continue;
       if((await send(object,receipt,CURRENT_KEYS.has(object.key))).stop){parentPort.postMessage({type:'done',complete:false,at:snapshot.at});return;}
     }
+    // Let completed immutable pages carry forward to the next checkpoint.
+    // A budget yield is partial publication. Never advance the final manifest.
+    const pauseHistory=()=>{
+      if(Date.now()<message.historyDeadline)return false;
+      parentPort.postMessage({type:'done',complete:false,at:snapshot.at,deferred:'history_budget'});
+      return true;
+    };
+    if(pauseHistory())return;
     // Stop on a newer checkpoint without building the rest of the old one.
     // The usual parent-side lease and digest checks still gate every write.
     const known=db.prepare('SELECT value FROM rs_state WHERE key=?');
     let skipped=0;
     for(const object of snapshot.details()){
+      if(pauseHistory())return;
       // Content-addressed history is immutable. Its committed marker means
       // the leased writer already uploaded these bytes in an earlier cycle.
       const fingerprint=/\/(?:records|pages)\/([0-9a-f]{64})\.json$/.exec(object.key)?.[1];
@@ -50,8 +59,10 @@ async function run(message){
     const days={};for(const row of snapshot.borrow)(days[row.observed_at.slice(0,10)]||=[]).push(row);
     snapshot.borrow=[];
     for(const [day,observations] of Object.entries(days)){
+      if(pauseHistory())return;
       if((await send({key:'borrow/'+day+'.json',value:observations},receipt)).stop){parentPort.postMessage({type:'done',complete:false,at:snapshot.at});return;}
     }
+    if(pauseHistory())return;
     const result=await send({key:'manifest.json',value:{at:snapshot.at,days:Object.keys(days).sort().reverse(),borrow_health:snapshot.borrowHealth,flex:snapshot.flex,envelope:snapshot.envelope}},receipt);
     parentPort.postMessage({type:'done',complete:!result.stop,at:snapshot.at});
   }catch(error){parentPort.postMessage({type:'failure',error:error.message});}

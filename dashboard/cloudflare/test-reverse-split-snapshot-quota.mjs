@@ -48,3 +48,32 @@ test('background snapshots can publish current cards without loading a single hi
  const full=captureReadSnapshot(db);
  assert.deepEqual([...early.objects,...historical].map(o=>o.key).sort(),full.objects.map(o=>o.key).sort());
 });
+
+test('background publication can pause history after current pages and resume without claiming a completed manifest',async t=>{
+ const {publishCheckpointSnapshot}=await import('./reverse-split-live/snapshot-background.mjs');
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {db,env,objects}=setup(t);
+ const dir=mkdtempSync(join(tmpdir(),'rs-budget-test-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const path=join(dir,'checkpoint.sqlite');
+ const at='2026-12-16T14:10:00.000Z';
+ const track={id:'101',event_id:'event',ticker:'TEST',cik:'123',policy_id:'p',state:'retrospective',enrolled_at:at};
+ db.prepare('INSERT INTO rs_shadow_tracks(id,event_id,policy_id,cik,ticker,enrolled_at,state,reason,updated_at,payload) VALUES(?,?,?,?,?,?,?,?,?,?)').run('101','event','p','123','TEST',at,'retrospective','historical',at,JSON.stringify(track));
+ db.prepare('VACUUM INTO ?').run(path);
+ const input={path,receipt:{at}};
+ const paused=await publishCheckpointSnapshot(env,db,input,{historyBudgetMs:0});
+ assert.equal(paused.complete,false);
+ assert.equal(paused.deferred,'history_budget');
+ assert.ok(objects.has('collector-dashboard/health.json'));
+ assert.ok(objects.has('collector-dashboard/events.json'));
+ assert.ok(!objects.has('collector-dashboard/cards/shadow/index.json'));
+ assert.ok(!objects.has('collector-dashboard/manifest.json'));
+ const result=await publishCheckpointSnapshot(env,db,input);
+ assert.equal(result.complete,true);
+ const index=JSON.parse(objects.get('collector-dashboard/cards/shadow/index.json'));
+ assert.equal(index.count,1);
+ assert.ok(objects.has('collector-dashboard/'+index.pages[0].key));
+ assert.ok(objects.has('collector-dashboard/manifest.json'));
+});

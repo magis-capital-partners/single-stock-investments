@@ -11,7 +11,7 @@ function cleanup(dir){
   if(!same(dirname(target),parent)||!basename(target).startsWith('reverse-split-snapshot-'))throw new Error('Unsafe snapshot worker directory');
   rmSync(target,{recursive:true,force:true});
 }
-export async function publishCheckpointSnapshot(env,db,{stored,path,receipt},{shouldYield=()=>false,operations=null,publishOperations=true,timeoutMs=180000}={}){
+export async function publishCheckpointSnapshot(env,db,{stored,path,receipt},{shouldYield=()=>false,operations=null,publishOperations=true,timeoutMs=180000,historyBudgetMs=120000}={}){
   const dir=mkdtempSync(join(tmpdir(),'reverse-split-snapshot-'));
   const worker=new Worker(new URL('./snapshot-worker.mjs',import.meta.url),{workerData:{dir}});
   let pending=Promise.resolve(),settled=false,timer;
@@ -23,7 +23,7 @@ export async function publishCheckpointSnapshot(env,db,{stored,path,receipt},{sh
       worker.on('exit',code=>{if(!settled)fail(new Error('Snapshot worker exited before completion ('+code+')'));});
       worker.on('message',message=>{
         if(message.type==='failure'){fail(new Error(message.error));return;}
-        if(message.type==='done'){if(!settled){settled=true;clearTimeout(timer);resolve({complete:message.complete,at:message.at});}return;}
+        if(message.type==='done'){if(!settled){settled=true;clearTimeout(timer);resolve({complete:message.complete,at:message.at,...(message.deferred?{deferred:message.deferred}:{})});}return;}
         if(message.type!=='object'||settled)return;
         pending=pending.then(async()=>{
           if(settled)return;
@@ -46,7 +46,9 @@ export async function publishCheckpointSnapshot(env,db,{stored,path,receipt},{sh
         }).catch(fail);
       });
       const input=path?null:Uint8Array.from(stored);
-      worker.postMessage({type:'start',path,stored:input?.buffer,receipt,publishOperations},input?[input.buffer]:[]);
+      // Reserve time for a final in-flight storage write and worker cleanup.
+      const historyDeadline=Date.now()+Math.min(historyBudgetMs,Math.floor(timeoutMs*2/3));
+      worker.postMessage({type:'start',path,stored:input?.buffer,receipt,publishOperations,historyDeadline},input?[input.buffer]:[]);
     });
   }finally{
     clearTimeout(timer);await pending.catch(()=>{});await worker.terminate().catch(()=>{});cleanup(dir);

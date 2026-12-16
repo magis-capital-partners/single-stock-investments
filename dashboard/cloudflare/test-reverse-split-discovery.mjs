@@ -226,6 +226,8 @@ test('the collector accepts a slow NYSE body within its own deadline', async t =
   });
   const polling = pollSplitExchangeAlerts({DB:localAdapter(db)});
   await started.promise;
+  // Deliver the mocked headers before advancing only the body clock.
+  await new Promise(resolve=>setImmediate(resolve));
   t.mock.timers.tick(25_000);
   const [nasdaq, result] = await polling;
   assert.equal(result.status, 'ok', result.error);
@@ -333,4 +335,46 @@ test('issuer headline and body keep the original receipt and rank against separa
     assert.equal(race.observations.find(o=>o.source==='newsroom:YMAT').published_at,null);
     assert.ok(!race.observations.some(o=>o.source==='wire:different_action'));
   }finally{db.close();}
+});
+
+test('NYSE retries a silent connection only once within the original 30s and keeps the full response body budget',async t=>{
+  const {readSourceResponse}=await import('./reverse-split-live/worker.mjs');
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:new Date(checked)});
+  t.mock.method(AbortSignal,'timeout',ms=>{
+    const timer=new AbortController();
+    setTimeout(()=>timer.abort(new DOMException('No reply','TimeoutError')),ms);
+    return timer.signal;
+  });
+  let calls=0;
+  const input={url:NYSE_ACTION_URL,timeoutMs:30000,maximum:100000,userAgent:'test'};
+  t.mock.method(globalThis,'fetch',async (url,{signal})=>{
+    assert.equal(url.href,NYSE_ACTION_URL);
+    ++calls;
+    if(calls===2)return new Response('{"ok":true}');
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  });
+  const first=readSourceResponse(input);
+  t.mock.timers.tick(10000);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(calls,2);
+  assert.equal(new TextDecoder().decode((await first).bytes),'{"ok":true}');
+  const second=assert.rejects(readSourceResponse(input),{name:'TimeoutError'});
+  t.mock.timers.tick(10000);
+  await new Promise(r=>setImmediate(r));
+  t.mock.timers.tick(20000);
+  await second;
+  assert.equal(calls,4);
+});
+test('NYSE does not retry a denial, a server response or a failed body',async t=>{
+  const {readSourceResponse}=await import('./reverse-split-live/worker.mjs');
+  const input={url:NYSE_ACTION_URL,timeoutMs:30000,maximum:100000,userAgent:'test'};
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async ()=>{
+    ++calls;
+    if(calls===4)return new Response(new ReadableStream({start(s){s.error(new DOMException('stalled','TimeoutError'));}}));
+    return new Response('',{status:[403,429,503][calls-1]});
+  });
+  for(const status of [403,429,503])assert.equal((await readSourceResponse(input)).status,status);
+  await assert.rejects(readSourceResponse(input),{name:'TimeoutError'});
+  assert.equal(calls,4);
 });
