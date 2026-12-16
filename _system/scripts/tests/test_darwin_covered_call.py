@@ -381,6 +381,9 @@ def test_main_publishes_from_a_fresh_fallback_and_says_so(monkeypatch, tmp_path,
 
 
 def _patch_main(monkeypatch, live_meta):
+    import darwin_technicals
+    monkeypatch.setattr(darwin_technicals, "prepare",
+                        lambda symbols, doc, now: (doc["by_ticker"], {"as_of": str(TODAY)}))
     monkeypatch.setattr(cc, "load_universe", lambda: ["AAA"])
     monkeypatch.setattr(cc, "fetch_chains", lambda symbols, workers=3: {"AAA": _live_chain("AAA")})
     monkeypatch.setattr(cc, "fetch_earnings", lambda start, now=None: ({}, dict(live_meta)))
@@ -388,6 +391,8 @@ def _patch_main(monkeypatch, live_meta):
     real_read = Path.read_text
 
     def read_text(self, *a, **k):
+        if self == cc.UNIVERSE:
+            return json.dumps({"tickers": ["AAA"], "as_of": str(TODAY), "verification": {"fixture": True}})
         if self == cc.TECHNICALS:
             return json.dumps({"by_ticker": {"AAA": tech(0.5, -3)}})
         return real_read(self, *a, **k)

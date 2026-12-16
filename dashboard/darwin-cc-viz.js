@@ -145,6 +145,8 @@
     return `<h2>Darwin Covered Call</h2>
       <p class="subhead">Which calls on S&amp;P 500 stocks are worth selling against shares you hold ·
         quotes ${esc(doc.trading_date || '—')} · ${esc(doc.quote_source || "Source unavailable")} ·
+        ${doc.technical_inputs?.as_of ? 'technical inputs ' + esc(doc.technical_inputs.as_of) + ' · ' : ''}
+        ${u.as_of ? 'index ' + esc(u.as_of) + ' · ' : ''}
         built ${esc(doc.generated_at || '—')}${h.staleBadge(doc.generated_at)}</p>
       ${doc.earnings?.source === 'yahoo_earnings_windows'
         ? '<p class="dcc-text dcc-muted">Earnings from Yahoo Finance. Estimated windows use the earliest date. Stocks without a dated window are excluded.</p>' : ''}
@@ -167,7 +169,7 @@
         <div id="dcc-screener">${screener(doc, esc)}</div>
       </section>
       <section class="detail-section">${evidence(doc, esc)}</section>
-      ${(u.missing || []).length ? `<p class="dcc-text dcc-muted">Not scored tonight (no chain, no technicals, or no sellable call): ${u.missing.map(esc).join(', ')}.</p>` : ''}`;
+      ${(u.missing || []).length ? `<p class="dcc-text dcc-muted">Missing a chain, current technicals, earnings evidence or a qualifying call · ${u.missing.map(esc).join(', ')}.</p>` : ''}`;
   }
 
   function bind(root, doc, h) {

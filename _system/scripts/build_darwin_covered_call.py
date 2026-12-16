@@ -659,7 +659,9 @@ def main(argv=None) -> int:
     if args.limit:
         universe = universe[: args.limit]
     lookup = json.loads(LOOKUP.read_text(encoding="utf-8"))
-    technicals = json.loads(TECHNICALS.read_text(encoding="utf-8")).get("by_ticker") or {}
+    from darwin_technicals import prepare
+    technicals, model_source = prepare(universe, json.loads(TECHNICALS.read_text(encoding="utf-8")), now)
+    print(f"  aligned technical inputs: {len(technicals)}/{len(universe)} at {model_source['as_of']}", flush=True)
     print(f"universe {len(universe)}; fetching dated option chains ...", flush=True)
     t0 = time.time()
     cache = Path(args.chains_cache) if args.chains_cache else None
@@ -710,6 +712,10 @@ def main(argv=None) -> int:
               f"signal, fetched {meta['fetched_at']} ({meta['age_hours']}h old, limit "
               f"{FALLBACK_MAX_AGE.total_seconds() / 3600:.0f}h)", flush=True)
     payload = build_payload(universe, technicals, chains, earnings, lookup, today=today, now=now, earnings_meta=meta)
+    payload["technical_inputs"] = model_source
+    listing = json.loads(UNIVERSE.read_text(encoding="utf-8"))
+    if listing.get("verification") and set(listing["tickers"]) == set(universe):
+        payload["universe"]["as_of"] = listing.get("as_of")
     cov = payload["universe"]["coverage"]
     if payload["universe"]["scored"] < MIN_COVERAGE*len(universe) and not args.limit:
         print(f"refusing to publish: only {cov:.0%} of the universe scored (need {MIN_COVERAGE:.0%})", file=sys.stderr)
