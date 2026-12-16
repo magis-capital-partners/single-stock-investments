@@ -1,7 +1,7 @@
 /* Focused stock briefs. Approved decisions and editable research scenarios retain separate authority. */
 (function (global) {
   'use strict';
-  const tabs = [['overview','Summary'],['financials','Financials'],['business','Business & KPIs'],['valuation','Valuation'],['sources','Research'],['updates','Risks & updates']];
+  const tabs = [['overview','Brief'],['financials','Financials'],['valuation','Valuation'],['sources','Evidence']];
   const states = new Map();
   const charts = new WeakMap();
   const numeric = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -9,7 +9,7 @@
   const clean = value => String(value ?? '').replace(/\*\*|\[(Fact|Inference|Assumption)\]/g,'').replace(/_/g,' ').trim();
   const dateLabel = value => {const parsed=new Date(value);return value&&Number.isFinite(+parsed)?new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}).format(parsed):'Date unavailable';};
   const isPilot = value => typeof value==='string' ? value.length>0 : value?.one_pager?.schema_version==='stock-one-pager.v1';
-  const validTab = value => tabs.some(([id])=>id===value)?value:({models:'valuation',buyback:'business',evidence:'sources',summary:'overview',risks:'updates'})[value]||'overview';
+  const validTab = value => tabs.some(([id])=>id===value)?value:({models:'valuation',business:'financials',buyback:'financials',evidence:'sources',summary:'overview',brief:'overview',updates:'sources',risks:'sources'})[value]||'overview';
   function state(t) {if(!states.has(t.ticker))states.set(t.ticker,{frequency:t.one_pager.financials.series.some(r=>r.annual?.length)?'annual':'quarterly',statement:'income',history:'recent',metric:t.one_pager.profile.chart_metrics.find(id=>seriesOf(t,id)),case:'base'});return states.get(t.ticker);}
   function format(value,unit='USD',compact=false) {
     if(numeric(value)===null)return value!=null&&typeof value==='object'?JSON.stringify(value):'—';
@@ -75,10 +75,10 @@
   }
   function intro(title,body) {return `<div class="sp-section-heading"><h3>${esc(title)}</h3>${body?`<p>${esc(body)}</p>`:''}</div>`;}
   function summary(t,h) {
-    const p=t.one_pager,profile=p.profile;
-    const first=profile.chart_metrics.find(id=>seriesOf(t,id));
-    const question=p.risks[0]||profile.countercase;
-    return `${p.identity_note?`<p class="sp-counter">${esc(p.identity_note)}</p>`:''}<p class="sp-eyebrow">${esc(profile.type)}</p>${global.StockSummary?'':intro('The business',profile.description)}<div class="sp-reading-grid"><section>${intro('What needs to be true',profile.focus)}<p class="sp-counter"><strong>The counterargument.</strong> ${esc(profile.countercase)}</p><button type="button" class="sp-text-link" data-rw-go="business">Understand the business drivers</button></section><section class="sp-question"><h3>What to watch</h3><p>${esc(typeof question==='string'?question:question.falsifier||question.description||profile.countercase)}</p><button type="button" class="sp-text-link" data-rw-go="updates">Risks and latest developments</button></section></div>${metricSummary(t,profile.kpis.filter(id=>{const r=seriesOf(t,id),p=(r?.annual?.length?r.annual:r?.quarterly)?.at(-1);return p&&(!t.one_pager.financials.latest_period||(new Date(t.one_pager.financials.latest_period)-new Date(p.period))/86400000<730);}).slice(0,3),h)}${global.StockSummary?'':global.StockPerformance?.render(t,h)||''}<div class="sp-reading-grid sp-summary-figures"><section>${global.ResearchWorkspace?.range(t,h)||''}${global.StockValuationView?.compact(t,h)||''}<button type="button" class="sp-text-link" data-rw-go="valuation">Explore the valuation and assumptions</button></section><section>${first?chart(t,first,h,{frequency:pointsOf(t,first,'annual').length?'annual':'quarterly'}):''}<button type="button" class="sp-text-link" data-rw-go="financials">All financial statements and history</button></section></div>${p.quarantine_library?'':'<section class="sp-essential" data-company-library="summary"></section>'}`;
+    const p=t.one_pager;
+    const identity=p.identity_note?'<p class="sp-counter">'+esc(p.identity_note)+'</p>':'';
+    return identity+(global.StockSummary?'':intro('The business',p.profile.description)+(global.StockPerformance?.render(t,h)||''))+
+      (global.ResearchReader?.brief(t,h)||intro('Investment thesis',p.profile.focus));
   }
   function financialControls(t) {
     const s=state(t);
@@ -89,7 +89,7 @@
     let periods=[...new Set(rows.flatMap(r=>pointsOf(t,r.id,s.frequency).map(p=>p.period)))].sort();
     if(s.history!=='all')periods=periods.slice(s.frequency==='annual'?-5:-12);
     if(!periods.length)return '<p class="sp-empty">No sourced statement history is available for this selection.</p>';
-    return `<div class="sp-table-scroll" role="region" aria-label="Financial statement history" tabindex="0"><table class="sp-financial-table"><caption>${esc(t.one_pager.financials.currency)} millions and millions of shares, except per-share figures and percentages. Select a metric to chart it.</caption><thead><tr><th scope="col">Metric</th>${periods.map(d=>`<th scope="col">${esc(periodLabel(d,s.frequency,t))}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>{const values=new Map(pointsOf(t,r.id,s.frequency).map(p=>[p.period,p]));const scale=isMoney(r.unit)||r.unit==='shares'?1e6:1;return `<tr${r.id===s.metric?' class="sp-selected-row"':''}><th scope="row"><button type="button" data-sp-metric="${esc(r.id)}" aria-pressed="${r.id===s.metric}">${esc(r.label)}</button></th>${periods.map(d=>{const p=values.get(d);const value=p?format(p.value/scale,r.unit):'—';return `<td>${p?source(p.source,h,value):value}</td>`;}).join('')}</tr>`;}).join('')}</tbody></table></div>`;
+    return `<div class="sp-table-scroll" role="region" aria-label="Financial statement history" tabindex="0"><table class="sp-financial-table" data-statement><caption>${esc(t.one_pager.financials.currency)} millions and millions of shares, except per-share figures and percentages. Select a metric to chart it.</caption><thead><tr><th scope="col">Metric</th>${periods.map(d=>`<th scope="col">${esc(periodLabel(d,s.frequency,t))}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>{const values=new Map(pointsOf(t,r.id,s.frequency).map(p=>[p.period,p]));const scale=isMoney(r.unit)||r.unit==='shares'?1e6:1;return `<tr${r.id===s.metric?' class="sp-selected-row"':''}><th scope="row"><button type="button" data-sp-metric="${esc(r.id)}" aria-pressed="${r.id===s.metric}">${esc(r.label)}</button></th>${periods.map(d=>{const p=values.get(d);const value=p?format(p.value/scale,r.unit):'—';return `<td data-order="${esc(p?.value)}" data-unit="${esc(r.unit)}">${p?source(p.source,h,value):value}</td>`;}).join('')}</tr>`;}).join('')}</tbody></table></div>`;
   }
   function financials(t,h) {
     const s=state(t),all=t.one_pager.financials;
@@ -99,7 +99,7 @@
   function business(t,h,renderers) {
     const p=t.one_pager;
     if(p.quarantine_library)return intro('Issuer and security identity',p.identity_note);
-    return `${intro('How the business creates value',p.profile.focus)}<ul class="sp-driver-list">${p.profile.drivers.map(label=>`<li>${esc(label)}</li>`).join('')}</ul>${metricSummary(t,p.profile.kpis,h)}<div class="sp-reading-grid">${p.profile.chart_metrics.filter(id=>seriesOf(t,id)).slice(0,2).map(id=>`<section>${chart(t,id,h,{frequency:pointsOf(t,id,'annual').length?'annual':'quarterly'})}</section>`).join('')}</div>${t.dossier?.industry?`<section>${intro('Industry and competitors',t.dossier.industry.structure||'')}${t.dossier.industry.trend?`<p>${esc(t.dossier.industry.trend)}</p>`:''}${t.dossier.industry.peers?.length?`<p><strong>Peers:</strong> ${esc(t.dossier.industry.peers.join(', '))}</p>`:''}</section>`:''}<details class="sp-method"><summary>Operating observations, capital allocation and source gaps</summary>${renderers.business?.()||'<p>No additional operating observations are published.</p>'}</details>`;
+    return `${intro('How the business creates value',p.profile.focus)}<ul class="sp-driver-list">${p.profile.drivers.map(label=>`<li>${esc(label)}</li>`).join('')}</ul>${t.dossier?.industry?`<section>${intro('Industry and competitors',t.dossier.industry.structure||'')}${t.dossier.industry.trend?`<p>${esc(t.dossier.industry.trend)}</p>`:''}${t.dossier.industry.peers?.length?`<p><strong>Peers:</strong> ${esc(t.dossier.industry.peers.join(', '))}</p>`:''}</section>`:''}<details class="sp-method"><summary>Operating observations, capital allocation and source gaps</summary>${renderers.business?.()||'<p>No additional operating observations are published.</p>'}</details>`;
   }
   function inputValue(value,unit) {
     if(numeric(value)!==null)return format(value,unit||'number');
@@ -108,7 +108,7 @@
   function presentModelRef(t) {return t.one_pager.model.source_ref;}
   const inputLabel = r => ({revenue_factor:'Revenue versus reported baseline',equity_margin:'Shareholder profit margin',cash_conversion:'Cash conversion of earnings',maintenance_multiplier:'Maintenance spending versus baseline',discount_rate:'Required annual return',growth_rate:'Annual earnings growth',terminal_multiple:'Exit earnings multiple',enhancement_failure_probability:'Credit enhancement failure probability'})[r.id] || clean(r.label);
   function assumptions(t,h,rows) {
-    return `<div class="sp-table-scroll"><table class="sp-assumptions"><thead><tr><th scope="col">Input and rationale</th><th scope="col">Bear</th><th scope="col">Base</th><th scope="col">Bull</th><th scope="col">Evidence</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${esc(inputLabel(r))}<small>${esc(clean(r.component))} · ${esc(r.kind)}${r.unit?' · '+esc(clean(r.unit)):''}</small>${r.rationale?`<details><summary>Why this input</summary><p>${esc(r.rationale)}</p></details>`:''}</th>${['low','base','high'].map(c=>`<td>${esc(inputValue(r.values[c]??(r.kind==='fact'?r.values.base:undefined),r.unit))}</td>`).join('')}<td>${r.source?.ref||r.source?.url?source(r.source,h):source(presentModelRef(t),h,'House assumption')}${r.source?.as_of?`<small>${esc(dateLabel(r.source.as_of))}</small>`:''}${r.source?.locator?`<details><summary>Source passage</summary><p>${esc(r.source.locator)}</p></details>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="sp-table-scroll"><table class="sp-assumptions"><thead><tr><th scope="col">Input and rationale</th><th scope="col">Bear</th><th scope="col">Base</th><th scope="col">Bull</th><th scope="col">Evidence</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${esc(inputLabel(r))}<small>${esc(clean(r.component))} · ${esc(r.kind)}${r.unit?' · '+esc(clean(r.unit)):''}</small>${r.rationale?`<details><summary>Why this input</summary><p>${esc(r.rationale)}</p></details>`:''}</th>${['low','base','high'].map(c=>`<td data-order="${esc(r.values[c]??(r.kind==='fact'?r.values.base:null))}" data-unit="${esc(r.unit)}">${esc(inputValue(r.values[c]??(r.kind==='fact'?r.values.base:undefined),r.unit))}</td>`).join('')}<td>${r.source?.ref||r.source?.url?source(r.source,h):source(presentModelRef(t),h,'House assumption')}${global.StockResearchMetrics?.definitions[r.id]?'<button type="button" class="sp-text-link" data-rw-go="financials" data-rl-metric="'+esc(r.id)+'">Reported series →</button>':''}${r.source?.as_of?`<small>${esc(dateLabel(r.source.as_of))}</small>`:''}${r.source?.locator?`<details><summary>Source passage</summary><p>${esc(r.source.locator)}</p></details>`:''}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function modelFigure(t) {
     const schedule=t.shared_forecast?.forward_cashflow_schedule;
@@ -120,24 +120,33 @@
     const p=t.one_pager,rows=p.model.assumptions;
     const priority=p.profile.key_inputs||[];
     const top=rows.filter(r=>r.kind!=='fact').sort((a,b)=>{const score=r=>priority.includes(r.id)?priority.indexOf(r.id):priority.length;return score(a)-score(b);}).slice(0,5);
-    const published=t.shared_forecast?.status==='available'?`<section class="sv-published">${intro('Recorded issuer forecast','This is the sourced issuer model; the editable research sensitivity follows separately.')}${global.ResearchWorkspace?.range(t,h)||''}${global.ResearchWorkspace?.scenarios(t,h)||''}</section>`:'';
-    return `${global.Compounders?.reviewPanel?.(t)||''}${published}${global.StockValuationView?.render(t,h)||''}<details class="sp-method sv-recorded"><summary>Recorded issuer model, approved valuation status and source assumptions</summary>${intro('Valuation and model assumptions',p.profile.model_note)}<p class="sp-muted">Model ${esc(dateLabel(p.model.as_of))} · financial history through ${esc(dateLabel(p.financials.latest_period))}. Dates are shown separately; a new filing does not automatically revise a model.</p>${p.model.reference_only?'<p class="sp-counter">The input reference and published valuation are different model versions. Read each date before comparing the figures.</p>':''}${global.ResearchWorkspace?.range(t,h)||''}${global.ResearchWorkspace?.scenarios(t,h)||''}${modelFigure(t)}<section class="sp-section">${intro('The assumptions to examine first','Inputs below come from the dated source model. House assumptions show their rationale; reported facts link to their evidence.')}${top.length?assumptions(t,h,top):'<p class="sp-empty">No sourced input schedule is currently published. Open the model and research below for the recorded gaps.</p>'}</section><details class="sp-method"><summary>All ${rows.length} model inputs and historical anchors</summary>${assumptions(t,h,rows)}</details><section class="sp-section">${intro('What is included in value')}<div class="sp-table-scroll"><table><thead><tr><th scope="col">Component</th><th scope="col">Method</th><th scope="col">Treatment</th><th scope="col">Base value / share</th></tr></thead><tbody>${p.model.components.map(c=>`<tr><th scope="row">${esc(clean(c.label||c.id))}</th><td>${esc(clean(c.method))}</td><td>${esc(c.treatment||'Unspecified')}${c.included_in?' in '+esc(c.included_in):''}</td><td>${esc(format(c.range?.base,modelUnit(t)))}</td></tr>`).join('')}</tbody></table></div></section><details class="sp-method"><summary>Full model, scenarios and calculation trail</summary>${p.valuation_model?.invalidate_recorded_model?'<p>The prior issuer or shareholder claim differs from the current listing. Its valuation is withheld; see the identity note and current sources above.</p>':renderers.valuation?.()||'<p>No additional model detail is published.</p>'}</details></details>`;
+    const reader=global.ResearchReader;
+    const worksheet=p.valuation_model?global.StockValuationView?.render(t,h):'';
+    return `${reader?.valuation(t,h)||''}${reader?.fold('Specialist review and next checks',global.Compounders?.reviewPanel?.(t))||''}
+      <section class="sp-section">${intro('Key assumptions','Inputs below come from the dated source model. Reported facts link to their evidence.')}${top.length?assumptions(t,h,top):'<p class="sp-empty">No sourced input schedule is currently published. Open the model and research below for the recorded gaps.</p>'}</section>
+      ${worksheet?'<details class="sp-method" data-rl-worksheet><summary>Personal what-if · separate from the published estimate</summary>'+worksheet+'</details>':''}
+      <details class="sp-method sv-recorded"><summary>Source model, components and calculation history</summary>${intro('Valuation and model assumptions',p.profile.model_note)}<p class="sp-muted">Model ${esc(dateLabel(p.model.as_of))} · financial history through ${esc(dateLabel(p.financials.latest_period))}. Dates are shown separately; a new filing does not automatically revise a model.</p>${p.model.reference_only?'<p class="sp-counter">The input reference and published valuation are different model versions. Read each date before comparing the figures.</p>':''}${modelFigure(t)}<details class="sp-method"><summary>All ${rows.length} model inputs and historical anchors</summary>${assumptions(t,h,rows)}</details><section class="sp-section">${intro('What is included in value')}<div class="sp-table-scroll"><table><thead><tr><th scope="col">Component</th><th scope="col">Method</th><th scope="col">Treatment</th><th scope="col">Base value / share</th></tr></thead><tbody>${p.model.components.map(c=>`<tr><th scope="row">${esc(clean(c.label||c.id))}</th><td>${esc(clean(c.method))}</td><td>${esc(c.treatment||'Unspecified')}${c.included_in?' in '+esc(c.included_in):''}</td><td data-order="${esc(c.range?.base)}">${esc(format(c.range?.base,modelUnit(t)))}</td></tr>`).join('')}</tbody></table></div></section><details class="sp-method"><summary>Full model, scenarios and calculation trail</summary>${p.valuation_model?.invalidate_recorded_model?'<p>The prior issuer or shareholder claim differs from the current listing. Its valuation is withheld; see the identity note and current sources above.</p>':renderers.valuation?.()||'<p>No additional model detail is published.</p>'}</details></details>`;
   }
   function research(t,h) {
     if(t.one_pager.quarantine_library)return `${intro('Issuer and security identity',t.one_pager.identity_note)}<p>Earlier outside research is held separately until the intended company is confirmed. Current security filings:</p><ul>${(t.one_pager.valuation_model.source_identity?.source_refs||[]).map(ref=>`<li>${source(ref,h,'Issuer filing')}</li>`).join('')}</ul>`;
     const seen=new Set();const views=(t.insights||[]).filter(r=>{const key=(r.summary||r.claim||r.evidence_url||r.title||'').replace(/\.(pdf|txt|md)(?=$|#)/g,'');if(!key||seen.has(key))return false;seen.add(key);return true;});
-    const letters=(t.letter_discussants||[]).slice(0,8);
+    const letters=t.letter_discussants||[];
     return `${intro('Research and outside perspectives','Read the argument, its date and its evidence. Fund commentary, reported ownership and the house model are different kinds of information.')}<div class="sp-research-views">${views.slice(0,6).map(r=>`<article><p class="sp-eyebrow">${esc(clean(r.source==='superinvestor_letter'?'Fund letter':r.source||'Research'))} · ${esc(dateLabel(r.date||r.as_of))}</p><h4>${r.evidence_url?h.linkHtml(r.evidence_url,esc((r.title||r.fund||'Open source')+(r.quarter?' · '+r.quarter:''))):esc(r.title||r.fund||'Research')}</h4><p>${esc(clean(r.summary||r.claim||'Open the original discussion for the argument and context.'))}</p></article>`).join('')||'<p class="sp-empty">No company-specific outside-view summary is published. Search the complete library below for letters, podcasts and primary reports.</p>'}</div>${letters.length?`<details class="sp-method"><summary>Funds with recorded company discussions</summary><ul>${letters.map(r=>`<li>${esc(r.fund||r.name||r.fund_name||'Fund discussion')}${r.latest_date?' · '+esc(dateLabel(r.latest_date)):''}</li>`).join('')}</ul><p class="sp-muted">A discussion or a historical holding does not establish a current recommendation.</p></details>`:''}<section data-company-library="sources"></section>${(t.one_pager.legacy_libraries||[]).map(archive=>`<section class="sp-section"><h3>Earlier ${esc(archive.company)} research · ${esc(archive.ticker)} archive</h3><p class="sp-muted">Confirmed company research is retained under its former ticker.</p><section data-company-library="archive" data-company-ticker="${esc(archive.ticker)}" data-archive-cutoff="${esc(archive.cutoff)}" data-archive-cik="${esc(archive.issuer_cik)}" data-archive-excluded-cik="${esc(archive.excluded_cik)}"></section></section>`).join('')}`;
   }
-  function updates(t,h,renderers) {
-    if(t.one_pager.quarantine_library)return intro('Issuer and security identity',t.one_pager.identity_note);
-    const risks=t.one_pager.risks;
-    return `${intro('Risks and what would change the view',t.one_pager.profile.countercase)}<section class="sp-section"><h3>Conditions to monitor</h3><ul class="sp-risk-list">${risks.map(r=>`<li>${esc(typeof r==='string'?r:r.falsifier||r.description||r.metric||'Review the source condition')}</li>`).join('')||`<li>${esc(t.one_pager.profile.countercase)}</li>`}</ul></section><section class="sp-section"><h3>Latest recorded developments</h3><ol class="sp-update-list">${(h.developments||[]).slice(0,12).map(r=>`<li><time>${esc(dateLabel(r.date||r.as_of))}</time><div>${r.url?h.linkHtml(r.url,esc(r.label||r.title||'Development')):esc(r.label||r.title||'Development')}</div></li>`).join('')||'<li>No dated development is currently published.</li>'}</ol></section><details class="sp-method"><summary>Research revisions, prior views and decision history</summary>${renderers.evidence?.()||'<p>No earlier review is published.</p>'}</details>`;
-  }
-  function render(tab,t,h,renderers) {
-    const id=validTab(tab),tools=global.StockResearchExplorer?'<section data-stock-research-tools></section>':'';
-    const content=({overview:summary,financials,business,valuation,sources:research,updates})[id](t,h,renderers);
-    return `<div class="sp-content">${['financials','sources'].includes(id)?tools:''}${id==='financials'?'<div data-sp-financial-fallback>':''}${content}${id==='financials'?'</div>':''}${!['financials','sources'].includes(id)?tools:''}</div>`;
+  function render(tab,t,h,renderers={}) {
+    const id=validTab(tab),reader=global.ResearchReader;
+    const tools=global.StockResearchExplorer?'<section data-stock-research-tools></section>':'';
+    let content;
+    if(id==='overview') content=summary(t,h);
+    if(id==='financials')content=(reader?.comparisons||'')+business(t,h,renderers)+tools+
+      '<div data-sp-financial-fallback>'+financials(t,h)+'</div>';
+    if(id==='valuation')content=valuation(t,h,renderers)+(reader?.fold('Reverse valuation, multiples and saved scenarios',tools)||tools);
+    if(id==='sources'){
+      const context=t.one_pager.quarantine_library?'':(reader?.evidence(t,h)||'');
+      content=context+research(t,h)+tools;
+      if(!t.one_pager.quarantine_library)content+=reader?.fold('Research revisions, files and decision history',renderers.evidence?.())||'';
+    }
+    return '<div class="sp-content">'+content+'</div>';
   }
   function hydrate(panel,t,h,renderers,tab) {
     const old=charts.get(panel)||[];old.forEach(c=>c.destroy());const instances=[];charts.set(panel,instances);
@@ -172,7 +181,15 @@
       }
       instances.push(new global.Chart(canvas,{type:canvas.dataset.spModel==='cashflows'?'line':'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:datasets.length>1,labels:{color:foreground}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+format(ctx.raw,modelUnit(t))}}},scales:{x:{ticks:{color:foreground,maxRotation:0,font:{size:12},callback:function(v){const s=String(this.getLabelForValue(v));return s.length>24?s.slice(0,22)+'…':s;}},grid:{display:false}},y:{ticks:{color:foreground},grid:{color:grid},title:{display:true,text:modelUnit(t).replace('/shares',' per share'),color:foreground}}}}}));
     }
-    const redraw=selector=>{panel.innerHTML=render(tab,t,h,renderers);hydrate(panel,t,h,renderers,tab);panel.querySelector(selector)?.focus({preventScroll:true});};
+    global.ResearchReader?.hydrate(panel,t,h,validTab(tab));
+    const redraw=selector=>{
+      const open=[...panel.querySelectorAll('details[open] > summary')].map(el=>el.textContent);
+      panel.innerHTML=render(tab,t,h,renderers);
+      panel.querySelectorAll('details > summary').forEach(el=>{if(open.includes(el.textContent))el.parentNode.open=true;});
+      panel._afterResearchRender?.();
+      hydrate(panel,t,h,renderers,tab);
+      panel.querySelector(selector)?.focus({preventScroll:true});
+    };
     instances.push(...(global.StockValuationView?.hydrate(panel,t,h,redraw)||[]));
     const tools=panel.querySelector('[data-stock-research-tools]');
     if(tools){let stopped=false,controller;global.StockResearchExplorer.mount(tools,t,validTab(tab)).then(c=>{controller=c;if(stopped)c?.destroy();});instances.push({destroy(){stopped=true;controller?.destroy();}});}

@@ -436,6 +436,24 @@ def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, e
     return result
 
 
+def project_research_fields(decision, forecast):
+    """Copy dated facts and the reconciled hurdle from this exact publication only."""
+    calculation = forecast.get('calculation_id') or forecast.get('forecast_hash')
+    if not calculation or decision.get('forecast_id') != calculation:
+        return
+    if decision.get('calculation_status') != forecast.get('status'):
+        return
+    report = (forecast.get('market_sync') or {}).get('latest_report') or {}
+    if report.get('filed') and forecast.get('status') != 'identity_gap':
+        decision.setdefault('dates', {})['report_filed'] = report['filed']
+    if (forecast.get('status') == 'available' and decision.get('research_return_available')
+            and (forecast.get('reconciliation') or {}).get('passed')):
+        for zone in forecast.get('buy_prices') or []:
+            if zone.get('hurdle_pct') == 12:
+                decision['entry_price_12pct'] = (zone.get('prices') or {}).get('base')
+                break
+
+
 def attach_forecast(row, forecast, *, detailed=True):
     """Publish PV, IRR and quote together, independently of committee metadata."""
     if not forecast:
@@ -478,6 +496,9 @@ def attach_forecast(row, forecast, *, detailed=True):
                                             'calculation_as_of': forecast.get('as_of'), 'financial_period': forecast.get('financial_period'),
                                             'assumptions_as_of': forecast.get('assumptions_as_of'),
                                             'share_basis_as_of': (forecast.get('market_sync') or {}).get('share_basis_as_of')})
+    decision.pop('entry_price_12pct', None)
+    decision['dates'].pop('report_filed', None)
+    project_research_fields(decision, forecast)
     if forecast.get('model_as_of'):
         decision['dates']['model_as_of'] = forecast['model_as_of']
     if forecast['status'] != 'available':

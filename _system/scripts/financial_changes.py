@@ -16,7 +16,7 @@ from stock_research_share_basis import SHARE_IDS, align_series
 from stock_valuation_aliases import research_aliases
 
 PROFILES = {
-    "operating": ["revenue", "operating_margin", "fcf_per_share", "fcf_yield"],
+    "operating": ["revenue", "operating_income", "operating_margin", "fcf_per_share", "fcf_yield"],
     "bank": ["net_interest_income", "deposits", "credit_provision", "roe", "ptbv"],
     "property": ["core_ffo_per_share", "occupancy", "same_store_noi_growth", "revenue", "long_term_debt"],
     "fund": ["total_return", "relative_return", "drawdown", "expense_ratio"],
@@ -31,6 +31,7 @@ PROFILES = {
 }
 LABELS = {
     "revenue": "Revenue",
+    "operating_income": "Operating income",
     "operating_margin": "Operating margin",
     "fcf_per_share": "Free cash flow / diluted share",
     "fcf_yield": "FCF yield",
@@ -372,6 +373,20 @@ class ComparisonIndex:
             row["fiscal_date"] = None
             if blocked:
                 row["price_date"] = None
+        if not blocked:
+            row["filed"] = max(
+                (
+                    ref["filed"][:10]
+                    for series in metrics.values()
+                    for point in (series.get("quarterly") or []) + (series.get("annual") or [])
+                    for ref in [point.get("source"), *(point.get("source_refs") or [])]
+                    if isinstance(ref, dict)
+                    and isinstance(ref.get("filed"), str)
+                    and len(ref["filed"]) >= 10
+                    and ref["filed"][:10] <= self.as_of
+                ),
+                default=None,
+            )
         self.rows[ticker] = row
 
     def finish(self, index_rows):

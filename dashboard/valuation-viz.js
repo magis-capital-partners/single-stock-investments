@@ -6,6 +6,7 @@
   'use strict';
 
   function decisionOf(t) {
+    if (global.ResearchData) return global.ResearchData.decision(t);
     const d = t.valuation_decision || {};
     if (d.calculation_status && d.research_return_available === true) {
       const expiry = Date.parse(d.market_sync?.valid_until || '');
@@ -529,11 +530,11 @@
     const decisionPage = `${renderEconomicDiagnostics(t, helpers)}
       <div class="metric-grid metric-grid-3">
         <div class="metric"><div class="k">Model readiness</div><div class="v"><span class="badge ${readiness.cls}">${escapeHtml(readiness.label)}</span></div></div>
-        <div class="metric"><div class="k">Price / PV today</div><div class="v mono">${fmtQuote(published.price_per_share ?? decision.price_per_share)} / ${fmtQuote(published.present_value_today_per_share?.base ?? published.value_per_share?.base ?? decision.value_per_share?.base)}</div></div>
+        <div class="metric"><div class="k">Price / PV today</div><div class="v mono">${fmtQuote(published.price_per_share)} / ${fmtQuote(published.present_value_today_per_share?.base ?? published.value_per_share?.base)}</div></div>
         <div class="metric"><div class="k">Forward return</div><div class="v mono">${escapeHtml(publishedReturnText)}<div class="tier-sub">${escapeHtml(publishedReturn.sub)}</div></div></div>
       </div>
       <div class="metric-grid metric-grid-3" style="margin-top:9px">
-        <div class="metric"><div class="k">PV today low / high</div><div class="v mono">${fmtQuote(published.value_per_share?.low ?? decision.value_per_share?.low)} / ${fmtQuote(published.value_per_share?.high ?? decision.value_per_share?.high)}</div></div>
+        <div class="metric"><div class="k">PV today low / high</div><div class="v mono">${fmtQuote(published.value_per_share?.low)} / ${fmtQuote(published.value_per_share?.high)}</div></div>
         <div class="metric"><div class="k">Unvalued components</div><div class="v mono">${Number(decision.unvalued_component_count || 0)}</div></div>
         <div class="metric"><div class="k">Evidence blockers</div><div class="v mono">${Number(decision.unresolved_evidence_count || 0)}</div></div>
       </div>
@@ -559,8 +560,8 @@
     const valuationPage = `
       <div class="metric-grid metric-grid-3">
         <div class="metric"><div class="k">Market cap</div><div class="v mono">${valuation.market?.market_cap_m == null ? '—' : fmtQuote(valuation.market.market_cap_m) + 'm'}</div></div>
-        <div class="metric"><div class="k">Base PV today</div><div class="v mono">${fmtQuote(published.present_value_today_per_share?.base ?? valuation.valuation?.present_value_today_per_share?.base ?? valuation.valuation?.value_per_share?.base)}</div></div>
-        <div class="metric"><div class="k">Base margin of safety</div><div class="v mono">${fmtPct(published.margin_of_safety_pct?.base ?? valuation.valuation?.margin_of_safety_pct?.base)}</div></div>
+        <div class="metric"><div class="k">Base PV today</div><div class="v mono">${fmtQuote(published.present_value_today_per_share?.base)}</div></div>
+        <div class="metric"><div class="k">Base margin of safety</div><div class="v mono">${fmtPct(published.margin_of_safety_pct?.base)}</div></div>
       </div>
       <div class="tier-sub" style="margin-top:7px">Output basis: ${escapeHtml(String(published.output_basis || valuation.valuation?.output_basis || 'not declared').replace(/_/g, ' '))} · required return ${published.required_return_pct == null ? '—' : fmtPct(published.required_return_pct)}</div>
       <div class="workbench-callout">${escapeHtml(valuation.scenario_contract?.rule || '')}</div>
@@ -758,6 +759,7 @@
   }
 
   function renderQueuePanel(queue, helpers) {
+    const { tickerLookup } = helpers;
     const { escapeHtml, fmtNum, fmtPct } = helpers;
     // The queue mixes listings, so each row resolves its own units.
     const fmtQuote = (v, row, d) => helpers.fmtQuote(v, helpers.quoteUnitsOf(row), d);
@@ -769,7 +771,8 @@
     const waves = queue.expansion_waves || {};
     const rows = (queue.items || []).map((row) => {
       const meta = modelLevelMeta(row.model_level, row.decision_status);
-      const values = row.value_per_share || {};
+      const current = typeof tickerLookup === 'function' ? decisionOf(tickerLookup(row.ticker) || {}) : {};
+      const values = current.value_per_share || {};
       const valuationTier = row.valuation_tier || {};
       const tier = String(row.next_gap_progress_tier || '');
       const tierBadge = tier === 'partially_met'
@@ -799,7 +802,7 @@
       const freshnessText = row.queue_scope === 'tier_1'
         ? `price ${priceFreshness.age_days == null ? 'missing' : `${priceFreshness.age_days}d`} · facts ${factFreshness.age_days == null ? 'missing' : `${factFreshness.age_days}d`}`
         : 'curated follow-up';
-      const margin = row.margin_of_safety_pct?.base;
+      const margin = current.margin_of_safety_pct?.base;
       const committee = row.committee || {};
       const committeeText = committee.required
         ? `${Number(committee.completed || 0)}/${Number(committee.required || 0)}`
@@ -811,7 +814,7 @@
         <td><span class="badge ${priorityClass}">${escapeHtml(readinessLabel)}</span><div class="tier-sub">${escapeHtml(String(priority.bucket || '').replace(/_/g, ' '))} · ${escapeHtml(freshnessText)}</div></td>
         <td class="mono">${Number(row.critical_gap_count || 0)} / ${Number(row.open_gap_count || 0)}<div class="tier-sub">${Number((row.blocker_codes || []).length)} blockers</div></td>
         <td>${escapeHtml(row.next_action || row.next_gap_question || row.next_gap_id || '—')}${progress}</td>
-        <td class="mono">${row.price_per_share == null ? '—' : fmtQuote(row.price_per_share, row, 0)} / ${values.base == null ? '—' : fmtQuote(values.base, row, 0)}</td>
+        <td class="mono">${current.price_per_share == null ? '—' : fmtQuote(current.price_per_share, tickerRow || row, 2)} / ${values.base == null ? '—' : fmtQuote(values.base, tickerRow || row, 2)}</td>
         <td class="mono ${margin == null ? '' : Number(margin) >= 0 ? 'irr-pass' : 'irr-fail'}">${margin == null ? '—' : `${Number(margin) > 0 ? '+' : ''}${fmtPct(margin)}`}</td>
         <td><span class="mono">${committeeText}</span><div class="tier-sub">${escapeHtml(String(committee.current_phase || committee.status || 'pending').replace(/_/g, ' '))}</div></td>
         <td>${technical}</td>

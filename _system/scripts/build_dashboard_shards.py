@@ -167,6 +167,7 @@ _VALUATION_DECISION_CORE_FIELDS = (
     "economic_review_status",
     "market_sync",
     "forecast_id",
+    "entry_price_12pct",
     "calculation_status",
     "research_return_available",
     "calculation_reason",
@@ -238,7 +239,7 @@ def slim_valuation_decision(decision: dict | None) -> dict:
     # dates remain useful even if the model itself is missing.
     dates = decision.get("dates")
     if isinstance(dates, dict) and any(dates.get(key) for key in ("model_as_of", "price_as_of", "calculation_as_of")):
-        slim["dates"] = {k: dates[k] for k in ("model_as_of", "price_as_of", "forecast_as_of", "calculation_as_of", "financial_period", "share_basis_as_of", "assumptions_as_of") if dates.get(k) is not None}
+        slim["dates"] = {k: dates[k] for k in ("model_as_of", "price_as_of", "forecast_as_of", "calculation_as_of", "financial_period", "share_basis_as_of", "assumptions_as_of", "report_filed") if dates.get(k) is not None}
     else:
         slim.pop("dates", None)
     tier = slim_valuation_tier(decision.get("universe_tier"))
