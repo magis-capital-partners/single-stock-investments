@@ -15,7 +15,7 @@ and an earnings report inside the call's window is a veto. A call's expected val
 historical average for its (tenor bucket, delta, score) cell in _system/data/darwin_cc/lookup_v1.json.
 
 Inputs
-  * chains: Cboe delayed quotes (keyless, ~15 min delayed), one request per symbol
+  * chains: dated Nasdaq composite quotes with modeled IV and delta, or Polygon snapshots
   * stock state: dashboard/data/technical_signals.json (beta, 52-week drawdown, vol forecast)
   * earnings: Nasdaq earnings calendar, one request per business day for the next ~7 weeks. If it
     does not load, the calendar published with the previous signal is reused when under 24 hours
@@ -29,8 +29,6 @@ may not be copied to public exports (_system/trading/portfolio_hub/MARKET_DATA_S
 from __future__ import annotations
 
 import argparse
-import concurrent.futures as cf
-import gzip
 import json
 import math
 import random
@@ -46,13 +44,15 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from darwin_nasdaq import fetch_nasdaq, quote_window
+from market_sessions import completed_session
+
 ROOT = Path(__file__).resolve().parents[2]
 LOOKUP = ROOT / "_system/data/darwin_cc/lookup_v1.json"
 TECHNICALS = ROOT / "dashboard/data/technical_signals.json"
 UNIVERSE = ROOT / "_system/reference/market-data/index/sp500_constituents.json"
 OUTPUT = ROOT / "dashboard/data/darwin_cc.json"
 
-CBOE_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{symbol}.json"
 NASDAQ_URL = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126 Safari/537.36")
@@ -86,66 +86,8 @@ OCC = re.compile(r"^(?P<root>.+?)(?P<yy>\d{2})(?P<mm>\d{2})(?P<dd>\d{2})(?P<cp>[
 # fetching
 # --------------------------------------------------------------------------- #
 
-def _get_json(url: str, *, timeout: float = 45.0, attempts: int = 3) -> dict | None:
-    last = None
-    for attempt in range(attempts):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json",
-                                                       "Accept-Encoding": "gzip"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read()
-                if resp.headers.get("Content-Encoding", "").lower() == "gzip":
-                    raw = gzip.decompress(raw)
-                payload = json.loads(raw)
-                if not isinstance(payload, dict) or not (payload.get("data") or {}).get("options"):
-                    raise ValueError("missing option rows")
-                return payload
-        except urllib.error.HTTPError as exc:
-            if exc.code in (403, 404):
-                print(f"  Cboe HTTP {exc.code}: {url.rsplit('/', 1)[-1]}", file=sys.stderr)
-                return None
-            last = exc
-            if exc.code == 429:             # Cboe rate limit: honour Retry-After, else back off hard
-                wait = float(exc.headers.get("Retry-After") or 0) or 10.0 * (attempt + 1)
-                time.sleep(min(wait, 60.0))
-                continue
-        except Exception as exc:  # network hiccup: retry with backoff
-            last = exc
-        time.sleep(1.5 * (attempt + 1))
-    print(f"  fetch failed: {url} ({last})", file=sys.stderr)
-    return None
-
-
-def fetch_chains(symbols: list[str], workers: int = 3) -> dict[str, dict]:
-    """Chains for every symbol. Cboe rate-limits bursts, so a modest pool does the first pass and
-    whatever failed gets one slow serial retry."""
-    def one(sym):
-        return sym, _get_json(CBOE_URL.format(symbol=sym), attempts=4)
-    out = {}
-    # A provider outage used to consume the full job on a second pass over
-    # the entire universe. Stop after a representative sample fails.
-    sample = [s for s in ("AAPL", "MSFT", "NVDA") if s in symbols]
-    if len(sample) < 3:
-        sample = symbols[:3]
-    with cf.ThreadPoolExecutor(workers) as ex:
-        for sym, payload in ex.map(one, sample):
-            if payload and isinstance(payload.get("data"), dict):
-                out[sym] = payload["data"]
-        if not out and len(symbols) > len(sample):
-            print("::warning::Cboe sample unavailable. Checking configured alternatives.", file=sys.stderr)
-            return {}
-        for sym, payload in ex.map(one, [s for s in symbols if s not in sample]):
-            if payload and isinstance(payload.get("data"), dict):
-                out[sym] = payload["data"]
-    missing = [s for s in symbols if s not in out]
-    if missing:
-        print(f"  retrying {len(missing)} symbols serially", flush=True)
-        for sym in missing:
-            payload = _get_json(CBOE_URL.format(symbol=sym), attempts=4)
-            if payload and isinstance(payload.get("data"), dict):
-                out[sym] = payload["data"]
-            time.sleep(1.0)
-    return out
+def fetch_chains(symbols: list[str], workers: int = 2) -> dict[str, dict]:
+    return fetch_nasdaq(symbols,workers)
 
 
 def snapshot_rows(symbol, results, today, now):
@@ -577,13 +519,25 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         out_names.append(row)
     hist = {str(s): sum(1 for n in live if n.get("score") == s) for s in range(5)}
     coverage = len(live) / max(len(universe), 1)
+    modeled = [chain for chain in chains.values() if chain.get("provider")=="Nasdaq"]
+    method = {}
+    if modeled:
+        label = ("Nasdaq delayed composite chains. Modeled IV and delta use a European approximation "
+                 "and a forward inferred from call and put midpoints. Early exercise is excluded.")
+        method = {"method":"Nasdaq composite / forward Black model", "rate_source":"US Treasury one-month par yield",
+                  "rate_date":modeled[0]["rate_date"],"rate":modeled[0]["treasury_1m"],
+                  "first_observed":min(c["observed_at"] for c in modeled),
+                  "last_observed":max(c["observed_at"] for c in modeled),
+                  "precision":"Chain session date and receipt time. Individual quote timestamps unavailable."}
+    elif any(c.get("provider")=="Polygon" for c in chains.values()):
+        label = "Polygon snapshots with dated quotes and reported Greeks"
+    else:
+        label = "Local research sample"
     return {
         "schema": "darwin_cc.v1",
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "trading_date": today.isoformat(),
-        "quote_source": ("Polygon options snapshot, dated quotes and reported Greeks"
-                         if any(c.get("provider") == "Polygon" for c in chains.values())
-                         else "Cboe delayed quotes (about 15 minutes delayed); only derived values are published"),
+        "quote_source": label, "quote_method": method,
         "universe": {"count": len(universe), "scored": len(live), "coverage": round(coverage, 3),
                      "missing": sorted(n["symbol"] for n in names if n["status"] != "ok")},
         "earnings": earnings_meta or {},
@@ -622,19 +576,28 @@ def main(argv=None) -> int:
         universe = universe[: args.limit]
     lookup = json.loads(LOOKUP.read_text(encoding="utf-8"))
     technicals = json.loads(TECHNICALS.read_text(encoding="utf-8")).get("by_ticker") or {}
-    print(f"universe {len(universe)}; fetching Cboe chains ...", flush=True)
+    print(f"universe {len(universe)}; fetching dated option chains ...", flush=True)
     t0 = time.time()
     cache = Path(args.chains_cache) if args.chains_cache else None
     if cache and cache.exists():
         chains = json.loads(cache.read_text(encoding="utf-8"))
     else:
         chains = fetch_chains(universe, workers=args.workers)
-        if not chains and os.getenv("POLYGON_API_KEY") and not cache:
-            chains = fetch_snapshot_chains(universe, today, os.environ["POLYGON_API_KEY"])
+        if len(chains) < MIN_COVERAGE*len(universe) and os.getenv("POLYGON_API_KEY") and not cache:
+            # Do not blend reported deltas and modeled deltas in one cross-section.
+            alternate = fetch_snapshot_chains(universe, today, os.environ["POLYGON_API_KEY"])
+            if len(alternate)>len(chains):
+                chains = alternate
         if cache:
             cache.write_text(json.dumps(chains), encoding="utf-8")
     print(f"  {len(chains)} chains in {time.time() - t0:.0f}s", flush=True)
     if not args.limit and len(chains) < MIN_COVERAGE * len(universe):
+        if not cache and not quote_window(now) and Path(args.output).exists():
+            prior = json.loads(Path(args.output).read_text(encoding="utf-8"))
+            if (prior.get("trading_date")==completed_session(now) and
+                    (prior.get("universe") or {}).get("coverage",0)>=MIN_COVERAGE):
+                print("Outside the quote window. Keeping the completed session with its original clock.")
+                return 0
         print(f"refusing to publish: {len(chains)}/{len(universe)} chains available", file=sys.stderr)
         return 1
     earnings, meta = fetch_earnings(today, now=now)
@@ -655,7 +618,7 @@ def main(argv=None) -> int:
               f"{FALLBACK_MAX_AGE.total_seconds() / 3600:.0f}h)", flush=True)
     payload = build_payload(universe, technicals, chains, earnings, lookup, today=today, now=now, earnings_meta=meta)
     cov = payload["universe"]["coverage"]
-    if cov < MIN_COVERAGE and not args.limit:
+    if payload["universe"]["scored"] < MIN_COVERAGE*len(universe) and not args.limit:
         print(f"refusing to publish: only {cov:.0%} of the universe scored (need {MIN_COVERAGE:.0%})", file=sys.stderr)
         return 1
     if chosen is None:

@@ -144,7 +144,7 @@
     const reportingSoon = (doc.names || []).filter((n) => n.next_earnings && n.next_earnings >= (doc.trading_date || '') && n.next_earnings <= horizon).length;
     return `<h2>Darwin Covered Call</h2>
       <p class="subhead">Which calls on S&amp;P 500 stocks are worth selling against shares you hold ·
-        quotes ${esc(doc.trading_date || '—')} (Cboe, about 15 minutes delayed) ·
+        quotes ${esc(doc.trading_date || '—')} · ${esc(doc.quote_source || "Source unavailable")} ·
         built ${esc(doc.generated_at || '—')}${h.staleBadge(doc.generated_at)}</p>
       <div class="dcc-cards">
         <div class="summary-card"><div class="label">Stocks scored</div><div class="value">${u.scored ?? '—'}</div><div class="sub">of ${u.count ?? '—'} S&amp;P 500 members</div></div>

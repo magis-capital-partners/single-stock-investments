@@ -362,13 +362,76 @@ def test_lookup_cells_cover_every_bucket_delta_and_score():
                 assert (tenor, round(delta, 2), score) in keys
 
 
-def test_chain_outage_is_bounded_and_keeps_the_coverage_gate(monkeypatch):
+def test_chain_outage_is_bounded_and_keeps_the_coverage_gate():
+    import darwin_nasdaq as nas
+    from types import SimpleNamespace
     seen = []
-    monkeypatch.setattr(cc, "_get_json", lambda url, **kw: seen.append(url))
-    assert cc.fetch_chains(["NEW", "MSFT", "AAPL", "NVDA", "ABC"]) == {}
-    assert len(seen) == 3
-    assert all(url.startswith("https://cdn.cboe.com/") for url in seen)
-    assert cc.MIN_COVERAGE == 0.80
+    def get(url, **kw):
+        seen.append(url)
+        if "treasury.gov/" in url:
+            return SimpleNamespace(ok=True, content=b"<feed><properties><NEW_DATE>2026-10-15</NEW_DATE>"
+                                    b"<BC_1MONTH>4.2</BC_1MONTH></properties></feed>")
+        return SimpleNamespace(status_code=403, ok=False)
+    assert nas.fetch_nasdaq(["NEW", "MSFT", "AAPL", "NVDA", "ABC"],workers=1,get=get,
+                            clock=lambda:NOW,pause=lambda _:None)=={}
+    assert len(seen)==2 and "api.nasdaq.com" in seen[1]
+    assert cc.MIN_COVERAGE==0.80
+
+
+def _option_list():
+    # Independent pricing of a matched forward, with a known 30% volatility.
+    rows=[{"expirygroup":"November 20, 2026"}]
+    # November closes at 21:00 UTC, an hour later than October after DST ends.
+    y=(35*24+1)/(365*24)
+    forward=100*math.exp(.04*y)
+    for strike in [95,100,105,110]:
+        sd=.3*math.sqrt(y)
+        d1=math.log(forward/strike)/sd+sd/2
+        call=100*_ncdf(d1)-math.exp(-.04*y)*strike*_ncdf(d1-sd)
+        put=call-100+math.exp(-.04*y)*strike
+        rows.append({"expiryDate":"Nov 20","strike":str(strike),
+                     "drillDownURL":f"/market-activity/stocks/aaa/option-chain/call-put-options/aaa---261120c{strike*1000:08d}",
+                     "c_Bid":str(call-.02),"c_Ask":str(call+.02),"p_Bid":str(put-.02),"p_Ask":str(put+.02)})
+    return {"status":{"rCode":200},"data":{"lastTrade":"LAST TRADE: $100.00 (AS OF OCT 16, 2026)",
+                                          "totalRecord":len(rows),"table":{"rows":rows}}}
+
+
+def test_nasdaq_model_reprices_quotes_and_discloses_its_method():
+    import darwin_nasdaq as nas
+    chain=nas.parse_nasdaq("AAA",_option_list(),NOW,(TODAY,.04))
+    assert len(chain["options"])==8
+    assert all(abs(o["iv"]-.3)<.00001 for o in chain["options"])
+    for call,put in zip(chain["options"][::2],chain["options"][1::2]):
+        assert 0<call["delta"]<1 and abs(call["delta"]-put["delta"]-1)<.00001
+    doc=cc.build_payload(["AAA"],{},{"AAA":chain},{},LOOKUP,today=TODAY,now=NOW)
+    assert "Modeled" in doc["quote_source"]
+    assert doc["quote_method"]["rate_date"]==TODAY.isoformat()
+    assert "c_Bid" not in json.dumps(doc)
+
+
+def test_nasdaq_rejects_mismatched_contracts_clocks_and_missing_quotes():
+    import darwin_nasdaq as nas
+    def read(payload,now=NOW,rate_day=TODAY):
+        return nas.parse_nasdaq("AAA",payload,now,(rate_day,.04))
+    assert read(_option_list(),now=NOW.replace(hour=12)) is None
+    assert read(_option_list(),now=NOW+timedelta(hours=1)) is None
+    assert read(_option_list(),rate_day=TODAY-timedelta(days=8)) is None
+    assert not nas.quote_window(datetime(2026,11,27,19,tzinfo=timezone.utc))
+    assert not nas.quote_window(datetime(2026,12,25,17,tzinfo=timezone.utc))
+    for bad in ["$100 (AS OF OCT 16, 2026)","LAST TRADE: $100 (AS OF OCT 15, 2026)",
+                "LAST TRADE: $100 (AS OF OCT 16, 2026 11:03 AM ET)"]:
+        payload=_option_list()
+        payload["data"]["lastTrade"]=bad
+        assert read(payload) is None
+    for field,bad in [("c_Bid","--"),("p_Bid","99"),("strike","111"),("expiryDate","Nov 19"),
+                      ("drillDownURL","/market-activity/stocks/aaa/option-chain/call-put-options/aaa1--261120c00100000")]:
+        payload=_option_list()
+        for row in payload["data"]["table"]["rows"][1:]:
+            row[field]=bad
+        assert read(payload) is None
+    payload=_option_list()
+    payload["data"]["totalRecord"]+=1
+    assert read(payload) is None
 
 
 def test_snapshot_entitlement_failure_stops_entire_fallback():

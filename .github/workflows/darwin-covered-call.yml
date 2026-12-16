@@ -4,16 +4,16 @@ on:
   #
   # Four weekday runs, written in UTC (GitHub ignores any timezone key) and kept
   # off the quarter-hour, where scheduled runs are dropped and delayed:
-  #   14:37  10:37 EDT /  9:37 EST   after the open settles
+  #   14:53  10:53 EDT /  9:53 EST   after the open settles
   #   17:07  13:07 EDT / 12:07 EST   midday
   #   19:52  15:52 EDT / 14:52 EST   into the close
-  #   21:47  17:47 EDT / 16:47 EST   after the close in both, the day's settled quotes
+  #   21:47  17:47 EDT / 16:47 EST   after close, retain a verified session if quotes have stopped
   # Scheduled runs here start late (up to several hours), so treat the
   # intraday runs as "refreshed during the day", not as a timetable.
   repository_dispatch:
     types: [heal-darwin-covered-call]
   schedule:
-    - cron: "37 14 * * 1-5"
+    - cron: "53 14 * * 1-5"
     - cron: "7 17 * * 1-5"
     - cron: "52 19 * * 1-5"
     - cron: "47 21 * * 1-5"
@@ -33,6 +33,9 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             /_system/scripts/build_darwin_covered_call.py
+            /_system/scripts/darwin_nasdaq.py
+            /_system/scripts/market_sessions.py
+            /_system/scripts/buyback_calendar.py
             /_system/data/darwin_cc/
             /_system/reference/market-data/index/sp500_constituents.json
             /dashboard/data/technical_signals.json
@@ -41,8 +44,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build the covered-call signal from Cboe delayed chains
-        # ~500 chains at 3 parallel requests with Cboe's rate limit took 11 minutes locally.
+      - run: python -m pip install "requests>=2.32.4,<3"
+      - name: Build the covered-call signal from dated option chains
         timeout-minutes: 28
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
