@@ -30,6 +30,16 @@ class SupervisorWorkflow(unittest.TestCase):
     def test_runs_every_two_hours_off_the_quarter_hour(self):
         self.assertEqual(lr.parse_workflow(self.text)["crons"], ["41 */2 * * *"])
 
+    def test_only_schedule_completions_on_trusted_main_can_start_quiet_recovery(self):
+        self.assertIn("github.event.workflow_run.event == 'schedule'", self.text)
+        self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", self.text)
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", self.text)
+        self.assertIn("github.event_name != 'workflow_run' && github.event.action != 'supervisor-run'", self.text)
+        self.assertIn("steps.fallback.outputs.overdue == 'true'", self.text)
+        self.assertLess(self.text.index("--check-overdue"), self.text.index("build_lane_receipts.py"))
+        self.assertLess(self.text.index("snapshot-validation-only"), self.text.index("--recover-feeds"))
+        self.assertIn("queue: max", self.text)
+
     def test_has_an_on_demand_trigger_but_no_manual_button(self):
         self.assertRegex(self.text, r"types: \[[^\]]*\bsupervisor-run\b")
         self.assertNotRegex(self.text, r"(?m)^\s{2}workflow_dispatch:\s*$")

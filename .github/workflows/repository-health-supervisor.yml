@@ -15,6 +15,12 @@ name: Repository Health Supervisor
 on:
   schedule:
     - cron: "41 */2 * * *"
+  # Scheduled checks were sometimes over 19 hours apart. Only completed
+  # schedules from this repository can prompt the quiet catch-up below.
+  workflow_run:
+    workflows: ["Data Pipeline", "Market Close", "Stock financial charts refresh", "Market Risk Components"]
+    types: [completed]
+    branches: [main]
   # supervisor-run is the on-demand trigger (no workflow_dispatch: the
   # governance test bans manual run buttons outside its allowlist):
   #   gh api --method POST repos/:owner/:repo/dispatches -f event_type=supervisor-run
@@ -29,9 +35,15 @@ permissions:
 concurrency:
   group: repository-health-supervisor
   cancel-in-progress: false
+  queue: max
 
 jobs:
   supervise:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'schedule' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 38
     env:
@@ -75,7 +87,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check for a missed supervisor window
+        id: fallback
+        if: github.event_name == 'workflow_run'
+        run: python _system/scripts/supervise_repository_health.py --check-overdue >> "$GITHUB_OUTPUT"
       - name: Refresh job-level lane receipts
+        if: steps.fallback.outputs.overdue != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         timeout-minutes: 13
@@ -85,6 +102,7 @@ jobs:
           python _system/scripts/supervise_repository_health.py --checkpoint "$RUNNER_TEMP/receipt-summary.json"
           python _system/scripts/push_health_receipts.py
       - name: Validate only the selected publication snapshots
+        if: steps.fallback.outputs.overdue != 'false'
         timeout-minutes: 9
         uses: ./.github/actions/checkout-vault
         with:
@@ -94,8 +112,13 @@ jobs:
       - name: Record a report without external actions
         if: github.event.action == 'supervisor-run'
         run: python _system/scripts/supervise_repository_health.py --report-sweep
+      - name: Recover verified Atlas feeds only
+        if: github.event_name == 'workflow_run' && steps.fallback.outputs.overdue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python _system/scripts/supervise_repository_health.py --recover-feeds
       - name: Supervise lanes, heal, file issues, alert Slack
-        if: github.event.action != 'supervisor-run'
+        if: github.event_name != 'workflow_run' && github.event.action != 'supervisor-run'
         env:
           GH_TOKEN: ${{ github.token }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -105,6 +128,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python _system/scripts/supervise_repository_health.py --act
       - name: Publish only the new supervisor state
+        if: steps.fallback.outputs.overdue != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python _system/scripts/push_health_receipts.py
