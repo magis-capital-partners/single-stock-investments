@@ -119,7 +119,11 @@ class Collector:
         forms={"10-Q","10-K","10-Q/A","10-K/A","20-F","20-F/A","40-F","40-F/A","6-K"}
         since=(date.fromisoformat(self.as_of)-timedelta(days=6*366)).isoformat()
         policy=getattr(self,"policy",{})
-        class_sensitive=bool(policy.get("issuers",{}).get(entry["cik"],{}).get("class_weights"))
+        issuer=policy.get("issuers",{}).get(entry["cik"],{})
+        class_sensitive=bool(issuer.get("class_weights"))
+        # Filings before the reviewed basis cannot supply comparable shares.
+        if class_sensitive and issuer.get("cover_from"):
+            since=max(since,issuer["cover_from"])
         failures=[]
         def rows(columns):
             result=[]

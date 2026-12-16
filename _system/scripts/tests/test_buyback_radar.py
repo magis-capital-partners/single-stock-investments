@@ -269,6 +269,25 @@ class PublicationTests(unittest.TestCase):
   write(root/"TEST/research/evidence/sec_companyfacts.json",doc())
   other=doc();other["cik"]=2
   write(root/"OTHER/research/evidence/sec_companyfacts.json",other)
+ def test_merger_preserves_coverage_record_and_stops_ranking_only_after_close(self):
+  from datetime import date,timedelta
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);self.setup_root(root)
+   source="https://www.sec.gov/Archives/edgar/data/1/000000000126000001/close.htm"
+   cfg={"ended_listings":{"TEST":{"cik":"0000000001","effective":ASOF,"source":source},
+                         "OTHER":{"cik":"0000000001","effective":ASOF,"source":source}}}
+   write(root/"_system/scripts/buyback_policy.json",cfg)
+   prior=build_snapshot(root,offline=True,as_of=(date.fromisoformat(ASOF)-timedelta(days=1)).isoformat())
+   self.assertNotIn("unsupported_ended_listing",prior["manifest"]["counts"]["gap_reasons"])
+   result=build_snapshot(root,offline=True,as_of=ASOF)
+   rows={r["ticker"]:r for r in result["companies"]["companies"]}
+   self.assertFalse(rows["TEST"]["rank_eligible"])
+   self.assertIsNone(rows["TEST"]["shares_end"])
+   self.assertEqual(rows["TEST"]["data_status"],"unsupported")
+   self.assertEqual(rows["TEST"]["sources"][0]["url"],source)
+   self.assertEqual(result["manifest"]["counts"]["gap_reasons"]["unsupported_ended_listing"],1)
+   self.assertNotEqual(rows["OTHER"]["data_status"],"unsupported")
+   self.assertEqual(check_written(root),[])
  def test_aliases_share_one_issuer(self):
   r=normalize_universe({"holdings":{"BRK.B":{"download":{"cik":1067983}},"BRK-B":{"download":{"cik":1067983}}}},aliases={"BRK.B":"BRK-B"})
   self.assertEqual(len(r),1);self.assertEqual(len(r[0]["aliases"]),2)
@@ -712,6 +731,32 @@ class EquivalentClassCover(unittest.TestCase):
                url="https://www.sec.gov/Archives/edgar/data/1/000000000126000001/report.htm")
    (folder/"report.json").write_text(json.dumps(filing),encoding="utf8")
    return inline_overrides({"ticker":"TEST","cik":"0000000001"},[tmp],{},as_of="2026-11-01",online=False)["share_observations"].get("actual",[])
+
+ def test_effective_share_basis_and_economic_rights(self):
+  from buyback_facts import FilingFactsParser,equivalent_cover_shares
+  config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  def inspect(cik, end, *, count=1, decimals="0", corrupt=False):
+   policy=config["issuers"][cik].copy()
+   if corrupt:policy["source"]="https://www.sec.gov/Archives/edgar/data/999/000000000126000001/other.htm"
+   pair=self.pair
+   if "nonparticipating_single_share" in policy:
+    founder=pair[pair.index('<xbrli:context id="B"'):].replace('"B"','"F"').replace(">30<",f">{count}<")
+    pair+=founder.replace("us-gaap:CommonClassBMember",policy["nonparticipating_single_share"])
+   body=(self.unit+pair).replace("0000000001",cik).replace("2026-10-16",end)
+   body=body.replace('unitref="U_shares"',f'unitref="U_shares" decimals="{decimals}"')
+   parser=FilingFactsParser(f"{cik}-26-000001","2026-11-15",
+     f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{cik}26000001/quarter.htm")
+   parser.feed(body)
+   return equivalent_cover_shares(parser,parser.observations(),cik,"10-Q",body,policy=policy)
+  self.assertEqual(inspect("0001518715","2026-11-02")["value"],500)
+  self.assertIsNone(inspect("0001518715","2026-11-01"))
+  self.assertIsNone(inspect("0001518715","2026-11-02",decimals="-3"))
+  self.assertIsNone(inspect("0001518715","2026-11-02",corrupt=True))
+  shop=inspect("0001594805","2026-10-30")
+  self.assertEqual(shop["value"],230)
+  self.assertEqual(shop["sources"][-1]["class_weight"],0)
+  self.assertIsNone(inspect("0001594805","2026-10-30",count=2))
+  self.assertIsNone(inspect("0001594805","2026-10-30",count=0))
 
  def test_weighted_covers_require_complete_qualified_members_and_latest_accession(self):
   from buyback_pipeline import inline_overrides
