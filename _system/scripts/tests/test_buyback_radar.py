@@ -32,6 +32,54 @@ def flow(start,end,value):
 def write(p,v):
  p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v),encoding="utf-8")
 
+class ReviewedListing(unittest.TestCase):
+ def setUp(self):
+  self.policy=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  self.reviews=self.policy["listing_reviews"]
+  self.directory={"source":"https://www.sec.gov/files/company_tickers.json","checked_at":"2026-12-15",
+                  "by_ticker":{rule["symbol"]:rule["issuer"] for rule in self.reviews.values()}}
+
+ def normalize(self,ticker,cik=None,when="2026-12-16"):
+  registry={"holdings":{ticker:{"download":{"cik":cik or self.reviews[ticker]["prior"]}}}}
+  return normalize_universe(registry,reviews=self.reviews,directory=self.directory,as_of=when)[0]
+
+ def test_current_listing_and_reused_ticker(self):
+  from buyback_pipeline import quote_for
+  self.assertEqual(self.normalize("XOM")["cik"],"0002115436")
+  self.assertEqual(self.normalize("HE")["cik"],"0000354707")
+  self.assertEqual(self.normalize("XOM",when="2026-06-30")["cik"],"0000034088")
+  self.assertEqual(self.normalize("XOM",cik="42")["cik"],"0000000042")
+  for old,new in [("SATS","ECHO"),("PSKY","SKYD")]:
+   stock=self.normalize(old)
+   self.assertEqual(stock["ticker"],new)
+   self.assertIn(old,stock["aliases"])
+   quotes={old:{"price":42}}
+   self.assertFalse(quote_for(stock,{"by_ticker":quotes}))
+   quotes[new]={"price":100}
+   self.assertEqual(quote_for(stock,{"by_ticker":quotes})["price"],100)
+
+ def test_reject_stale_or_conflicting_directory_and_wrong_local_facts(self):
+  from buyback_pipeline import local_facts
+  self.assertTrue(self.normalize("XOM",when="2026-12-24")["listing_review"]["blocked"])
+  del self.directory["by_ticker"]["ECHO"]
+  self.assertTrue(self.normalize("SATS")["listing_review"]["blocked"])
+  with tempfile.TemporaryDirectory() as root:
+   path=Path(root)/"XOM/research/evidence/sec_companyfacts.json"
+   write(path,dict(doc(),cik=34088))
+   self.assertEqual(local_facts(self.normalize("XOM"),[root]),(None,None))
+   write(path,dict(doc(),cik=2115436))
+   self.assertEqual(local_facts(self.normalize("XOM"),[root])[0]["cik"],2115436)
+
+ def test_shell_or_predecessor_shares_cannot_create_a_buyback(self):
+  security=self.normalize("PBT")
+  points=[("2026-11-19",100)]
+  summary,_=company_record(security,dict(doc(points),cik=2142855),{},as_of="2026-12-16")
+  self.assertIsNone(summary["shares_end"])
+  summary,_=company_record(security,dict(doc(points+[("2026-12-02",6789000)]),cik=2142855),{},as_of="2026-12-16")
+  self.assertEqual(summary["shares_end"],"2026-12-02")
+  self.assertIsNone(summary["change_1y_pct"])
+
+
 class ShareChangeEvidence(unittest.TestCase):
  def covers(self):
   d=doc()
@@ -668,7 +716,7 @@ class EquivalentClassCover(unittest.TestCase):
  def test_weighted_covers_require_complete_qualified_members_and_latest_accession(self):
   from buyback_pipeline import inline_overrides
   config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
-  for cik,count,total in [("0001067983",2,300030),("0001652044",3,260),("0000037996",2,230)]:
+  for cik,count,total in [("0001067983",2,300030),("0001652044",3,260),("0000037996",2,230),("0001773751",2,230),("0001476840",3,260)]:
    selected=config["issuers"][cik]
    members=list(selected["cover_members"])
    pair=self.pair
@@ -697,6 +745,21 @@ class EquivalentClassCover(unittest.TestCase):
      self.assertEqual(result()["share_observations"]["actual"],[])
     put(2,pair+self.pair)
     self.assertFalse(result()["class_resolved"])
+
+ def test_inactive_share_class_must_be_reported_as_exactly_zero(self):
+  from buyback_facts import FilingFactsParser,equivalent_cover_shares
+  config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  cik="0001821769"
+  policy=config["issuers"][cik]
+  def read(value):
+   parser=FilingFactsParser("0001821769-26-000001","2026-10-20",
+     "https://www.sec.gov/Archives/edgar/data/1821769/000182176926000001/quarter.htm")
+   body=(self.unit+self.pair).replace("0000000001",cik).replace(">30</ix:",value+"</ix:")
+   parser.feed(body)
+   return equivalent_cover_shares(parser,parser.observations(),cik,"10-Q",body,policy=policy)
+  self.assertEqual(read(' decimals="INF">0')["value"],200)
+  for value in (' decimals="INF">10',' decimals="-3">0',' decimals="INF">','>0'):
+   self.assertIsNone(read(value))
 
  def test_economically_equal_shares_keep_both_source_contexts(self):
   point,=self.read(self.html)

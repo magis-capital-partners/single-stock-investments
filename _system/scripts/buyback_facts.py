@@ -337,6 +337,12 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
     for basis in series:
         series[basis] = apply_actions(series[basis], actions, as_of, basis=basis,
                                       issuance=overrides.get("reviewed_issuance"),cik=cik)
+    review = entry.get("listing_review") or {}
+    if review.get("new_share_basis"):
+        # Shell capital and predecessor periods cannot be compared to the
+        # common stock of a newly combined company.
+        for basis in series:
+            series[basis] = [r for r in series[basis] if r["end"] >= review["valid_from"]]
     current = latest_actual(series["actual"])
     if current and current.get("issuance_evidence"):
         review=current["issuance_evidence"]
@@ -508,7 +514,14 @@ def equivalent_cover_shares(parser, rows, cik, form, html, *, policy=None):
                 parser.measures.get(row["unit"])!=["xbrli:shares"] or fact.get("xsi:nil") or
                 not row["value"].is_integer() or row["value"]>=2**52):
             return None
-        if not policy and row["scope"]=="us-gaap:CommonClassCMember":
+        if policy and row["scope"] == policy.get("required_zero"):
+            # Only an exact numeric zero may satisfy an inactive class. A
+            # missing, rounded or newly outstanding class needs fresh review.
+            if (row["value"] != 0 or "".join(fact.get("text", ())).strip() != "0"
+                    or fact.get("scale","0") != "0" or fact.get("decimals") != "INF"
+                    or fact.get("format") or fact.get("sign")):
+                return None
+        elif not policy and row["scope"]=="us-gaap:CommonClassCMember":
             if row["value"]!=0 or fact.get("format")!="ixt:fixed-zero":return None
         elif row["value"]<=0:
             return None
