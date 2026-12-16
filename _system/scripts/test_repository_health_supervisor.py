@@ -195,6 +195,33 @@ class OverdueFeedRecoveryTests(SupervisorFixture):
                 self.assertEqual(self.github.events, expected)
                 self.assertNotIn(name, result["stale_lanes"])
 
+    def test_borrow_file_uses_only_completed_publication_windows(self):
+        name = "reverse-split-borrow-history"
+        config = supervisor.lr.load_config(ROOT)
+        spec = next(item for item in config["lanes"] if item["name"] == name)
+        self.assertEqual(spec["cadence_cron"], ["0 13 * * 1-5", "5 15,17,19,21 * * 1-5"])
+        self.assertEqual(spec["recovery_after_hours"], 3)
+        self.assertTrue(supervisor.healer_wired(ROOT, spec, {"event_type": "heal-public-borrow"})[0])
+        self.configure([spec])
+        state = self.root / supervisor.STATE_REL
+        for stamp, age, busy, expected in [
+                ("2026-09-24T13:10:00+00:00", 16, False, False),
+                ("2026-09-24T13:41:00+00:00", 16, False, True),
+                ("2026-09-24T19:41:00+00:00", 2, False, False),
+                ("2026-09-24T21:41:00+00:00", 4, True, False),
+                ("2026-09-24T21:41:00+00:00", 4, False, True),
+                ("2026-09-25T06:41:00+00:00", 7, False, False),
+                ("2026-09-26T18:00:00+00:00", 120, False, False)]:
+            with self.subTest(at=stamp, busy=busy):
+                now = datetime.fromisoformat(stamp)
+                self.github.events.clear()
+                self.receipt(name, supervisor.iso(now - timedelta(hours=age)), in_flight=busy,
+                             job=spec["job"], workflow=spec["workflow_file"])
+                state.write_text(json.dumps({"schema_version": supervisor.STATE_SCHEMA,
+                                             "validation": "pending", "verified_sweeps": 2}))
+                supervisor.verified_sweep(self.root, now, recovery_client=self.github)
+                self.assertEqual(self.github.events, ["heal-public-borrow"] if expected else [])
+
     def test_two_baselines_and_two_request_limit(self):
         names = ["stock-summaries", "market-risk", "data-pipeline-activist"]
         self.configure([lane(name) for name in names])

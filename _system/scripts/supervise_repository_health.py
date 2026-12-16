@@ -81,7 +81,7 @@ D1_THRESHOLDS = (60, 80)
 FEED_RECOVERY_EVENTS = frozenset({
     "heal-market-close", "heal-market-risk", "heal-stock-summaries",
     "heal-activist", "heal-portfolio-news", "heal-intake", "heal-world-model",
-    "heal-buyback-radar",
+    "heal-buyback-radar", "heal-public-borrow",
 })
 
 
@@ -93,6 +93,7 @@ def overdue(state: dict, now: datetime) -> bool:
 P3_LANE_HEALERS = {
     "letters": {"event_type": "heal-letters-publish"},
     "market-close": {"event_type": "heal-market-close"},
+    "reverse-split-borrow-history": {"event_type": "heal-public-borrow"},
     "stock-summaries": {"event_type": "heal-stock-summaries"},
     "data-pipeline-activist": {"event_type": "heal-activist"},
     "data-pipeline-news": {"event_type": "heal-portfolio-news"},
@@ -1119,6 +1120,16 @@ class Supervisor:
         healer = P3_LANE_HEALERS.get(name)
         if not healer:
             return False, "no healer registered"
+        if name == "reverse-split-borrow-history":
+            # Do not spend the shared D1 write allowance outside the file
+            # publisher's schedule, or while a normal run may still start.
+            slots = ((row or {}).get("lane") or {}).get("cadence_cron", [])
+            now = self.now.astimezone(timezone.utc)
+            recent = [stamp for cron in slots for stamp in
+                      lr.cron_fire_times(cron, now - timedelta(hours=3), now)]
+            if (self.prior.get("validation") != "pending" or not recent
+                    or now - max(recent) < timedelta(minutes=30)):
+                return False, "outside public file catch-up window"
         if self.feeds_only:
             if self.prior.get("validation") != "pending" or healer.get("event_type") not in FEED_RECOVERY_EVENTS:
                 return False, "outside validated Atlas recovery"

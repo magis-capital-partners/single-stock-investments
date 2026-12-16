@@ -40,6 +40,15 @@ test("close checks keep New York wall time across DST and Friday catch-up", () =
     Date.parse("2026-12-14T14:00:40Z"),
   );
 });
+test("borrow file uses all weekday captures while split discovery uses the opening pass", () => {
+  const jobs = { "reverse-split-borrow-history": {
+    slots: [["0 13 * * 1-5", "UTC"], ["5 15,17,19,21 * * 1-5", "UTC"]],
+  }};
+  const friday = Date.parse("2026-12-11T13:30Z");
+  const next = (id) => plan({ id }, { jobs, lanes: {} }, friday).at;
+  assert.equal(next("borrow"), Date.parse("2026-12-11T15:05Z"));
+  assert.equal(next("reverse-splits"), Date.parse("2026-12-14T13:00Z"));
+});
 test("shared pipeline uses the relevant cron and skips other jobs", () => {
   const data = {
     jobs: {

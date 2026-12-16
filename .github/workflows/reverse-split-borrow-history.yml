@@ -1,6 +1,9 @@
 name: Reverse-split borrow indications
 on:
   # No workflow_dispatch: test_llm_workflow_governance.py bans a manual run.
+  # This recovery reads the checksum-protected public file only.
+  repository_dispatch:
+    types: [heal-public-borrow]
   schedule:
     # Before the US open in both Eastern standard and daylight time.
     - cron: "0 13 * * 1-5"
@@ -99,7 +102,7 @@ jobs:
         with:
           node-version: '24'
       - name: Observe the frozen 20-session comparison without broker access
-        if: always()
+        if: always() && github.event_name != 'repository_dispatch'
         timeout-minutes: 5
         run: |
           python -m _system.scripts.third_plus_forward monitor --max-requests 30
