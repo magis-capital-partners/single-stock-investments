@@ -1,3 +1,4 @@
+import {queuePublisher} from './newsfilter.mjs';
 import {isSplitHeadline} from './publisher-leads.mjs';
 import {filedRelease} from './filed-release.mjs';
 import {canonicalCik,completedSplitEvidence,issuerHistoryQuery,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
@@ -172,6 +173,7 @@ export function pollSplitExchangeAlerts(env) {
       ? limitedFetch({...env, deadline: Date.now() + NYSE_POLL_TIMEOUT_MS}, url, {...options, timeoutMs: NYSE_POLL_TIMEOUT_MS})
       : limitedFetch(nasdaq, url, options),
     archiveDocument: doc => archive(nasdaq, doc),
+    publisherLead: (url,now)=>queuePublisher(env,url,{hash:sha,enqueue,now,via:'nasdaq_release_link'}),
   });
 }
 export function pollIssuerNewsroomAlerts(env,fetchDocument) {
@@ -854,12 +856,21 @@ async function newsJob(env,p){
     source=await archive(env,{url:new URL(p.primary_feed_url),bytes:new TextEncoder().encode(p.title+'\n'+(p.excerpt||''))});representation='primary_publisher_rss_excerpt';
   }
   const capturedPublication=p.published_at||iso(/(?:datePublished[\"']?\s*[:=]\s*[\"']|(?:property|name)=[\"']article:published_time[\"'][^>]*content=[\"'])([^\"'<>]+)/i.exec(source.text)?.[1]);
+  const secondary=['newsfilter','nasdaq_release_link'].includes(p.discovery_path);
+  if(secondary){
+    const originalTitle=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(source.text)?.[1];
+    if(originalTitle)p={...p,title:plain(originalTitle).slice(0,400)};
+  }
   const article=new URL(p.url).hostname==='www.prnewswire.com'&&
     /<section\b[^>]*class=["'][^"']*\brelease-body\b[^>]*>[\s\S]*?<\/section>/i.exec(source.text)?.[0]||source.text;
   const parsed=classifyAnnouncement(article,{published_at:capturedPublication})||
     (representation==='primary_publisher_rss_excerpt'?{status:'needs_review'}:null);
   if(!parsed){validateReviewedReplay(p,parsed,null);return;}
   if((p.discovery_path==='publisher_archive_catchup'&&!capturedPublication)||(capturedPublication&&Date.parse(capturedPublication)>Date.now()+2000)){parsed.status='needs_review';parsed.reason='Archive discovery has no valid original publication timestamp';}
+  if(secondary&&(!capturedPublication||(p.lead_published_at&&Date.parse(p.lead_published_at)!==Date.parse(capturedPublication)))) {
+    parsed.status='needs_review';
+    parsed.reason='Original publication missing or inconsistent with the supplementary lead';
+  }
   const text=plain(article),ticker=/\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|OTCQ[BX])\s*[:：]\s*([A-Z][A-Z0-9.-]{0,11})\b/i.exec(text)?.[1]?.toUpperCase();let cik=null;
   if(p.reviewed_replay)cik=await reviewedNewsCIK(env,ticker,p.reviewed_replay);
   else if(supplement&&ticker)cik=(await resolveWireIssuer(env,ticker))?.cik||null;
@@ -895,7 +906,7 @@ async function newsJob(env,p){
   }
   const financial_transaction=representation==='original_release'
     ? transactionContext(article,{url:source.url||p.url,sha256:source.hash,published_at:capturedPublication}) : null;
-  await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,published_at:representation==='original_release'?capturedPublication:undefined,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
+  await recordEvent(env,{...parsed,...(financial_transaction?{financial_transaction}:{}),issuer_disclosure:disclosure,id:'news:'+await sha(p.url),cik,ticker:ticker||null,company:p.title,published_at:capturedPublication,first_seen_at:receivedAt,discovery_path:p.discovery_path||p.primary_publisher||'publisher_article',publication_clock:publicationClock,sources:[{url:supplement?.url||p.url,sha256:source.hash,representation,published_at:representation==='original_release'?capturedPublication:undefined,reviewed_at:supplement?.reviewed_at,original_publisher_url:supplement?p.url:undefined,feed_url:representation==='primary_publisher_rss_excerpt'?p.primary_feed_url:undefined}],clock_basis:secondary?'Original publisher timestamp and actual secondary receipt': 'Publisher feed timestamp; separately recorded first observation; earliest public release may be earlier'});
 }
 async function historyJob(env,p){
   const end=p.end||etDay(Date.now()),start=p.start||new Date(Date.now()-10*365*DAY).toISOString().slice(0,10),offset=p.offset||0;

@@ -14,9 +14,10 @@ async def check(base, output, chrome):
     policies = [
         {'id': 'rs_immediate.v1', 'label': 'Immediate intraday · primary', 'primary': True},
         {'id': 'rs_wait5m.v1', 'label': 'Wait five minutes'},
+        {'id': 'rs_split_score_5_mini.v1', 'label': 'Split open · 5 sessions · one name', 'indicative': True},
     ]
-    track = {'id': 'qa-track', 'event_id': 'qa-event', 'policy_id': 'rs_immediate.v1', 'ticker': 'QAONLY', 'cik': '123', 'company': 'Browser fixture only <img src=x onerror="window.fixtureExecuted=true">', 'state': 'open', 'reason': 'quote_bounded_simulated_entry', 'first_seen_at': now, 'published_at': now, 'signal_at': now, 'entry_at': now, 'exit_due_at': now, 'entry_shares': 100, 'remaining_shares': 100, 'entry_price': 10, 'mark_price': 9, 'mark_at': now, 'net_pnl': 90, 'borrow_cost': 8, 'commissions': 2, 'fills': [{'side': 'short', 'at': now, 'shares': 100, 'price': 10, 'commission': 1}], 'feasibility': {'state': 'unverified'}, 'decision_snapshot': {'score': 75, 'ordinal_min': 2, 'sources': []}}
-    summary = {'started_at': now, 'observed_events': 1, 'median_analysis_seconds': 4, 'p95_analysis_seconds': 4, 'market_data': {'status': 'available', 'quote_access': 'received'}, 'policies': [{**p, 'entered': 1, 'issuers': 1, 'open': 1, 'closed': 0, 'missed': 0, 'known_net_pnl': 90, 'unresolved_marks': 0, 'stale_marks': 0} for p in policies], 'limitations': ['Browser-only fixture. No production observations are seeded.']}
+    track = {'id': 'qa-track', 'event_id': 'qa-event', 'policy_id': 'rs_split_score_5_mini.v1', 'ticker': 'QAONLY', 'cik': '123', 'company': 'Browser fixture only <img src=x onerror="window.fixtureExecuted=true">', 'state': 'open', 'reason': 'quote_bounded_simulated_entry', 'first_seen_at': now, 'published_at': now, 'signal_at': now, 'entry_at': now, 'exit_due_at': now, 'entry_shares': 100, 'remaining_shares': 100, 'entry_price': 10, 'mark_price': 9, 'mark_at': now, 'net_pnl': 90, 'borrow_cost': 8, 'commissions': 2, 'fills': [{'side': 'short', 'at': now, 'shares': 100, 'price': 10, 'commission': 1}], 'feasibility': {'state': 'unverified'}, 'decision_snapshot': {'score': 75, 'ordinal_min': 2, 'sources': []}}
+    summary = {'split_open_policy_id': 'rs_split_score_5_mini.v1', 'newsfilter': {'status': 'not_configured'}, 'started_at': now, 'observed_events': 1, 'median_analysis_seconds': 4, 'p95_analysis_seconds': 4, 'market_data': {'status': 'available', 'quote_access': 'received'}, 'policies': [{**p, 'entered': 1, 'issuers': 1, 'open': 1, 'closed': 0, 'missed': 0, 'known_net_pnl': 90, 'unresolved_marks': 0, 'stale_marks': 0} for p in policies], 'limitations': ['Browser-only fixture. No production observations are seeded.']}
     mode = {'unavailable': False}
     hits = []
 
@@ -34,6 +35,8 @@ async def check(base, output, chrome):
             body = {**envelope, 'tracks': [] if 'NO_MATCH' in url else [track], 'next_cursor': None}
         elif path.startswith('shadow/tracks/'):
             body = {**envelope, 'track': track, 'records': [{'id': 'one', 'kind': 'enrolled', 'recorded_at': now, 'payload': {'reason': 'signal_pass'}}, {'id': 'two', 'kind': 'simulated_short', 'recorded_at': now, 'payload': {'side': 'short'}}], 'evidence': [], 'next_cursor': None}
+        elif path == 'fundamentals':
+            body = {'profiles': [], 'summary': {'processed': 0, 'issuers': 0}, 'next_cursor': None}
         elif path == 'health':
             body = {'status': 'healthy', 'state': {'last_completed_tick': now}, 'counts': [], 'jobs': [], 'sources': []}
         else:
@@ -55,6 +58,9 @@ async def check(base, output, chrome):
             await page.screenshot(path=str(output / 'failure.png'))
             raise
         assert 'Immediate intraday' in await host.inner_text()
+        assert 'Newsfilter · Awaiting API key' in await host.inner_text()
+        assert 'Split-day simulation' in await host.inner_text()
+        assert await host.locator('[data-rss-shadow-policy]').input_value() == 'rs_split_score_5_mini.v1'
         assert await page.evaluate('Boolean(window.fixtureExecuted)') is False
         await page.screenshot(path=str(output / 'shadow-desktop.png'), full_page=True)
         await host.locator('[data-rss-shadow-track]').click()

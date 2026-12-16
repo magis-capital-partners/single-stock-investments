@@ -259,3 +259,33 @@ the GitHub run. Revoke the box's Cloudflare token if the box itself is suspect.
 - Reducing collector memory: separating quote intake from PDF and financial work.
 - Box S (the SPX nightly's live part) is a separate machine and a separate plan. Nothing here
   touches it.
+
+## Supplementary Newsfilter search
+
+Use an authorized [Search API](https://newsfilter.io/docs/search) subscription.
+Confirm the account permits the intended use before configuring the service.
+Keep `NEWSFILTER_API_KEY` only in Box R’s existing protected
+`/etc/reverse-split-live.env`. Keep keys out of Git, checkpoints, reports and
+command lines. The collector reads the setting on its next normal startup.
+Remove that setting to disable searches at the next startup. No NY4 change
+or broker credential is needed.
+
+The collector sends only split-related search phrases and time windows to
+the provider. Its conservative defaults allow the [Starter plan](https://newsfilter.io/api-plans)
+delay and response limits. It searches every 20 minutes, 65 minutes behind
+the clock, with 20 minutes of overlap, up to five articles per response and
+95 requests per rolling day including retries. A new collector starts with
+the last 72 hours. It also revisits open publisher gaps within the last 28 days.
+The quota applies per collector, so reserve a dedicated key and check other
+usage against the account allowance. Search errors leave the watermark in
+place. Inspect **Reverse Splits → Shadow → Newsfilter** and the collector’s
+`split_discovery:newsfilter` status for checks, request counts and retry time.
+
+Search hits and verified Nasdaq press-release links can queue original
+PR Newswire, Business Wire and GlobeNewswire pages. The ordinary publisher
+fetch, hashing, identity and screen checks still run. A missing or conflicting
+publication time requires review. Search cannot clear publisher gaps or
+create historical fills. Confirm the original link, actual receipt and source
+hash on a known disclosure, then check that a repeat search does not add
+another article job. If search access fails, the independent primary feeds
+continue.
