@@ -65,3 +65,33 @@ def test_vault_must_match_rebased_receipts_and_timeouts_fit():
     assert "steps.snapshot.outputs.reuse" in steps[rebuild]["with"]["reuse-checked-vault"]
     assert sum(step["timeout-minutes"] for step in steps) + 10 <= job["timeout-minutes"] <= 300
     assert not any("--fetch-sec" in s.get("run","") for s in steps)
+
+
+def test_scan_clock_uses_completed_inputs_on_a_resumed_finalize(tmp_path):
+    stamp = "2026-12-15T14:00:00Z"
+    now = datetime(2026, 12, 15, 18, tzinfo=timezone.utc)
+    state = {name: {"last_run": dict(at=stamp, total=1, scanned=1, remaining=0, failed=0)}
+             for name in ("sec", "sites")}
+    state["sec"]["last_scanned"] = {"AAA": stamp}
+    state["sites"]["last_run"]["at"] = "2026-12-15T14:10:00Z"
+    state["wires"] = {"last_run": dict(at="2026-12-15T14:20:00Z", hits=0)}
+    done = dict(at="2026-12-15T17:00:00Z", stage="done", tickers=1, budget_hit=False)
+    state["finalize"] = {"last_run": done}
+    assert freshness.completed_scan_at(state, ["AAA"], now) == stamp
+    assert not freshness.completed_scan_at(state, ["NEW"], now)
+    state_file = tmp_path / "state.json"
+    state_file.write_text(json.dumps(state))
+    path = tmp_path / "feed.json"
+    def check(last):
+        path.write_text(json.dumps(dict(generated_at="2026-12-15T18:00:00Z", last_scan=last,
+                                        feed=[{"id": "one"}], summary={"activist_row_count": 1})))
+        return freshness.check(now=now, min_rows=1, state_path=state_file, tickers=["AAA"], feed_path=path)[0]
+    assert check(stamp)
+    assert not check("2026-10-27T13:06:41Z")
+    assert not check(done["at"])
+    assert not check(None)
+    done["budget_hit"] = True
+    assert not freshness.completed_scan_at(state, ["AAA"], now)
+    done["budget_hit"] = False
+    state["wires"]["last_run"]["at"] = "2026-12-15T17:05:00Z"
+    assert not freshness.completed_scan_at(state, ["AAA"], now)
