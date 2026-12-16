@@ -32,6 +32,51 @@ def flow(start,end,value):
 def write(p,v):
  p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v),encoding="utf-8")
 
+class ShareChangeEvidence(unittest.TestCase):
+ def covers(self):
+  d=doc()
+  d["facts"]["us-gaap"].clear()
+  a="0000000001-26-000002"
+  d["facts"]["dei"]={"EntityCommonStockSharesOutstanding":{"units":{"shares":[
+    fact("2026-03-15",100,accn="0000000001-26-000001"),fact("2026-06-30",202,accn=a)]}}}
+  d["facts"]["us-gaap"]["StockholdersEquityNoteStockSplitConversionRatio1"]={"units":{"pure":[
+    fact("2026-05-05",2,accn=a,filed="2026-06-30")]}}
+  return d
+ def series(self,d,**kw):
+  return company_record(entry(),d,{},as_of=ASOF,**kw)[1]["series"]["actual"]
+ def test_same_filing_ratio_and_cover_required(self):
+  first,last=self.series(self.covers())
+  self.assertEqual((first["value"],last["status"]),(200,"verified"))
+  self.assertEqual(first["split_sources"][0]["effective"],"2026-05-05")
+  for change in [dict(val=3),dict(val=1),dict(filed="2027-03-01"),dict(accn="other"),dict(end="2026-03-01")]:
+   d=self.covers()
+   d["facts"]["us-gaap"]["StockholdersEquityNoteStockSplitConversionRatio1"]["units"]["pure"][0].update(change)
+   self.assertEqual(self.series(d)[-1]["reason"],"unexplained_share_discontinuity")
+  d=self.covers()
+  d["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"][1]["val"]=260
+  self.assertEqual(self.series(d)[-1]["status"],"ambiguous")
+ def test_existing_action_is_not_applied_twice(self):
+  first,last=self.series(self.covers(),actions=[dict(effective="2026-05-06",ratio=2,source="issuer")])
+  self.assertEqual(first["split_factor"],2)
+  self.assertEqual(last["status"],"verified")
+ def test_review_applies_only_to_exact_pair_without_altering_counts(self):
+  d=self.covers();d["facts"]["us-gaap"].clear()
+  event=dict(start="2026-03-15",end="2026-06-30",before=100,after=202,
+             cause="public_offering",explanation="Reviewed issuer disclosure",issued={"issued":101},
+             residual=1,source="https://www.sec.gov/Archives/edgar/data/1/000000000126000002/report.htm")
+  first,last=self.series(d,overrides={"reviewed_issuance":event})
+  self.assertEqual((first["value"],last["value"],last["status"]),(100,202,"verified"))
+  for change in [dict(start="2026-03-14"),dict(after=203),dict(source="wrong"),dict(issued={"small":10},residual=92)]:
+   latest=self.series(d,overrides={"reviewed_issuance":{**event,**change}})[-1]
+   self.assertEqual(latest["status"],"ambiguous")
+ def test_cover_only_requires_actual_covers(self):
+  proof={"source":"https://www.sec.gov/Archives/edgar/data/1/000000000126000002/report.htm","filed":ASOF}
+  self.assertEqual(self.series(doc(),overrides={"cover_only":proof}),[])
+  self.assertTrue(self.series(doc(),overrides={"cover_only":{**proof,"filed":"2027-01-01"}}))
+  d=self.covers()
+  d["facts"]["us-gaap"]["CommonStockSharesOutstanding"]={"units":{"shares":[fact("2026-06-01",510)]}}
+  self.assertEqual([r["value"] for r in self.series(d,overrides={"cover_only":proof})],[100,202])
+
 class FactRegressionTests(unittest.TestCase):
  def test_comparative_periods_are_not_added_as_classes(self):
   d=doc();d["facts"]["us-gaap"]["WeightedAverageNumberOfDilutedSharesOutstanding"]={"units":{"shares":[fact("2023-12-31",4041,"2023-01-01",filed="2026-02-11"),fact("2024-12-31",4021,"2024-01-01",filed="2026-02-11"),fact("2025-12-31",3979,"2025-01-01",filed="2026-02-11")]}}
