@@ -221,3 +221,106 @@ def apply_fico(gates, annual):
                     note=("Year-over-year Software segment revenue growth." if key=="software_growth_pct"
                           else "Scores operating income divided by Scores segment revenue."),
                     filing={k:annual[k] for k in ("accession","filed","form","text_sha256")})
+
+
+# The model used the initial signed lease value, excluding options, and
+# marketed capacity less signed capacity. These are observation checks only.
+APLD_KEYS = {"contracted_backlog_m": "usd_m", "uncontracted_mw": "MW"}
+# Reviewed later filings concern debt financing for Delta Forge 1. None
+# replaces the portfolio-wide lease schedule. Reject amended/changed filings.
+_APLD_FINANCING = {
+    "0001493152-26-056589": "cf7018ef0dd5255bb991fd33b3f1ab6128b790c7a16c30aa23aaf8492408d765",
+    "0001493152-26-055870": "c19acb1b593c6ae6e288ab5258624b8daac145f15446b64446480d54b5e9353b",
+    "0001493152-26-055548": "51fb1be17f66ebf3d699f470bf90e16bdd9fc80150a31aea2d69e8cfe14d49a4",
+}
+
+
+def apld_schedule(today, fetch=request):
+    cik = "0001144879"
+    sub = fetch(f"https://data.sec.gov/submissions/CIK{cik}.json")
+    require(str(sub["cik"]).zfill(10) == cik and "APLD" in sub["tickers"], "issuer mismatch")
+    r = sub["filings"]["recent"]
+    reports = sorted(((date.fromisoformat(r["filingDate"][i]), r["accessionNumber"][i], i)
+                      for i, form in enumerate(r["form"])
+                      if form.removesuffix("/A") in {"8-K", "10-K", "10-Q"}), reverse=True)
+    checked = []
+    for filed, acc, i in reports:
+        if filed > today:
+            continue
+        end = date.fromisoformat(r["reportDate"][i])
+        require(r["form"][i] == "8-K" and end <= filed and (today-end).days <= 90,
+                "new periodic report, amendment or expired schedule")
+        name = r["primaryDocument"][i]
+        require(re.fullmatch(r"\d{10}-\d{2}-\d{6}", acc) and re.fullmatch(r"[\w.-]+\.html?", name, re.I),
+                "invalid filing name")
+        base = f"https://www.sec.gov/Archives/edgar/data/1144879/{acc.replace('-', '')}/"
+        raw = fetch(base+name, raw=True)
+        require(raw, "missing 8-K")
+        digest = hashlib.sha256(raw.encode()).hexdigest()
+        if _APLD_FINANCING.get(acc) == digest:
+            checked.append(acc)
+            continue
+        date_text = f"{end.strftime('%B')} {end.day}, {end.year}"
+        require("7.01" in r["items"][i].split(",") and
+                f"On {date_text}, the Company posted an updated investor presentation" in flat(raw),
+                "later disclosure needs review")
+        exhibits = set(re.findall(r'href=["\'](apldpresentation\d+\.htm)["\']', raw, re.I))
+        require(len(exhibits) == 1, "ambiguous presentation")
+        url = base+exhibits.pop()
+        deck = fetch(url, raw=True)
+        require(deck, "missing exhibit")
+        values, signed = parse_apld_schedule(flat(deck), end)
+        return values, {"url": url, "primary_url": base+name, "accession": acc, "form": "8-K",
+                        "filed": filed.isoformat(), "as_of": end.isoformat(), "signed_mw": signed,
+                        "text_sha256": hashlib.sha256(deck.encode()).hexdigest(),
+                        "later_financing_filings": checked}
+    raise ValueError("no eligible lease schedule")
+
+
+def parse_apld_schedule(text, end):
+    from decimal import Decimal
+    require("Investor Presentation APPLIED DIGITAL "+end.strftime("%B %Y") in text[:280],
+            "unexpected presentation period")
+    rows = re.findall(r"Contracted subtotal ([\d,]+) MW \$([\d.]+)B \$([\d.]+)B "
+                      r".{0,140}?expansion ([\d,]+) MW \d{4} Total with expansion ([\d,]+) MW "
+                      r".{0,190}?Not yet contracted", text)
+    totals = re.findall(r"Applied has secured \$(\d+\.\d+) billion in contracted base-term lease value "
+                        r"\$(\d+\.\d+) billion in total contracted baseline revenue", text)
+    pending = re.findall(r"In negotiation ([\d,]+) MW Not yet signed", text)
+    require(len(rows) == len(totals) == len(pending) == 1, "ambiguous lease schedule")
+    signed, base, optional, expansion, total = rows[0]
+    require(re.fullmatch(r"\d+\.\d{1,3}", base) and re.fullmatch(r"\d+\.\d{1,3}", optional)
+            and 0 < Decimal(base) < Decimal(optional) and totals[0] == (base, base),
+            "base-term revenue disagrees with subtotal")
+    mw = [int(v.replace(",", "")) for v in (signed, expansion, total, pending[0])]
+    require(mw[0] > 0 and 0 < mw[1] == mw[3] == mw[2]-mw[0], "expansion scope mismatch")
+    return {"contracted_backlog_m": float(Decimal(base)*1000), "uncontracted_mw": mw[1]}, mw[0]
+
+
+def refresh_apld(rows, today, fetch=request):
+    from world_model_common import eval_expected
+    metrics = [row for row in rows if row.get("kpi_id") in APLD_KEYS]
+    if not metrics:
+        return False
+    old = [dict(row) for row in metrics]
+    try:
+        values, report = apld_schedule(today, fetch)
+        for row in metrics:
+            require(row.get("unit") == APLD_KEYS[row["kpi_id"]] and row.get("in_base_irr") is False,
+                    "wrong unit or valuation scope")
+            require(str((row.get("actual") or {}).get("as_of") or "") <= report["as_of"],
+                    "observation regression")
+    except (OSError, TypeError, KeyError, ValueError, IndexError, OverflowError) as exc:
+        print(f"APLD filing check unavailable ({type(exc).__name__})")
+        for row in metrics:
+            row["status"] = "stale"
+    else:
+        for row in metrics:
+            value = values[row["kpi_id"]]
+            basis = ("Signed base-term lease value, excluding renewals (USD m)"
+                     if row["kpi_id"] == "contracted_backlog_m" else
+                     "Proposed expansion in negotiation, unsigned (MW)")
+            row.update(actual={"value": value, "as_of": report["as_of"]}, label=basis,
+                       source=report["url"], evidence_tier="filing", last_checked=today.isoformat(),
+                       status=eval_expected(row.get("expected"), value), filing={**report, "basis": basis})
+    return old != metrics
