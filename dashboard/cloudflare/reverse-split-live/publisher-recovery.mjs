@@ -34,6 +34,51 @@ export function archiveCandidates(html,base){
  }
  return [...rows.values()];
 }
+// Older adjacent gaps often share an unfiltered inventory that was already
+// archived successfully. Reuse only consecutive pages from ONE completed scan.
+// Metadata selects candidates. The archived bytes establish actual coverage.
+export async function archivedInventory(env,gap,hash,now){
+ const start=Date.parse(gap.start_at)-60_000,end=Date.parse(gap.end_at)+60_000;
+ if(gap.source_id!=='prnewswire'||!(start<=end&&end<=Date.parse(now)))return null;
+ const rows=(await env.DB.prepare(
+  "SELECT json_extract(value,'$.pages') AS pages FROM rs_state "+
+  "WHERE key LIKE 'publisher_recovery:prnewswire:%' AND json_extract(value,'$.coverage_complete')=1 "+
+  "AND json_extract(value,'$.version')='public_inventory.v2' AND json_extract(value,'$.proof.sha256') IS NOT NULL "+
+  "AND json_extract(value,'$.pages[0].newest')>=? AND json_extract(value,'$.pages[#-1].oldest')<? "+
+  "ORDER BY updated_at DESC LIMIT 2").bind(new Date(end).toISOString(),new Date(start).toISOString()).all()).results;
+ for(const row of rows){
+  const pages=JSON.parse(row.pages);
+  if(!Array.isArray(pages)||pages.length>120)continue;
+  const first=pages.findLastIndex(p=>Date.parse(p.newest)>=end),last=pages.findIndex(p=>Date.parse(p.oldest)<start);
+  if(first<0||last<first||last-first>=5)continue;
+  const span=pages.slice(first,last+1),items=new Map();
+  let previous=null,valid=true;
+  for(const p of span){
+   if(!Number.isInteger(p.page)||p.page<1||p.page>120||p.url!==publisherArchiveURL('prnewswire',p.page,gap.start_at.slice(0,10))||
+      !/^[a-f0-9]{64}$/.test(p.sha256)||p.object_key!=='documents/'+p.sha256||
+      !(Date.parse(p.observed_at)>=end&&Date.parse(p.observed_at)<=Date.parse(now))||
+      (previous&&(previous.page+1!==p.page||previous.count!==100||previous.oldest<p.newest||
+        previous.sha256===p.sha256||Math.abs(Date.parse(p.observed_at)-Date.parse(previous.observed_at))>300_000))){
+    valid=false;break;
+   }
+   const original=await env.EVIDENCE.get(p.object_key);
+   if(!original||original.size>5*1024*1024){valid=false;break;}
+   const bytes=new Uint8Array(await original.arrayBuffer());
+   if(await hash(bytes)!==p.sha256)throw new Error('Archived publisher inventory checksum mismatch');
+   const inventory=publisherInventory(new TextDecoder().decode(bytes),gap.source_id,p.url);
+   if(inventory.length!==p.count||inventory[0].published_at!==p.newest||inventory.at(-1).published_at!==p.oldest||
+      Date.parse(p.newest)>Date.parse(p.observed_at)+2000){valid=false;break;}
+   for(const item of inventory){
+    const at=Date.parse(item.published_at);
+    if(start<=at&&at<=end)items.set(item.url,item);
+   }
+   previous=p;
+  }
+  if(valid)return {pages:span,items:[...items.values()]};
+ }
+ return null;
+}
+
 export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=new Date().toISOString()}={}){
  const gaps=(await env.DB.prepare(`SELECT g.* FROM rs_source_gaps g LEFT JOIN rs_state s ON s.key='publisher_recovery:'||g.id
   WHERE g.resolved_at IS NULL AND g.source_id NOT LIKE 'sec-%'
@@ -73,6 +118,28 @@ export async function recoverPublisherGaps(env,{fetchDocument,enqueue,hash,now=n
    state.pending_bodies=pending.length;state.status=pending.length?'awaiting_archived_article_analysis':'late_inventory_recovered';
    if(!pending.length){const proof={version:state.version,gap,observed_at:now,pages:state.pages,items:state.items,coverage_basis:'Unfiltered publisher inventory crossed both interval bounds; every interval article body job completed after archival.',limitations:['Minute publication clocks include a one-minute boundary overlap.','Public pagination cannot prove a deleted or unpublished article never existed.','Late recovery does not reconstruct original-clock fills or news-to-fill latency.']},bytes=new TextEncoder().encode(JSON.stringify(proof)),sha256=await hash(bytes),object_key='review/source-recovery/'+sha256+'.json';await env.EVIDENCE.put(object_key,bytes,{httpMetadata:{contentType:'application/json'}});state.coverage_complete=true;state.proof={sha256,object_key};await env.DB.prepare('UPDATE rs_source_gaps SET resolved_at=? WHERE id=? AND resolved_at IS NULL').bind(now,gap.id).run();}
    state.observed_at=now;state.next_attempt=new Date(Date.parse(now)+30_000).toISOString();await persist();continue;
+  }
+  if(env.COLLECTOR_MODE==='external_collector'&&gap.source_id==='prnewswire'&&state.page===1&&
+     !state.pages.length&&!(Date.parse(state.check_archive_after)>at)){
+   state.check_archive_after=new Date(at+3600_000).toISOString();
+   let recovered;
+   try{recovered=await archivedInventory(env,gap,hash,now);}
+   catch(error){state.archive_read_error=error.message;}
+   if(recovered){
+    for(const item of recovered.items){
+     const job_id='publisher-article:v2:'+await hash(item.url);
+     await enqueue('news',{...item,first_seen_at:now,discovery_path:'publisher_archive_catchup',
+       publication_clock:'timestamp',recovery_gap_id:gap.id},4,job_id);
+     if(!state.items.some(r=>r.url===item.url))state.items.push({...item,job_id});
+    }
+    Object.assign(state,{pages:recovered.pages,page:recovered.pages.at(-1).page+1,
+      inventory_complete:true,upper_bound_observed:true,coverage_complete:false,archived_inventory:true,
+      status:'awaiting_archived_article_analysis',pending_bodies:state.items.length,discovered:state.items.length,
+      observed_at:now,next_attempt:now,error:null,archive_read_error:null});
+    await persist();continue;
+   }
+   // Remember the local lookup even during a publisher-wide network pause.
+   await persist();continue;
   }
   if(state.page>120){state.status='bounded_archive_exhausted';state.coverage_complete=false;state.observed_at=now;await persist();continue;}
   const url=publisherArchiveURL(gap.source_id,state.page,gap.start_at.slice(0,10));if(!url)continue;

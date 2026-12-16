@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
 import {publisherInventory,publisherClock} from './reverse-split-live/publisher-inventory.mjs';
-import {recoverPublisherGaps,publisherArchiveURL,schedulePublisherRecovery,PUBLISHER_RECOVERY_JOB} from './reverse-split-live/publisher-recovery.mjs';
+import {archivedInventory,recoverPublisherGaps,publisherArchiveURL,schedulePublisherRecovery,PUBLISHER_RECOVERY_JOB} from './reverse-split-live/publisher-recovery.mjs';
 import {enqueue,dispatch} from './reverse-split-live/worker.mjs';
 import {createHash} from 'node:crypto';
 const fixture=name=>readFileSync(new URL('./reverse-split-live/fixtures/'+name,import.meta.url),'utf8');
@@ -103,4 +103,35 @@ test('a failed article resumes with bounded backoff without proving the gap',asy
  fail('HTTP 503');
  assert.equal(await run(15),'failed');
  assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
+});
+
+test('a completed adjacent inventory can repair discovery but only archived and analyzed bodies close the gap',async t=>{
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ for(const n of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())
+   db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+n,import.meta.url),'utf8'));
+ const now='2026-12-16T12:00:00.000Z',at='2026-12-03T15:00:00.000Z',url=publisherArchiveURL('prnewswire',12,'2026-12-03');
+ const html=['10:05','10:00','09:57'].map((time,i)=>
+   '<a href="/news-releases/story-'+i+'.html" class="newsreleaseconsolidatelink"><h3>Story '+i+
+   '<small>Dec 03, 2026, '+time+' ET</small></h3></a>').join('');
+ const bytes=new TextEncoder().encode(html),sha256=await hash(bytes),queued=[];
+ const env={DB:localAdapter(db),COLLECTOR_MODE:'external_collector',
+   EVIDENCE:{get:async key=>{assert.equal(key,'documents/'+sha256);return {arrayBuffer:async()=>bytes.buffer};}}};
+ const page={page:12,url,sha256,object_key:'documents/'+sha256,observed_at:now,count:3,
+    newest:'2026-12-03T15:05:00.000Z',oldest:'2026-12-03T14:57:00.000Z'};
+ db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('publisher_recovery:prnewswire:old',JSON.stringify({
+   version:'public_inventory.v2',coverage_complete:true,proof:{sha256},pages:[page]}),now);
+ const gap={source_id:'prnewswire',start_at:at,end_at:at};
+ const options={fetchDocument:assert.fail,enqueue:async(...args)=>queued.push(args),hash,now};
+ db.prepare('INSERT INTO rs_source_gaps(id,source_id,start_at,end_at,created_at) VALUES(?,?,?,?,?)').run('gap','prnewswire',at,at,at);
+ await recoverPublisherGaps(env,options);
+ assert.equal(queued.length,1);
+ assert.equal(queued[0][1].published_at,at);
+ assert.equal(queued[0][1].first_seen_at,now);
+ assert.equal(db.prepare("SELECT resolved_at FROM rs_source_gaps WHERE id='gap'").get().resolved_at,null);
+ await recoverPublisherGaps(env,options);
+ assert.equal(queued.length,1);
+ assert.equal(JSON.parse(db.prepare("SELECT value FROM rs_state WHERE key='publisher_recovery:gap'").get().value).pending_bodies,1);
+ assert.equal(await archivedInventory(env,{...gap,start_at:page.oldest},hash,now),null);
+ bytes[0]=0;
+ await assert.rejects(archivedInventory(env,gap,hash,now),/checksum/);
 });
