@@ -92,7 +92,22 @@ def retain_snapshots(root, current, keep=3):
         if path.name not in retained and target.parent==base and target.is_relative_to(base):
             shutil.rmtree(target)
 
-def normalize_universe(registry, cik_map=None, aliases=None):
+def reviewed_listing(ticker, cik, reviews, directory, as_of):
+    """Apply an exact, dated SEC directory link inside Buyback Radar only."""
+    review = (reviews or {}).get(ticker)
+    if not review or not as_of or review["valid_from"] > as_of or cik != review["prior"]:
+        return None
+    source = "https://www.sec.gov/files/company_tickers.json"
+    checked = (directory or {}).get("checked_at")
+    symbol = review["symbol"]
+    if (not checked or not day(checked) or not 0 <= (day(as_of) - day(checked)).days <= 7
+            or checked < review["valid_from"] or directory.get("source") != source
+            or directory.get("by_ticker", {}).get(symbol) != review["issuer"]):
+        return {**review, "blocked": True}
+    return {**review, "checked": checked, "directory": source}
+
+
+def normalize_universe(registry, cik_map=None, aliases=None, *, reviews=None, directory=None, as_of=None):
     cik_map=cik_map or {};aliases=aliases or {}
     groups={}
     for book in ("holdings","watchlist"):
@@ -105,18 +120,30 @@ def normalize_universe(registry, cik_map=None, aliases=None):
             kind=entry.get("instrument_type") or (entry.get("classification") or {}).get("instrument_type")
             if not kind and re.search(r"\bpreferred\b",entry.get("company",""),re.I):kind="preferred"
             if not kind and re.search(r"\betf\b|\bspdr\b|\bishares\b",entry.get("company",""),re.I):kind="etf"
+            review=reviewed_listing(ticker,cik,reviews,directory,as_of)
+            if review and not review.get("blocked"):
+                cik=review["issuer"]
+                canonical=review["symbol"]
             underlying_cik=cik
             if kind in {"preferred","preferred_stock","warrant","rights","option"}:cik=None
             key="cik:"+cik if cik else "ticker:"+canonical
             r=groups.setdefault(key,{"ticker":canonical,"company":entry.get("company",ticker),"book":book,"market":entry.get("market","US"),
                                      "cik":cik,"underlying_cik":underlying_cik,"aliases":[],"instrument_type":kind})
+            if review:
+                r["listing_review"]=review
+                if not review.get("blocked"):
+                    r["ticker"]=canonical
             if ticker not in r["aliases"]:r["aliases"].append(ticker)
             if ticker==canonical:r["ticker"]=canonical
     return sorted(groups.values(),key=lambda e:(e["book"]!="holdings",e["ticker"]))
 
 def quote_for(entry, prices):
     rows=prices.get("by_ticker") or {}
-    for ticker in [entry["ticker"],*entry.get("aliases",[])]:
+    review=entry.get("listing_review") or {}
+    if review.get("blocked"):
+        return {}
+    # An old symbol can now trade for a different issuer.
+    for ticker in ([review["symbol"]] if review else [entry["ticker"],*entry.get("aliases",[])]):
         q=rows.get(ticker)
         if q and q.get("price"):
             return {**q,"as_of":q.get("as_of"),"source_url":"https://finance.yahoo.com/quote/"+ticker if str(q.get("source","")).startswith("yahoo") else q.get("source_url")}
@@ -135,6 +162,9 @@ def local_facts(entry, roots):
     docs=[]
     for p in candidates:
         d=read(p)
+        if entry.get("cik") and (d.get("cik") is not None or entry.get("listing_review")):
+            if str(d.get("cik")).zfill(10) != entry["cik"]:
+                continue
         if d.get("facts"):docs.append((max((str(r.get("filed") or "") for ns in d["facts"].values() for tag in ns.values() for rows in (tag.get("units") or {}).values() for r in rows),default=""),d,str(p)))
     return max(docs,key=lambda v:v[0])[1:] if docs else (None,None)
 
@@ -279,7 +309,9 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
     documents=[];collection={"complete":False,"status":"not_requested" if skip_events else "offline" if offline else "pending"}
     if not offline and not skip_events and provider:
         documents,collection=provider.collect_event_documents(as_of=as_of,previous=prior_events)
-    universe=normalize_universe(registry,cik_map,config.get("aliases"))
+    directory=getattr(provider,"directory",None) or read(folder/"ticker_map.json")
+    universe=normalize_universe(registry,cik_map,config.get("aliases"),
+                                reviews=config.get("listing_reviews"),directory=directory,as_of=as_of)
     known={r["cik"] for r in universe if r.get("cik")}
     known_tickers={a for r in universe for a in [r["ticker"],*r.get("aliases",[])]}
     for item in [*prior_events,*documents,*previous_doc.get("companies",[])]:
@@ -300,6 +332,13 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
             if preserved.get("data_status")!="verified":
                 gaps.append({"ticker":entry["ticker"],"aliases":entry["aliases"],"book":entry["book"],"reason":preserved.get("data_reason")})
             continue
+        review=entry.get("listing_review")
+        if review and review.get("blocked"):
+            reason="issuer_listing_recheck_required"
+            companies.append({**preserve_company(None,entry,as_of,reason),"listing_review":review})
+            gaps.append({"ticker":entry["ticker"],"aliases":entry["aliases"],"book":entry["book"],"reason":reason})
+            refresh_results.append({"ticker":entry["ticker"],"status":"unconfirmed","reason":reason})
+            continue
         doc,path=local_facts(entry,roots)
         if entry.get("instrument_type") in {"preferred","preferred_stock","warrant","rights","option"}:
             doc=None
@@ -310,11 +349,15 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
             else:
                 doc=request(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{entry['cik']}.json") or doc
                 status="fetched" if doc else "fetch_failed"
+            if doc and (review or doc.get("cik") is not None) and str(doc.get("cik")).zfill(10)!=entry["cik"]:
+                doc,status=None,"fetch_failed"
             if status in {"fetch_failed","contexts_incomplete"}:failures+=1
             if doc and status in {"fetched","contexts_incomplete"} and write:write_cache(folder/"cache"/(entry["cik"]+".json.gz"),doc)
         if not doc:
             reason="unsupported_security_type" if entry.get("instrument_type") in {"preferred","preferred_stock","warrant","rights","option"} else "unsupported_market_source" if entry.get("market") not in {"US","OTC"} and not entry.get("cik") else "issuer_identity_unresolved" if not entry.get("cik") else "companyfacts_unavailable"
             row=preserve_company(prior,entry,as_of,reason)
+            if review:
+                row["listing_review"]=review
             companies.append(row);gaps.append({"ticker":entry["ticker"],"aliases":entry["aliases"],"book":entry["book"],"reason":reason})
             refresh_results.append({"ticker":entry["ticker"],"status":status,"reason":reason})
             continue
@@ -326,6 +369,8 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
         if extra.get("class_resolved"):entry["class_scope"]="entity"
         actions=(config.get("corporate_actions") or {}).get(entry["cik"],[])
         row,detail=company_record(entry,doc,quote_for(entry,prices),as_of=as_of,actions=actions,policies=config.get("freshness"),overrides=overrides)
+        if review:
+            row["listing_review"]=detail["listing_review"]=review
         if status in {"fetch_failed","contexts_incomplete"}:
             row.update(rank_eligible=False,confidence="low",refresh_reason="Current class filing contexts could not be checked." if status=="contexts_incomplete" else "Latest SEC submissions could not be checked.")
         if status=="contexts_incomplete":

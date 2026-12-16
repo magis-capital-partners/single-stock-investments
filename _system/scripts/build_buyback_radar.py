@@ -96,13 +96,16 @@ class Collector:
         policy=read(self.root/"_system/scripts/buyback_policy.json")
         self.policy=policy;self.company_contexts={}
         cached_map=read(self.folder/"ticker_map.json")
+        self.directory=cached_map
         self.cik_map=cached_map.get("by_ticker",cached_map)
         if self.refresh or not cached_map.get("checked_at") or (date.fromisoformat(self.as_of)-date.fromisoformat(cached_map["checked_at"])).days>=7:
             mapping=request("https://www.sec.gov/files/company_tickers.json")
             if isinstance(mapping,dict):
                 self.cik_map={r["ticker"]:str(r["cik_str"]).zfill(10) for r in mapping.values() if isinstance(r,dict) and r.get("ticker") and r.get("cik_str")}
-                if self.write:write_json_if_changed(self.folder/"ticker_map.json",{"checked_at":self.as_of,"as_of":self.as_of,"source":"https://www.sec.gov/files/company_tickers.json","by_ticker":self.cik_map})
-        universe=normalize_universe(read(self.root/"_system/portfolio/registry.json"),self.cik_map,policy.get("aliases"))
+                self.directory={"checked_at":self.as_of,"as_of":self.as_of,"source":"https://www.sec.gov/files/company_tickers.json","by_ticker":self.cik_map}
+                if self.write:write_json_if_changed(self.folder/"ticker_map.json",self.directory)
+        universe=normalize_universe(read(self.root/"_system/portfolio/registry.json"),self.cik_map,policy.get("aliases"),
+                                    reviews=policy.get("listing_reviews"),directory=self.directory,as_of=self.as_of)
         for r in universe:
             if r.get("cik"):self.cik_to_ticker[str(int(r["cik"]))]=r["ticker"]
 
