@@ -86,3 +86,46 @@ export function verifiedTransition(event,submissions){
     m.current_ticker==='LSTM' && /^LIBERTYSTREAM INFRASTRUCTURE PARTNERS INC\.?$/i.test(submissions.name) &&
     submissions.tickers?.length===1 && submissions.tickers[0]==='LSTM';
 }
+
+// Some SEC company facts responses omit the top-level CIK. Never override a
+// reported ID. Bind an omission only to a complete SEC submission and a
+// second SEC resource confirming every accession, filing day and form.
+export function missingCikEvidence(cik,raw,event,issuer){
+  const s=issuer?.submissions, row=issuer?.row, recent=s?.filings?.recent;
+  const digest=/^documents\/([a-f0-9]{64})$/.exec(row?.submissions_key||'')?.[1];
+  if(!digest||!Number.isFinite(Date.parse(row.refreshed_at))||
+     !/^[1-9]\d{0,9}$/.test(cik)||!raw||Object.hasOwn(raw,'cik')||
+     typeof raw.entityName!=='string'||!raw.entityName.trim()||raw.entityName!==s?.name||String(s.cik).padStart(10,'0')!==cik.padStart(10,'0')||
+     event?.cik!==cik||!Array.isArray(event.sources)||!event.ticker||!Array.isArray(s.tickers)||!s.tickers.includes(event.ticker)||
+     !recent||!['accessionNumber','form','filingDate'].every(key=>Array.isArray(recent[key])&&
+       recent[key].length===recent.accessionNumber.length))return null;
+  const filings=new Map(recent.accessionNumber.map((a,i)=>[a,[recent.form[i],recent.filingDate[i]]]));
+  if(filings.size!==recent.accessionNumber.length)return null;
+  const matched=new Set();
+  for(const ns of Object.values(raw.facts||{}))for(const concept of Object.values(ns||{})){
+    if(!concept?.units)return null;
+    for(const items of Object.values(concept.units)){
+      if(!Array.isArray(items))return null;
+      for(const item of items){
+        const record=filings.get(item?.accn);
+        if(!record||!/^\d{10}-\d{2}-\d{6}$/.test(item.accn)||!item.form||record[0]!==item.form||
+           !/^\d{4}-\d{2}-\d{2}$/.test(item.filed)||record[1]!==item.filed)return null;
+        if(/^(10-Q|10-K|20-F|40-F)$/.test(item.form))matched.add(item.accn);
+      }
+    }
+  }
+  if(matched.size<2)return null;
+  const source=event.sources?.find(a=>matched.has(a.accession)&&event.id==='sec:'+a.accession&&
+    a.representation==='complete_submission'&&/^[a-f0-9]{64}$/.test(a.sha256)&&
+    a.url==='https://www.sec.gov/Archives/edgar/data/'+cik+'/'+a.accession.replaceAll('-','')+'/'+a.accession+'.txt');
+  if(!source)return null;
+  return {method:'sec_submissions_full_accession_match',cik,entity_name:s.name,
+    submissions_url:'https://data.sec.gov/submissions/CIK'+cik.padStart(10,'0')+'.json',
+    submissions_sha256:digest,submissions_at:row.refreshed_at,
+    accession:source.accession,primary_sha256:source.sha256,filing_count:matched.size};
+}
+
+export function retryMissingIssuer(row){
+  if(row.kind!=='rescore'||row.error!=='Companyfacts issuer identity mismatch')return false;
+  try{return JSON.parse(row.payload)?.id==='sec:0001062993-26-006221';}catch{return false;}
+}

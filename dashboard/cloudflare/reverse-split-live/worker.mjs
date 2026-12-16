@@ -7,7 +7,7 @@ import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
 import {preparedAPI} from './prepared-universe.mjs';
 import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
-import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis} from './issuer-evidence.mjs';
+import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer} from './issuer-evidence.mjs';
 import {coverWaitingScores} from './score-refresh.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
@@ -407,7 +407,7 @@ async function issuer(env,cik,{refresh=false}={}){
 async function archivedIssuerSource(env,url){
   return archive(env,await limitedFetch(env,url,{maximum:8*1024*1024}));
 }
-async function financials(env,cik,cutoff,refresh=false,event=null){
+async function financials(env,cik,cutoff,refresh=false,event=null,identity=null){
   let recovered=env.scoreFinancialProfile?.(cik,cutoff);
   if(recovered)return recovered;
   if(env.ensureFinancialProfile)try{
@@ -437,12 +437,21 @@ async function financials(env,cik,cutoff,refresh=false,event=null){
       throw error;
     }
     raw=JSON.parse(doc.text);
-    if(String(Number(raw.cik))!==cik)throw new Error('Companyfacts issuer identity mismatch');
     hash=doc.hash;capturedAt=doc.captured_at;
-    await env.DB.prepare('UPDATE rs_issuers SET cache_key=?,facts_captured_at=? WHERE cik=?').bind(doc.key,capturedAt,cik).run();
+    if(String(Number(raw.cik))===cik)
+      await env.DB.prepare('UPDATE rs_issuers SET cache_key=?,facts_captured_at=? WHERE cik=?').bind(doc.key,capturedAt,cik).run();
+  }
+  let binding;
+  if(String(Number(raw.cik))!==cik){
+    binding=missingCikEvidence(cik,raw,event,identity);
+    if(!binding)throw new Error('Companyfacts issuer identity mismatch');
+    // Retain the original bytes unchanged. Only the verified working copy
+    // gets the identifier and it cannot become an unbound raw cache hit.
+    raw={...raw,cik};
   }
   const at=stamp(),profile=buildFinancialProfile({cik,companyfacts:raw,as_of:at});
   const score={...profile.policy_financials,source_sha256:hash,source_url:url,issuer_financials:profile.issuer_financials};
+  if(binding)score.issuer_evidence=binding;
   return env.cacheFinancialFallback ? env.cacheFinancialFallback(cik,score,at,capturedAt,raw) : score;
 }
 export async function recordEvent(env,event,{refresh=false,preserveEventId=false,queueEnrichment=true}={}){
@@ -526,6 +535,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   }
   if(event.cik){
     await queueHistorySearch(env,event,(k,p,priority,id)=>enqueue(env,k,p,priority,id),now);
+    let identity;
     try{
       const {row,submissions}=await issuer(env,event.cik);
       if(event.id.startsWith('news:')&&event.ticker){
@@ -537,12 +547,13 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
       event.company ||= row.company;event.ticker ||= row.ticker;
       if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
       if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
+      identity={row,submissions};
       const tickers=submissions.tickers||[];
       warrantListingReconciled=tickers.length>1&&verifiedOrdinarySplitSecurity(event,tickers);
       event.multiple_securities=tickers.length>1&&!warrantListingReconciled;
     }catch(e){metadataError=e.message;identityUnavailable=true;}
     try{
-      f=await financials(env,event.cik,now,refresh,event);
+      f=await financials(env,event.cik,now,refresh,event,identity);
     }catch(e){
       metadataError ||= e.message;
       const pending=env.pendingFinancialDisclosure?.(event.cik,stamp());
@@ -983,6 +994,9 @@ export async function scheduled(event,env){
         : ['filing:0001104659-26-133074','filing:0001193125-26-484394','filing:0001193125-26-485886',
            'filing:0001193125-26-485993'].includes(row.id)&&/OCR candidates require review/.test(error),
       eligibleAnalysis:repairedAnalysis});
+    await recoverReaderFailures(env,{hash:sha,version:'filed_identity_and_section.2026-12-16.v1',retryPriority:15,
+      eligible:(error,row)=>row.id==='history-filing:0001104659-26-105148'&&/OCR candidates require review/.test(error),
+      eligibleAnalysis:retryMissingIssuer});
     await recoverReaderFailures(env,{hash:sha,version:'reviewed_rezolve_pdf.2026-11-20.v1',eligible:(error,row)=>row.id==='filing:0001193125-26-467904'&&/^Announcement PDF requires verified readable text/.test(error||'')});
     await recoverHistorySearch(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'oversized_primary.2026-11-09.v1',eligible:error=>/Source exceeds document size limit/.test(error||'')});
