@@ -34,6 +34,7 @@ jobs:
           sparse-checkout: |
             /_system/scripts/build_darwin_covered_call.py
             /_system/scripts/darwin_nasdaq.py
+            /_system/scripts/darwin_monthly.py
             /_system/scripts/fetch_float_adv.py
             /_system/scripts/market_sessions.py
             /_system/scripts/verify_darwin_universe.py
@@ -61,7 +62,7 @@ jobs:
       - name: Confirm constituent coverage against the last completed session
         run: python _system/scripts/verify_darwin_universe.py
       - name: Build the covered-call signal from dated option chains
-        timeout-minutes: 28
+        timeout-minutes: 34
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: python _system/scripts/build_darwin_covered_call.py

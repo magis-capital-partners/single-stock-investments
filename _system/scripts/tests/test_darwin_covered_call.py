@@ -513,3 +513,104 @@ def test_snapshot_requires_dated_quote_spot_iv_and_reported_delta():
         assert not cc.snapshot_rows("ABC", [{**item,k:None}], today, now)[1]
     assert not cc.snapshot_rows("XYZ", [item], today, now)[1]
     assert not cc.snapshot_rows("ABC", [item], today, now+90000)[1]
+
+
+def monthly_fixture():
+    from darwin_monthly import monthly_expiry
+    day=monthly_expiry(TODAY)
+    clock=int(datetime.combine(day,datetime.min.time(),timezone.utc).timestamp())
+    call={"contractSymbol":f"AAA{day:%y%m%d}C00100000","strike":100,"expiration":clock,
+          "bid":3.45,"ask":3.75,"contractSize":"REGULAR","currency":"USD","openInterest":650}
+    underlying={"regularMarketTime":int(NOW.timestamp()),"quoteType":"EQUITY","market":"us_market",
+                "currency":"USD","regularMarketPrice":100,"regularMarketPreviousClose":100,
+                "trailingAnnualDividendYield":.015,"trailingAnnualDividendRate":1.5,"symbol":"AAA"}
+    series={"expirationDate":clock,"hasMiniOptions":False,"calls":[call],"puts":[]}
+    data={"underlyingSymbol":"AAA","expirationDates":[clock],"quote":underlying,"options":[series]}
+    return {"optionChain":{"result":[data],"error":None}},day,underlying,series,call
+
+
+def test_monthly_supplement_reprices_standard_quotes_without_assuming_zero_carry():
+    import darwin_monthly as mo
+    payload,exp,q,series,call=monthly_fixture()
+    def parse():
+        return mo.parse_monthly("AAA",payload,exp,NOW,(TODAY,.04))
+    assert exp==date(2026,11,20)
+    original=parse()
+    assert original["provider"]==mo.SOURCE
+    assert 0.2<original["options"][0]["iv"]<0.4
+    spot,rows=cc.parse_chain(original,TODAY)
+    assert cc.candidate_calls(rows,spot)
+    for obj,key,value in [
+        (call,"contractSymbol","AAA1261120C00100000"),(call,"currency","EUR"),
+        (call,"contractSize","MINI"),(call,"bid",0),(call,"ask",1),(call,"strike",102),
+        (call,"expiration",int(NOW.timestamp())),(q,"trailingAnnualDividendYield",None),
+        (q,"trailingAnnualDividendRate",0),(q,"symbol","CCC"),
+        (q,"regularMarketTime",int(NOW.timestamp())-1300),(series,"hasMiniOptions",True),
+        (series,"calls",[call,call])]:
+        old=obj[key]
+        obj[key]=value
+        assert parse() is None,(key,value)
+        obj[key]=old
+    q.update(trailingAnnualDividendYield=0,trailingAnnualDividendRate=0)
+    assert parse()["options"][0]["delta"]!=original["options"][0]["delta"]
+    doc=cc.build_payload(["AAA"],{},{"AAA":original},{},LOOKUP,today=TODAY,now=NOW)
+    assert doc["quote_method"]["providers"]=={mo.SOURCE:1}
+    assert "dividend" in doc["quote_source"]
+    assert "contractSymbol" not in json.dumps(doc)
+    assert call["contractSymbol"] not in json.dumps(doc)
+
+
+def test_monthly_clocks_and_provider_stop():
+    import darwin_monthly as mo
+    data,exp,*_=monthly_fixture()
+    seen=[]
+    def read(sym,stamp):
+        seen.append(sym)
+        assert stamp==int(datetime.combine(exp,datetime.min.time(),timezone.utc).timestamp())
+        if sym=="BBB":
+            raise urllib.error.HTTPError("https://test.invalid/",429,"denied",{},None)
+        return NOW,data
+    opts=dict(rate_point=(TODAY,.04),clock=lambda:NOW,pause=lambda _:None)
+    chains=mo.fetch_monthly(["AAA","AAA","BBB","CCC"],read=read,**opts)
+    assert seen==["AAA","BBB"]
+    assert list(chains)==["AAA"]
+    assert mo.fetch_monthly(["AAA"],read=lambda *_:(NOW-timedelta(hours=1),data),**opts)=={}
+    # A holiday on the third Friday moves the monthly to Thursday.
+    assert mo.monthly_expiry(date(2026,5,21))==date(2026,6,18)
+
+
+def test_slow_nasdaq_symbol_does_not_starve_other_symbols(monkeypatch):
+    import darwin_nasdaq as nas
+    from types import SimpleNamespace
+    from email.utils import format_datetime
+    calls=[]
+    waits=[]
+    def get(url,**kwargs):
+        sym=url.split("/quote/")[1].split("/")[0]
+        calls.append(sym)
+        if sym=="DDD" and calls.count("DDD")==1:
+            raise TimeoutError
+        return SimpleNamespace(headers={"Date":format_datetime(NOW)},ok=True,status_code=200,content=b"{}",
+                               json=lambda:{})
+    monkeypatch.setattr(nas,"treasury_rate",lambda *_:(TODAY,.04))
+    monkeypatch.setattr(nas,"parse_nasdaq",lambda s,*args:{"symbol":s})
+    symbols=["AAA","BBB","CCC","DDD","EEE","FFF"]
+    actual=nas.fetch_nasdaq(symbols,workers=1,get=get,clock=lambda:NOW,pause=waits.append)
+    assert sorted(actual)==symbols
+    assert calls==symbols+["DDD"]
+    assert all(0<=w<=.7 for w in waits)
+
+
+def test_slow_calendar_cannot_exhaust_the_backup_window(monkeypatch):
+    ticks=[0.]
+    def timeout(url,budget):
+        ticks[0]+=budget
+        return None,"timeout",None
+    monkeypatch.setattr(cc.time,"monotonic",lambda:ticks[0])
+    monkeypatch.setattr(cc,"_calendar_attempt",timeout)
+    def sleep(seconds):
+        ticks[0]+=seconds
+    dates,meta=cc.fetch_earnings(TODAY,sleep=sleep,now=NOW)
+    assert not dates and not cc.calendar_loaded(meta)
+    assert meta["attempts"]["deadline"]==1
+    assert ticks[0]<=120
