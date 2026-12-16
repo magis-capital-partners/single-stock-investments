@@ -58,9 +58,24 @@ export function isFeedRequest(url){return feedURLs.has(url);}
 
 export async function readSourceResponse({url,maximum,userAgent,timeoutMs}){
   const signal=AbortSignal.timeout(timeoutMs);
-  const response=await fetch(sourceURL(url),{redirect:'manual',headers:{
+  const address=sourceURL(url);
+  const request=active=>fetch(address,{redirect:'manual',headers:{
     'user-agent':userAgent,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'
-  },signal});
+  },signal:active});
+  let response;
+  if(address.href===NYSE_ACTION_URL&&timeoutMs>=20_000){
+    // Only a silent GET can use the remaining budget for one fresh attempt.
+    // Once headers arrive the body still has the full original deadline.
+    const silent=new AbortController();
+    const first=AbortSignal.any([signal,silent.signal]);
+    const timer=setTimeout(()=>silent.abort(new DOMException('NYSE headers timed out','TimeoutError')),10_000);
+    try{response=await request(first);}
+    catch(error){
+      if(!silent.signal.aborted||signal.aborted||error.name!=='TimeoutError')throw error;
+      log('exchange_headers_retry',{source:'nyse_corporate_actions',header_budget_ms:10_000});
+      response=await request(signal);
+    }finally{clearTimeout(timer);}
+  }else response=await request(signal);
   let bytes;
   try{
     if(response.ok)bytes=await boundedBody(response,maximum);

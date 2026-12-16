@@ -352,7 +352,7 @@ export async function openCheckpoint(env,{retainDurableBytes=false,operationsOpt
     const result=snapshot.receipt?await publishCheckpointSnapshot(env,db,snapshot,{...options,operations,publishOperations:publishOperationsFromFull&&!workingCopy}):await publishReadSnapshot(env,db,snapshot,{...options,operations});
     const at=result.at||snapshot.at;
     if(!env.snapshotActivated){await remote.prepare("INSERT INTO rs_state VALUES('collector_publication','r2',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").bind(at).run();env.snapshotActivated=true;}
-    env.publicationHealth={status:result.complete?'published':'current_published_history_pending',snapshot_at:at,history_complete:result.complete};
+    env.publicationHealth={status:result.complete?'published':'current_published_history_pending',snapshot_at:at,history_complete:result.complete,...(result.deferred?{deferred:result.deferred}:{})};
   }
   function discardSnapshot(snapshot){
     if(snapshot?.path)rmSync(snapshot.path,{force:true});
