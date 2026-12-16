@@ -339,7 +339,8 @@ def test_slim_and_detailed_rows_reconcile_in_the_browser_decision():
     """
     result = subprocess.run(["node", "-e", code], input=json.dumps([slim, detail]),
                             cwd=Path(__file__).resolve().parents[3], capture_output=True,
-                            check=True, text=True)
+                            text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "ready": True, "base": forecast["present_value_today_per_share"]["base"],
         "irr": forecast["forward_irr_pct"]["base"], "entry": slim["entry_price_12pct"],
