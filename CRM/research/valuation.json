@@ -406,7 +406,7 @@
     "validation_errors": []
   },
   "context_overlay": {
-    "as_of": "2026-12-15",
+    "as_of": "2026-12-16",
     "disclaimer": "Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].",
     "themes": [
       {
@@ -421,7 +421,7 @@
             "yoy_pct": -379.7,
             "direction": "down",
             "good_for": "risk_regime",
-            "source": "fred",
+            "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
             "stale": false,
             "in_base_irr": false
           },
@@ -433,7 +433,7 @@
             "yoy_pct": 16.2,
             "direction": "up",
             "good_for": "rates_regime",
-            "source": "fred",
+            "source": "yahoo:^TNX",
             "stale": false,
             "in_base_irr": false
           },
@@ -445,19 +445,19 @@
             "yoy_pct": 26.0,
             "direction": "up",
             "good_for": "rates_regime",
-            "source": "fred",
+            "source": "yahoo:^FVX",
             "stale": false,
             "in_base_irr": false
           },
           {
             "id": "dxy_broad",
             "label": "Trade-weighted USD index (broad)",
-            "latest": 105.9280014038086,
-            "as_of": "2026-12-15",
-            "yoy_pct": 7.9,
+            "latest": 106.13800048828125,
+            "as_of": "2026-12-16",
+            "yoy_pct": 8.1,
             "direction": "up",
             "good_for": "dollar_regime",
-            "source": "fred",
+            "source": "yahoo:DX-Y.NYB",
             "stale": false,
             "in_base_irr": false
           },
@@ -469,7 +469,7 @@
             "yoy_pct": 45.6,
             "direction": "up",
             "good_for": "vol_regime",
-            "source": "fred",
+            "source": "yahoo:^VIX",
             "stale": false,
             "in_base_irr": false
           },
@@ -481,7 +481,7 @@
             "yoy_pct": -262.3,
             "direction": "down",
             "good_for": "credit_impulse",
-            "source": "computed_spread",
+            "source": "spread:HYG-TLT:21d",
             "stale": false,
             "in_base_irr": false
           },
@@ -493,7 +493,7 @@
             "yoy_pct": 135.5,
             "direction": "up",
             "good_for": "equity_vol",
-            "source": "computed_realized_vol",
+            "source": "realized_vol:SPY:20d",
             "stale": false,
             "in_base_irr": false
           },
@@ -505,7 +505,7 @@
             "yoy_pct": 0.0,
             "direction": "flat",
             "good_for": "horizon_orientation",
-            "source": "expert_horizon",
+            "source": "expert_horizon:agi",
             "stale": true,
             "in_base_irr": false
           },
@@ -517,7 +517,7 @@
             "yoy_pct": 0.0,
             "direction": "flat",
             "good_for": "horizon_orientation",
-            "source": "expert_horizon",
+            "source": "expert_horizon:robotaxi",
             "stale": true,
             "in_base_irr": false
           }
@@ -526,9 +526,9 @@
     ]
   },
   "insider_signal": {
-    "as_of": "2026-12-09",
+    "as_of": "2026-12-15",
     "disclaimer": "Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].",
-    "processed_at": "2026-12-15",
+    "processed_at": "2026-12-16",
     "constituent_identity_verified": true,
     "score_version": 2,
     "in_base_irr": false,
@@ -552,11 +552,11 @@
       "note": "Scenario weights are qualitative confidence only; Lawrence base IRR unchanged."
     },
     "factors": {
-      "buy_score": 10.618,
-      "sell_score": -0.422,
+      "buy_score": 10.599,
+      "sell_score": -0.436,
       "cluster_bonus": 0.0,
       "net_buy_usd": 2500617.46,
-      "net_sell_usd": 27479281.14,
+      "net_sell_usd": 27541133.58,
       "price_today": 169.42
     },
     "top_buys": [
@@ -567,7 +567,7 @@
         "price": 239.3321,
         "value_usd": 999450.85,
         "shares_owned_after": 18748,
-        "contrib": 2.385
+        "contrib": 2.365
       },
       {
         "insider": "ALBER LAURA",
@@ -635,6 +635,15 @@
         "contrib": -0.113
       },
       {
+        "insider": "Niles Sabastian",
+        "date": "2026-12-14",
+        "shares": 372,
+        "price": 166.27,
+        "value_usd": 61852.44,
+        "is_10b5_1": true,
+        "contrib": -0.015
+      },
+      {
         "insider": "Harris Parker",
         "date": "2026-12-08",
         "shares": 19650,
@@ -642,19 +651,10 @@
         "value_usd": 3563083.41,
         "is_10b5_1": true,
         "contrib": -0.014
-      },
-      {
-        "insider": "Harris Parker",
-        "date": "2026-12-08",
-        "shares": 34585,
-        "price": 182.3502,
-        "value_usd": 6306581.67,
-        "is_10b5_1": true,
-        "contrib": -0.014
       }
     ],
     "narrative_hooks": [],
-    "transaction_count": 14
+    "transaction_count": 15
   },
   "lens_consensus": {
     "as_of": "2026-07-29",
