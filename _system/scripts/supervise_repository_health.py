@@ -27,7 +27,8 @@ What changed on 2026-09-24 (healer v2), and why:
   Every alert is deduplicated through this script's committed state file,
   so a condition is announced once.
 
-Without ``--act`` the script only plans: no GitHub writes, no dispatches, no
+The default is plan only. The overdue feed mode can request bounded public data
+refreshes. Without ``--act`` there are no issue writes, no
 Slack, no Cloudflare call. Output is ASCII (Windows cp1252 console trap).
 """
 from __future__ import annotations
@@ -75,6 +76,20 @@ D1_THRESHOLDS = (60, 80)
 # re-run with. Only events and dispatch inputs that exist today belong here:
 # repository_dispatch and workflow_dispatch are different APIs, and a type no
 # workflow listens to would burn the lane's daily budget doing nothing.
+# A completed scheduled producer may cover a missed timer. Keep this subset
+# explicit, excluding downstream deployments, broker systems and issue writers.
+FEED_RECOVERY_EVENTS = frozenset({
+    "heal-market-close", "heal-market-risk", "heal-stock-summaries",
+    "heal-activist", "heal-portfolio-news", "heal-intake", "heal-world-model",
+    "heal-buyback-radar",
+})
+
+
+def overdue(state: dict, now: datetime) -> bool:
+    last = lr.parse_iso(state.get("checked_at"))
+    return last is None or now - last >= timedelta(hours=4)
+
+
 P3_LANE_HEALERS = {
     "letters": {"event_type": "heal-letters-publish"},
     "market-close": {"event_type": "heal-market-close"},
@@ -699,7 +714,10 @@ def week_alert_kinds(alerts: dict, now: datetime) -> list[str]:
 
 class Supervisor:
     def __init__(self, root: Path, now: datetime, github=None, slack=None, d1=None,
-                 act: bool = False):
+                 act: bool = False, *, feeds_only: bool = False):
+        if act and feeds_only:
+            raise ValueError("Feed recovery cannot enable issue or alert actions")
+        self.feeds_only = feeds_only
         self.root = root
         self.now = now
         self.github = github
@@ -1101,6 +1119,14 @@ class Supervisor:
         healer = P3_LANE_HEALERS.get(name)
         if not healer:
             return False, "no healer registered"
+        if self.feeds_only:
+            if self.prior.get("validation") != "pending" or healer.get("event_type") not in FEED_RECOVERY_EVENTS:
+                return False, "outside validated Atlas recovery"
+            if not row or (row.get("latest_outcome") in lr.FAILING_OUTCOMES
+                           and not row.get("fingerprint")):
+                return False, "incomplete failure evidence"
+            if len(self.dispatches) >= 2:
+                return False, "two feed requests already considered in this sweep"
         wired, why = healer_wired(self.root, (row or {}).get("lane"), healer)
         if not wired:
             return False, why
@@ -1131,7 +1157,9 @@ class Supervisor:
         log = self.state["dispatch_log"].get(name) or {}
         count = int(log.get("count") or 0) if log.get("date") == self.today else 0
         sent = False
-        if self.act and self.github is not None:
+        if self.feeds_only and self.github is not None and healer.get("event_type") in FEED_RECOVERY_EVENTS:
+            sent = bool(self.github.dispatch_event(healer["event_type"]))
+        elif self.act and self.github is not None:
             if healer.get("event_type"):
                 sent = bool(self.github.dispatch_event(healer["event_type"]))
             else:
@@ -1553,28 +1581,45 @@ def checkpoint(root: Path, report: Path, now: datetime) -> None:
     (root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
 
 
+def verified_sweep(root: Path, now: datetime, *, recovery_client=None) -> dict:
+    """Record a validated observation and preserve the normal alert state."""
+    supervisor = Supervisor(root, now, github=recovery_client, feeds_only=recovery_client is not None)
+    if supervisor.prior.get("validation") != "pending":
+        raise ValueError("Sweep requires a receipt checkpoint")
+    result = supervisor.run()
+    # Planning may modify nested issue records. Only persist checks and the
+    # shared daily dispatch budget. No alert or issue was delivered.
+    state = _load_state(root)
+    state.update(validation="complete", verified_sweeps=min(3, state.get("verified_sweeps", 0) + 1),
+                 last_report_at=iso(now), feeds_stale=sorted(result["feeds_stale"]))
+    if recovery_client is not None:
+        state.update(dispatch_log=supervisor.state["dispatch_log"], last_recovery_at=iso(now),
+                     recovery_requests=[d["lane"] for d in supervisor.dispatches if d["sent"]])
+    (root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--repository")
-    parser.add_argument("--act", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--act", action="store_true",
                         help="dispatch healers, write issues and send Slack (default: plan only)")
-    parser.add_argument("--checkpoint", type=Path, help="Persist a receipt-only heartbeat from build_lane_receipts")
-    parser.add_argument("--report-sweep", action="store_true", help="Persist verified checks without writes to other services")
+    modes.add_argument("--checkpoint", type=Path, help="Persist a receipt-only heartbeat from build_lane_receipts")
+    modes.add_argument("--report-sweep", action="store_true", help="Persist verified checks without writes to other services")
+    modes.add_argument("--check-overdue", action="store_true")
+    modes.add_argument("--recover-feeds", action="store_true")
     args = parser.parse_args()
     if args.checkpoint:
         checkpoint(args.root, args.checkpoint, datetime.now(timezone.utc))
         return 0
-    if args.report_sweep:
-        supervisor = Supervisor(args.root, datetime.now(timezone.utc))
-        result = supervisor.run()
-        # No alert, issue or dispatch was delivered. Keep all prior dedupe state.
-        state = supervisor.prior
-        if state.get("validation") != "pending":
-            raise ValueError("Report requires a receipt checkpoint")
-        state.update(validation="complete", verified_sweeps=min(3, state.get("verified_sweeps", 0) + 1),
-                     last_report_at=iso(supervisor.now), feeds_stale=sorted(result["feeds_stale"]))
-        (args.root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    if args.check_overdue:
+        print("overdue=" + str(overdue(_load_state(args.root), datetime.now(timezone.utc))).lower())
+        return 0
+    if args.report_sweep or args.recover_feeds:
+        client = GhCli(args.repository or os.environ["GITHUB_REPOSITORY"]) if args.recover_feeds else None
+        result = verified_sweep(args.root, datetime.now(timezone.utc), recovery_client=client)
         print(json.dumps(result, indent=2))
         return 0
     github = slack = d1 = None

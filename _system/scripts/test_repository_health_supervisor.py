@@ -150,6 +150,50 @@ def failure(run_id, at, job_id, step="Validate the post-resolution tree", outcom
             "failed_step": step, "url": f"https://github.com/owner/repo/actions/runs/{run_id}"}
 
 
+class OverdueFeedRecoveryTests(SupervisorFixture):
+    def test_timer_holds_until_four_hours(self):
+        state = {"checked_at": supervisor.iso(T0)}
+        self.assertFalse(supervisor.overdue(state, T0 + timedelta(minutes=239)))
+        self.assertTrue(supervisor.overdue(state, T0 + timedelta(hours=4)))
+        self.assertTrue(supervisor.overdue({}, T0))
+
+    def test_quiet_recovery_requires_evidence_and_preserves_the_shared_budget(self):
+        names = ["stock-summaries", "ls-algo", "data-pipeline-activist", "market-risk", "data-pipeline-news"]
+        self.configure([lane(name) for name in names])
+        for name in names:
+            self.receipt(name, "2026-09-15T01:20:00Z", in_flight=name == "market-risk")
+        path = self.root / supervisor.STATE_REL
+        prior = {"schema_version": supervisor.STATE_SCHEMA, "validation": "pending",
+                 "verified_sweeps": 2, "unavailable": ["data-pipeline-news"],
+                 "alerts": {"previous": "keep"},
+                 "dispatch_log": {"data-pipeline-activist": {"date": "2026-09-24", "count": 3}}}
+        path.write_text(json.dumps(prior))
+        supervisor.verified_sweep(self.root, T0, recovery_client=self.github)
+        self.assertEqual(self.github.events, ["heal-stock-summaries"])
+        self.assertEqual(self.github.issues, {})
+        self.assertEqual(self.github.comments, [])
+        state = self.state()
+        self.assertEqual(state["alerts"], prior["alerts"])
+        self.assertEqual(state["recovery_requests"], ["stock-summaries"])
+        self.assertEqual(state["dispatch_log"]["stock-summaries"]["count"], 1)
+        self.assertEqual(state["dispatch_log"]["data-pipeline-activist"]["count"], 3)
+        with self.assertRaises(ValueError):
+            supervisor.verified_sweep(self.root, T0, recovery_client=self.github)
+        self.assertEqual(len(self.github.events), 1)
+
+    def test_two_baselines_and_two_request_limit(self):
+        names = ["stock-summaries", "market-risk", "data-pipeline-activist"]
+        self.configure([lane(name) for name in names])
+        for name in names:
+            self.receipt(name, "2026-09-15T01:20:00Z")
+        path = self.root / supervisor.STATE_REL
+        for i in range(3):
+            path.write_text(json.dumps({"schema_version": supervisor.STATE_SCHEMA,
+                                        "validation": "pending", "verified_sweeps": i}))
+            supervisor.verified_sweep(self.root, T0, recovery_client=self.github)
+            self.assertEqual(len(self.github.events), 2 if i == 2 else 0)
+
+
 class HealerTests(SupervisorFixture):
     def falsifier_failing(self):
         self.configure([lane("falsifier", job="resolve-and-validate",
