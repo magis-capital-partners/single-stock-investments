@@ -366,6 +366,7 @@ def build_payload(
     sec_error: str | None = None,
     previous: dict | None = None,
     generated_at: str | None = None,
+    annual: dict | None = None,
 ) -> dict:
     today = today or date.today()
     generated_at = generated_at or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -393,6 +394,11 @@ def build_payload(
             }
             reused_auto = True
     gates = build_gates(facts, computed, today=today, narrative_unread=unread)
+    if annual and not sec_error:
+        from context_filings import apply_fico
+        apply_fico(gates,annual)
+        for gate in gates:
+            gate["pill"]=PILL[gate["status"]]
     if sec_error:
         freshness_state = "sec_unchecked"
         freshness_detail = (
@@ -406,7 +412,7 @@ def build_payload(
             f"(period {latest.get('period_end')}, accession {latest.get('accession')}) "
             f"is newer than the filing these segment rows were read from "
             f"({pinned.get('form')} filed {pinned.get('filed')}). "
-            "Do not treat the Scores split, bureau share, or margin as current."
+            "Check the date on each segment metric. The quarterly narrative and bureau share still require review."
         )
     else:
         freshness_state = "current"
@@ -583,6 +589,7 @@ def ledger_from_payload(payload: dict, today: date) -> dict:
             "status": gate["status"],
             "source": gate.get("source") or "FICO/research/evidence/fico_watch_facts.json",
             "evidence_tier": "filing",
+            **({"filing":gate["filing"]} if gate.get("filing") else {}),
             "last_checked": today.isoformat(),
             "binds_to": {
                 "on_fail": "open_diligence",
@@ -627,6 +634,13 @@ def main() -> int:
         gaap = (company.get("facts") or {}).get("us-gaap") or {}
     except Exception as exc:  # network, SEC, or JSON — keep the last good automatic rows
         sec_error = f"{type(exc).__name__}: {exc}"
+    annual=None
+    if submissions and not sec_error:
+        from context_filings import annual_fico
+        try:
+            annual=annual_fico(today,submissions)
+        except (OSError,TypeError,KeyError,ValueError,IndexError,OverflowError) as exc:
+            print(f"FICO annual filing unavailable ({type(exc).__name__})")
     payload = build_payload(
         facts,
         submissions,
@@ -634,6 +648,7 @@ def main() -> int:
         today=today,
         sec_error=sec_error,
         previous=load_previous(),
+        annual=annual,
     )
     write_outputs(payload, today)
     print(

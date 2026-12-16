@@ -143,6 +143,7 @@ PROFILES: dict[str, list[list[str]]] = {
             "_system/scripts/check_kpi_ledger.py",
             "--write",
             "--mark-auto",
+            "--refresh-filings",
             "--queue-reviews",
         ],
         # After mark-auto, so a null actual is not left as the Sunday status,

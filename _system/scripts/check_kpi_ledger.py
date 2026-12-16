@@ -136,7 +136,10 @@ def main() -> int:
         action="store_true",
         help="Open pending World Model review files for KPI fails",
     )
+    ap.add_argument("--refresh-filings",action="store_true",help="Verify supported SEC disclosure metrics")
     args = ap.parse_args()
+    if args.refresh_filings:
+        from context_filings import KEYS, update_ledger
     wanted = set(args.tickers) if args.tickers else None
 
     updated = 0
@@ -146,7 +149,9 @@ def main() -> int:
             continue
         changed_any = False
         for kpi in ledger.get("kpis") or []:
-            if refresh_kpi(ticker, kpi, mark_auto=args.mark_auto):
+            if args.refresh_filings and KEYS.get(ticker)==kpi.get("kpi_id"):
+                changed_any = update_ledger(ticker,kpi,date.today()) or changed_any
+            elif refresh_kpi(ticker, kpi, mark_auto=args.mark_auto):
                 changed_any = True
         if changed_any:
             ledger["as_of"] = date.today().isoformat()
