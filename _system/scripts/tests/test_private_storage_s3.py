@@ -172,3 +172,30 @@ def test_success_false_cannot_supply_active_identity(monkeypatch):
     identity=Rejected();client=s3.S3HTTP(CONFIG,identity_http=identity)
     with pytest.raises(store.StorageError):client.credentials()
     assert len(identity.calls)==1
+
+
+def test_get_conflict_retries_same_immutable_object(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN","existing token")
+    waits=[]
+    monkeypatch.setattr(s3.time,"sleep",waits.append)
+    error=urllib.error.HTTPError("https://storage",409,"opaque",{"Retry-After":"6"},None)
+    opener=Opener([error,b"verified"])
+    client=s3.S3HTTP(CONFIG,identity_http=Identity(),opener=opener)
+    path="/"+CONFIG["bucket"]+"/object"
+    assert client.request("GET",path,limit=8)==b"verified"
+    assert [w for w in waits if w>=1]==[6]
+    assert len(opener.requests)==2
+    assert len({r.full_url for r in opener.requests})==1
+    assert all(r.get_method()=="GET" for r in opener.requests)
+
+
+@pytest.mark.parametrize("method,count", [("PUT",1),("GET",4)])
+def test_unresolved_conflict_fails_closed(monkeypatch,method,count):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN","existing token")
+    monkeypatch.setattr(s3.time,"sleep",lambda _:None)
+    error=urllib.error.HTTPError("https://storage",409,"opaque",{},None)
+    opener=Opener([error]*count)
+    client=s3.S3HTTP(CONFIG,identity_http=Identity(),opener=opener)
+    with pytest.raises(store.StorageError,match="HTTP 409"):
+        client.request(method,"/"+CONFIG["bucket"]+"/object",b"x" if method=="PUT" else None,limit=8)
+    assert len(opener.requests)==count

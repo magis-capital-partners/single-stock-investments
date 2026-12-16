@@ -74,7 +74,11 @@ class S3HTTP:
                 with self.opener.open(request,timeout=120) as response:raw=response.read(limit+1)
             except urllib.error.HTTPError as error:
                 if error.code==404:return None
-                if error.code not in (429,500,502,503,504) or attempt==3:
+                # A conflict on a read interrupted an otherwise verified restore.
+                # Retry only the same immutable GET. A 409 on a write can reflect
+                # a lock or a precondition and must remain a terminal failure.
+                retry_read = method == "GET" and error.code == 409
+                if (not retry_read and error.code not in (429,500,502,503,504)) or attempt==3:
                     raise StorageError(f'Private S3 storage {method} failed: HTTP {error.code}') from None
                 delay=2**(attempt+1)
                 if str(error.headers.get('Retry-After','')).isdigit():delay=max(delay,int(error.headers['Retry-After']))
