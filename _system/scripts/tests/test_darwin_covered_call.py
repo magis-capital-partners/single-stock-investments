@@ -391,6 +391,8 @@ def _patch_main(monkeypatch, live_meta):
     real_read = Path.read_text
 
     def read_text(self, *a, **k):
+        if self == cc.UNIVERSE:
+            return json.dumps({"tickers": ["AAA"], "as_of": str(TODAY), "verification": {"fixture": True}})
         if self == cc.TECHNICALS:
             return json.dumps({"by_ticker": {"AAA": tech(0.5, -3)}})
         return real_read(self, *a, **k)
