@@ -7,7 +7,7 @@ import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
 import {preparedAPI} from './prepared-universe.mjs';
 import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
-import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryMissingExhibit} from './issuer-evidence.mjs';
+import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryMissingExhibit,retryGoldExhibit} from './issuer-evidence.mjs';
 import {coverWaitingScores} from './score-refresh.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
@@ -1012,6 +1012,8 @@ export async function scheduled(event,env){
       eligible:()=>false,eligibleAnalysis:retryHistoricalSymbol});
     await recoverReaderFailures(env,{hash:sha,version:'blue_moon_exhibit.2026-12-16.v1',retryPriority:15,
       eligible:()=>false,eligibleAnalysis:retryMissingExhibit});
+    await recoverReaderFailures(env,{hash:sha,version:'gold_x2_exhibit.2026-12-16.v1',retryPriority:15,
+      eligible:()=>false,eligibleAnalysis:retryGoldExhibit});
     await recoverReaderFailures(env,{hash:sha,version:'reviewed_rezolve_pdf.2026-11-20.v1',eligible:(error,row)=>row.id==='filing:0001193125-26-467904'&&/^Announcement PDF requires verified readable text/.test(error||'')});
     await recoverHistorySearch(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'oversized_primary.2026-11-09.v1',eligible:error=>/Source exceeds document size limit/.test(error||'')});
