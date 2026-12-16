@@ -124,3 +124,59 @@ test('a large filing retry does not occupy the announcement or first-pass histor
   assert.equal(await claim({filingRetries:true}),undefined);
   assert.equal(await claim({}),'news');
 });
+
+test('a slow SEC bundle makes progress only against the same index and primary report',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-16T19:00:00Z')});
+  const db=setup(t),objects=new Map(),requested=[];
+  const env={DB:localAdapter(db),COLLECTOR_MODE:'external_collector',SEC_USER_AGENT:'offline test',
+    EVIDENCE:{put:async(k,v)=>objects.set(k,v)}};
+  const accession='0000000042-26-000011',root='https://www.sec.gov/Archives/edgar/data/42/000000004226000011/';
+  const item={accession,cik:'42',published_at:'2026-12-16T18:00:00Z',form:'6-K',url:root+accession+'.txt'};
+  const index=Array.from({length:47},(_,i)=>'<tr><td>'+i+'</td><td>Report</td><td><a href="'+root+i+'.htm">doc</a></td><td>'+(i?'EX-99.'+i:'6-K')+'</td></tr>').join('');
+  let version='',primary='Report',denyPrimary=false;
+  t.mock.method(globalThis,'fetch',async input=>{
+    const url=String(input);
+    t.mock.timers.tick(4000);
+    requested.push(url.slice(root.length));
+    if(url===item.url)return new Response(null,{headers:{'content-length':String(40*1024*1024)}});
+    if(url.endsWith('-index.html'))return new Response(index+version);
+    if(denyPrimary&&url===root+'0.htm')return new Response(null,{status:403});
+    return new Response(url===root+'0.htm'?primary:'Exhibit '+url.split('/').at(-1));
+  });
+  await enqueue(env,'history_filing',item,12,'slow');
+  db.prepare("UPDATE rs_jobs SET error='Collector source deadline reached; work will retry' WHERE id='slow'").run();
+  async function retry(expected){
+    requested.length=0;
+    t.mock.timers.tick(121000);
+    await retryTimedOutFiling(env);
+    const r=db.prepare("SELECT state,error FROM rs_jobs WHERE id='slow'").get();
+    assert.equal(r.state,expected,r.error);
+    if(expected==='pending'){
+      assert.match(r.error,/source deadline/);
+      assert.equal(objects.size,0);
+      assert.ok(requested.includes('1.htm'));
+    }
+  }
+  await retry('pending');
+  version='<!-- changed index -->';
+  await retry('pending');
+  primary='Amended report';
+  await retry('pending');
+  // Previously fetched exhibits can never substitute for current primary access.
+  denyPrimary=true;
+  requested.length=0;
+  t.mock.timers.tick(121000);
+  await retryTimedOutFiling(env);
+  assert.match(db.prepare("SELECT error FROM rs_jobs WHERE id='slow'").get().error,/403/);
+  assert.equal(requested.length,3);
+  assert.equal(objects.size,0);
+  denyPrimary=false;
+  db.prepare("UPDATE rs_jobs SET error='Collector source deadline reached; work will retry' WHERE id='slow'").run();
+  t.mock.timers.tick(30*60_000);
+  await retry('pending');
+  await retry('complete');
+  assert.deepEqual(requested.slice(0,3),[accession+'.txt',accession+'-index.html','0.htm']);
+  assert.ok(!requested.includes('1.htm'));
+  assert.ok(requested.includes('46.htm'));
+  assert.ok(objects.size>=47);
+});

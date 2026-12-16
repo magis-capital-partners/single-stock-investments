@@ -1,5 +1,6 @@
 // Bounded primary-report fallback; never download the images in an oversized SGML bundle.
 import {plain,decode} from './core.mjs';
+import {resumableExhibits} from './exhibit-retry.mjs';
 const MAX=24*1024*1024;
 export const MAX_CAPTURED_SEC_SUBMISSION_BYTES=64*1024*1024;
 export function filingIndexDocuments(html,p){
@@ -37,8 +38,15 @@ export async function loadFilingDocuments(env,p,fetchDocument){
     const recent=sub.filings?.recent,position=recent?.accessionNumber?.indexOf(p.accession);if(!(position>=0)||!recent.primaryDocument?.[position])throw error;
     selected=filingIndexDocuments(new TextDecoder().decode(index.bytes),{...p,primaryDocument:recent.primaryDocument[position]});identityDocuments.push(metadata);
   }
-  for(const d of selected){const doc=await fetchDocument(d.url,{maximum});bytes+=doc.bytes.length;if(bytes>aggregate)throw new Error('Relevant filing documents exceed aggregate size limit');documents.push({...doc,form:d.form});
+  // Re-read the official index and primary on every attempt. Only a
+  // matching pair and the exact validated selection can reuse exhibits.
+  let fetchPart=fetchDocument;
+  for(const d of selected){
+    const doc=await fetchPart(d.url,{maximum});
+    if(d===selected[0] && index.url===indexURL)fetchPart=await resumableExhibits(env,index,doc,selected,fetchDocument);
+    bytes+=doc.bytes.length;if(bytes>aggregate)throw new Error('Relevant filing documents exceed aggregate size limit');documents.push({...doc,form:d.form});
     const pdf=String.fromCharCode(...doc.bytes.slice(0,5))==='%PDF-';if(pdf){if(!env.extractAnnouncementText)throw new Error('PDF announcement text reader is not configured');try{parts.push(await env.extractAnnouncementText(doc.bytes,{sourceUrl:doc.url===d.url&&env.onDocumentReview?d.url:null,pdfProfile:env.COLLECTOR_MODE==='external_collector'?'external_primary_report':'standard',maximumMs:Math.max(1,Math.min(env.COLLECTOR_MODE==='external_collector'?20000:8000,(env.deadline||Date.now()+(env.COLLECTOR_MODE==='external_collector'?20000:8000))-Date.now())),onReview:review=>env.onDocumentReview?.({...doc,url:d.url},review)}));}catch(error){await env.onDocumentIssue?.({...doc,url:d.url},error);throw error;}}else parts.push(new TextDecoder().decode(doc.bytes));
   }
+  if(fetchPart!==fetchDocument)fetchPart.completed();
   return {documents,texts:parts,raw:parts.join('\n\n'),representation:'official_primary_report_and_exhibits',index_url:indexURL,identity_documents:identityDocuments};
 }
