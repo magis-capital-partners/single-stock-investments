@@ -42,6 +42,43 @@ _SNAPSHOT_ID = re.compile(r"[a-f0-9]{20}")
 _DETAIL_NAME = re.compile(r"[A-Za-z0-9_-]+\.json")
 
 
+def pack_coverage_packets(output: Path, *, max_bytes: int = 2 * 1024 * 1024) -> dict:
+    """Bound the physical file count while preserving every audited packet byte.
+
+    The browser verifies the original SHA-256, including whitespace and line
+    endings. The owner-only Pages route returns that exact UTF-8 text.
+    """
+    directory = output / "data/shorts_coverage_packets"
+    destination = output / "data/shorts_coverage_bundles"
+    groups: dict[str, list[Path]] = {}
+    for path in sorted(directory.glob("*.json")):
+        if not re.fullmatch(r"[0-9a-f]{24}\.json", path.name):
+            raise ValueError(f"Invalid coverage packet name: {path.name}")
+        groups.setdefault(path.name[:2], []).append(path)
+    if not groups:
+        return {"packets": 0, "bundles": 0}
+    destination.mkdir(parents=True, exist_ok=False)
+    for group, paths in groups.items():
+        entries = {}
+        for path in paths:
+            original = path.read_bytes().decode("utf-8")
+            if not isinstance(json.loads(original), dict):
+                raise ValueError(f"Invalid coverage packet: {path.name}")
+            entries[path.name] = original
+        payload = json.dumps(entries, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(payload) > max_bytes:
+            raise ValueError(f"Coverage bundle {group} exceeds {max_bytes} bytes")
+        target = destination / f"{group}.json"
+        target.write_bytes(payload)
+        if json.loads(target.read_bytes()) != entries:
+            raise ValueError(f"Coverage bundle {group} failed read-back")
+    # Only discard staged copies after every replacement passes read-back.
+    for paths in groups.values():
+        for path in paths:
+            path.unlink()
+    return {"packets": sum(map(len, groups.values())), "bundles": len(groups)}
+
+
 def pack_published_buyback_details(output: Path, *, max_bytes: int = 8 * 1024 * 1024) -> dict:
     """Ship one snapshot's issuer histories in bounded bundles.
 
@@ -263,6 +300,7 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
     # Static data, JS bundles, guessed paths and preview hosts MUST all invoke middleware.
     (output / "_routes.json").write_text(json.dumps({"version": 1, "include": ["/*"], "exclude": []}) + "\n", encoding="utf-8")
     buyback = pack_published_buyback_details(output)
+    coverage = pack_coverage_packets(output)
 
     report = {
         "source": source.as_posix(),
@@ -274,6 +312,7 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         "asset_versions_stamped": stamped,
         "restored_private_assets": len(restored),
         "private_static_paths": sorted(PRIVATE_STATIC_PATHS),
+        "coverage_packets": coverage,
         "packed_buyback_details": buyback["packed_details"],
         "buyback_detail_bundles": buyback["detail_bundles"],
         "omitted_buyback_snapshots": buyback["omitted_snapshots"],
@@ -289,6 +328,7 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         f"{ticker_count} tickers, {len(excluded)} oversized/control files omitted, "
         f"{buyback['packed_details']} buyback histories in {buyback['detail_bundles']} bundles, "
         f"{len(buyback['omitted_snapshots'])} unpublished buyback snapshots omitted, "
+        f"{coverage['packets']} coverage packets in {coverage['bundles']} bundles, "
         f"{stamped} asset versions content-stamped"
     )
     return report
