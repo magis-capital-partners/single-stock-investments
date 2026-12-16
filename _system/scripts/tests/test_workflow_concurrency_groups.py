@@ -34,7 +34,10 @@ def test_no_concurrency_group_uses_github_job():
 
 def test_only_shared_snapshot_writers_serialize_without_evicting_waiters():
     pipeline = yaml.safe_load((WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8"))
-    writers = {"intake-full", "world-model", "drive", "activist", "buyback-radar"}
+    # The download and CVR jobs publish the same registry and review queue.
+    # 13F and intake both publish the dated ownership signals.
+    writers = {"intake-full", "world-model", "drive", "activist", "buyback-radar",
+               "downloads", "cvr-discover", "thirteen-f"}
     queue = {"group": "data-commit-main-dashboard-snapshots", "cancel-in-progress": False, "queue": "max"}
     groups = []
     for name in writers:

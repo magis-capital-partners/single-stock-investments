@@ -176,3 +176,23 @@ def test_old_sealed_video_publisher_has_new_index_but_unchanged_manifest():
     assert updated["source_health"]["videos"]["with_analysis"] == 1
     assert updated["source_health"]["videos"]["claims"] == 2
     assert previous["video_count"] == 1
+
+
+def test_legacy_podcast_metadata_follows_the_verified_index():
+    previous = {"episode_count": 1, "event_count": 3,
+                "source_health": {"podcasts": {"items": 1, "transcript_count": 1}}}
+    index = {"generated_at": "2026-12-16T08:46:55Z", "episode_count": 2,
+             "podcast_index": [{"has_analysis": True, "claim_count": 3}, {}]}
+    def read(path):
+        assert path == ":0:dashboard/data/insights/podcasts.json"
+        return json.dumps(index)
+    updated = receipts.verified_indexes(previous, {"podcasts": True}, read, legacy=True)
+    health = updated["source_health"]["podcasts"]
+    assert updated["event_count"] == 3
+    assert updated["episode_count"] == health["items"] == health["episode_count"] == 2
+    assert health["with_analysis"] == 1
+    assert health["claims"] == 3
+    assert "transcript_count" not in health
+    index["episode_count"] = 3
+    with pytest.raises(ValueError, match="episode count"):
+        receipts.verified_indexes(previous, {"podcasts": True}, read, legacy=True)

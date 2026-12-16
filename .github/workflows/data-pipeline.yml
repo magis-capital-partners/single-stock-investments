@@ -24,8 +24,8 @@ on:
     - cron: "13 15 * * 1"    # CVR + warrant + separation + buyback discovery Mondays
     - cron: "43 16 * * 0"    # World Model weekly (Sunday UTC: themes + KPI ledgers + strip)
 
-# Only the jobs writing the shared private core, ticker set or insights
-# generation share a queue. queue: max keeps each pending rebuild. A newer
+# The private core, registries, ownership signals and Insights files must
+# advance together. queue: max keeps each pending rebuild. A newer
 # run must never evict an earlier pending writer. Independent jobs retain
 # per-job queues and publish through commit-main.
 permissions:
@@ -604,9 +604,10 @@ jobs:
     # the Actions worker for GitHub's six-hour hard maximum.
     timeout-minutes: 270
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-downloads
+      # Both modes regenerate the shared dashboard and CVR data.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
@@ -1013,9 +1014,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-cvr-discover
+      # Discovery updates the portfolio registry and the CVR review queue.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
@@ -1505,8 +1507,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
-      group: data-commit-main-thirteen-f
+      # Intake also writes ownership/signals_latest.json.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
