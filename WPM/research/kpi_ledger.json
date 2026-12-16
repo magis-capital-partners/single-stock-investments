@@ -1,6 +1,6 @@
 {
   "ticker": "WPM",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "theme_ids": [
     "gold_royalties",
     "macro_regime"
@@ -17,7 +17,7 @@
   "kpis": [
     {
       "kpi_id": "gold_spot_proxy",
-      "label": "Gold spot proxy (shared · GLD when London fix unavailable)",
+      "label": "Gold proxy (GLD close, USD per ETF share)",
       "unit": "usd_gld",
       "expected": {
         "op": "gte",
@@ -25,13 +25,13 @@
         "horizon": "bullion_floor"
       },
       "actual": {
-        "value": 384.5799865722656,
-        "as_of": "2026-10-09"
+        "value": 339.13,
+        "as_of": "2026-12-15"
       },
-      "status": "stale",
-      "source": "theme:gold_spot_usd",
+      "status": "pass",
+      "source": "theme:gld_close_usd",
       "evidence_tier": "market",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Bullion floor for royalty compounders (shared theme)"
@@ -73,9 +73,9 @@
     }
   ],
   "summary": {
-    "pass": 1,
+    "pass": 2,
     "fail": 0,
-    "stale": 1,
+    "stale": 0,
     "unchecked": 0
   },
   "disclaimer": "Context only. Industry-scaffold KPIs do not auto-rewrite Lawrence base IRR."

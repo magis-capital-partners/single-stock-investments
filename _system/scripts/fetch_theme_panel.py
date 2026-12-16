@@ -94,6 +94,7 @@ def _reset_run_state() -> None:
     _UNREACHABLE_HOSTS.clear()
     _FETCH_MEMO.clear()
     _FRED_API_LAST_CALL.clear()
+    _CENSUS_BOOKS.clear()
 
 
 def _redact(text: str) -> str:
@@ -726,6 +727,114 @@ def _apply_fallback(spec: dict, rows: list[tuple[str, float]], err: str | None) 
     return rows, err, extra_label
 
 
+
+CENSUS_MONTHLY = {"HOUST": ("starts", 1), "HOUST1F": ("starts", 2),
+                  "PERMIT": ("permits", 1), "PERMIT1": ("permits", 2)}
+CENSUS_URL = "https://www.census.gov/construction/nrc/xls/{}_cust.xlsx"
+_CENSUS_BOOKS = {}
+
+
+def census_housing(content: bytes, kind: str):
+    """Read only monthly US seasonally adjusted annual rates, in thousands."""
+    from io import BytesIO
+    from zipfile import ZipFile
+    from openpyxl import load_workbook
+
+    with ZipFile(BytesIO(content)) as archive:
+        if sum(m.file_size for m in archive.infolist()) > 32_000_000:
+            raise ValueError("Census workbook size")
+    book = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    try:
+        sheet = book["Seasonally Adjusted"]
+        rows = sheet.iter_rows(max_col=3, values_only=True)
+        head = [next(rows) for _ in range(6)]
+        title = {"starts":"New Privately-Owned Housing Units Started",
+                 "permits":"New Privately-Owned Housing Units Authorized by Building Permits in Permit-Issuing Places"}[kind]
+        if (head[0][0] != title or "Thousands of units" not in str(head[1][0])
+                or head[3][0] != "Seasonally adjusted annual rate"
+                or head[4][:2] != ("Month","United States") or head[5][1:] != ("Total","1 unit")):
+            raise ValueError("Census series identity")
+        output = {1:[], 2:[]}
+        previous = None
+        for period, total, single in rows:
+            if not isinstance(period, datetime):
+                continue
+            month = period.date()
+            if month.day!=1 or (previous and month<=previous):
+                raise ValueError("Census month order")
+            previous = month
+            if (month.year,month.month)>=(date.today().year,date.today().month):
+                continue
+            for index,value in enumerate([total,single],1):
+                if type(value) in (int,float) and 0 < value < 10000:
+                    output[index].append((month.isoformat(),float(value)))
+        return output
+    finally:
+        book.close()
+
+
+def census_series(series_id):
+    kind, index = CENSUS_MONTHLY[series_id]
+    if kind not in _CENSUS_BOOKS:
+        _CENSUS_BOOKS[kind] = {}
+        try:
+            req = urllib.request.Request(CENSUS_URL.format(kind),headers={"User-Agent":UA})
+            with urllib.request.urlopen(req,timeout=20) as response:
+                body = response.read(5_000_001)
+            if len(body)>5_000_000:
+                raise ValueError("Census download size")
+            _CENSUS_BOOKS[kind] = census_housing(body,kind)
+        except Exception as exc:
+            # The FRED failure remains visible unless we can validate the alternate.
+            print(f"  ! Census {kind} unavailable ({type(exc).__name__})",flush=True)
+    return list(_CENSUS_BOOKS[kind].get(index,[]))
+
+
+def reporting_month_end(label: str) -> date:
+    from calendar import monthrange
+    d = date.fromisoformat(label)
+    if d.day!=1:
+        raise ValueError("Monthly observation is not labeled with first day")
+    return d.replace(day=monthrange(d.year,d.month)[1])
+
+
+def verified_close(symbol):
+    """Keep only confirmed USD closes of the named US instrument."""
+    from market_sessions import completed_session, is_session, session_close
+    last = completed_session()
+    raw = _http_get(f"{YAHOO_CHART_URL}/{symbol}?interval=1d&range=2y",timeout=18,retries=2)
+    if not raw:
+        return [], "close_unavailable"
+    try:
+        result = json.loads(raw)["chart"]["result"][0]
+        meta = result["meta"]
+        if (meta["symbol"]!=symbol or meta["currency"]!="USD" or
+                meta["exchangeTimezoneName"]!="America/New_York" or
+                meta["instrumentType"]!=("ETF" if symbol=="GLD" else "EQUITY")):
+            return [], "close_identity"
+        rows = []
+        closes = result["indicators"]["quote"][0]["close"]
+        for stamp,value in zip(result["timestamp"],closes,strict=True):
+            d = datetime.fromtimestamp(stamp,tz=timezone.utc).date().isoformat()
+            if "2025-01-01"<=d<=last and is_session(d) and type(value) in (int,float) and math.isfinite(value) and value>0:
+                rows.append((d,float(value)))
+        # The last bar is sometimes null even after the close. The regular
+        # market field is usable only with the same session's closing clock.
+        clock = meta.get("regularMarketTime")
+        price = meta.get("regularMarketPrice")
+        if (type(clock) in (int,float) and abs(clock-session_close(last).timestamp())<=120
+                and type(price) in (int,float) and math.isfinite(price) and price>0):
+            if rows and rows[-1][0]==last:
+                if abs(rows[-1][1]-price)>max(0.015,0.0001*price):
+                    return [], "close_conflict"
+            else:
+                rows.append((last,float(price)))
+        if not rows or rows[-1][0]!=last:
+            return [], "close_incomplete"
+        return rows,None
+    except (IndexError,KeyError,TypeError,ValueError,OverflowError):
+        return [], "close_invalid"
+
 def process_series(spec: dict, offline: bool) -> dict:
     sid = spec["id"]
     src = spec.get("source")
@@ -754,6 +863,18 @@ def process_series(spec: dict, offline: bool) -> dict:
             rows, err, fb_label = _apply_fallback(spec, rows, err)
             if fb_label:
                 source_label = fb_label
+        prior_month = (date.today().replace(day=1)-timedelta(days=1)).replace(day=1).isoformat()
+        if spec["fred_id"] in CENSUS_MONTHLY and (not rows or err or rows[-1][0]<prior_month
+                                                  or (cached and rows[-1][0]<cached[-1][0])):
+            release = census_series(spec["fred_id"])
+            if release and (not cached or release[-1][0]>=cached[-1][0]) and (not rows or release[-1][0]>=rows[-1][0]):
+                rows,err = release,None
+                kind = CENSUS_MONTHLY[spec["fred_id"]][0]
+                source_label = "census:"+spec["fred_id"]
+                extra["source_url"] = CENSUS_URL.format(kind)
+    elif src == "yahoo_close":
+        rows,err = verified_close(spec["yahoo_symbol"])
+        source_label = "yahoo_close:"+spec["yahoo_symbol"]
     elif src == "stooq_daily":
         rows, err = fetch_stooq_daily(spec["stooq"])
     elif src == "yahoo_daily":
@@ -829,11 +950,16 @@ def process_series(spec: dict, offline: bool) -> dict:
     if latest_date:
         try:
             ld = datetime.strptime(latest_date[:10], "%Y-%m-%d").date()
-            stale = (date.today() - ld).days > stale_days
+            if src=="fred" and spec.get("fred_id") in CENSUS_MONTHLY:
+                # FRED's first-of-month label covers the full month. Keep the
+                # original label and carry the distinct age anchor downstream.
+                ld = reporting_month_end(latest_date)
+                extra["period_end"] = ld.isoformat()
+            stale = not 0 <= (date.today() - ld).days <= stale_days
         except ValueError:
             stale = True
 
-    if src == "fred" and not spec.get("fallback"):
+    if src == "fred" and not spec.get("fallback") and not source_label.startswith("census:"):
         source_label = f"fred:{spec.get('fred_id')}"
     elif src == "stooq_daily":
         source_label = f"stooq:{spec.get('stooq')}"
