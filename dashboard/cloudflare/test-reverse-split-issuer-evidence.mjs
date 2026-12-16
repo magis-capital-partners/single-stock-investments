@@ -1,5 +1,4 @@
 import {test} from 'node:test';
-import {historyFetchScope} from './reverse-split-live/worker.mjs';
 import assert from 'node:assert/strict';
 import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
 import {applyAnnouncementReview,REVIEWED_SCAN} from './reverse-split-live/announcement-reviews.mjs';
@@ -117,16 +116,4 @@ test('a historical Rallybio rescore requires the original wire and both sides of
   assert.ok(retryHistoricalSymbol(job));
   for(const wrong of [{kind:'filing'},{payload:'{'},{payload:'{}'},{error:'Unexpected'}])
     assert.ok(!retryHistoricalSymbol({...job,...wrong}));
-});
-
-test('only deadline retries in the separate historical filing queue receive more time',()=>{
-  const start=20_000, isolated={ISOLATED_HISTORY:true,deadline:start+55_000};
-  const retry={kind:'history_filing',error:'Collector source deadline reached; work will retry'};
-  assert.equal(historyFetchScope(isolated,retry,start).deadline,start+135_000);
-  assert.equal(isolated.deadline,start+55_000);
-  for(const row of [{...retry,error:null},{...retry,error:'SEC access is in backoff'},
-      {...retry,kind:'filing'},{...retry,kind:'history'},{...retry,kind:'rescore'}])
-    assert.equal(historyFetchScope(isolated,row,start),isolated);
-  const shared={deadline:start+30_000};
-  assert.equal(historyFetchScope(shared,retry,start),shared);
 });

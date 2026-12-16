@@ -887,13 +887,6 @@ async function historyJob(env,p){
   for(const row of page.filings){const payload={cik:p.cik,requested_at:p.requested_at,accession:row.accession,filed_on:row.filed,published_at:dateOnlyAvailable(row.filed),url:`https://www.sec.gov/Archives/edgar/data/${p.cik}/${row.accession.replaceAll('-','')}/${row.accession}.txt`};const id='history-filing:'+row.accession;await enqueue(env,'history_filing',payload,p.urgent?11:2,id);if(p.urgent)await env.DB.prepare("UPDATE rs_jobs SET priority=max(priority,11),payload=json_set(payload,'$.requested_at',?) WHERE id=? AND state='pending'").bind(p.requested_at||null,id).run();}
   if(page.next!==null)await enqueue(env,'history',{cik:p.cik,start,end,offset:page.next,urgent:!!p.urgent,requested_at:p.requested_at},p.urgent?12:3,'history:v2:'+p.cik+':'+end+':'+page.next);
 }
-// Only the isolated history worker may spend longer on a large filing.
-// Keep the per-request limits, SEC pacing and ten-minute job lease intact.
-export function historyFetchScope(env,row,startedAt){
-  return env.ISOLATED_HISTORY && row.kind==='history_filing' && row.error===SOURCE_DEADLINE
-    ? {...env,deadline:startedAt+135_000} : env;
-}
-
 async function historyFiling(env,p){
   const cik=canonicalCik(p.cik);
   if(!cik)throw new Error('Invalid historical issuer identity');
@@ -967,7 +960,7 @@ export function reconciliationDays(now,gaps=[]){
 export async function consume(batch,env){
   for(const message of batch.messages){const {id,token}=message.body||{},now=Date.now();const row=await env.DB.prepare("UPDATE rs_jobs SET state='running',attempts=attempts+1,lease_until=?,updated_at=? WHERE id=? AND token=? AND state='queued' RETURNING *").bind(now+600000,stamp(),id,token).first();if(!row){message.ack();continue;}
     let score;
-    try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(historyFetchScope(env,row,now),p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'||row.kind==='enrich'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){score=await recordEvent(env,JSON.parse(e.payload),{...p,queueEnrichment:false,preserveEventId:true});if(score?.metadata_error)throw new Error(score.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
+    try{const p=JSON.parse(row.payload),recovery=(p.recovery_bundle_sha256&&p.recovery_bundle_sha256===env.recoveryBundle?.sha256)||row.id==='filing:0001193125-26-467904',work=recovery?{...env,recoveryCapture:env.recoveryBundle?.sha256}:env;if(row.kind==='filing')await filingJob(work,p);else if(row.kind==='news')await newsJob(work,p);else if(row.kind==='history')await historyJob(env,p);else if(row.kind==='history_filing')await historyFiling(env,p);else if(row.kind==='classification_replay')await replayAnnouncement(env,p.id);else if(row.kind==='rescore'||row.kind==='enrich'){const e=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(p.id).first();if(e){score=await recordEvent(env,JSON.parse(e.payload),{...p,queueEnrichment:false,preserveEventId:true});if(score?.metadata_error)throw new Error(score.metadata_error);}}else if(row.kind==='reconcile')await reconcile(env);else if(row.kind==='publisher_recovery')await recoverPublisherGaps(env,{fetchDocument:(u,o)=>limitedFetch(env,u,o),enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id),hash:sha});else throw new Error('Unsupported job kind');
       const finished=stamp();
       await env.DB.prepare("UPDATE rs_jobs SET state='complete',error=NULL,updated_at=? WHERE id=? AND token=?").bind(finished,id,token).run();
       if(score)await coverWaitingScores(env,row,score,now,finished).catch(e=>log('rescore_coalescing_deferred',{id,error:e.message}));
