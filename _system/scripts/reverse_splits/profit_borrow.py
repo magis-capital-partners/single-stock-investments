@@ -133,11 +133,14 @@ def d1_export(db,root,path,*,since=None):
   for snap in json.loads(p.read_text(encoding='utf-8'))['snapshots']:
    s=snap['source'];sources[s['id']]=s
    for r in snap['rows']:rows[(s['id'],r['symbol'])]=r
+ return write_sql(sources,rows,path)
+
+def write_sql(sources,rows,path,*,current_after=''):
  statements=[SCHEMA]
  for r in rows.values():
   values=[r.get(k) for k in ['source_id','symbol','as_of','fee_apr','rebate_apr','available_shares','available_at_least','conid','isin','cusip','currency','quality']]
   statements.append('INSERT OR IGNORE INTO short_borrow_observations VALUES('+','.join(map(sql_literal,values))+');')
- if sources:
+ if sources and max(r['as_of'] for r in sources.values())>current_after:
   s=max(sources.values(),key=lambda r:r['as_of'])
   for r in rows.values():
    if r['source_id']==s['id']:
