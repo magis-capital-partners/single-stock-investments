@@ -312,7 +312,7 @@
     "feed_id": "agent-shard-ai",
     "generated_at": "2026-10-16T20:26:21Z",
     "as_of": "2026-07-28",
-    "content_sha256": "sha256:1e1a497a1a561f0b77cf417b08c7c34f895591e139f323099c0017e29fc8033f",
+    "content_sha256": "sha256:ef88eef8726169bcc2dd122a3be2d8ecf7527b477b077d4981357ee3c5200992",
     "row_count": 20,
     "upstream_inputs": [],
     "health": {
@@ -331,15 +331,15 @@
       "AI"
     ],
     "as_of": "2026-12-16",
-    "shares_end": "2021-04-30",
-    "data_status": "stale",
-    "data_reason": "share_observation_overdue",
-    "confidence": "low",
+    "shares_end": "2026-11-30",
+    "data_status": "verified",
+    "data_reason": null,
+    "confidence": "high",
     "rank_eligible": false,
-    "share_age_days": 2056,
-    "price_as_of": "2026-12-11",
-    "price_age_business_days": 3,
-    "price_age_trading_sessions": 3,
+    "share_age_days": 16,
+    "price_as_of": "2026-12-16",
+    "price_age_business_days": 0,
+    "price_age_trading_sessions": 0,
     "price_calendar": "US_EQUITIES_2025_2028",
     "price_calendar_sources": [
       "https://www.nyse.com/trade/hours-calendars",
@@ -347,53 +347,74 @@
       "https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx",
       "https://nasdaqtrader.com/Trader.aspx?id=Calendar"
     ],
-    "price_warning": "quote_older_than_two_trading_sessions",
-    "market_value_usd": null,
-    "market_value_status": "unavailable",
+    "price_warning": null,
+    "market_value_usd": 746558929,
+    "market_value_status": "derived",
     "market_value_basis": "current listing price multiplied by comparable common-equivalent shares",
-    "price": 5.172,
+    "price": 4.57,
     "instrument_policy": "operating",
     "non_operating": false,
-    "shares_now": null,
+    "shares_now": 163360816.0,
     "metrics": {
       "net_reduction_1y": {
         "value": null,
         "unit": "percent",
-        "status": "stale",
-        "reason": "share_observation_overdue",
+        "status": "unavailable",
+        "reason": "comparable_history_unavailable",
         "start": null,
-        "end": "2021-04-30",
+        "end": "2026-11-30",
         "sources": [],
         "formula_version": "buyback.v2"
       },
       "net_reduction_3y": {
         "value": null,
         "unit": "percent",
-        "status": "stale",
-        "reason": "share_observation_overdue",
+        "status": "unavailable",
+        "reason": "comparable_history_unavailable",
         "start": null,
-        "end": "2021-04-30",
+        "end": "2026-11-30",
         "sources": [],
         "formula_version": "buyback.v2"
       },
       "net_reduction_5y": {
         "value": null,
         "unit": "percent",
-        "status": "stale",
-        "reason": "share_observation_overdue",
+        "status": "unavailable",
+        "reason": "comparable_history_unavailable",
         "start": null,
-        "end": "2021-04-30",
+        "end": "2026-11-30",
         "sources": [],
         "formula_version": "buyback.v2"
       },
       "since_peak": {
-        "value": null,
+        "value": 0.0,
         "unit": "percent",
-        "status": "unavailable",
-        "reason": "comparable_history_unavailable",
-        "start": null,
-        "end": null,
-        "sources": [],
+        "status": "verified",
+        "reason": null,
+        "start": "2026-11-30",
+        "end": "2026-11-30",
+        "sources": [
+          {
+            "tag": "derived:EquivalentCommonShares",
+            "accn": "0001577526-26-000200",
+            "filed": "2026-12-10",
+            "end": "2026-11-30",
+            "unit": "shares",
+            "scope": "entity",
+            "url": "https://www.sec.gov/Archives/edgar/data/1577526/000157752626000200/ai-20261031.htm",
+            "economic_rights": "The shares of Class A common stock and Class B common stock are identical, except with respect to voting, conversion, and transfer rights"
+          },
+          {
+            "tag": "derived:EquivalentCommonShares",
+            "accn": "0001577526-26-000200",
+            "filed": "2026-12-10",
+            "end": "2026-11-30",
+            "unit": "shares",
+            "scope": "entity",
+            "url": "https://www.sec.gov/Archives/edgar/data/1577526/000157752626000200/ai-20261031.htm",
+            "economic_rights": "The shares of Class A common stock and Class B common stock are identical, except with respect to voting, conversion, and transfer rights"
+          }
+        ],
         "formula_version": "buyback.v2"
       },
       "gross_cash_ratio": {
@@ -427,7 +448,7 @@
         "formula_version": "buyback.v2"
       }
     },
-    "retired_since_peak_pct": null,
+    "retired_since_peak_pct": 0.0,
     "change_1y_pct": null,
     "change_5y_pct": null,
     "buyback_yield_pct": null,
@@ -452,7 +473,7 @@
           "reason": "dated_value_estimate_unavailable"
         }
       },
-      "confidence": "low"
+      "confidence": "partial"
     },
     "assessment_period": {
       "start": "2023-05-01",
@@ -460,13 +481,14 @@
     },
     "sources": [
       {
-        "tag": "us-gaap:CommonStockSharesOutstanding",
-        "accn": "0001628280-21-012990",
-        "filed": "2021-06-25",
-        "end": "2021-04-30",
+        "tag": "derived:EquivalentCommonShares",
+        "accn": "0001577526-26-000200",
+        "filed": "2026-12-10",
+        "end": "2026-11-30",
         "unit": "shares",
         "scope": "entity",
-        "url": "https://www.sec.gov/Archives/edgar/data/1577526/000162828021012990/"
+        "url": "https://www.sec.gov/Archives/edgar/data/1577526/000157752626000200/ai-20261031.htm",
+        "economic_rights": "The shares of Class A common stock and Class B common stock are identical, except with respect to voting, conversion, and transfer rights"
       },
       {
         "tag": "us-gaap:PaymentsForRepurchaseOfCommonStock",
@@ -482,25 +504,25 @@
     "share_basis": "actual",
     "split_review": false,
     "share_review": false,
-    "history_start": "2021-01-31",
-    "point_count": 2,
+    "history_start": "2026-06-10",
+    "point_count": 3,
     "research_only": true,
     "in_base_irr": false,
     "authority": "none",
-    "prior_shrink_observation_count": 1,
+    "prior_shrink_observation_count": 2,
     "prior_decline_periods": 0,
-    "issuance_persistence": "first_observation",
+    "issuance_persistence": "multiple_observations",
     "issuance_cause": "unresolved",
     "explanation": null,
     "explanation_source": null,
-    "refresh_status": "fetched",
+    "refresh_status": "unchanged",
     "source_cutoff": "2026-12-10",
     "last_change": {
       "kind": "new_disclosure",
       "reason": "A newer share observation was reported.",
-      "as_of": "2026-10-21"
+      "as_of": "2026-12-16"
     },
-    "detail_ref": "buyback_snapshots/96a35b4365724d70ee06/details/cik_1577526.json",
-    "snapshot_id": "96a35b4365724d70ee06"
+    "detail_ref": "buyback_snapshots/1fe3ca6f12c044b9cce0/details/cik_1577526.json",
+    "snapshot_id": "1fe3ca6f12c044b9cce0"
   }
 }
