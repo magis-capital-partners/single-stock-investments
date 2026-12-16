@@ -80,7 +80,8 @@ def short_observation(hit: dict, ymd: str | None, cached: dict, today: date) -> 
         observed = date.fromisoformat(cached["short_interest_date"])
         previous = date.fromisoformat(ymd) if ymd and "-" in ymd else date.fromisoformat(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}") if ymd else date.min
         pct = cached.get("short_percent_float")
-        if observed >= previous and observed <= today and isinstance(pct, (int, float)) and not isinstance(pct, bool) and 0 <= pct <= 10:
+        if (previous <= observed <= today and type(pct) in (int, float) and 0 <= pct <= 10
+                and (observed != previous or shares is None or cached.get("short_interest_shares") == shares)):
             result.update(short_interest_pct=100*pct, settlement_ymd=observed.isoformat(),
                           short_interest_shares=cached.get("short_interest_shares"),
                           days_to_cover=cached.get("days_to_cover"), source=cached.get("source") or "dated_index_cache",
@@ -203,6 +204,75 @@ def parse_finra_csv(path: Path) -> dict[str, dict]:
     return by_sym
 
 
+QUOTE = ("https://query2.finance.yahoo.com/v10/finance/quoteSummary/{}"
+         "?modules=defaultKeyStatistics,summaryDetail,price")
+FLOAT_SOURCE = "finra_biweekly+yahoo_shortPercentOfFloat"
+
+
+def published_float(data, ticker, company, hit, settlement):
+    """Only attach the published percentage to a matching FINRA observation."""
+    from biotech_spend_evidence import name_key
+    from fetch_float_adv import _epoch_date
+    try:
+        result, = data["quoteSummary"]["result"]
+        issuer, stats = result["price"], result["defaultKeyStatistics"]
+        if (issuer.get("symbol") != ticker or issuer.get("quoteType") != "EQUITY"
+                or not name_key(company) or name_key(company) == ticker
+                or name_key(issuer.get("longName")) != name_key(company)):
+            return None
+        if _epoch_date(stats["dateShortInterest"]["raw"]) != settlement:
+            return None
+        shares, pct = stats["sharesShort"]["raw"], stats["shortPercentOfFloat"]["raw"]
+        if (type(shares) is not int or shares < 0 or shares != hit.get("short_interest_shares")
+                or type(pct) not in (int, float) or not 0 <= pct <= 10):
+            return None
+        return round(100*pct, 6)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def attach_float(by_ticker, universe, prior, today, *, online, fetch=None, budget=80):
+    """Rotate missed lookups. Reuse a match only for that company and settlement."""
+    from fetch_float_adv import _get_json
+    deadline = time.monotonic() + 95
+    due = []
+    for t, row in by_ticker.items():
+        if (row.get("source") != "finra_biweekly" or not re.fullmatch("[A-Z]{1,5}", t)
+                or not row.get("settlement_ymd") or row.get("short_interest_shares") is None):
+            continue
+        company = universe[t].get("company")
+        previous = prior.get(t, {})
+        if (company and previous.get("float_issuer") == company and previous.get("source") == FLOAT_SOURCE
+                and previous.get("source_ref") == QUOTE.format(t)
+                and previous.get("settlement_ymd") == row["settlement_ymd"]
+                and previous.get("short_interest_shares") == row["short_interest_shares"]
+                and type(previous.get("short_interest_pct")) in (int, float)
+                and 0 <= previous["short_interest_pct"] <= 1000):
+            for key in ("float_issuer", "short_interest_pct", "source_ref", "source", "float_checked"):
+                row[key] = previous.get(key)
+            continue
+        if previous.get("float_checked"):
+            row["float_checked"] = previous["float_checked"]
+        if online and company and row.get("float_checked") != str(today):
+            due.append((row.get("float_checked", ""), t))
+    for _, t in sorted(due)[:budget]:
+        if time.monotonic() >= deadline:
+            break
+        url = QUOTE.format(t)
+        by_ticker[t]["float_checked"] = str(today)
+        data = fetch(t) if fetch else _get_json(url, timeout=10, auth_yahoo=True)
+        if (not isinstance(data, dict) or not isinstance(data.get("quoteSummary"), dict)
+                or not data["quoteSummary"].get("result")):
+            print("Dated short percentages unavailable. Preserving matched observations.")
+            break
+        row, company = by_ticker[t], universe[t]["company"]
+        pct = published_float(data, t, company, row, row["settlement_ymd"])
+        if pct is not None:
+            row.update(float_issuer=company, short_interest_pct=pct, source_ref=url, source=FLOAT_SOURCE)
+        if not fetch:
+            time.sleep(0.60)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--offline", action="store_true")
@@ -224,6 +294,8 @@ def main() -> int:
     by_ticker: dict[str, dict] = {}
     si_pct_inputs: dict[str, float] = {}
 
+    from biotech_strategy import BASELINE
+    today = date.today()
     for ticker in universe:
         if ":" in ticker:
             continue
@@ -236,9 +308,18 @@ def main() -> int:
         if hit and path and observation["source"] == "finra_biweekly":
             observation["settlement_ymd"] = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}"
             observation["source_file"] = str(path.relative_to(ROOT)).replace("\\", "/")
-        if observation.get("short_interest_pct") is not None:
-            si_pct_inputs[ticker] = float(observation["short_interest_pct"])
         by_ticker[ticker] = observation
+
+    attach_float(by_ticker, universe, prior.get("by_ticker") or {}, today, online=not args.offline)
+    for ticker, observation in by_ticker.items():
+        if observation.get("short_interest_pct") is None:
+            continue
+        age = (today - date.fromisoformat(observation["settlement_ymd"])).days
+        if age > BASELINE["max_age_days"]["short_interest"]:
+            observation["expired_pct"] = observation.pop("short_interest_pct")
+            observation.update(short_interest_pct=None, data_status="stale", missing_reason="Float percentage expired.")
+            continue
+        si_pct_inputs[ticker] = float(observation["short_interest_pct"])
 
     if not by_ticker and prior.get("by_ticker"):
         print("No matching symbols. Retaining previous short interest.")
