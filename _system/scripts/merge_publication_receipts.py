@@ -115,6 +115,19 @@ def verified_indexes(merged, media, read, *, legacy):
             for key in ("video_status_counts", "video_newest_published"):
                 if key in index and key in result:
                     result[key] = index[key]
+        if legacy and name == "podcasts":
+            # The slim episode index records analyses and claims, but cannot
+            # certify transcript availability or the depth of reader summaries.
+            if index.get("episode_count") != len(rows):
+                raise ValueError("Invalid podcast episode count")
+            if "episode_count" in result:
+                result["episode_count"] = len(rows)
+            result["source_health"]["podcasts"] = {
+                "status": "ok" if rows else "empty", "items": len(rows), "episode_count": len(rows),
+                "with_analysis": sum(bool(row.get("has_analysis")) for row in rows),
+                "claims": sum(int(row.get("claim_count") or 0) for row in rows),
+                "generated_at": index.get("generated_at"), "path": "data/insights/podcasts.json",
+            }
         if result["source_health"].get(name, {}).get("items") != len(rows):
             raise ValueError("Insights media count does not match its staged index")
     return result
