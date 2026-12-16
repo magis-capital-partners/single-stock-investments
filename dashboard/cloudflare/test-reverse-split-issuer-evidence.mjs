@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
+import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryMissingExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
 import {applyAnnouncementReview,REVIEWED_SCAN} from './reverse-split-live/announcement-reviews.mjs';
 import {extractAnnouncementText} from './reverse-split-live/announcement-text.mjs';
 
@@ -116,4 +116,34 @@ test('a historical Rallybio rescore requires the original wire and both sides of
   assert.ok(retryHistoricalSymbol(job));
   for(const wrong of [{kind:'filing'},{payload:'{'},{payload:'{}'},{error:'Unexpected'}])
     assert.ok(!retryHistoricalSymbol({...job,...wrong}));
+});
+
+const bmm={id:'sec:0001554855-26-002351',cik:'1732379',ticker:'BMM',company:'Blue Moon Metals Inc.',
+  published_at:'2026-11-12T21:33:56.000Z',sources:[{accession:'0001554855-26-002351',form:'6-K',
+    url:'https://www.sec.gov/Archives/edgar/data/1732379/000155485526002351/0001554855-26-002351.txt',
+    sha256:'0d4a23fcc208be33d0c8eab55c9df21acf89449e8fd05758f7ae9c1724f4278c',representation:'complete_submission'}]};
+
+test('Blue Moon binds the nine-month CAD exhibit to the exact 6-K and reconciles its cells',async()=>{
+  const heading='Blue Moon Metals Inc. Unaudited Condensed Interim Consolidated Financial Statements For the three and nine months ended September 30, 2026 and 2025 (Expressed in Canadian dollars)';
+  const tables=[[],[['September30,2026','December31,2025'],['Cash and cash equivalents','4','93,727,694','92'],
+    ['CURRENT ASSETS','103,352,914','99'],['NON-CURRENT ASSETS','336,631,423','154'],['ASSETS','439,984,337','254']],[],[],
+    [['Three months ended September 30,','Nine months ended September 30,'],
+     ...Array(2).fill(['NET LOSS','25,355,205','9','83,000,175','17'])],[],
+    [['For the nine months ended September 30,'],['Net loss','(83,000,175)','(17)'],
+     ['CASH USED IN OPERATING ACTIVITIES','(6 5,642,827 )','(15)'],['CASH AND CASH EQUIVALENTS - ENDING','93,727,694','28']]];
+  const text=heading+tables.map(t=>'<table>'+t.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>').join('');
+  const read=url=>({url,text,captured_at:'2026-12-16T19:00:00.000Z',hash:'e6b2fc8c37989a0791bb2e3cd0fee0aa6395eb6c2ad8098151b8a213c39def1d'});
+  const result=await filingFallback(bmm,read);
+  assert.deepEqual(result.filing_inputs.map(f=>[f.metric,f.currency,f.value]).sort(),[
+    ['cash','CAD',93727694],['cfo','CAD',-65642827],['net_income','CAD',-83000175],['total_assets','CAD',439984337]]);
+  assert.equal(result.score,null);
+  for(const change of [{cik:'1'},{ticker:'ALT'},{sources:[]},{published_at:null}])
+    assert.equal(await filingFallback({...bmm,...change},assert.fail),null);
+  for(const wrong of [{hash:'wrong'},{text:text.replace('Canadian','US')},
+      {text:text.replace('93,727,694','93,727,695')},{text:text.replace('NET LOSS','LOSS')}])
+    await assert.rejects(filingFallback(bmm,url=>({...read(url),...wrong})),/Blue Moon/);
+  const job={kind:'rescore',payload:JSON.stringify({id:bmm.id}),error:'Source returned HTTP 404'};
+  assert.ok(retryMissingExhibit(job));
+  for(const wrong of [{error:'Source returned HTTP 403'},{kind:'filing'},{payload:'{}'},{payload:'invalid'}])
+    assert.ok(!retryMissingExhibit({...job,...wrong}));
 });

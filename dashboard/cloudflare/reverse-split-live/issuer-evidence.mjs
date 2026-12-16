@@ -23,7 +23,69 @@ export function repairedAnalysis(row){
      row.error==='Wire ticker has no unique SEC issuer' && id===LIBERTY_EVENT);
 }
 
+const BLUE_MOON='0001554855-26-002351';
+const BLUE_MOON_BASE='https://www.sec.gov/Archives/edgar/data/1732379/000155485526002351/';
+const BLUE_MOON_SHA='e6b2fc8c37989a0791bb2e3cd0fee0aa6395eb6c2ad8098151b8a213c39def1d';
+const BLUE_MOON_PUBLISHED='2026-11-12T21:33:56.000Z';
+
+export function retryMissingExhibit(row){
+  if(!['rescore','enrich'].includes(row.kind)||row.error!=='Source returned HTTP 404')return false;
+  try{return JSON.parse(row.payload)?.id==='sec:'+BLUE_MOON;}catch{return false;}
+}
+
+async function blueMoonFiling(event,read){
+  if(event.cik!=='1732379'||event.ticker!=='BMM'||event.published_at!==BLUE_MOON_PUBLISHED||
+     !event.sources?.some(s=>s.form==='6-K'&&s.accession===BLUE_MOON&&s.representation==='complete_submission'&&
+       s.url===BLUE_MOON_BASE+BLUE_MOON+'.txt'&&
+       s.sha256==='0d4a23fcc208be33d0c8eab55c9df21acf89449e8fd05758f7ae9c1724f4278c'))return null;
+  const url=BLUE_MOON_BASE+'ex991_1.htm',doc=await read(url);
+  if(doc.url!==url||doc.hash!==BLUE_MOON_SHA)throw new Error('Blue Moon exhibit checksum mismatch');
+  if(!(Date.parse(doc.captured_at)>=Date.parse(BLUE_MOON_PUBLISHED))||
+     !compact(doc).includes('Blue Moon Metals Inc. Unaudited Condensed Interim Consolidated Financial Statements For the three and nine months ended September 30, 2026 and 2025 (Expressed in Canadian dollars)'))
+    throw new Error('Blue Moon statement scope changed');
+  // This exhibit splits digits across inline spans. Keep cell boundaries
+  // and the comparative columns while removing whitespace inside each cell.
+  const tables=[...doc.text.matchAll(/<table\b[^>]*>([^]*?)<\/table>/gi)].slice(0,7).map(t=>
+    [...t[1].matchAll(/<tr\b[^>]*>([^]*?)<\/tr>/gi)].map(r=>
+      [...r[1].matchAll(/<td\b[^>]*>([^]*?)<\/td>/gi)].map(c=>plain(c[1]).replace(/\s+/g,'')).filter(Boolean)));
+  const row=(table,label,count,occurrences=1)=>{
+    const hits=(tables[table]||[]).filter(c=>c[0]===label&&c.length===count);
+    if(hits.length!==occurrences||hits.some(r=>r.join('|')!==hits[0].join('|')))
+      throw new Error('Blue Moon row unavailable or ambiguous: '+label);
+    return hits[0];
+  };
+  const amount=s=>{
+    if(!/^(?:\d{1,3}(?:,\d{3})*|\(\d{1,3}(?:,\d{3})*\))$/.test(s))throw new Error('Blue Moon amount invalid');
+    return Number(s.replace(/[,()]/g,''))*(s.startsWith('(')?-1:1);
+  };
+  const cash=row(1,'Cashandcashequivalents',4),assets=row(1,'ASSETS',3);
+  const loss=row(4,'NETLOSS',5,2),operating=row(6,'CASHUSEDINOPERATINGACTIVITIES',3);
+  row(6,'FortheninemonthsendedSeptember30,',1);
+  if(row(1,'September30,2026',2)[1]!=='December31,2025'||
+     row(4,'ThreemonthsendedSeptember30,',2)[1]!=='NinemonthsendedSeptember30,'||
+     amount(assets[1])!==amount(row(1,'CURRENTASSETS',3)[1])+amount(row(1,'NON-CURRENTASSETS',3)[1])||
+     cash[2]!==row(6,'CASHANDCASHEQUIVALENTS-ENDING',3)[1]||
+     amount(loss[3])!==-amount(row(6,'Netloss',3)[1])||amount(operating[1])>=0)
+    throw new Error('Blue Moon statement reconciliation failed');
+  // Use the as-filed consolidated loss. Debt is combined with leases and
+  // total equity includes non-controlling interests. Leave both unresolved.
+  const inputs=[['cash',cash,amount(cash[2])],['total_assets',assets,amount(assets[1])],
+    ['net_income',loss,-amount(loss[3])],['cfo',operating,amount(operating[1])]];
+  const facts=inputs.map(([metric,cells,value])=>({
+    cik:event.cik,accession:BLUE_MOON,metric,scope:'consolidated',confidence:'verified',
+    value,currency:'CAD',end:'2026-09-30',...(['net_income','cfo'].includes(metric)?{start:'2026-01-01'}:{}),
+    filed:'2026-11-12',published_at:BLUE_MOON_PUBLISHED,observed_at:doc.captured_at,
+    source_url:url,source_sha256:doc.hash,locator:cells.join(' | '),kind:'html_table'
+  }));
+  const profile=buildFinancialProfile({cik:event.cik,ticker:event.ticker,company:event.company,
+    facts,as_of:doc.captured_at,sources:[{form:'6-K',accession:BLUE_MOON,url,sha256:doc.hash}]});
+  if(profile.facts.length!==facts.length)throw new Error('Blue Moon filing evidence reconciliation failed');
+  return {...profile.policy_financials,source_sha256:doc.hash,source_url:url,
+    issuer_financials:profile.issuer_financials,filing_inputs:profile.facts};
+}
+
 export async function filingFallback(event,read){
+  if(event?.id==='sec:'+BLUE_MOON)return blueMoonFiling(event,read);
   if(event?.id!==MAKO_EVENT || event.cik!=='1784930' || event.ticker!=='MAKO' ||
      !event.sources?.some(s=>s.accession==='0001062993-26-006154' &&
        s.sha256==='09da303e27bdbee10104cf23440b8123bae43a9383e081bc91e35577494102c3'))return null;
