@@ -7,7 +7,7 @@ import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
 import {preparedAPI} from './prepared-universe.mjs';
 import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
-import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer} from './issuer-evidence.mjs';
+import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol} from './issuer-evidence.mjs';
 import {coverWaitingScores} from './score-refresh.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
@@ -530,7 +530,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   if(!historicWire(event)&&env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
   let f={score:null,status:'issuer_identity_unresolved',signals:{},evidence:[]},prior=[],metadataError=null,identityUnavailable=false;
   let warrantListingReconciled=false;
-  if(unmappedWire(event)){
+  if(unmappedWire(event)||(historicWire(event)&&!event.issuer_mapping?.historical_only)){
     try {
       if(mappingError)throw new Error(mappingError);
       event=await bindWireIssuer(env,event);
@@ -548,8 +548,8 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
         if(event.issuer_mapping)event.issuer_mapping={...event.issuer_mapping,submissions_key:row.submissions_key,submissions_at:row.refreshed_at};
       }
       event.company ||= row.company;event.ticker ||= row.ticker;
-      if(event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
-      if(env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
+      if(!historicWire(event)&&event.status!=='historical'&&event.status!=='cancelled')env.market?.warm?.(event.ticker);
+      if(!historicWire(event)&&env.onAnnouncementDetection)await env.onAnnouncementDetection(event);
       identity={row,submissions};
       const tickers=submissions.tickers||[];
       warrantListingReconciled=tickers.length>1&&verifiedOrdinarySplitSecurity(event,tickers);
@@ -569,7 +569,7 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
   const completed=stamp(),decision=screen(event,f,prior,completed);
   if(historicWire(event)&&!identityUnavailable){
     decision.result='needs_review';
-    decision.checks.security={state:'unknown',reason:'Historical issuer verified. Original OTC ticker is no longer listed in SEC submissions.'};
+    decision.checks.security={state:'unknown',reason:'Historical issuer verified. Original ticker is no longer listed in SEC submissions.'};
   }
   else if(event.multiple_securities||identityUnavailable){
     if(decision.checks.announcement.state!=='fail')decision.result='needs_review';
@@ -1008,6 +1008,8 @@ export async function scheduled(event,env){
     await recoverReaderFailures(env,{hash:sha,version:'filed_identity_and_section.2026-12-16.v1',retryPriority:15,
       eligible:(error,row)=>row.id==='history-filing:0001104659-26-105148'&&/OCR candidates require review/.test(error),
       eligibleAnalysis:retryMissingIssuer});
+    await recoverReaderFailures(env,{hash:sha,version:'historical_symbol.2026-12-16.v1',retryPriority:15,
+      eligible:()=>false,eligibleAnalysis:retryHistoricalSymbol});
     await recoverReaderFailures(env,{hash:sha,version:'reviewed_rezolve_pdf.2026-11-20.v1',eligible:(error,row)=>row.id==='filing:0001193125-26-467904'&&/^Announcement PDF requires verified readable text/.test(error||'')});
     await recoverHistorySearch(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'oversized_primary.2026-11-09.v1',eligible:error=>/Source exceeds document size limit/.test(error||'')});

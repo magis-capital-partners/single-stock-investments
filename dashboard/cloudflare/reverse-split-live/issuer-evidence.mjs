@@ -8,6 +8,11 @@ const LIBERTY_EVENT='news:bea0ed9cfde4b89a4a503c6062a23e01a2a274832d5c7a4f901aae
 const MAKO_URL='https://www.sec.gov/Archives/edgar/data/1784930/000106299326005948/exhibit99-1.htm';
 const LIBERTY_URL='https://www.sec.gov/Archives/edgar/data/2107904/000162828026077370/libertystream-sx1a1.htm';
 const LIBERTY_HASH='0abf7fc1180e5f4acbe5da8c2599caa35ceede9c9b05b3e19df873212e3cabf2';
+const RALLYBIO_EVENT='news:e80f90eff98ba5147559b861a20e376395fd82161a38306483e4686d45c57c8b';
+const RALLYBIO_URL='https://www.sec.gov/Archives/edgar/data/1739410/000119312526478423/d128039d8k.htm';
+const RALLYBIO_HASH='45c3dc0021a76eb49ae45709083eead2b3adb675eab7abdb767bf49c8939a855';
+const RALLYBIO_FILED='2026-11-25T21:02:16.000Z';
+const RALLYBIO_WIRE='https://www.businesswire.com/news/home/20261108364985/en/Rallybio-Announces-Reverse-Stock-Split-of-Common-Stock-in-Connection-with-the-Proposed-Merger-with-Avenzo/';
 const compact=doc=>plain(doc.text).replace(/\s+/g,' ');
 
 export function repairedAnalysis(row){
@@ -58,7 +63,35 @@ export async function filingFallback(event,read){
     issuer_financials:profile.issuer_financials,filing_inputs:profile.facts};
 }
 
+export function retryHistoricalSymbol(row){
+  if(!['rescore','enrich'].includes(row.kind) || row.error!=='Wire ticker disagrees with SEC submissions')return false;
+  try{return JSON.parse(row.payload)?.id===RALLYBIO_EVENT;}catch{return false;}
+}
+
+function rallybioWire(event){
+  // The issuer was identified when the original symbol was still listed.
+  return event.id===RALLYBIO_EVENT && event.ticker==='RLYB' && event.cik==='1739410' &&
+    event.published_at==='2026-11-10T22:15:00.000Z' &&
+    event.sources?.some(s=>s.representation==='primary_publisher_rss_excerpt' && s.url===RALLYBIO_WIRE &&
+      s.sha256==='c7b0aff9e77159966816170276a7ec17863773f02ea64213fa041bad25226451');
+}
+
+async function rallybioTransition(event,resolve,read){
+  const mapping=await resolve('AVZO');
+  if(mapping?.cik!==event.cik || mapping.ticker!=='AVZO')return null;
+  const doc=await read(RALLYBIO_URL);
+  if(doc.url!==RALLYBIO_URL || doc.hash!==RALLYBIO_HASH)throw new Error('Rallybio filing checksum mismatch');
+  const text=compact(doc);
+  if(!(Date.parse(doc.captured_at)>=Date.parse(RALLYBIO_FILED)) ||
+     !/Rallybio.{1,50}common stock were historically listed on The Nasdaq Capital Market under the symbol .RLYB. through the close of trading on November 20, 2026\./i.test(text) ||
+     !/commenced trading on The Nasdaq Capital Market on November 23, 2026 under the symbol .AVZO\./i.test(text))
+    throw new Error('Rallybio symbol dates not verified');
+  return {...mapping,ticker:event.ticker,current_ticker:'AVZO',historical_only:true,
+    transition_source:doc.url,transition_sha256:doc.hash,transition_observed_at:doc.captured_at};
+}
+
 export function historicWire(event){
+  if(rallybioWire(event))return true;
   return event.id===LIBERTY_EVENT && event.ticker==='VLTLF' &&
     event.published_at==='2026-11-30T23:42:00.000Z' &&
     event.sources?.some(s=>s.sha256==='2bf4eed96a047825a1a0398be2e10085d84a0924c251d28ad92fb695417ff045' &&
@@ -67,6 +100,7 @@ export function historicWire(event){
 
 export async function verifyWireTransition(event,resolve,read){
   if(!historicWire(event))return null;
+  if(rallybioWire(event))return rallybioTransition(event,resolve,read);
   const mapping=await resolve('LSTM');
   if(mapping?.cik!=='2107904'||mapping.ticker!=='LSTM')return null;
   const doc=await read(LIBERTY_URL);
@@ -81,6 +115,14 @@ export async function verifyWireTransition(event,resolve,read){
 
 export function verifiedTransition(event,submissions){
   const m=event.issuer_mapping;
+  if(rallybioWire(event)){
+    return Number(submissions.cik)===1739410 && m?.historical_only===true &&
+      m.cik===event.cik && m.ticker===event.ticker && m.current_ticker==='AVZO' &&
+      m.transition_sha256===RALLYBIO_HASH && m.transition_source===RALLYBIO_URL &&
+      Date.parse(m.transition_observed_at)>=Date.parse(RALLYBIO_FILED) &&
+      /^Avenzo Therapeutics, Inc\.?$/i.test(submissions.name) &&
+      submissions.tickers?.length===1 && submissions.tickers[0]==='AVZO';
+  }
   return historicWire(event) && event.cik==='2107904' && Number(submissions.cik)===2107904 &&
     m?.historical_only===true && m.transition_sha256===LIBERTY_HASH && m.transition_source===LIBERTY_URL &&
     m.current_ticker==='LSTM' && /^LIBERTYSTREAM INFRASTRUCTURE PARTNERS INC\.?$/i.test(submissions.name) &&
