@@ -15,7 +15,7 @@ import shutil
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from atomic_io import attach_envelope, write_json_if_changed, semantic_json_sha256
-from buyback_facts import company_record, issuance_signals, snapshot_id, day, parse_filing_facts, SHARE_TAGS, finite
+from buyback_facts import company_record, issuance_signals, snapshot_id, day, FilingFactsParser, equivalent_cover_shares, SHARE_TAGS, finite
 from buyback_events import parse_documents, merge_events, finalize_event, event_id, completion_updates
 
 USER_AGENT="Magis research buyback radar (contact: dag5wd@virginia.edu)"
@@ -154,12 +154,19 @@ def inline_overrides(entry, roots, config, *, as_of, online):
             acc=rec["accessionNumber"][i];fn=rec["primaryDocument"][i]
             url=f"https://www.sec.gov/Archives/edgar/data/{int(entry['cik'])}/{acc.replace('-','')}/{fn}"
             html=request(url,raw=True)
-            if html:docs.append({"html":html,"accession":acc,"filed":rec["filingDate"][i],"url":url})
+            if html:docs.append({"html":html,"accession":acc,"filed":rec["filingDate"][i],"url":url,"form":rec["form"][i]})
     observations=[]
-    for d in docs:
-        observations.extend({**r,"form":d.get("form")} for r in parse_filing_facts(d["html"],accession=d["accession"],filed=d["filed"],url=d["url"]))
-    out={}
     class_weights=config.get("class_weights") or {}
+    covers=[]
+    for d in docs:
+        parser=FilingFactsParser(d["accession"],d["filed"],d["url"])
+        parser.feed(d["html"])
+        rows=parser.observations()
+        observations.extend({**r,"form":d.get("form")} for r in rows)
+        if not class_weights:
+            cover=equivalent_cover_shares(parser,rows,entry.get("cik"),d.get("form"),d["html"])
+            if cover:covers.append(cover)
+    out={}
     actual_names={f"{ns}:{tag}".lower() for ns,tag in SHARE_TAGS["actual"]}
     actual=[r for r in observations if r["tag"].lower() in actual_names and r.get("end") and not r.get("start")]
     if class_weights:
@@ -181,6 +188,10 @@ def inline_overrides(entry, roots, config, *, as_of, online):
             names={f"{ns}:{tag}".lower() for ns,tag in specs}
             rows=[{**r,"source":r["url"]} for r in observations if r["tag"].lower() in names and r["scope"]=="entity"]
             if rows:out[basis]=rows
+        known={r["end"] for r in out.get("actual",[])}
+        for cover in sorted(covers,key=lambda r:(r["filed"],r["accn"])):
+            if cover["end"] not in known:
+                out.setdefault("actual",[]).append(cover)
     return {"share_observations":out,"class_resolved":bool(out.get("actual")) and bool(class_weights)}
 
 def preserve_company(prior, entry, as_of, reason):

@@ -10,6 +10,7 @@ import json
 import math
 import re
 from datetime import date, timedelta
+from html import unescape
 from html.parser import HTMLParser
 from buyback_calendar import CALENDAR_ID, SOURCES as CALENDAR_SOURCES, trading_sessions
 
@@ -46,7 +47,7 @@ def metric(value=None, *, status="verified", reason=None, unit="percent", start=
             "reason": reason, "start": start, "end": end, "sources": sources or [], "formula_version": VERSION}
 
 def source(row):
-    return {k: row.get(k) for k in ("tag", "accn", "filed", "start", "end", "unit", "scope", "url") if row.get(k) is not None}
+    return {k: row.get(k) for k in ("tag", "accn", "filed", "start", "end", "unit", "scope", "url", "economic_rights") if row.get(k) is not None}
 
 def filing_url(cik, accession):
     if not cik or not accession:
@@ -254,6 +255,10 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
             if r["end"] not in by_date or (r.get("filed") or "") >= (by_date[r["end"]].get("filed") or ""):
                 by_date[r["end"]]=r
         series[basis]=sorted(by_date.values(),key=lambda r:r["end"])
+        if basis=="actual" and series[basis] and any(r.get("cover_pair") for r in series[basis]):
+            # Never calculate changes across a switch in class basis.
+            latest_is_pair=bool(series[basis][-1].get("cover_pair"))
+            series[basis]=[r for r in series[basis] if bool(r.get("cover_pair"))==latest_is_pair]
     for basis in series:
         series[basis] = apply_actions(series[basis], actions or [], as_of, basis=basis)
     current = latest_actual(series["actual"])
@@ -363,27 +368,105 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
     detail = {"issuer_id":issuer_id,"ticker":ticker,"series":series,"flows":raw_flows,"cash_periods":cash,"share_bridge":bridge,"actions":actions or [],"assessment":scores,"sources":sources}
     return result, detail
 
+
+# Only affirmative declarations about both common classes qualify. Voting or
+# transfer differences alone do not imply equal economic rights.
+_CLASSES = r"class a(?: common stock)? and class b common stock"
+_EQUAL_RIGHTS = re.compile(
+    r"(?:"
+    + _CLASSES + r'(?: \(together, "common stock"\))? have identical liquidation and dividend rights'
+    r"(?: but different voting rights|, differing only in voting rights)"
+    r"|the (?:rights (?:of the holders )?of|shares of) " + _CLASSES +
+    r" are identical, except with respect to voting(?: and conversion|, conversion, and transfer rights)?"
+    r"|the rights, including the liquidation and dividend rights, of the " + _CLASSES +
+    r" are identical, other than voting rights"
+    r"|holders of our " + _CLASSES + r" have identical rights except with respect to voting, "
+    r"conversion, and transfer rights, and therefore share equally in our net income or losses"
+    r"|we have two classes of common stock outstanding, " + _CLASSES +
+    r", with equal rights to dividends and income"
+    r"|the " + _CLASSES + r" have the same rights and preferences, including rights to dividends, "
+    r"except the class b common stock is entitled to ten votes per share and the class a common stock "
+    r"is entitled to one vote per share"
+    r")(?=\s*[.;])", re.I,
+)
+
+def equivalent_cover_shares(parser, rows, cik, form, html):
+    """Admit only one exact A/B pair for one registrant on one DEI cover."""
+    if form not in {"10-Q","10-K","10-Q/A","10-K/A"} or not re.fullmatch(r"\d{1,10}",str(cik or "")):
+        return None
+    accession=parser.accession
+    if not re.fullmatch(r"\d{10}-\d{2}-\d{6}",accession or ""):
+        return None
+    base=f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-','')}/"
+    if not parser.url.startswith(base) or not re.fullmatch(r"[\w.-]+\.html?",parser.url[len(base):],re.I):
+        return None
+    name="dei:entitycommonstocksharesoutstanding"
+    pair=[r for r in rows if r["tag"].lower()==name]
+    facts=[f for f in parser.facts if f["name"].lower()==name]
+    # A third class is allowed only when the cover explicitly reports zero.
+    members={"us-gaap:CommonClassAMember","us-gaap:CommonClassBMember"}
+    if len(pair)==3:members.add("us-gaap:CommonClassCMember")
+    if len(facts)!=len(pair) or len(pair)!=len(members) or {r["scope"] for r in pair}!=members:
+        return None
+    end=pair[0]["end"]
+    if not day(end) or not day(parser.filed) or not 0<=(day(parser.filed)-day(end)).days<=90:
+        return None
+    for fact,row in zip(facts,pair):
+        context=parser.contexts.get(fact.get("contextref"),{})
+        if (context.get("identifier")!=str(cik).zfill(10) or context.get("invalid_class_scope") or
+                context.get("instant")!=end or context.get("startdate") or context.get("enddate") or
+                parser.measures.get(row["unit"])!=["xbrli:shares"] or fact.get("xsi:nil") or
+                not row["value"].is_integer() or row["value"]>=2**52):
+            return None
+        if row["scope"]=="us-gaap:CommonClassCMember":
+            if row["value"]!=0 or fact.get("format")!="ixt:fixed-zero":return None
+        elif row["value"]<=0:
+            return None
+    # Search rendered prose only after checking the two candidate facts. Ignore
+    # headers, hidden XBRL and scripts so metadata cannot attest to rights.
+    cleaned=re.sub(r"<(ix:header|ix:hidden|script|style|head)\b[^>]*>.*?</\1\s*>|<!--.*?-->", " ", html, flags=re.I|re.S)
+    text=" ".join(unescape(re.sub(r"<[^>]+>"," ",cleaned)).translate(str.maketrans({0x201c:34,0x201d:34})).split())
+    proof=_EQUAL_RIGHTS.search(text)
+    if not proof or re.search(r"\b(?:no|not|never|if|unless|assuming|that)\s+(?:the (?:holders of (?:our )?)?)?$",text[:proof.start()][-45:],re.I):
+        return None
+    return {**pair[0],"scope":"entity","tag":"derived:EquivalentCommonShares",
+            "source":parser.url,"form":form,"unit":"shares","value":sum(r["value"] for r in pair),
+            "sources":pair,"economic_rights":proof.group(0),"cover_pair":True}
+
 class FilingFactsParser(HTMLParser):
     """Extract inline XBRL facts AND class/period contexts without a DOM dependency."""
     def __init__(self, accession, filed, url):
         super().__init__(convert_charrefs=True)
         self.accession,self.filed,self.url=accession,filed,url
+        self.measures={};self.unit=None;self.reading_measure=False
         self.contexts={};self.context=None;self.field=None;self.field_text=[];self.fact=None;self.facts=[];self.depth=0
     def handle_starttag(self, tag, attrs):
         a=dict(attrs);t=tag.lower().split(":")[-1]
         if t=="context":
             self.context={"id":a.get("id"),"members":[]}
-        if self.context is not None and t in {"instant","startdate","enddate","explicitmember"}:
+        if t=="unit" and a.get("id"):
+            self.unit=a["id"]
+            self.measures.setdefault(self.unit,[])
+        if self.unit and t=="measure":
+            self.reading_measure=True
+        if self.context is not None and (t=="typedmember" or
+                (t=="explicitmember" and a.get("dimension")!="us-gaap:StatementClassOfStockAxis") or
+                (t=="identifier" and a.get("scheme") not in ("http://www.sec.gov/CIK","https://www.sec.gov/CIK"))):
+            self.context["invalid_class_scope"]=True
+        if self.context is not None and t in {"instant","startdate","enddate","explicitmember","identifier"}:
             self.field=t;self.field_text=[]
         if t=="nonfraction" and a.get("name"):
             self.fact={**a,"text":[]};self.depth=1
         elif self.fact is not None:
             self.depth+=1
     def handle_data(self, text):
+        if self.reading_measure and self.unit:self.measures[self.unit].append(text.strip())
         if self.field:self.field_text.append(text)
         if self.fact is not None:self.fact["text"].append(text)
     def handle_endtag(self, tag):
         t=tag.lower().split(":")[-1]
+        if t=="unit":self.unit=None
+        if t=="measure":self.reading_measure=False
         if self.field==t and self.context is not None:
             val="".join(self.field_text).strip()
             if t=="explicitmember":self.context["members"].append(val)
@@ -400,6 +483,10 @@ class FilingFactsParser(HTMLParser):
         for f in self.facts:
             c=self.contexts.get(f.get("contextref"),{})
             text="".join(f["text"]).replace(",","").strip()
+            if (f["name"].lower()=="dei:entitycommonstocksharesoutstanding" and
+                    f.get("format")=="ixt:fixed-zero" and text.lower() in {"no","none","0","-"} and
+                    c.get("members")==["us-gaap:CommonClassCMember"]):
+                text="0"
             try: value=float(text)*10**int(f.get("scale","0"))*(-1 if f.get("sign")=="-" else 1)
             except (ValueError,OverflowError):continue
             if not finite(value):continue
