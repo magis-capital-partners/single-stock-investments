@@ -143,3 +143,45 @@ def test_apld_uses_posting_date_and_withholds_when_a_newer_filing_arrives():
         v.append({"form":"10-Q","filingDate":"2026-12-15","reportDate":"2026-11-30"}.get(k,v[0]))
     assert filings.refresh_apld(rows,NOW,fetch)
     assert all(a==dict(b,status="stale") for a,b in zip(rows, originals))
+
+
+def bureau_doc(count=63):
+    members=["us-gaap:CustomerConcentrationRiskMember","fico:TransUnionEquifaxAndExperianCustomersMember",
+             "us-gaap:RevenueFromContractWithCustomerMember"]
+    dims="".join(f"<xbrldi:explicitMember>{m}</xbrldi:explicitMember>" for m in reversed(members))
+    fact=row("b",None,"us-gaap:ConcentrationRiskPercentage1",count/100)
+    return ('<xbrli:unit id="usd"><xbrli:measure>xbrli:pure</xbrli:measure></xbrli:unit>'
+            +fact.replace("</xbrli:identifier>","</xbrli:identifier>"+dims)
+             .replace("2025-10-01","2026-04-01").replace("2026-09-30","2026-06-30"))
+
+
+def test_fico_quarterly_concentration_uses_exact_quarter_and_bureaus():
+    report=sub("FICO","10-Q","2026-06-30","2026-07-29")
+    today=date(2026,8,1)
+    def fetch(url,raw):
+        assert raw and "/edgar/data/814547/" in url
+        return bureau_doc(72)+bureau_doc(50).split("</xbrli:unit>")[1].replace(
+            'id="b"', 'id="y"').replace('contextRef="b"','contextRef="y"').replace("2026-04-01","2025-10-01")
+    receipt=filings.quarterly_bureau_share(today,report,fetch)
+    assert receipt["value"]==72 and receipt["end"]=="2026-06-30"
+    gate={"kpi_id":"bureau_revenue_share_pct","expected":{"op":"lte","value":70}}
+    filings.apply_bureau_share([gate],receipt)
+    assert gate["status"]=="fail" and gate["actual"]==72
+    assert gate["source"]==receipt["url"] and gate["filing"]["accession"]==receipt["accession"]
+    assert filings.quarterly_bureau_share(NOW,sub("FICO"),fetch) is None
+    for form in ["10-Q/A","10-K/A"]:
+        with pytest.raises(ValueError):
+            filings.quarterly_bureau_share(today,sub("FICO",form,"2026-06-30","2026-07-29"),fetch)
+    with pytest.raises(ValueError):
+        filings.quarterly_bureau_share(NOW,report,fetch)
+
+
+@pytest.mark.parametrize("before,after",[
+    ("2026-04-01","2025-10-01"),("2026-06-30","2026-06-29"),("xbrli:pure","iso4217:USD"),
+    ("0000814547","0000814549"),("fico:TransUnionEquifaxAndExperianCustomersMember","fico:ExperianMember"),
+    ("RevenueFromContractWithCustomerMember","AccountsReceivableMember"),(">0.63<",">63<"),
+])
+def test_bureau_share_rejects_unmatched_or_mis_scaled_facts(before,after):
+    with pytest.raises(ValueError):
+        filings.quarterly_bureau_share(date(2026,8,1),sub("FICO","10-Q","2026-06-30","2026-07-29"),
+            lambda url,raw: bureau_doc().replace(before,after))

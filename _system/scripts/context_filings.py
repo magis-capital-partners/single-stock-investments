@@ -32,12 +32,12 @@ def flat(raw):
     return " ".join(unescape(re.sub("<[^>]+>"," ",visible)).split())
 
 
-def periodic(ticker,submissions,today):
+def periodic(ticker,submissions,today,*,include_interim=False):
     cik = CIKS[ticker]
     require(str(submissions["cik"]).zfill(10)==cik and ticker in submissions["tickers"],"issuer mismatch")
     recent = submissions["filings"]["recent"]
     forms = {"10-K"}
-    if ticker=="GYRO":
+    if ticker=="GYRO" or (ticker=="FICO" and include_interim):
         forms.add("10-Q")
     if ticker=="MLM":
         forms={"8-K"}
@@ -96,6 +96,42 @@ def parse(ticker, report, raw):
         require(len(amounts)==1,"conflicting XBRL facts")
         return amounts.pop()
     return amount
+
+
+def quarterly_bureau_share(today, submissions, fetch=request):
+    """Only an explicitly reported quarter can update the quarterly 70% check."""
+    report=periodic("FICO",submissions,today,include_interim=True)
+    if report["form"]!="10-Q":
+        return None
+    end=date.fromisoformat(report["end"])
+    starts={"12-31":"10-01","03-31":"01-01","06-30":"04-01"}
+    require(report["end"][5:] in starts,"unexpected quarter end")
+    start=f"{end.year}-{starts[report['end'][5:]]}"
+    raw=fetch(report["url"],raw=True)
+    require(raw,"quarterly filing unavailable")
+    parser=FilingFactsParser(report["accession"],report["filed"],report["url"])
+    parser.feed(raw)
+    require({c.get("identifier") for c in parser.contexts.values()}=={CIKS["FICO"]},"unexpected XBRL issuer")
+    scope=sorted(["us-gaap:CustomerConcentrationRiskMember",
+                  "fico:TransUnionEquifaxAndExperianCustomersMember",
+                  "us-gaap:RevenueFromContractWithCustomerMember"])
+    rows=[r for r in parser.observations() if r["tag"]=="us-gaap:ConcentrationRiskPercentage1"
+          and r["start"]==start and r["end"]==report["end"] and sorted(r["scope"].split("|"))==scope]
+    require(rows and all(parser.measures.get(r["unit"])==["xbrli:pure"] for r in rows),"bad quarterly unit")
+    values={r["value"] for r in rows}
+    require(len(values)==1 and 0<=min(values)<=1,"conflicting or invalid bureau share")
+    return {**report,"value":round(values.pop()*100,6),"text_sha256":hashlib.sha256(raw.encode()).hexdigest()}
+
+
+def apply_bureau_share(gates, report):
+    from world_model_common import eval_expected
+    for gate in gates:
+        if gate["kpi_id"]=="bureau_revenue_share_pct":
+            value=report["value"]
+            gate.update(actual=value,as_of=report["end"],source=report["url"],status=eval_expected(gate["expected"],value),
+                        display=f"{value:g}% in the quarter ended {report['end']}",
+                        note="Quarterly revenue from agreements with Experian, TransUnion and Equifax.",
+                        filing={k:report[k] for k in ("accession","filed","form","text_sha256")})
 
 
 def annual_fico(today, submissions, fetch=request):
