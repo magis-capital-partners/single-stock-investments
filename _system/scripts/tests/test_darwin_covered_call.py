@@ -190,7 +190,7 @@ class _FakeNasdaq:
             raise answer
         return io.BytesIO(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
 
-    default = 403
+    default = 503
 
 
 def _day(*symbols):
@@ -198,13 +198,64 @@ def _day(*symbols):
     return {"data": {"rows": rows}, "status": {"rCode": 200}}
 
 
+def test_daily_calendar_stops_on_denial(monkeypatch):
+    for code in (401, 403, 429):
+        fake = _FakeNasdaq([code])
+        monkeypatch.setattr(cc.urllib.request, "urlopen", fake)
+        found, meta = cc.fetch_earnings(TODAY, sleep=lambda _: None, now=NOW)
+        assert not found and not cc.calendar_loaded(meta)
+        assert len(fake.requests) == 1 and meta["attempts"] == {f"http_{code}": 1}
+
+
+def _event(symbol="AAA", **overrides):
+    return dict({"symbol": symbol, "quoteType": "EQUITY", "exchangeTimezoneName": "America/New_York",
+                 "regularMarketTime": NOW.timestamp(), "isEarningsDateEstimate": True,
+                 "earningsTimestampStart": (NOW + timedelta(days=1)).timestamp(),
+                 "earningsTimestampEnd": (NOW + timedelta(days=5)).timestamp()}, **overrides)
+
+
+def test_verified_symbol_windows_exclude_unknowns_and_preserve_earliest_veto():
+    def fetch(batch):
+        return {"quoteResponse": {"result": [_event(sym) for sym in batch if sym != "BBB"]}}
+
+    universe = ["AAA", "BBB", "CCC", "DDD", "BRK.B"]
+    dates, meta = cc.fetch_earnings_windows(universe, TODAY, fetch=fetch, clock=lambda: NOW, sleep=lambda _: None)
+    assert cc.calendar_loaded(meta) and dates["BRKB"] == "2026-10-17"
+    assert not cc.calendar_loaded(dict(meta, universe=6))
+    assert meta["estimated"] == sorted(dates)
+    doc = cc.build_payload(universe, {s: tech(0.5, -3) for s in universe}, {s: chain(s) for s in universe},
+                           dates, LOOKUP, today=TODAY, now=NOW, earnings_meta=meta)
+    by_sym = {n["symbol"]: n for n in doc["names"]}
+    assert by_sym["BBB"]["status"] == "no_earnings_window" and "score" not in by_sym["BBB"]
+    assert by_sym["AAA"]["earnings_estimate"] and by_sym["AAA"]["vetoed_calls"] > 0
+    assert not by_sym["AAA"]["calls"]
+    assert cc.previous_calendar(doc, universe, NOW) is None
+
+
+def test_invalid_evidence_never_supplies_an_earnings_window():
+    for row in [_event(exchangeTimezoneName="Europe/London"), _event(quoteType="ETF"),
+                _event(earningsTimestampStart=(NOW - timedelta(days=1)).timestamp()),
+                _event(regularMarketTime=(NOW - timedelta(days=6)).timestamp()),
+                _event(regularMarketTime=(NOW + timedelta(minutes=2)).timestamp()),
+                _event(isEarningsDateEstimate=None), _event(earningsTimestampEnd=0),
+                _event(earningsTimestampEnd=(NOW + timedelta(days=95)).timestamp()),
+                _event(earningsTimestamp=(NOW + timedelta(days=9)).timestamp())]:
+        assert cc.earnings_window(row, TODAY, NOW) is None
+    actual = _event(isEarningsDateEstimate=False, earningsTimestampEnd=_event()["earningsTimestampStart"])
+    assert cc.earnings_window(actual, TODAY, NOW) == ("2026-10-17", False)
+    for rows in ([_event(), _event()], [_event("BAD")], [], [None]):
+        dates, meta = cc.fetch_earnings_windows(["AAA"], TODAY, clock=lambda: NOW, sleep=lambda _: None,
+                                                fetch=lambda _: {"quoteResponse": {"result": rows}})
+        assert not dates and not cc.calendar_loaded(meta)
+
+
 def test_calendar_day_retries_through_transient_failures(monkeypatch):
-    fake = _FakeNasdaq([403, 429, b"", _day("AAPL")])
+    fake = _FakeNasdaq([503, 502, b"", _day("AAPL")])
     monkeypatch.setattr(cc.urllib.request, "urlopen", fake)
     sleeps = []
     data, tried = cc.fetch_calendar_day("https://api.nasdaq.com/x", sleep=sleeps.append)
     assert data == {"rows": [{"symbol": "AAPL"}]}
-    assert tried == ["http_403", "http_429", "empty_body", "ok"]
+    assert tried == ["http_503", "http_502", "empty_body", "ok"]
     assert len(sleeps) == 3
     for attempt, wait in enumerate(sleeps):
         base = min(cc.EARNINGS_BACKOFF_CAP, cc.EARNINGS_BACKOFF_BASE * 2 ** attempt)
@@ -217,7 +268,7 @@ def test_calendar_day_retries_through_transient_failures(monkeypatch):
 def test_calendar_day_gives_up_after_the_attempt_budget(monkeypatch):
     monkeypatch.setattr(cc.urllib.request, "urlopen", _FakeNasdaq([]))
     data, tried = cc.fetch_calendar_day("https://api.nasdaq.com/x", sleep=lambda s: None)
-    assert data is None and tried == ["http_403"] * cc.EARNINGS_ATTEMPTS
+    assert data is None and tried == ["http_503"] * cc.EARNINGS_ATTEMPTS
 
 
 def test_a_blocked_answer_with_no_data_block_is_not_a_loaded_day(monkeypatch):
@@ -229,12 +280,12 @@ def test_a_blocked_answer_with_no_data_block_is_not_a_loaded_day(monkeypatch):
 
 def test_fetch_earnings_recovers_from_a_transient_failure(monkeypatch):
     start = date(2026, 11, 9)  # Monday: 5 business days in the first week
-    script = [403, _day("AAPL", "BRK.B"), _day(), _day("MSFT"), _day("AAPL"), _day()]
+    script = [503, _day("AAPL", "BRK.B"), _day(), _day("MSFT"), _day("AAPL"), _day()]
     monkeypatch.setattr(cc.urllib.request, "urlopen", _FakeNasdaq(script))
     found, meta = cc.fetch_earnings(start, days=5, sleep=lambda s: None, now=NOW)
     assert meta["days_requested"] == 5 and meta["days_ok"] == 5
     assert found == {"AAPL": "2026-11-09", "BRKB": "2026-11-09", "MSFT": "2026-11-11"}
-    assert meta["attempts"] == {"http_403": 1, "ok": 5}
+    assert meta["attempts"] == {"http_503": 1, "ok": 5}
     assert meta["fetched_at"] == "2026-10-16T20:00:00Z"
     assert cc.calendar_loaded(meta)
 
@@ -313,7 +364,7 @@ def test_main_refuses_to_publish_without_a_fresh_fallback(monkeypatch, tmp_path,
     out_path.write_text(json.dumps(stale), encoding="utf-8")
     _patch_main(monkeypatch, BLIND)
     assert cc.main(["--output", str(out_path)]) == 1
-    assert "refusing to publish: the earnings calendar did not load" in capsys.readouterr().err
+    assert "refusing to publish: insufficient dated earnings coverage" in capsys.readouterr().err
     assert json.loads(out_path.read_text(encoding="utf-8")) == stale, "nothing was published"
 
 
@@ -336,6 +387,7 @@ def _patch_main(monkeypatch, live_meta):
     monkeypatch.setattr(cc, "load_universe", lambda: ["AAA"])
     monkeypatch.setattr(cc, "fetch_chains", lambda symbols, workers=3: {"AAA": _live_chain("AAA")})
     monkeypatch.setattr(cc, "fetch_earnings", lambda start, now=None: ({}, dict(live_meta)))
+    monkeypatch.setattr(cc, "fetch_earnings_windows", lambda *a: ({}, dict(BLIND)))
     real_read = Path.read_text
 
     def read_text(self, *a, **k):

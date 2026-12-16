@@ -91,7 +91,7 @@
           <td class="mono"><strong>${esc(n.symbol)}</strong></td>
           <td class="mono">${n.score}/4</td>
           <td>${chips(n.conditions, esc)}</td>
-          <td class="mono">${esc(n.next_earnings || '—')}${n.vetoed_calls ? ` <span class="badge badge-warn" title="Calls expiring after this date were removed">veto ${n.vetoed_calls}</span>` : ''}</td>
+          <td class="mono">${esc(n.next_earnings || '—')}${n.earnings_estimate ? ' est.' : ''}${n.vetoed_calls ? ` <span class="badge badge-warn" title="Calls expiring after this date were removed">veto ${n.vetoed_calls}</span>` : ''}</td>
           ${best ? callCells(best, esc) : '<td colspan="7" class="dcc-muted">No call in this tenor passes</td>'}
         </tr>`).join('')}</tbody></table></div>`
         : '<div class="operator-empty"><strong>No stocks match these filters</strong><span>Lower the minimum score, widen the tenor, or untick “Positive expected value only”.</span></div>'}`;
@@ -113,7 +113,7 @@
           The calls were fairly priced; the loss was upside handed away. Four conditions, each with the same sign
           in 2016–20 and 2021–26, separated the calls that paid:</p>
         <ul class="dcc-list">${Object.entries(m.conditions || {}).map(([k, text]) => `<li><strong>${esc(CONDITION_LABELS[k] || k)}</strong>: ${esc(text)}</li>`).join('')}</ul>
-        <p class="dcc-text">A call held through an earnings report is never shown: that was the largest single drag
+        <p class="dcc-text">Calls spanning a known or estimated earnings date are excluded. Earnings were the largest single drag
           (−0.44% vs −0.09% per 35-day call). The expected value is the historical average for calls with the same tenor,
           delta and score, net of a quarter of the bid-ask spread and $0.65 a contract.</p>
         <p class="dcc-text dcc-muted">${esc(v.note || '')}</p>
@@ -148,6 +148,8 @@
         ${doc.technical_inputs?.as_of ? 'technical inputs ' + esc(doc.technical_inputs.as_of) + ' · ' : ''}
         ${u.as_of ? 'index ' + esc(u.as_of) + ' · ' : ''}
         built ${esc(doc.generated_at || '—')}${h.staleBadge(doc.generated_at)}</p>
+      ${doc.earnings?.source === 'yahoo_earnings_windows'
+        ? '<p class="dcc-text dcc-muted">Earnings from Yahoo Finance. Estimated windows use the earliest date. Stocks without a dated window are excluded.</p>' : ''}
       <div class="dcc-cards">
         <div class="summary-card"><div class="label">Stocks scored</div><div class="value">${u.scored ?? '—'}</div><div class="sub">of ${u.count ?? '—'} S&amp;P 500 members</div></div>
         <div class="summary-card"><div class="label">Pass all four conditions</div><div class="value">${hist['4'] ?? 0}</div><div class="sub">3 of 4: ${hist['3'] ?? 0} · 2: ${hist['2'] ?? 0}</div></div>
