@@ -109,6 +109,7 @@ builders_for() {
   case "$1" in
     dashboard/data/insights.json|_system/reference/data-sources/insights_record_archive.json) echo insights ;;
     dashboard/data/activist_feed.json) echo activist ;;
+    dashboard/data/reverse_splits.json) echo split_summary ;;
     dashboard/data/feed_status.json) echo feed_status ;;
     dashboard/data/*.json) echo dashboard ;;
     */INDEX.csv) echo indexes ;;
@@ -143,6 +144,10 @@ run_builder() {
         _system/data/falsifier_authoring_queue.json \
         _system/research/epistemic_loop_status.json \
         _system/data/runs/epistemic_loop ;;
+    # Independent disclosure updates can land after a scan sealed its
+    # private inputs. Only the local split ledger owns this summary.
+    split_summary) "$PYTHON" _system/scripts/build_reverse_splits_dashboard.py --summary-only &&
+      git add --sparse -- dashboard/data/reverse_splits.json ;;
     feed_status) "$PYTHON" _system/scripts/build_feed_status.py &&
       git add --sparse -- dashboard/data/feed_status.json ;;
     dashboard) "$PYTHON" _system/scripts/build_dashboard_data.py &&
@@ -161,7 +166,7 @@ regenerate_conflicted_artifacts() {
     case "$needed" in *" $key "*) ;; *) needed="$needed$key " ;; esac
   done <<< "$conflicted"
 
-  for key in returns indexes portfolio research_events external_sync insights activist epistemic dashboard feed_status; do
+  for key in returns indexes portfolio research_events external_sync insights activist split_summary epistemic dashboard feed_status; do
     case "$needed" in
       *" $key "*)
         echo "Regenerating '$key' artifacts to resolve rebase conflicts..."

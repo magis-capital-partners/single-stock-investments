@@ -150,3 +150,65 @@ def test_materialize_is_a_no_op_when_the_checkout_is_not_sparse(tmp_path: Path):
     result = _materialize(repo)
     assert result.returncode == 0, result.stderr
     assert not (repo / EXPECTED[0]).exists()
+
+
+def test_rebase_split_summary_never_opens_sealed_company_inputs(tmp_path):
+    import os
+    import shutil
+    import sys
+
+    shell = shutil.which("bash")
+    if os.name == "nt":
+        shell = str(Path(shutil.which("git")).parents[1] / "bin" / "bash.exe")
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    folder = tmp_path / "dashboard/data"
+    folder.mkdir(parents=True)
+    script = tmp_path / "_system/scripts"
+    script.mkdir(parents=True)
+    (script / "ci_push_main.sh").write_bytes(PUSH.read_bytes().replace(b"\r\n", b"\n"))
+    (script / "build_reverse_splits_dashboard.py").write_text(
+        "import sys\nfrom pathlib import Path\nassert sys.argv[1:] == ['--summary-only']\n"
+        "Path('dashboard/data/reverse_splits.json').write_text(Path('ledger').read_text())\n")
+    (script / "build_dashboard_data.py").write_text("raise RuntimeError('sealed inputs')\n")
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.org")
+    summary = folder / "reverse_splits.json"
+    for step in ["base", "activist", "upstream"]:
+        if step == "activist":
+            git("switch", "-c", "scan")
+            (folder / "activist_feed.json").write_text("updated")
+        if step == "upstream":
+            git("switch", "main")
+            (tmp_path / "ledger").write_text("new ledger")
+        summary.write_text(step)
+        git("add", ".")
+        git("commit", "-m", step)
+    git("switch", "scan")
+    assert subprocess.run(["git", "rebase", "main"], cwd=tmp_path, capture_output=True).returncode
+    subprocess.run([shell, "-c", "source _system/scripts/ci_push_main.sh && try_resolve_rebase_conflicts"],
+                   cwd=tmp_path, env={**os.environ, "PYTHON": Path(sys.executable).as_posix()}, check=True)
+    assert summary.read_text() == "new ledger"
+    assert (folder / "activist_feed.json").read_text() == "updated"
+    assert not git("status", "--porcelain").stdout
+
+
+def test_split_summary_requires_a_verified_ledger_and_skips_directory_copies(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "_system/scripts"))
+    import build_reverse_splits_dashboard as dashboard
+    source = tmp_path / "ledger"
+    source.mkdir()
+    (source / "net_edge_research_v3.json").write_text("{}")
+    path = tmp_path / "data/reverse_splits.json"
+    payload = {"health": {"structural_errors": ["bad ledger"]}, "ledger": {"exported_at": "2026-12-16"}}
+    monkeypatch.setattr(dashboard, "build", lambda **kwargs: payload)
+    args = ["--summary-only", "--ledger-dir", str(source), "--out", str(path)]
+    assert dashboard.main(args) != 0
+    assert not path.exists()
+    payload["health"]["structural_errors"] = []
+    assert dashboard.main(args) == 0
+    assert path.is_file()
+    assert not (path.parent / "shorts_net_edge_v3.json").exists()
