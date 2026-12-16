@@ -151,3 +151,17 @@ test('old filings and history work cannot starve the bounded public-body repair'
  for(const [id,kind] of [['old-filing','filing'],['history','history_filing']])db.prepare("INSERT INTO rs_jobs(id,kind,payload,state,priority,created_at,updated_at) VALUES(?,?,?,'pending',15,?,?)").run(id,kind,JSON.stringify({first_seen_at:'2025-01-01T00:00:00Z'}),'2025-01-01T00:00:00Z',at);
  assert.equal((await drainRecoveryBodies(env,{maxJobs:1})).jobs,1);assert.equal(db.prepare("SELECT count(*) n FROM rs_jobs WHERE id IN ('old-filing','history') AND state='pending'").get().n,2);
 });
+
+test('a filed issuer match cannot prevent a later pinned publisher-body recovery',async t=>{
+  const {bundle,db,env}=setup(t);
+  const h=hash(article),id='publisher-article:v2:'+h;
+  db.prepare("INSERT INTO rs_events(id,first_seen_at,payload) VALUES(?,?,?)")
+    .run('news:'+h,at,JSON.stringify({issuer_release_check:{original_publisher_url:article}}));
+  db.prepare("INSERT INTO rs_jobs(id,kind,state,payload,priority,created_at,updated_at) VALUES(?,'news','complete',?,14,?,?)")
+    .run(id,JSON.stringify({url:article}),at,at);
+  await installRecoveryBundle(env,bundle,{now:at});
+  const row=db.prepare('SELECT state,payload FROM rs_jobs WHERE id=?').get(id);
+  assert.equal(row.state,'pending');
+  assert.equal(JSON.parse(row.payload).recovery_bundle_sha256,bundle.sha256);
+  assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
+});

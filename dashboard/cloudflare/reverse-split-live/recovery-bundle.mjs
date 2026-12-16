@@ -154,7 +154,10 @@ export async function installRecoveryBundle(env,bundle,{now=new Date().toISOStri
      recovery_gap_id:plan.gap.id,recovery_bundle_sha256:bundle.sha256},9,job_id);
     await env.DB.prepare(`UPDATE rs_jobs SET payload=json_set(payload,'$.recovery_bundle_sha256',?),
      state='pending',attempts=0,available_at=0,error=NULL,updated_at=?
-     WHERE id=? AND kind='news' AND state IN ('pending','failed')
+     WHERE id=? AND kind='news' AND (state IN ('pending','failed') OR
+      (state='complete' AND NOT EXISTS(SELECT 1 FROM rs_documents d WHERE d.url=json_extract(rs_jobs.payload,'$.url'))
+        AND EXISTS(SELECT 1 FROM rs_events e WHERE e.id='news:'||substr(rs_jobs.id,length('publisher-article:v2:')+1)
+          AND json_extract(e.payload,'$.issuer_release_check.original_publisher_url')=json_extract(rs_jobs.payload,'$.url'))))
       AND json_extract(payload,'$.url')=? AND coalesce(json_extract(payload,'$.recovery_bundle_sha256'),'')<>?`)
      .bind(bundle.sha256,now,job_id,item.url,bundle.sha256).run();
     items.push({...item,job_id});

@@ -1,3 +1,4 @@
+import {filedRelease} from './filed-release.mjs';
 import {canonicalCik,completedSplitEvidence,issuerHistoryQuery,queueReviewedHistoryRepair,queueWatchlistHistoryBackfill,WATCHLIST} from './split-history.mjs';
 import {POLICY,DAY,etDay,easternTime,iso,dateOnlyAvailable,plain,parseFeed,classifyAnnouncement,screen} from './core.mjs';
 import {researchFloor,researchStillRelevant} from './decision-timing.mjs';
@@ -703,6 +704,31 @@ async function newsJob(env,p){
   // challenge. This cannot change the original feed/receipt clocks.
   const request=await state({DB:env.controlDB||env.DB},'reviewed_news_source:'+await sha(p.url));let supplement;
   if(request){supplement=JSON.parse(request);const u=new URL(supplement.url);if(supplement.publisher_url!==p.url||!/^\d{1,10}$/.test(supplement.cik||'')||!/^[a-f0-9]{64}$/.test(supplement.sha256||'')||u.protocol!=='https:'||u.username||u.password||u.port||!Number.isFinite(Date.parse(supplement.reviewed_at)))throw new Error('Reviewed issuer source binding is invalid');const object=await env.EVIDENCE.get('documents/'+supplement.sha256);if(!object)throw new Error('Reviewed issuer original is missing');const bytes=new Uint8Array(await object.arrayBuffer());if(bytes.length>5*1024*1024||await sha(bytes)!==supplement.sha256)throw new Error('Reviewed issuer original checksum mismatch');source={text:new TextDecoder().decode(bytes),hash:supplement.sha256};representation='reviewed_primary_issuer_release';}
+  // A delayed RSS lead may already have a full issuer copy inside an archived
+  // 8-K or 6-K. Keep the original receipt and the SEC filing clocks separate.
+  // Never treat that copy as the publisher body or as a live observation.
+  if(!source){
+    const filed=await filedRelease(env,p,sha);
+    if(filed){
+      const terms=classifyAnnouncement(filed.text,{published_at:p.published_at});
+      if(terms){
+        const checked=stamp();
+        const evidence={url:filed.url,sha256:filed.hash,accession:filed.accession,
+          form:filed.form,exhibit_url:filed.exhibit_url,published_at:filed.filed_at,
+          representation:'sec_filed_issuer_release',original_publisher_url:p.url,checked_at:checked};
+        await recordEvent(env,{id:'news:'+await sha(p.url),company:p.title,ticker:filed.ticker,cik:filed.issuer_cik,
+          published_at:p.published_at,first_seen_at:p.first_seen_at,publication_clock:'timestamp',
+          discovery_path:'publisher_archive_catchup',primary_content_complete:true,
+          status:'needs_review',effective_date:null,trading_date:null,legal_effective_date:null,
+          reason:'Matched the issuer release in EDGAR. Review the late evidence separately from the original wire.',
+          issuer_release_check:{...evidence,classification:terms.status,ratio:terms.ratio??null,
+            effective_date:terms.effective_date??null,trading_date:terms.trading_date??null,
+            publisher_body_recovered:false,original_clock_eligible:false},sources:[evidence]},
+          {preserveEventId:true});
+        return;
+      }
+    }
+  }
   try{if(!source)source=await archive(env,await limitedFetch(env,p.url,{maximum:5*1024*1024}));}
   catch(error){
     const publisher=SOURCES.find(s=>s.kind==='news'&&s.id===p.primary_publisher&&s.url===p.primary_feed_url),host=new URL(p.url).hostname,validHost=publisher&&(publisher.id==='businesswire'?['businesswire.com','www.businesswire.com'].includes(host):publisher.id==='prnewswire'?host==='www.prnewswire.com':['www.globenewswire.com','rss.globenewswire.com'].includes(host));
