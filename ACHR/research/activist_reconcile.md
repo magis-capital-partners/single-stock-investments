@@ -1,7 +1,7 @@
 # ACHR — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-10
-**Reports processed:** 10
+**Date:** 2026-12-16
+**Reports processed:** 11
 **Human review:** 10
 
 ## Summary
@@ -18,6 +18,7 @@
 | Unresolved SEC filer | long | 2023-07-03 | activist_13d | human_review | needs_human | `ACHR/third-party-analyses/activist_reports/long/SC-13D/A_20230703_acc0001104659_23_077620.htm` |
 | Unresolved SEC filer | long | 2023-08-28 | activist_13d | human_review | needs_human | `ACHR/third-party-analyses/activist_reports/long/SC-13D/A_20230828_acc0001104659_23_096041.htm` |
 | Unresolved SEC filer | long | 2023-11-13 | activist_13d | human_review | needs_human | `ACHR/third-party-analyses/activist_reports/long/SC-13D/A_20231113_acc0001104659_23_117270.htm` |
+| The Boeing Company | long | 2026-12-08 | activist_13d | auto_context | context | `ACHR/third-party-analyses/activist_reports/long/SC-13D_20261208_acc0001193125_26_491269.xml` |
 
 ## Notes (human review)
 

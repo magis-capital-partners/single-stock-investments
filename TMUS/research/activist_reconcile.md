@@ -1,7 +1,7 @@
 # TMUS — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-25
-**Reports processed:** 6
+**Date:** 2026-12-16
+**Reports processed:** 7
 **Human review:** 6
 
 ## Summary
@@ -14,6 +14,7 @@
 | Unresolved SEC filer | long | 2020-07-29 | activist_13d | human_review | needs_human | `TMUS/third-party-analyses/activist_reports/long/SC-13D/A_20200729_acc0000950157_20_000941.htm` |
 | Unresolved SEC filer | long | 2020-06-24 | activist_13d | human_review | needs_human | `TMUS/third-party-analyses/activist_reports/long/SC-13D/A_20200624_acc0000950157_20_000800.htm` |
 | Unresolved SEC filer | long | 2020-05-20 | activist_proxy | human_review | needs_human | `TMUS/third-party-analyses/activist_reports/long/PX14A6G_20200520_acc0001377739_20_000033.htm` |
+| Deutsche Telekom AG | long | 2026-10-29 | activist_13d | auto_context | context | `TMUS/third-party-analyses/activist_reports/long/SC-13D/A_20261029_acc0000950157_26_001134.xml` |
 
 ## Notes (human review)
 

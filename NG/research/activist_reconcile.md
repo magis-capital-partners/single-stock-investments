@@ -1,14 +1,15 @@
 # NG — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-24
-**Reports processed:** 1
+**Date:** 2026-12-16
+**Reports processed:** 2
 **Human review:** 0
 
 ## Summary
 
 | Firm | Side | Date | Class | Triage | Verdict | Path |
 |------|------|------|-------|--------|---------|------|
-| D.E. Shaw | long | 2026-10-08 | activist_proxy | auto_signal | campaign_active | `NG/third-party-analyses/activist_reports/long/DEFA14A_20261008_acc0001104659_26_114560.htm` |
+| Paulson Advisers LLC | long | 2026-12-02 | activist_13d | auto_context | context | `NG/third-party-analyses/activist_reports/long/SC-13D_20261202_acc0001013594_26_001244.xml` |
+| The Electrum Group LLC | long | 2026-12-01 | activist_13d | auto_context | context | `NG/third-party-analyses/activist_reports/long/SC-13D/A_20261201_acc0001193125_26_483739.xml` |
 ## [HUMAN REVIEW]
 
 - Confirm activist 13D intent vs passive 13G before stance changes.

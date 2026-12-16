@@ -1,6 +1,6 @@
 # CIFR — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-24
+**Date:** 2026-12-16
 **Reports processed:** 1
 **Human review:** 0
 
@@ -8,7 +8,7 @@
 
 | Firm | Side | Date | Class | Triage | Verdict | Path |
 |------|------|------|-------|--------|---------|------|
-| HoldCo Asset Management | long | 2021-08-31 | campaign_outcome | auto_signal | campaign_active | `CIFR/third-party-analyses/activist_reports/long/8-K_20210831_acc0001193125_21_260900.htm` |
+| HoldCo Asset Management | long | 2026-11-04 | activist_13d | auto_signal | campaign_active | `CIFR/third-party-analyses/activist_reports/long/SC-13D/A_20261104_acc0001123292_26_001459.xml` |
 ## [HUMAN REVIEW]
 
 - Confirm activist 13D intent vs passive 13G before stance changes.
