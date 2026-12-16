@@ -103,3 +103,61 @@ def test_same_session_is_idempotent_and_denial_preserves_original_clocks():
     def blocked(url, **kw):
         raise OSError("unavailable")
     assert bio.refresh({"ABC": SIGNAL}, SESSION + timedelta(days=1), result, fetch=blocked) == original
+
+
+def no_revenue():
+    import time
+    import biotech_revenue_disclosures as d
+
+    facts, chart = inputs()
+    gaap = facts["facts"]["us-gaap"]
+    empty = gaap.pop("Revenues")["units"]["USD"]
+    for tag, val in (("OperatingExpenses", 20), ("OperatingIncomeLoss", -20)):
+        gaap[tag] = {"units": {"USD": [dict(r, val=val) for r in empty]}}
+    proofs = {}
+    for r in empty:
+        acc = r["accn"]
+        url = d.PREFIX.format(123, acc.replace("-", "")) + "filing.htm"
+        raw = (b'<ix:nonNumeric name="dei:EntityCentralIndexKey">0000000123</ix:nonNumeric>'
+               b'<p>To date, we have not generated any revenue.</p>')
+        proofs[CIK + "/" + acc] = d.extract(raw, CIK, acc, url)
+    return facts, chart, d.Statements(None, proofs, time.monotonic()+20)
+
+
+def test_explicit_statement_and_exact_operating_bridge():
+    facts, chart, proofs = no_revenue()
+    assert bio.basis(facts, SESSION) is None
+    row = bio.evidence("ABC", SIGNAL, CIK, facts, chart, SESSION, proofs)
+    assert row["revenue_ttm"] == 0 and row["spend_ttm"] == row["cumulative_spend"]-7 == 11
+    assert bio.verified_inputs(row, "ABC", NAME, SESSION)
+    row["periods"][0]["disclosure"]["cik"] = "0000000999"
+    assert not bio.verified_inputs(row, "ABC", NAME, SESSION)
+    assert not bio.basis(facts, SESSION, proofs)
+
+
+@pytest.mark.parametrize("defect", ["partial", "mismatch", "other_income", "wrong_uri"])
+def test_no_partial_or_contradictory_evidence(defect):
+    facts, chart, proofs = no_revenue()
+    gaap = facts["facts"]["us-gaap"]
+    if defect == "partial":
+        proofs.saved.popitem()
+    elif defect == "mismatch":
+        gaap["OperatingIncomeLoss"]["units"]["USD"][1]["val"] = -19
+    elif defect == "other_income":
+        gaap["LicenseRevenue"] = copy.deepcopy(gaap["OperatingExpenses"])
+    else:
+        next(iter(proofs.saved.values()))["url"] = "https://example.invalid/report.htm"
+    assert not bio.basis(facts, SESSION, proofs)
+
+
+@pytest.mark.parametrize("text", ["we have not generated any product revenue.",
+                                  "we have not generated any revenue from drug sales.",
+                                  "we do not expect to generate any revenue.",
+                                  "we have not yet generated significant revenue.",
+                                  "<ix:header>we have never generated any revenue.</ix:header>"])
+def test_limited_or_hidden_disclosures_do_not_assert_zero(text):
+    import biotech_revenue_disclosures as d
+    doc = '<ix:nonNumeric name="dei:EntityCentralIndexKey">123</ix:nonNumeric>'+text
+    receipt = d.extract(doc.encode(), CIK, "id", "url")
+    assert receipt["statement"] is None
+    assert d.extract(doc.encode(), "0000000099", "id", "url") is None

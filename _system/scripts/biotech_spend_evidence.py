@@ -11,6 +11,7 @@ import urllib.request
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
+import biotech_revenue_disclosures as disclosures
 from market_sessions import NEW_YORK, completed_session, session_close
 from ownership_common import OWNERSHIP_DIR, SIGNALS_PATH, load_json, save_json
 from sec_client import SecClient
@@ -48,12 +49,17 @@ def records(doc, tag, cutoff):
             yield r
 
 
-def _periods(doc, cutoff):
+def _periods(doc, cutoff, statements=None):
     # Same accession, start, end, form and currency. YTD and Q3 often have
     # the same period end. Joining on the end alone overstates annual spend.
     matched = {}
     newest = None
-    for tag in (*REVENUES, CASH):
+    cik = str(doc.get("cik")).zfill(10)
+    statement_tags = ("OperatingExpenses", "OperatingIncomeLoss")
+    inspect = (statements is not None and re.fullmatch(r"\d{10}", cik)
+               and not any(r["val"] != 0 for name in doc.get("facts", {}).get("us-gaap", {})
+                           if "Revenue" in name or "Sales" in name for r in records(doc, name, cutoff)))
+    for tag in (*REVENUES, CASH, *(statement_tags if inspect else ())):
         for r in records(doc, tag, cutoff):
             start, end = stamp(r.get("start")), stamp(r["end"])
             if not start or end <= start:
@@ -67,20 +73,41 @@ def _periods(doc, cutoff):
             if tag == CASH:
                 newest = max(newest or end, end)
     out = {}
-    for (start, end, filed, accession, annual), tags in sorted(matched.items()):
-        revenue = next((t for t in REVENUES if t in tags), None)
-        if not revenue or len(tags[revenue]) != 1 or len(tags.get(CASH, ())) != 1:
+    # Resolve newer filings first, extending prior years only across contiguous verified periods.
+    for (start, end, filed, accession, annual), tags in sorted(matched.items(), reverse=True):
+        if (start, end) in out:
             continue
-        rev, cfo = next(iter(tags[revenue])), next(iter(tags[CASH]))
-        if rev < 0:
+        revenue = next((t for t in REVENUES if t in tags), None)
+        if len(tags.get(CASH, ())) != 1:
+            continue
+        support = {}
+        cfo = next(iter(tags[CASH]))
+        if revenue and len(tags[revenue]) == 1:
+            rev = next(iter(tags[revenue]))
+            if rev < 0:
+                continue
+        elif (not revenue and inspect and newest and (
+                (newest-end).days <= 380 or
+                (annual and any(p["annual"] and p["revenue_tag"] == disclosures.TAG
+                                and a == end + timedelta(days=1) for (a, _), p in out.items())))
+              and (cutoff-newest).days <= 180 and all(len(tags.get(t, ())) == 1 for t in statement_tags)):
+            expense, loss = (next(iter(tags[t])) for t in statement_tags)
+            if expense <= 0 or loss != -expense:
+                continue
+            receipt = statements.proof(cik, accession, "10-K" if annual else "10-Q", filed)
+            if not receipt:
+                continue
+            rev, revenue = 0, disclosures.TAG
+            support = {"disclosure": receipt, "operating_expenses": expense, "operating_loss": loss}
+        else:
             continue
         out[start, end] = dict(start=str(start), end=str(end), annual=annual, accession=accession,
-                               filed=filed, revenue_tag=revenue, revenue=rev, cfo=cfo)
+                               filed=filed, revenue_tag=revenue, revenue=rev, cfo=cfo, **support)
     return out, newest
 
 
-def basis(doc, cutoff):
-    periods, latest = _periods(doc, cutoff)
+def basis(doc, cutoff, statements=None):
+    periods, latest = _periods(doc, cutoff, statements)
     if not latest or (cutoff - latest).days > 180:
         return None
     # Work backwards from the current fiscal year. Require a complete fiscal
@@ -187,7 +214,7 @@ def name_key(name):
         r"\b(?:THE|INCORPORATED|INC|CORP(?:ORATION)?|LTD|LIMITED|PLC|CO|COMPANY|NV|SA)\b", "", cleaned))
 
 
-def evidence(ticker, signal, cik, facts, chart, session):
+def evidence(ticker, signal, cik, facts, chart, session, statements=None):
     if (str(facts.get("cik")).zfill(10) != cik or not re.fullmatch("[A-Z]{1,5}", ticker)
             or not signal.get("company") or signal["company"].upper() == ticker):
         return None
@@ -195,7 +222,7 @@ def evidence(ticker, signal, cik, facts, chart, session):
     names.add(name_key(issuer_label(ticker, cik, signal["company"])))
     if name_key(facts.get("entityName")) not in names:
         return None
-    flow = basis(facts, session)
+    flow = basis(facts, session, statements)
     cap = equity(facts, ticker, chart, session)
     if not flow or not cap or name_key(chart["meta"].get("longName")) not in names:
         return None
@@ -236,7 +263,14 @@ def verified_inputs(row, ticker, company, as_of):
             if (not (350 <= days <= 380 if p["annual"] else 76 <= days <= 290)
                     or not stamp(p["end"]) <= stamp(p["filed"]) <= session
                     or not re.fullmatch(r"\d{10}-\d{2}-\d{6}", p["accession"])
-                    or p["revenue_tag"] not in REVENUES or not finite(p["revenue"]) or not finite(p["cfo"])):
+                    or not finite(p["revenue"]) or not finite(p["cfo"])):
+                return False
+            if p["revenue_tag"] == disclosures.TAG:
+                if (p["revenue"] != 0 or not finite(p["operating_expenses"]) or p["operating_expenses"] <= 0
+                        or p["operating_loss"] != -p["operating_expenses"]
+                        or not disclosures.validate(p.get("disclosure"), row["cik"], p["accession"])):
+                    return False
+            elif p["revenue_tag"] not in REVENUES:
                 return False
         if any(not a["annual"] or stamp(a["end"]) + timedelta(days=1) != stamp(b["start"])
                for a, b in zip(periods, periods[1:])):
@@ -262,9 +296,11 @@ def quote(ticker):
         return json.load(response)["chart"]["result"][0]
 
 
-def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=quote):
-    fetch = fetch or SecClient(min_interval=0.45, max_attempts=2).get_json
+def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=quote, statements=None):
+    client = None if fetch else SecClient(min_interval=0.45, max_attempts=2)
+    fetch = fetch or client.get_json
     deadline = time.monotonic() + seconds
+    statements = statements or disclosures.Statements(client, previous.get("statements", {}), deadline)
     rows, counts = {}, Counter()
     try:
         ids = issues(fetch(TICKERS, timeout=18))
@@ -292,12 +328,12 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
             break
         try:
             facts = fetch(FACTS.format(cik), timeout=12)
-            if not basis(facts, session):
+            if not basis(facts, session, statements):
                 rows.pop(ticker, None)
                 invalid.add(ticker)
                 counts["periods_unavailable"] += 1
                 continue
-            row = evidence(ticker, signal, cik, facts, get_chart(ticker), session)
+            row = evidence(ticker, signal, cik, facts, get_chart(ticker), session, statements)
         except urllib.error.HTTPError as e:
             counts["http_" + str(e.code)] += 1
             if e.code in (401, 403, 429):
@@ -318,9 +354,10 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
         if (ticker in signals and ticker not in invalid and ticker not in rows and old.get("cik") == ids.get(ticker)
                 and verified_inputs(old, ticker, signals[ticker].get("company"), session)):
             rows[ticker] = old
-    if rows == previous.get("by_ticker"):
+    if rows == previous.get("by_ticker") and statements.saved == previous.get("statements", {}):
         return previous
-    return {"schema": SCHEMA, "session": str(session), "by_ticker": rows, "checks": dict(counts)}
+    return {"schema": SCHEMA, "session": str(session), "by_ticker": rows, "checks": dict(counts),
+            "statements": statements.saved}
 
 
 if __name__ == "__main__":
