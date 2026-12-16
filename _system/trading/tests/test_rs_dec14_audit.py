@@ -89,3 +89,26 @@ def test_late_recovery_and_rescore_never_reopen_regular_window_or_extend_cutoff(
     cutoff = status(row=dict(TEST, published_at="2026-12-14T20:24:00Z", first_seen_at="2026-12-14T20:25:00Z"),
                     now="2026-12-14T20:30:00Z")
     assert cutoff["outcome"] == "expired" and cutoff["entry_deadline"] == "2026-12-14T15:30:00-05:00"
+
+
+def test_market_report_keeps_separately_timed_halts_and_positive_rule_201_evidence():
+    from _system.trading.rs_evidence.eligibility import build_eligibility
+    from _system.trading.rs_evidence.sources import shorthalts_url
+    from _system.trading.rs_paper_executor.pilot_status import market_checks
+    day = NOW[:10]
+    restriction = {"day": day, "as_of": day + "T09:15:26Z", "source_url": shorthalts_url(day),
+                   "symbols": {"TEST": "12/11/2026 9:30:00 AM"}, "source_sha256": "a"*64}
+    feed = {"as_of": "2026-12-14T16:31:51Z", "items": [], "complete": True}
+
+    def report(at, listed=True, approved=True):
+        rows, _ = build_eligibility({99: "TEST"}, NOW, halt_feed=feed, halt_feed_clears=approved,
+                                    restrictions=[restriction] if listed else [])
+        return market_checks(99, {"eligibility": rows}, POLICY, at)
+
+    assert report(NOW) == {"halt_check": "pass", "ssr_check": "restricted", "borrow_check": "not_run"}
+    assert report(NOW, approved=False) == {
+        "halt_check": "unverified", "ssr_check": "restricted", "borrow_check": "not_run"}
+    assert report(NOW, listed=False) == {
+        "halt_check": "pass", "ssr_check": "unverified", "borrow_check": "not_run"}
+    assert report("2026-12-14T16:32:22Z")["halt_check"] == "stale"
+    assert report("2026-12-15T16:32:22Z")["ssr_check"] == "stale"
