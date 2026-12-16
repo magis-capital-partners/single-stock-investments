@@ -131,11 +131,22 @@ export function splitDiscoveryEvidence(db, events, candidates, now) {
     .all(latest).map(row=>({...row,payload:JSON.parse(row.payload)}));
   const days=sessions.filter(session=>session.day<=etDay(now)).slice(-2).map(session=>session.day);
   return {mode:approvalEnabled?'automatic_terms_approval':'review_only',approval_enabled:approvalEnabled,
-    sec_alerts:sec,exchange,newsrooms,newsroom_alerts:newsroomAlerts,races:discoveryRaces(db,events,now,exchange),
+    sec_alerts:sec,exchange,newsfilter:state('split_discovery:newsfilter'),newsrooms,newsroom_alerts:newsroomAlerts,races:discoveryRaces(db,events,now,exchange),
     recent_approvals:approvals,reconciliation:reconcileDiscovery(db,events,days,now)};
 }
 
-export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument, now = () => new Date().toISOString()}) {
+export function nasdaqPublisherLinks(html) {
+  const body=/<div\b[^>]*\bclass=["']newscontentbox2["'][^>]*>([\s\S]*?)<\/div>/i.exec(html)?.[1]||'';
+  // Nasdaq also puts the original release in the Resources cell before the body.
+  const resources=/<h3\b[^>]*>\s*Resources\s*<\/h3>\s*<ul\b[^>]*>([\s\S]*?)<\/ul>/i.exec(html)?.[1]||'';
+  const urls=new Set();
+  for(const m of (body+' '+resources).matchAll(/<a\b[^>]*\shref=["'](https:\/\/[^"'\s]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    if(/\bpress release\b/i.test(m[2].replace(/<[^>]*>/g,' ')))urls.add(decode(m[1]));
+  }
+  return [...urls].slice(0,3);
+}
+
+export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument, publisherLead, now = () => new Date().toISOString()}) {
   const read = async key => {
     const row = await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first();
     return row ? JSON.parse(row.value) : {};
@@ -167,7 +178,8 @@ export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument
         }
         // Capture the actual notice as well as its RSS clock. Store checked
         // originals once. Failed or pending notice reads carry no terms.
-        if (unchanged && existing.sha256) {
+        // Revisit unparsed legacy notices once, including notices with a par value change.
+        if (unchanged && existing.sha256 && ((existing.terms || existing.terms_parser === 2) && !existing.notice_pending)) {
           alerts.push(existing);
           continue;
         }
@@ -183,6 +195,10 @@ export async function observeExchangeAlerts(env, {fetchDocument, archiveDocument
             observation.sha256 = archive.hash;
             observation.notice_received_at = receivedAt;
             observation.terms = nasdaqNoticeTerms(archive.text, item.ticker);
+            observation.terms_parser = 2;
+            if (publisherLead && observation.terms) {
+              for (const url of nasdaqPublisherLinks(archive.text)) await publisherLead(url,receivedAt);
+            }
             if (observation.terms || LIFECYCLE.test(item.title)) {
               await recordDiscovery(env,{...observation,received_at:observation.observed_at,
                 ratio:observation.terms?.ratio,action_day:observation.terms?.trading_date,notice_id:item.id});

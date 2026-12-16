@@ -21,13 +21,13 @@ test('expanded ledgers reconcile to the registered score tiers, limits and refer
  const read=file=>JSON.parse(fs.readFileSync(root+file,'utf8'));
  const manifest=read('manifest.json'), doc=read(manifest.summary.file);
  const {scoreMultiplier,SCORE_BANDS,SCREEN}=require('../../../dashboard/cloudflare/reverse-split-live/repeat-score.mjs');
- assert.equal(doc.default_id,'split_day_h5_score_base');
+ assert.equal(doc.default_id,'split_day_h5_single_base');
  assert.equal(doc.rules.minimum_ordinal,2);
  assert.equal(doc.rules.minimum_distress_score,0);
  assert.equal(doc.rules.screen_version,SCREEN.id);
  assert.deepEqual(doc.rules.score_bands,SCORE_BANDS);
- assert.equal(doc.models.length,72);
- assert.equal(manifest.scenarios.length,72);
+ assert.equal(doc.models.length,87);
+ assert.equal(manifest.scenarios.length,87);
  assert.equal(doc.authority,'none');
  for(const m of doc.models){
    const raw=fs.readFileSync(root+m.file,'utf8'), d=JSON.parse(raw);
@@ -38,9 +38,9 @@ test('expanded ledgers reconcile to the registered score tiers, limits and refer
    assert.equal(new Set(d.trades.map(t=>t.entry_date)).size,d.summary.entry_days);
    assert.equal(d.candidates.filter(c=>c.reason==='admitted').length,d.trades.length);
    assert.ok(d.candidates.every(c=>c.ordinal>=2 && (c.reason!=='admitted'||Number.isFinite(c.score))));
-   if(d.h===1) assert.equal(d.summary.entry_days,d.trades.length);
+   if(d.options.singleAttempt) assert.equal(d.summary.entry_days,d.trades.length);
    for(const t of d.trades){
-     const weight=m.mode==='score'?scoreMultiplier(t.score):1;
+     const weight=m.mode!=='fixed'?scoreMultiplier(t.score):1;
      assert.ok(t.score>=0 && t.score<=100 && t.ordinal>=2 && weight);
      assert.equal(t.score_multiplier,weight);
      assert.ok(t.evidence.every(e=>e.filed<t.entry_date));
@@ -50,7 +50,7 @@ test('expanded ledgers reconcile to the registered score tiers, limits and refer
      assert.ok(t.entry_notional<=t.sizing.marked_equity*.0025*weight+1e-6);
      assert.equal(t.sizing.cover_participation,.01);
      assert.equal(t.sizing.entry_participation,.01*weight);
-     if(d.h===1)assert.ok(t.entry_notional<=(d.mode==='score'?5000*weight:10000));
+     if(d.options.singleAttempt)assert.ok(t.entry_notional<=(d.mode!=='fixed'?5000*weight:10000));
      const spread=doc.cost_cases[d.cost].execution/2+.01*t.sizing.shares_above_original_liquidity/t.entry_shares;
      assert.ok(Math.abs(t.entry_fill-t.entry_reference_price*(1-spread))<1e-7);
      assert.ok(Math.abs(t.cashflows.reduce((a,c)=>a+c.amount,0)-t.open_liability-t.net_pnl)<.01);
@@ -58,11 +58,19 @@ test('expanded ledgers reconcile to the registered score tiers, limits and refer
  }
  const primary=read(doc.default_id+'.json');
  assert.equal(primary.summary.funnel.selected,230);
- assert.equal(primary.trades.length,105);
- assert.equal(primary.summary.entry_days,97);
+ assert.equal(primary.trades.length,62);
+ assert.equal(primary.summary.entry_days,62);
  assert.ok(primary.trades.some(t=>t.score<60));
  assert.ok(primary.trades.some(t=>t.coverage_source!=='provider'));
- assert.equal(primary.summary.net_pnl.toFixed(2),'14336.77');
+ assert.equal(primary.summary.net_pnl.toFixed(2),'9015.29');
+ assert.equal(primary.summary.overdue_positions,19);
+ assert.ok(primary.daily.every(d=>d.open_names<=1));
+ assert.ok(primary.trades.every(t=>t.event_date===t.entry_date&&Date.parse(t.known_at)<Date.parse(t.decision_at)&&!t.stop_day));
+ assert.equal(read('split_day_h5_single_stress.json').summary.net_pnl.toFixed(2),'7045.98');
+ const stopped=read('split_day_h5_range_base.json');
+ assert.equal(stopped.summary.net_pnl.toFixed(2),'-6762.55');
+ assert.equal(stopped.trades.filter(t=>t.stop_day).length,51);
+ assert.equal(read('split_day_h5_score_base.json').summary.net_pnl.toFixed(2),'14336.77');
  assert.equal(read('split_day_h5_score_stress.json').summary.net_pnl.toFixed(2),'10837.14');
  assert.equal(read('split_day_h1_score_stress.json').summary.net_pnl.toFixed(2),'-655.68');
 });

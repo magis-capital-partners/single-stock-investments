@@ -1,5 +1,6 @@
 // Prospective, deterministic simulations. This module cannot send orders.
 import {etDay,DAY} from './core.mjs';
+import {scoreMultiplier,usableFinancials} from './repeat-score.mjs';
 import calendar from './sessions.json' with {type:'json'};
 
 export const SHADOW_VERSION='reverse_split_shadow.v1';
@@ -13,8 +14,18 @@ const fullMarketPolicies=[
   {...common,id:'rs_repeat_all_scores.v1',label:'Repeat splits · no score threshold',timing:'immediate',minimum_score:0,control:true},
   {...common,id:'rs_third_plus.v1',label:'Third or later · score ≥60',timing:'immediate',minimum_ordinal:3,control:true},
 ];
-// Existing policy objects stay byte-for-byte identical. Mini is a new experiment.
-export const SHADOW_POLICIES=Object.freeze([...fullMarketPolicies,...fullMarketPolicies.map(p=>({...p,id:p.id.replace('.v1','_mini.v1'),label:p.label.replace(' · primary','')+' · Mini indicative',primary:false,quote_feed:'databento_mini',quote_coverage:'selected_venues_not_sip_nbbo',indicative:true}))].map(Object.freeze));
+// New IDs preserve the immutable registration and histories of all earlier studies.
+export const SPLIT_FIVE='rs_split_score_5_mini.v1';
+const splitPolicies=[[5,false],[4,false],[7,false],[5,true]].map(([hold,stop])=>({
+  ...common,id:stop?'rs_split_score_5_stop_mini.v1':'rs_split_score_'+hold+'_mini.v1',
+  label:'Split open · '+hold+' sessions · one name'+(stop?' · 20% stop':' · time exit'),
+  timing:'split_open',split_day_score:true,minimum_score:0,maximum_names:1,hold_sessions:hold,
+  target_notional:10000,stop:stop ? .20 : null,entry_window_seconds:60,maximum_entry_age_seconds:null,
+  quote_feed:'databento_mini',quote_coverage:'selected_venues_not_sip_nbbo',indicative:true,
+  score_caps:Object.freeze([5000,6250,7500,10000]),cutoff_seconds:300,one_entry_per_day:true,
+  require_unrestricted_ssr:true,control:stop||hold!==5
+}));
+export const SHADOW_POLICIES=Object.freeze([...fullMarketPolicies,...fullMarketPolicies.map(p=>({...p,id:p.id.replace('.v1','_mini.v1'),label:p.label.replace(' · primary','')+' · Mini indicative',primary:false,quote_feed:'databento_mini',quote_coverage:'selected_venues_not_sip_nbbo',indicative:true})),...splitPolicies].map(Object.freeze));
 export const sessions=calendar.sessions;
 export const finite=x=>typeof x==='number'&&Number.isFinite(x);
 export const at=x=>{const value=Date.parse(x);return Number.isFinite(value)?value:null;};
@@ -23,6 +34,7 @@ export function sessionAt(value){const t=at(value);return sessions.find(s=>t>=at
 export function nextSession(value){const t=at(value);return sessions.find(s=>at(s.close)>t)||null;}
 export function plannedEntry(event,policy,signalAt){
   const t=at(signalAt);if(t===null)return null;
+  if(policy.split_day_score)return sessions.find(s=>s.day===event.trading_date)?.open||null;
   if(policy.timing==='immediate'||policy.timing==='wait5m'){
     const ready=t+(policy.timing==='wait5m'?300000:0),current=sessionAt(iso(ready));
     return current?iso(ready):sessions.find(s=>at(s.open)>=ready)?.open||null;
@@ -46,6 +58,44 @@ export function signalGate(event,policy,now){
   if(f.score<policy.minimum_score)return {state:'rejected',reason:'score_below_threshold'};
   return {state:'eligible',reason:'signal_pass'};
 }
+// The original announcement gate expires on the legal date. For these independent
+// studies the exact adjusted trading session is the clock. All other checks stand.
+export function splitOpeningDecision(event,p,prior,now) {
+  const due=plannedEntry(event,p,now),cutoff=at(due)-p.cutoff_seconds*1000;
+  const result=(state,reason)=>({state,reason,due_at:due,signal_at:null,decision_snapshot:null});
+  if(event.status==='cancelled')return result('rejected','announcement_cancelled');
+  if(!event.trading_date){
+    const stale=event.effective_date?event.effective_date<etDay(now):at(now)-at(event.first_seen_at)>DAY;
+    return result(stale?'missed':'waiting','adjusted_trading_session_unverified');
+  }
+  if(!due||!plannedExit(due,p.hold_sessions))return result('missed','exchange_calendar_unavailable');
+  const late=at(now)>=cutoff;
+  const gate=signalGate(event,p,now),checks=event.checks||{};
+  const timingOnly=event.result==='fails_screen'&&checks.timing?.state==='fail'&&etDay(now)>=event.effective_date;
+  const checked=(event.result==='passes_screen'||timingOnly)&&
+    ['announcement','fundamentals','repeat'].every(k=>checks[k]?.state==='pass')&&
+    Object.entries(checks).every(([k,v])=>k==='timing'||v?.state==='pass');
+  const f=event.financials;
+  const valid=gate.state==='eligible'&&checked&&usableFinancials(f,event.trading_date)&&
+    finite(event.ratio)&&event.ratio>1&&event.primary_content_complete!==false&&
+    !event.metadata_error&&!event.terms_conflict&&!event.action_conflict&&
+    event.sources?.some(s=>/^https:\/\//.test(s.url)&&/^[a-f0-9]{64}$/.test(s.sha256))&&
+    [event.published_at,event.first_seen_at,event.analyzed_at].every(x=>at(x)!==null&&at(x)<=at(now));
+  if(!valid)return result(late?'missed':gate.state==='rejected'?'rejected':'waiting',
+    late?'screen_incomplete_at_cutoff':gate.state==='eligible'?'split_evidence_incomplete':gate.reason);
+  const basis=[event.cik,event.ticker,event.effective_date,event.trading_date,event.ratio,
+    event.ordinal_min,event.published_at,event.first_seen_at,f.period,f.score,f.signal_count];
+  if(at(prior.signal_at)!==null&&at(prior.signal_at)<cutoff&&
+      JSON.stringify(prior.decision_snapshot?.basis)===JSON.stringify(basis)) {
+    return {state:'armed',reason:prior.reason,signal_at:prior.signal_at,due_at:due,decision_snapshot:prior.decision_snapshot};
+  }
+  if(late)return result('missed','split_open_cutoff_passed_or_terms_changed');
+  return {state:'armed',reason:'waiting_for_split_open',signal_at:now,due_at:due,decision_snapshot:{
+    basis,ratio:event.ratio,score:f.score,multiplier:scoreMultiplier(f.score),period:f.period,signals:f.signals,
+    ordinal_min:event.ordinal_min,sources:event.sources,analyzed_at:event.analyzed_at,
+    checks,cutoff:iso(cutoff),exit_at:plannedExit(due,p.hold_sessions)
+  }};
+}
 export function quoteGate(q,now,policy){
   if(!q)return 'quote_unavailable';
   if(policy.quote_feed==='databento_mini'){
@@ -66,6 +116,14 @@ export function entryCapacity(track,quote,policy,peers=[]){
   const active=peers.filter(x=>x.id!==track.id&&x.policy_id===track.policy_id&&x.remaining_shares>0);
   if(active.some(x=>x.cik===track.cik))return {shares:0,reason:'issuer_already_open'};
   if(!track.remaining_shares&&active.length>=policy.maximum_names)return {shares:0,reason:'maximum_open_names'};
+  if(policy.split_day_score){
+    const weight=scoreMultiplier(track.decision_snapshot?.score);
+    if(!weight||track.entry_shares)return {shares:0,reason:'one_entry_only'};
+    const budget=Math.min(policy.target_notional,5000*weight,policy.reference_equity*.0025*weight);
+    const displayed=quote.bid_size*policy.quote_depth_fraction*weight;
+    return {shares:Math.floor(Math.min(budget/quote.ask,displayed)),risk_notional_cap:budget,
+      target_ceiling:5000*weight,score_multiplier:weight,reason:'bounded_split_open_quote'};
+  }
   const exposure=active.reduce((n,x)=>n+(x.mark_price||x.entry_price)*x.remaining_shares,0),own=(track.entry_shares||0)*(track.entry_price||0),name=policy.reference_equity*policy.name_stress_loss_fraction/policy.adverse_shock;
   const budget=Math.max(0,Math.min(policy.target_notional,name,policy.reference_equity*policy.sleeve_stress_loss_fraction/policy.adverse_shock-exposure)-own);
   const displayed=Math.max(0,quote.bid_size*policy.quote_depth_fraction-(track.depth_spent?.['short:'+quote.bid]||0));

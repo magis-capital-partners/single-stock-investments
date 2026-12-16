@@ -37,13 +37,15 @@
     return JSON.parse(new TextDecoder().decode(bytes));
   }
   const legacyMode = mode => ['raw_target','constrained'].includes(mode);
-  const sizingLabels = {score:'Score tiers',fixed:'Fixed limits',constrained:'Original ≥60 · constrained',raw_target:'Original ≥60 · $25,000 target'};
+  const singleMode = mode => ['single','range'].includes(mode);
+  const horizons = mode => legacyMode(mode)?[5,10,20]:mode==='single'?[1,4,5,7]:mode==='range'?[5]:[1,5,10,20];
+  const sizingLabels = {single:'One name · score tiers',range:'One name · 20% stop estimate',score:'Score tiers · up to 3 names',fixed:'Fixed limits · up to 3 names',constrained:'Original ≥60 · constrained',raw_target:'Original ≥60 · $25,000 target'};
   const timingLabels = {split_day:'Split-day open',announcement:'Announcement open',post_split:'After split day'};
   const summaries = new Map();
   async function summary(legacy=false){
     if(!summaries.has(legacy)) summaries.set(legacy,checked(legacy?'legacy.manifest.json':'manifest.json').then(async m=>{
       const d=await checked(m.summary.file,m.summary.sha256);
-      const expected=legacy?'announcement_h5_raw_target_base':'split_day_h5_score_base';
+      const expected=legacy?'announcement_h5_raw_target_base':'split_day_h5_single_base';
       if(m.schema!=='reverse_split_strategy.manifest.v1'||d.schema!=='reverse_split_strategy.summary.v1'||
          d.dataset_version!==m.dataset_version||d.authority!=='none'||d.research_only!==true||
          d.default_id!==expected||d.rules.minimum_ordinal!==2||d.rules.minimum_distress_score!==(legacy?60:0)||
@@ -65,13 +67,13 @@
       ['Below 50','50 to below 60','60 to below 70','70 to 100'][i],num(weight,2)+'×',
       num(weight*.25,4)+'%',num(weight,2)+'%',money(weight*5000),num(weight*5,2)+'%'
     ]);
-    return table('Score tiers · maximums before other limits',['Distress score','Weight','Equity per name','Historical entry volume','Pilot dollar ceiling','Pilot displayed bid'],rows)+
-      '<p>The pilot columns assume a $10,000 approved target and 10% maximum bid participation. Lower approvals reduce each band. Borrow, liquidity and account checks can reduce size to zero.</p>';
+    return table('Score tiers · maximums before other limits',['Distress score','Weight','Equity per name','Historical entry volume','One-name ceiling','Shadow bid limit'],rows)+
+      '<p>One-name replays start with a $10,000 maximum. The prospective simulation uses displayed bid depth. The historical ledger uses volume. Borrow, liquidity and account checks can reduce size to zero.</p>';
   }
   function overview(doc,d){
     const s=d.summary,legacy=legacyMode(d.mode),entryDays=new Set(d.trades.map(t=>t.entry_date)).size;
-    const other=doc.models.find(m=>m.timing===d.timing&&m.h===d.h&&m.mode!==d.mode&&m.cost===d.cost);
-    const comparison=other ? `<p>Under ${esc(sizingLabels[other.mode].toLowerCase())}, this replay produced ${money(other.summary.net_pnl)} net from ${num(other.summary.entered)} trades. Different sizes can change which trades fit.</p>` : '';
+    const other=doc.models.find(m=>m.timing===d.timing&&m.h===d.h&&(singleMode(d.mode)?m.mode===(d.mode==='single'?'range':'single'):!singleMode(m.mode)&&m.mode!==d.mode)&&m.cost===d.cost);
+    const comparison=other ? `<p>Under ${esc(sizingLabels[other.mode].toLowerCase())}, this replay produced ${money(other.summary.net_pnl)} net from ${num(other.summary.entered)} trades. ${singleMode(d.mode)?'An earlier cover frees the slot for other signals. The daily high cannot verify intraday fills.':'Different sizes can change which trades fit.'}</p>` : '';
     return `<dl class="rss-metrics">
       ${metric('Net marked profit',`<span class="${tone(s.net_pnl)}">${money(s.net_pnl)}</span>`,'After execution, commissions and borrow')}
       ${metric('Closing drawdown',money(-Math.abs(s.max_drawdown_dollars)),'Intraday losses can be larger')}
@@ -82,7 +84,7 @@
     </dl>${comparison}
     <div class="rss-proof"><strong>${num(s.open_positions)} open · ${money(s.open_liability)} liability</strong><span>Historical fills and locates are unverified. ${!s.funded_performance_valid?'Funding or settlement remains unresolved. CAGR and Calmar are withheld.':''} ${num(s.fractional_cover_assumptions)} fractional cover assumptions.</span></div>
     <div class="rss-charts">${chart(d.daily,'pnl','Cumulative net trading P&L')}${chart(d.daily,'drawdown','Drawdown from prior closing peak')}${chart(d.monthly,'pnl','Calendar-month net P&L',{bars:true})}${chart(d.daily,'exposure','Remaining marked short exposure')}</div>
-    ${d.mode==='score'?bandTable(doc):''}
+    ${d.options.scoreSizing?bandTable(doc):''}
     ${table('Entry year including subsequent costs',['Year','Trades','Issuers','Net contribution','Unresolved'],d.entry_years.map(y=>[esc(y.year),num(y.n),num(y.issuers),money(y.net_pnl),num(y.open)]))}
     <div class="rss-actions"><button type="button" data-rss-section="trades">Inspect every trade</button><button type="button" data-rss-section="assumptions">Read the rules</button></div>`;
   }
@@ -97,7 +99,7 @@
       ratio(m.summary.conditional_daily_sharpe),money(m.summary.borrow_cost),num(m.summary.open_positions)]);
     const grid=(title,filter)=>table(title,['Scenario','Trades','Net profit','Drawdown','Sharpe','Borrow','Open'],rows(filter));
     return `<h3>Timing, sizing and costs</h3>
-      <p>${legacyMode(d.mode)?'Original study with a minimum score of 60.':'All scored repeats. Only the split-day replay includes the recovered disclosure pool. One session also limits entry to one name and one attempt per date.'} Changing timing or capacity can change the trades admitted.</p>
+      <p>${legacyMode(d.mode)?'Original study with a minimum score of 60.':'All scored repeats. Only the split-day replay includes the recovered disclosure pool. One-name studies use one attempt per date at the split-day open. The wider studies allow three concurrent names for holds longer than a day.'} Changing timing or capacity can change the trades admitted.</p>
       ${grid('Holding period',m=>m.timing===d.timing&&m.mode===d.mode&&m.cost===d.cost)}
       ${grid('Entry timing',m=>m.h===d.h&&m.mode===d.mode&&m.cost===d.cost)}
       ${grid('Cost assumptions',m=>m.timing===d.timing&&m.h===d.h&&m.mode===d.mode)}
@@ -109,7 +111,7 @@
   function provenance(doc,d){return `<h3>Evidence and reconciliation</h3><dl class="rss-detail-metrics">${metric('Observed broker fills',num(doc.evidence.actual_broker_fills))}${metric('Approved historical locates',num(doc.evidence.approved_historical_locates))}${metric('Exact announcement timestamps',num(doc.evidence.exact_press_release_timestamps))}${metric('Scenario reproductions',num(doc.validation.scenario_reproductions))}${metric('Trade total',money(d.reconciliation.trade_sum,2))}${metric('Ledger difference',money(d.reconciliation.delta,2))}</dl><p>Forward validation: ${esc(doc.evidence.forward_validation)}. The historical grid is exploratory; this display does not confer trading authority.</p><ul>${doc.sources.map(s=>`<li>${link(s.url,s.label)}</li>`).join('')}</ul><details><summary>Build identifiers and exact research definition</summary><pre>${esc(JSON.stringify({strategy_id:doc.strategy_id,dataset_version:doc.dataset_version,scenario:d.id,as_of:doc.as_of,rules:doc.rules,validation:doc.validation,reconciliation:d.reconciliation},null,2))}</pre></details>`;}
   function csv(rows){const fields=['ticker','company','entry_date','planned_exit','exit_date','event_date','ordinal','score','score_multiplier','coverage_source','entry_fill','entry_shares','entry_notional','gross_pnl','execution_cost','commission_and_fees','borrow_cost','net_pnl','net_return','remaining_nominal_shares','open_liability','status'];const cell=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@\-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};return [fields.map(cell).join(','),...rows.map(r=>fields.map(k=>cell(r[k])).join(','))].join('\r\n');}
   function render(){return '<section class="rss" data-reverse-split-strategy><p role="status">Loading the repeat-split strategy and trade audit…</p></section>';}
-  async function attach(container,options={}){const host=container.matches?.('[data-reverse-split-strategy]')?container:container.querySelector('[data-reverse-split-strategy]');if(!host||controllers.has(host))return;const state={section:sections.some(x=>x[0]===options.section)?options.section:'overview',timing:'split_day',h:5,mode:'score',cost:'base',query:'',year:'',outcome:'',sort:'date',trade:'',screenQuery:''};let doc,d,generation=0;
+  async function attach(container,options={}){const host=container.matches?.('[data-reverse-split-strategy]')?container:container.querySelector('[data-reverse-split-strategy]');if(!host||controllers.has(host))return;const state={section:sections.some(x=>x[0]===options.section)?options.section:'overview',timing:'split_day',h:5,mode:'single',cost:'base',query:'',year:'',outcome:'',sort:'date',trade:'',screenQuery:''};let doc,d,generation=0;
     function extension(){
       global.ReverseSplitLiveViz?.dispose(host);
       global.ReverseSplitShadowViz?.dispose(host);
@@ -145,28 +147,30 @@
       const subtitle=d.timing==='announcement'?'First eligible open after filing availability, before the split':
         d.timing==='split_day'?'First split-adjusted open when the action was known more than five minutes earlier':'First eligible open after split day';
       const note=legacy?'Archived study. The score cutoff and sizing limits reflect the original settings.':
+        d.mode==='range'?'Daily high sensitivity only. The first 20% adverse move triggers a modeled cover. Timing and fills are unverified.':
+        d.mode==='single'?'One open name, one attempt per date, $10,000 maximum. Entry counts as session one. No price stop. A partial cover keeps the slot occupied.':
         d.h===1?'One-name, same-session proxy. The daily model cannot observe live arrival times, displayed depth, stops or verified locates.':
         'The historical model uses recorded trading volume and assumes borrow. The live pilot must cover the same day.';
       host.innerHTML=`${navigation(state.section)}<header class="rss-header"><div>
         <p class="rss-kicker">${legacy?'Original study':'Expanded study'} · data through ${esc(doc.as_of)}</p>
-        <h2>${esc(timingLabels[d.timing])} · ${esc(sizingLabels[d.mode])}</h2><p>${esc(subtitle)}</p>
+        <h2>${esc(timingLabels[d.timing])}${d.mode==='single'&&d.h===5?' → fifth session close':' · '+esc(sizingLabels[d.mode])}</h2><p>${esc(subtitle)}</p>
         </div><span class="rss-status">Historical simulation</span></header>
         <ol class="rss-rule-strip">
           <li><strong>2+</strong><span>documented splits</span></li>
           <li><strong>${legacy?'60+':'0–100'}</strong><span>valid distress score</span></li>
-          <li><strong>${d.mode==='score'?'1× to 2×':'Fixed'}</strong><span>entry sizing</span></li>
+          <li><strong>${d.options.scoreSizing?'1× to 2×':'Fixed'}</strong><span>entry sizing</span></li>
           <li><strong>${d.h===1?'Same day':d.h+' sessions'}</strong><span>planned cover</span></li>
           <li><strong>${num(d.summary.funnel.selected)}</strong><span>scored candidates</span></li>
         </ol>
         <div class="rss-controls">
-          ${selection('timing','Entry timing',Object.entries(timingLabels),state.timing)}
-          ${selection('h','Holding period',(legacy?[5,10,20]:[1,5,10,20]).map(n=>[n,n===1?'1 session · one name':n+' sessions']),state.h)}
-          ${selection('mode','Sizing & universe',Object.entries(sizingLabels),state.mode)}
+          ${selection('timing','Entry timing',Object.entries(timingLabels).filter(([key])=>!singleMode(state.mode)||key==='split_day'),state.timing)}
+          ${selection('h','Holding period',horizons(state.mode).map(n=>[n,n===1?'1 session · one name':n+' sessions']),state.h)}
+          ${selection('mode','Portfolio & sizing',Object.entries(sizingLabels),state.mode)}
           ${selection('cost','Costs',[['lower_cost','Lower · 20% borrow'],['base','Base · 50% borrow'],['stress','Stress · 150% borrow']],state.cost)}
         </div>
-        <p class="rss-clock-note">${esc(note)} ${pct(doc.cost_cases[d.cost].execution)} round-trip friction${d.mode==='score'?', plus 1% on extra entry shares':''}.</p><div data-rss-body>${state.section==='trades'?trades(doc,d,state):state.section==='metrics'?metrics(doc,d):state.section==='assumptions'?assumptions(doc,d):state.section==='comparisons'?compare(doc,d):state.section==='screen'?screening(doc,d,state):state.section==='provenance'?provenance(doc,d):overview(doc,d)}</div><footer class="rss-footer">${esc(doc.strategy_id)} · ${esc(d.id)} · ${esc(doc.dataset_version.slice(0,16))} · No live capital or execution authority</footer>`;}
+        <p class="rss-clock-note">${esc(note)} ${pct(doc.cost_cases[d.cost].execution)} round-trip friction${d.options.scoreSizing?', plus 1% on extra entry shares':''}.</p><div data-rss-body>${state.section==='trades'?trades(doc,d,state):state.section==='metrics'?metrics(doc,d):state.section==='assumptions'?assumptions(doc,d):state.section==='comparisons'?compare(doc,d):state.section==='screen'?screening(doc,d,state):state.section==='provenance'?provenance(doc,d):overview(doc,d)}</div><footer class="rss-footer">${esc(doc.strategy_id)} · ${esc(d.id)} · ${esc(doc.dataset_version.slice(0,16))} · No live capital or execution authority</footer>`;}
     async function load(){const token=++generation;try{const nextDoc=await summary(legacyMode(state.mode));if(token!==generation||!host.isConnected)return;const id=`${state.timing}_h${state.h}_${state.mode}_${state.cost}`;host.setAttribute('aria-busy','true');const body=host.querySelector('[data-rss-body]');if(body)body.innerHTML='<p role="status">Loading the selected scenario…</p>';const next=await scenario(nextDoc,id);if(token!==generation||!host.isConnected)return;doc=nextDoc;d=next;host.removeAttribute('aria-busy');state.trade='';paint();}catch(e){if(token===generation&&host.isConnected){host.removeAttribute('aria-busy');host.innerHTML=`<p role="alert">${esc(e.message)}</p><button type="button" data-rss-retry>Retry strategy data</button>`;}}}
-    host.addEventListener('change',e=>{const key=e.target.dataset.rssControl;if(!key)return;if(['timing','h','mode','cost'].includes(key)){state[key]=key==='h'?Number(e.target.value):e.target.value;if(legacyMode(state.mode)&&state.h===1)state.h=5;d=null;load();}else{state[key]=e.target.value;paint();}});
+    host.addEventListener('change',e=>{const key=e.target.dataset.rssControl;if(!key)return;if(['timing','h','mode','cost'].includes(key)){state[key]=key==='h'?Number(e.target.value):e.target.value;if(singleMode(state.mode))state.timing='split_day';if(!horizons(state.mode).includes(state.h))state.h=5;d=null;load();}else{state[key]=e.target.value;paint();}});
     host.addEventListener('input',e=>{const key=e.target.dataset.rssSearch;if(!key)return;const start=e.target.selectionStart;state[key]=e.target.value;paint();const next=host.querySelector(`[data-rss-search="${key}"]`);next?.focus();next?.setSelectionRange(start,start);});
     host.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;if(button.dataset.rssSection){state.section=button.dataset.rssSection;paintStrategy();options.onSectionChange?.(state.section);}if(button.dataset.rssTrade){state.trade=button.dataset.rssTrade;paint();host.querySelector('[data-rss-detail]')?.focus();}if(button.hasAttribute('data-rss-close-trade')){state.trade='';paint();}if(button.hasAttribute('data-rss-retry')){doc=null;d=null;summaries.clear();load();}if(button.dataset.rssExport&&d){const isCsv=button.dataset.rssExport==='trades',blob=new Blob([isCsv?csv(d.trades):JSON.stringify(d,null,2)],{type:isCsv?'text/csv;charset=utf-8':'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=d.id+(isCsv?'-trades.csv':'.json');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}});
     if(!extension())await load();}

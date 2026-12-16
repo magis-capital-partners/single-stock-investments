@@ -124,10 +124,15 @@ function replay(ctx, opts){
     }
     // Close at the session close; for h1 the entry session is also the exit session.
     for(const p of positions){
-      if(p.units<=1e-9||idx<p.deadline&&!p.stop_due)continue;
+      if(p.units<=1e-9)continue;
+      // Sensitivity only. Daily highs cannot establish intraday fill sequence.
+      const trigger=opts.stopHighFraction?p.entry_fill*(1+opts.stopHighFraction)*p.factor:null;
+      if(trigger&&!p.stop_due&&prices.point(p.ticker,day)?.high>=trigger)p.stop_due=day;
+      if(idx<p.deadline&&!p.stop_due)continue;
       if(p.identity_unresolved||p.action_conflict){p.overdue=true;continue;}
-      const point=prices.point(p.ticker,day),close=p.stop_due?auction(p.ticker,day).open:auction(p.ticker,day).close;
-      if(p.stop_due)p.exit_price_basis='next_session_open_after_prior_close_threshold';
+      const point=prices.point(p.ticker,day),opening=p.stop_due&&auction(p.ticker,day).open,
+        close=p.stop_due?(trigger&&opening&&p.stop_due===day?Math.max(trigger,opening):opening):auction(p.ticker,day).close;
+      if(p.stop_due)p.exit_price_basis=trigger?'range_trigger_then_open_on_remaining_shares':'next_session_open_after_prior_close_threshold';
       if(!point||!close){p.overdue=true;continue;}
       let q=p.units/p.factor;
       if(cap!==null)q=Math.min(Math.floor(q+1e-10),Math.floor(cap*point.volume));

@@ -33,6 +33,7 @@
           <div class="rse-connection"><span class="rse-dot" data-rse-pilot-dot></span><span data-rse-pilot-status role="status">Reading the NY4 pilot report</span></div>
           <div class="rse-tools"><button type="button" data-rse-pilot-refresh>Refresh NY4 report</button></div>
         </div>
+        <p class="rse-note"><strong>NY4 · same-session pilot</strong> The pilot can short a verified announcement before the split and must cover that day. An armed report applies only to this pilot. The split-day, five-session model is available in Backtest and Shadow. It cannot send overnight orders.</p>
         <div data-rse-pilot-content aria-busy="true"><p class="rse-empty">Loading the live pilot.</p></div>
       </section>
       <details class="rse-paper" data-rse-paper>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter,openCheckpoint} from './reverse-split-live/checkpoint.mjs';
-import {SHADOW_POLICIES,plannedEntry,plannedExit,sessionAt,quoteGate,signalGate,entryCapacity,validateEvidence,feasibility} from './reverse-split-live/shadow-core.mjs';
+import {SPLIT_FIVE,splitOpeningDecision,SHADOW_POLICIES,plannedEntry,plannedExit,sessionAt,quoteGate,signalGate,entryCapacity,validateEvidence,feasibility} from './reverse-split-live/shadow-core.mjs';
 import {initializeShadow,enrollShadow,processShadowTrack,shadowTick,summarizeShadow} from './reverse-split-live/shadow-service.mjs';
 import {makeMarketData} from './reverse-split-live/market-data.mjs';
 import {readAPI,limitedFetch} from './reverse-split-live/worker.mjs';
@@ -97,4 +97,117 @@ test('continuous collector runs bounded ticks, releases its lease and publishes 
   const {env}=setup(t);env.controlDB=env.DB;env.pending=[];env.usage={rows_read:0,rows_written:0};env.JOBS={send:async body=>env.pending.push(body)};env.ENABLED='true';env.SEC_USER_AGENT='Synthetic offline test';env.market={health:{status:'not_configured'},quote:async()=>{throw new Error('No ticker in this test');}};
   const objects=new Map();env.EVIDENCE={put:async(k,b)=>objects.set(k,new Uint8Array(b)),get:async k=>objects.has(k)?{arrayBuffer:async()=>objects.get(k).slice().buffer}:null};
   const old=globalThis.fetch;globalThis.fetch=async()=>new Response('<feed></feed>');t.after(()=>{globalThis.fetch=old;});let stopped=false;const result=await watchCollector(env,{maximumMs:20000,shouldStop:()=>stopped,sleep:async()=>{stopped=true;}});assert.equal(result.ticks,1);assert.equal((await env.controlDB.prepare("SELECT value FROM rs_state WHERE key='collector_lease'").first()).value,'0');const runtime=JSON.parse((await env.controlDB.prepare("SELECT value FROM rs_state WHERE key='shadow_runtime'").first()).value);assert.equal(runtime.status,'handoff');assert.equal(runtime.broker_connections,0);
+});
+
+const splitDay='2026-12-17',open='2026-12-17T14:30:00.000Z',ready='2026-12-16T23:00:00.000Z';
+const five=SHADOW_POLICIES.find(p=>p.id===SPLIT_FIVE);
+function splitEvent(changes={}){
+  const pass={state:'pass'};
+  return event({id:'dec17',published_at:'2026-12-15T13:00:00Z',first_seen_at:'2026-12-15T13:01:00Z',
+    analyzed_at:'2026-12-15T13:02:00Z',result:'passes_screen',effective_date:splitDay,trading_date:splitDay,
+    checks:{timing:pass,announcement:pass,repeat:pass,fundamentals:pass},
+    sources:[{url:'https://www.sec.gov/example',sha256:'a'.repeat(64)}],
+    financials:{status:'scored',period:'2026-09-30',score:42,signal_count:4},...changes});
+}
+const mini=(when,opts={})=>quote({quote_at:when,observed_at:when,id:'q'+when,consolidated:false,
+  provider:'databento_mini',dataset:'EQUS.MINI',coverage:'selected_venues_not_sip_nbbo',size_units:'shares',...opts});
+const actions={records:[],complete:true};
+function saveEvent(db,e){
+  db.prepare('INSERT OR REPLACE INTO rs_events(id,cik,ticker,first_seen_at,analyzed_at,payload) VALUES(?,?,?,?,?,?)')
+    .run(e.id,e.cik,e.ticker,e.first_seen_at,e.analyzed_at,JSON.stringify(e));
+}
+function unrestricted(db,id='dec17'){
+  const r={id:'proof-'+id,event_id:id,kind:'ssr',observed_at:open,restricted:false,valid_until:'2026-12-17T20:00:00Z'};
+  db.prepare('INSERT INTO rs_shadow_evidence VALUES(?,?,?,?,?)').run(r.id,id,r.kind,r.observed_at,JSON.stringify(r));
+}
+async function registered(t){
+  const {db,env}=setup(t);
+  await initializeShadow(env,'2026-12-16T22:59:59Z');
+  const e=splitEvent();saveEvent(db,e);
+  await enrollShadow(env,e,ready);
+  return {env,db,e,x:track(db,SPLIT_FIVE+':dec17')};
+}
+test('split date, exact cutoff, session calendar, point-in-time evidence and score tiers',()=>{
+  assert.equal(five.authority,'none');assert.equal(five.stop,null);
+  assert.equal(plannedEntry(splitEvent(),five,ready),'2026-12-17T14:30:00Z');
+  assert.equal(plannedExit(open,5),'2026-12-23T21:00:00Z');
+  assert.equal(plannedExit('2026-12-18T14:30:00Z',5),'2026-12-24T18:00:00Z');
+  assert.equal(plannedExit('2026-12-21T14:30:00Z',5),'2026-12-28T21:00:00Z');
+  for(const change of [{ordinal_min:1},{trading_date:null},{trading_date:'2026-12-19'},
+    {multiple_securities:true},{sources:[]},{metadata_error:'unknown'},{status:'cancelled'},
+    {result:'needs_review'},{ratio:null},{primary_content_complete:false},{financials:{...splitEvent().financials,period:'2026-02-01'}}]){
+    assert.notEqual(splitOpeningDecision(splitEvent(change),five,{},ready).state,'armed');
+  }
+  const last='2026-12-17T14:24:59.999Z',late='2026-12-17T14:25:00Z';
+  assert.equal(splitOpeningDecision(splitEvent(),five,{},last).state,'armed');
+  assert.equal(splitOpeningDecision(splitEvent(),five,{},late).state,'missed');
+  const onDay=splitEvent({result:'fails_screen',checks:{...splitEvent().checks,timing:{state:'fail'}}});
+  assert.equal(splitOpeningDecision(onDay,five,{},last).state,'armed');
+  const snapshot=splitOpeningDecision(splitEvent(),five,{},ready);
+  assert.equal(splitOpeningDecision(splitEvent({ratio:7}),five,snapshot,late).state,'missed');
+  for(const [score,w] of [[0,1],[49.9,1],[50,1.25],[60,1.5],[70,2],[100,2]]){
+    const c=entryCapacity({decision_snapshot:{score}},mini(open,{bid_size:1000}),five);
+    assert.equal(c.shares,Math.floor(50*w));assert.equal(c.target_ceiling,w*5000);
+    assert.equal(c.risk_notional_cap,2500*w);
+  }
+});
+test('one-name split open requires fresh proof, survives restart and completes a delayed fifth-session cover',async t=>{
+  const {env,db,e,x}=await registered(t);
+  assert.equal(x.state,'armed');assert.equal(x.signal_at,ready);
+  await processShadowTrack(env,x,mini(open),[],open);assert.equal(x.reason,'short_sale_status_unknown');
+  unrestricted(db);
+  await processShadowTrack(env,x,mini(open,{quote_at:'2026-12-17T14:29:59.900Z'}),[],open);
+  assert.equal(x.entry_shares,0);
+  await processShadowTrack(env,x,mini(open),[],open);
+  assert.equal(x.state,'open');assert.equal(x.entry_shares,247);
+  assert.equal(x.exit_due_at,'2026-12-23T21:00:00Z');assert.equal(x.feasibility.state,'unverified');
+  assert.equal(x.fills[0].simulated,true);
+  await initializeShadow(env,open);
+  const b=splitEvent({id:'other'});saveEvent(db,b);await enrollShadow(env,b,ready);unrestricted(db,b.id);
+  const other=track(db,SPLIT_FIVE+':other');
+  await processShadowTrack(env,other,mini(open),[],open);
+  assert.equal(other.state,'missed');assert.equal(other.reason,'one_name_or_daily_entry_used');
+  const restored=track(db,x.id);
+  for(const day of ['17','18','21','22']){
+    const when='2026-12-'+day+'T20:59:30Z';
+    await processShadowTrack(env,restored,mini(when,{ask:15}),[],when,actions);
+    assert.equal(restored.state,'open');assert.equal(restored.fills.length,1);
+  }
+  const due='2026-12-23T20:59:00Z';
+  await processShadowTrack(env,restored,mini(due,{ask_size:60}),[],due,actions);
+  assert.equal(restored.remaining_shares,244);assert.equal(restored.state,'exit_pending');
+  const after='2026-12-24T14:31:00Z';
+  await processShadowTrack(env,restored,mini(after,{ask:10.2}),[],after,actions);
+  assert.equal(restored.state,'closed');assert.equal(restored.remaining_shares,0);
+  assert.equal(restored.fills.length,3);assert.ok(restored.borrow_days.includes('2026-12-19'));
+  assert.equal(e.ticker,restored.ticker);
+});
+test('separate stop case closes on adverse ask and preserves the daily entry limit',async t=>{
+  const {env,db}=await registered(t);unrestricted(db);
+  const p=SHADOW_POLICIES.find(p=>p.split_day_score&&p.stop),x=track(db,p.id+':dec17');
+  await processShadowTrack(env,x,mini(open),[],open);
+  const later='2026-12-17T14:30:10Z';
+  await processShadowTrack(env,x,mini(later,{ask:12.50}),[],later);
+  assert.equal(x.state,'closed');assert.equal(x.exit_reason,'adverse_ask_stop');
+  const b=splitEvent({id:'again'});saveEvent(db,b);await enrollShadow(env,b,ready);unrestricted(db,b.id);
+  const other=track(db,p.id+':again');await processShadowTrack(env,other,mini(later),[],later);
+  assert.equal(other.state,'missed');assert.equal(other.entry_shares,0);
+});
+test('withdrawn disclosure, stale quote and expired entry never create an opening fill',async t=>{
+  const {env,db,x}=await registered(t);unrestricted(db);
+  await processShadowTrack(env,x,mini(open,{ticker:'OTHER'}),[],open);assert.equal(x.entry_shares,0);
+  saveEvent(db,splitEvent({status:'cancelled'}));
+  await processShadowTrack(env,x,mini(open),[],open);assert.equal(x.state,'missed');assert.equal(x.entry_shares,0);
+  const late=track(db,'rs_split_score_4_mini.v1:dec17');
+  await processShadowTrack(env,late,mini(open),[],'2026-12-17T14:31:01Z');assert.equal(late.state,'missed');
+});
+
+test('a zero-size opportunity consumes the daily attempt across issuer records',async t=>{
+  const {env,db,x}=await registered(t);unrestricted(db);
+  const b=splitEvent({id:'second'});saveEvent(db,b);await enrollShadow(env,b,ready);unrestricted(db,b.id);
+  await processShadowTrack(env,x,mini(open,{bid_size:1}),[],open);
+  assert.equal(x.state,'missed');assert.equal(x.reason,'observed_depth_below_minimum_size');
+  const next=track(db,SPLIT_FIVE+':second');
+  await processShadowTrack(env,next,mini(open),[],open);
+  assert.equal(next.reason,'one_name_or_daily_entry_used');assert.equal(next.entry_shares,0);
 });

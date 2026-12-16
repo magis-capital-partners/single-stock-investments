@@ -159,7 +159,7 @@ export function nasdaqNoticeTerms(html, ticker) {
   if (!notice || !SYMBOL.test(ticker)) return null;
   const text = plain(notice[1]).replace(/\s+/g, ' ');
   const escaped = ticker.replace(/[.]/g, '\\.');
-  const announcement = new RegExp('\\(' + escaped + '\\) will effect (?:a |an )?[^(]{0,96}\\(1\\s*[-:–]\\s*(\\d+(?:\\.\\d+)?)\\) reverse (?:stock |share )?split of (?:its |the )?([^.!?]{1,90})\\.', 'i').exec(text);
+  const announcement = new RegExp('\\(' + escaped + '\\) will effect (?:a |an )?[^(]{0,96}\\(1\\s*[-:–]\\s*(\\d+(?:\\.\\d+)?)\\) reverse (?:stock |share )?split(?: and par value change)? of (?:its |the )?([^.!?]{1,90})\\.', 'i').exec(text);
   const day = /reverse (?:stock |share )?split(?:[^.!?]|\.(?=\d)){0,160}\bwill become effective on (?:[A-Za-z]+, )?([A-Za-z]+ \d{1,2}, 20\d{2})\b/i.exec(text);
   const cusip = /\bCUSIP number will change to ([A-Z0-9]{9})\b/i.exec(text);
   if (!announcement || !day || !cusip || /cancel(?:led|ed|lation)|postpon|rescission|subject to|\b(?:ADS|ADR|depositary)\b/i.test(text)) return null;
