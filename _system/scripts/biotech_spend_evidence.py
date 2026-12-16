@@ -181,6 +181,35 @@ def issues(ticker_map):
             if by_symbol[r["ticker"]] == by_cik[int(r["cik_str"])] == 1}
 
 
+# SEC lists other securities of these issuers alongside common shares.
+# Require the exact reviewed set on each check, and use only the common ticker.
+INSTRUMENTS = {
+    "BMY": ("0000014272", "CELG-RI",
+            "https://www.sec.gov/Archives/edgar/data/14272/000001427226000024/bmy-20260930.htm"),
+    "BTSG": ("0001865782", "BTSGU",
+             "https://www.sec.gov/Archives/edgar/data/1865782/000186578226000012/btsg-20260930.htm"),
+    "RVMD": ("0001628171", "RVMDW",
+             "https://www.sec.gov/Archives/edgar/data/1628171/000119312526447253/rvmd-20260930.htm"),
+}
+
+
+# The IMCR 10-Q confirms a one-to-one depositary share ratio.
+IMCR_COVER = "https://www.sec.gov/Archives/edgar/data/1671927/000167192726000035/imcr-20260930.htm"
+
+
+def common_issues(ticker_map):
+    eligible = issues(ticker_map)
+    pairs = Counter((str(r["cik_str"]).zfill(10), r["ticker"]) for r in ticker_map.values())
+    for primary, (cik, other, _) in INSTRUMENTS.items():
+        related = {(key, sym): count for (key, sym), count in pairs.items()
+                   if key == cik or sym in {primary, other}}
+        if related == {(cik, primary): 1, (cik, other): 1}:
+            eligible[primary] = cik
+        if eligible.get(other) == cik:
+            eligible.pop(other)
+    return eligible
+
+
 # Exact 13F issuer labels truncated by the source. Require the reviewed CIK
 # and the complete issuer name from the filing and quote provider. Do not
 # resolve reused tickers by prefix or fuzzy matching.
@@ -190,6 +219,8 @@ ISSUER_LABELS = {
     "ALXO": ("0001810182", "ALX ONCOLOGY HLDGS INC", "ALX Oncology Holdings Inc."),
     "AVAH": ("0001832332", "AVEANNA HEALTHCARE HLDGS INC", "Aveanna Healthcare Holdings, Inc."),
     "BBOT": ("0001869105", "BRIDGEBIO ONCOLOGY THERAPEUT", "BridgeBio Oncology Therapeutics, Inc."),
+    "BTSG": ("0001865782", "BRIGHTSPRING HEALTH SVCS INC", "BrightSpring Health Services, Inc."),
+    "IMCR": ("0001671927", "IMMUNOCORE HLDGS PLC", "Immunocore Holdings plc"),
     "CRBP": ("0001595097", "CORBUS PHARMACEUTICALS HLDGS", "Corbus Pharmaceuticals Holdings, Inc."),
     "FDMT": ("0001650648", "4D MOLECULAR THERAPEUTICS IN", "4D Molecular Therapeutics, Inc."),
     "LLY": ("0000059478", "Lilly (Eli)", "Eli Lilly and Company"),
@@ -224,8 +255,24 @@ def evidence(ticker, signal, cik, facts, chart, session, statements=None):
         return None
     flow = basis(facts, session, statements)
     cap = equity(facts, ticker, chart, session)
-    if not flow or not cap or name_key(chart["meta"].get("longName")) not in names:
+    if not flow or not cap:
         return None
+    # Accept a short-name field only when it contains the full SEC name.
+    # Do not replace a conflicting long name or accept prefix matches.
+    company = chart["meta"].get("longName")
+    if not company and chart["meta"].get("shortName") == facts.get("entityName"):
+        company = facts.get("entityName")
+    if not company or name_key(company) not in names:
+        return None
+    if ticker in INSTRUMENTS:
+        issuer, _, source = INSTRUMENTS[ticker]
+        if issuer != cik:
+            return None
+        cap["listing_proof"] = source
+    if ticker == "IMCR":
+        if cik != "0001671927":
+            return None
+        cap["listing_proof"] = IMCR_COVER
     return dict(**flow, **cap, ticker=ticker, company=signal["company"], cik=cik, session=str(session),
                 source_ref=FACTS.format(cik), schema=SCHEMA)
 
@@ -237,6 +284,13 @@ def verified_inputs(row, ticker, company, as_of):
             or not re.fullmatch(r"\d{10}", row.get("cik") or "")
             or row.get("source_ref") != FACTS.format(row["cik"])
             or row.get("price_source") != CHART.format(ticker)):
+        return False
+    if ticker in INSTRUMENTS:
+        issuer, _, source = INSTRUMENTS[ticker]
+        if (row["cik"], row.get("listing_proof")) != (issuer, source):
+            return False
+    if ticker == "IMCR" and (row["cik"] != "0001671927" or row.get("listing_proof") !=
+            IMCR_COVER):
         return False
     session = stamp(row.get("session"))
     observed = stamp(row.get("observed_at"))
@@ -303,7 +357,7 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
     statements = statements or disclosures.Statements(client, previous.get("statements", {}), deadline)
     rows, counts = {}, Counter()
     try:
-        ids = issues(fetch(TICKERS, timeout=18))
+        ids = common_issues(fetch(TICKERS, timeout=18))
     except (OSError, TypeError, KeyError, ValueError, AttributeError):
         print("::warning::Issuer directory unavailable. Retaining previous evidence.", file=sys.stderr)
         return previous

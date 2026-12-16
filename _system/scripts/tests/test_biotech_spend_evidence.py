@@ -40,6 +40,40 @@ def receipt():
     return bio.evidence("ABC", SIGNAL, CIK, *inputs(), SESSION)
 
 
+def test_secondary_rights_units_and_warrants_are_not_counted_as_equity():
+    def directory(*symbols):
+        return {str(n): {"cik_str": 1628171, "ticker": name} for n, name in enumerate(symbols)}
+
+    usable = directory("RVMD", "RVMDW")
+    assert bio.common_issues(usable) == {"RVMD": "0001628171"}
+    assert not bio.common_issues(directory("RVMD", "RVMDW", "OTHER"))
+    assert not bio.common_issues(directory("RVMD", "RVMD", "RVMDW"))
+    assert not bio.common_issues(directory("RVMDW"))
+    assert not bio.common_issues(directory("RVMD", "OTHER"))
+    assert "RVMD" not in bio.common_issues({**usable, "2": {"cik_str": 123, "ticker": "RVMD"}})
+
+
+def test_short_name_must_be_the_complete_issuer_name_and_cannot_override_long_name():
+    facts, chart = inputs()
+    del chart["meta"]["longName"]
+    chart["meta"]["shortName"] = facts["entityName"]
+    assert bio.evidence("ABC", SIGNAL, CIK, facts, chart, SESSION)
+    chart["meta"]["shortName"] = "Alpha"
+    assert not bio.evidence("ABC", SIGNAL, CIK, facts, chart, SESSION)
+    chart["meta"].update(shortName=facts["entityName"], longName="Another company")
+    assert not bio.evidence("ABC", SIGNAL, CIK, facts, chart, SESSION)
+
+
+def test_all_sources_is_distinct_from_product_sales():
+    from biotech_revenue_disclosures import SENTENCE
+    assert SENTENCE.search("The Company has not generated any revenues from any sources.")
+    assert SENTENCE.search("We have not generated revenue since our inception and do not expect to.")
+    assert SENTENCE.search("The Company has not generated revenue from product sales or other sources and has losses.")
+    assert not SENTENCE.search("We have not generated revenue from product sales.")
+    assert not SENTENCE.search("We have not generated revenue from any sources outside the US.")
+    assert not SENTENCE.search("We have not generated revenue from product sales or services.")
+
+
 def test_contiguous_periods_and_comparable_ytd():
     row = receipt()
     assert (row["revenue_ttm"], row["cfo_ttm"], row["spend_ttm"]) == (60, -11, 71)
