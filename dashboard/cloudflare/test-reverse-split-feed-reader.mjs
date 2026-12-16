@@ -129,3 +129,27 @@ test('an SEC timeout near the collector deadline gets recorded without a retry',
   assert.equal(calls,1);
   assert.equal(db.prepare("SELECT error FROM rs_sources WHERE id='sec-8-K'").get().error,'Source request timed out');
 });
+
+test('periodic SEC first pages recover one timeout inside the same poll without elevating filing priority',async t=>{
+  const {env,db}=setup(t);
+  env.EVIDENCE={put:async()=>{}};
+  let n=0;
+  for(const form of ['20-F','40-F','10-Q','10-K']){
+    const source=SOURCES.find(s=>s.id==='sec-'+form);
+    const accession='0000000010-26-00000'+(++n);
+    const xml='<feed><entry><title>'+form+'</title><link href="https://www.sec.gov/Archives/edgar/data/10/'+
+      accession.replaceAll('-','')+'/'+accession+'-index.htm"/><updated>2026-12-16T13:00:00Z</updated><id>'+accession+'</id></entry></feed>';
+    const calls=[];
+    const options={...env,FAST_MONITOR:true,deadline:Date.now()+30000,feedRequest:async request=>{
+      calls.push(request);
+      if(calls.length===1)throw new DOMException('timeout','TimeoutError');
+      return {ok:true,status:200,bytes:new TextEncoder().encode(xml),contentType:'application/atom+xml'};
+    }};
+    await poll(options,source);
+    assert.deepEqual(calls.map(r=>r.url),[source.url,source.url],form);
+    assert.ok(calls[1].timeoutMs>0&&calls[1].timeoutMs<=8000);
+    assert.equal(db.prepare('SELECT status FROM rs_sources WHERE id=?').get(source.id).status,'healthy');
+    assert.equal(db.prepare("SELECT priority FROM rs_jobs WHERE id=?").get('filing:'+accession).priority,form.startsWith('10-')?5:10);
+    db.exec("UPDATE rs_state SET value='0' WHERE key='sec_slot'");
+  }
+});
