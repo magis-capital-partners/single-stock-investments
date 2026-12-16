@@ -38,7 +38,7 @@ export async function retryTimedOutFiling(env){
   await dispatch(scoped,{filingRetries:true});
   if(!pending.length)return;
   console.log(JSON.stringify({event:'filing_timeout_retry',id:pending[0].id,budget_ms:120_000}));
-  await consume({messages:[{body:pending[0],ack(){}}]},{...scoped,deadline:Date.now()+120_000});
+  await consume({messages:[{body:pending[0],ack(){}}]},{...scoped,RESUME_SEC_EXHIBITS:true,deadline:Date.now()+120_000});
 }
 
 export async function watchCollector(env,{interval=1,maximumMs=300*60000,standbyMs=0,sleep=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,operations=operationsRefreshSettings(),workingDirectory=process.env.RS_COLLECTOR_WORKING_DIR}={}){
