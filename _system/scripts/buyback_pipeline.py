@@ -332,6 +332,21 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
             if preserved.get("data_status")!="verified":
                 gaps.append({"ticker":entry["ticker"],"aliases":entry["aliases"],"book":entry["book"],"reason":preserved.get("data_reason")})
             continue
+        # Preserve ended securities in the audit. A successor or new use
+        # of the symbol does not inherit the previous issuer's share counts.
+        ended=config.get("ended_listings",{}).get(entry["ticker"])
+        if (ended and entry.get("cik")==ended.get("cik") and day(ended["effective"])
+                and as_of>=ended["effective"] and re.fullmatch(
+                    rf"https://www\.sec\.gov/Archives/edgar/data/{int(entry['cik'])}/\d{{18}}/[\w.-]+\.html?",
+                    ended["source"],re.I)):
+            reason="unsupported_ended_listing"
+            evidence={"tag":"merger_closed","end":ended["effective"],"url":ended["source"]}
+            companies.append({**preserve_company(None,entry,as_of,reason),"refresh_status":"ended",
+                              "sources":[evidence]})
+            gaps.append({"ticker":entry["ticker"],"aliases":entry["aliases"],"book":entry["book"],
+                         "reason":reason,"evidence":evidence})
+            refresh_results.append({"ticker":entry["ticker"],"status":"ended","reason":reason})
+            continue
         review=entry.get("listing_review")
         if review and review.get("blocked"):
             reason="issuer_listing_recheck_required"
@@ -428,7 +443,7 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
                 previous_detail=read(candidate)
                 if previous_detail:details[r["issuer_id"]]=previous_detail
     gap_reasons = Counter(g["reason"] for g in gaps)
-    excluded = sum(gap_reasons[k] for k in ("unsupported_market_source", "unsupported_security_type"))
+    excluded = sum(gap_reasons[k] for k in ("unsupported_market_source", "unsupported_security_type", "unsupported_ended_listing"))
     counts={"gap_reasons":dict(sorted(gap_reasons.items())), "source_exclusions":excluded,
             "companies":len(companies),"aliases":sum(len(r.get("aliases",[])) for r in companies),
             "verified":sum(r.get("data_status")=="verified" for r in companies),"rank_eligible":sum(bool(r.get("rank_eligible")) for r in companies),
@@ -437,7 +452,7 @@ def build_snapshot(root, *, offline=False, tickers=None, skip_events=False, refr
             "program_mentions":sum(e.get("book")=="mentions" for e in events),"gaps":len(gaps),
             "pace":{p:sum(r.get("pace")==p for r in companies) for p in ("accelerating","steady","stopped","issuing_again")}}
     for detail in details.values():
-        observation_keys={"value","reported_value","start","end","tag","unit","scope","accn","filed","url","source","status","reason","basis","split_factor","basis_as_of","adjusted_through","sources"}
+        observation_keys={"value","reported_value","start","end","tag","unit","scope","accn","filed","url","source","status","reason","basis","split_factor","basis_as_of","adjusted_through","sources","economic_rights"}
         for group in ("series","flows"):
             detail[group]={name:[{k:v for k,v in r.items() if k in observation_keys and v is not None} for r in rows] for name,rows in detail.get(group,{}).items()}
         detail.pop("snapshot_id",None)

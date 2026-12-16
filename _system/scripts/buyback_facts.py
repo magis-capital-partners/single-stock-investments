@@ -494,8 +494,13 @@ def equivalent_cover_shares(parser, rows, cik, form, html, *, policy=None):
         mapping=policy.get("cover_members",{})
         weights=policy.get("class_weights",{})
         members=set(mapping)
+        single=policy.get("nonparticipating_single_share")
+        if single is not None and (
+                single not in mapping or len(members)<3 or not policy.get("cover_from")
+                or weights.get(mapping[single]) != 0):
+            return None
         if (not members or set(mapping.values())!=set(weights) or len(mapping)!=len(weights)
-                or any(not finite(w) or w<=0 for w in weights.values())
+                or any(not finite(w) or (w<=0 and k!=mapping.get(single)) for k,w in weights.items())
                 or not policy.get("cover_source","").startswith(f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/")):
             return None
     else:
@@ -507,6 +512,13 @@ def equivalent_cover_shares(parser, rows, cik, form, html, *, policy=None):
     end=pair[0]["end"]
     if not day(end) or not day(parser.filed) or not 0<=(day(parser.filed)-day(end)).days<=90:
         return None
+    # Only use a reviewed economic basis from its first documented cover.
+    # The class names alone cannot establish comparability before a conversion.
+    reviewed=(policy or {}).get("cover_from")
+    if reviewed and (not day(reviewed) or end<reviewed or not re.fullmatch(
+            rf"https://www\.sec\.gov/Archives/edgar/data/0*{int(cik)}/\d{{18}}/[\w.-]+\.html?",
+            policy.get("source",""),re.I)):
+        return None
     for fact,row in zip(facts,pair):
         context=parser.contexts.get(fact.get("contextref"),{})
         if (context.get("identifier")!=str(cik).zfill(10) or context.get("invalid_class_scope") or
@@ -514,7 +526,14 @@ def equivalent_cover_shares(parser, rows, cik, form, html, *, policy=None):
                 parser.measures.get(row["unit"])!=["xbrli:shares"] or fact.get("xsi:nil") or
                 not row["value"].is_integer() or row["value"]>=2**52):
             return None
-        if policy and row["scope"] == policy.get("required_zero"):
+        if reviewed and (fact.get("decimals") not in ("0","INF") or fact.get("scale","0")!="0"):
+            return None
+        if policy and row["scope"] == single:
+            # One explicitly nonparticipating founder share. Recheck the
+            # count as well as the member and keep the excluded fact visible.
+            if row["value"]!=1 or "".join(fact["text"]).strip()!="1" or fact.get("sign") or fact.get("format"):
+                return None
+        elif policy and row["scope"] == policy.get("required_zero"):
             # Only an exact numeric zero may satisfy an inactive class. A
             # missing, rounded or newly outstanding class needs fresh review.
             if (row["value"] != 0 or "".join(fact.get("text", ())).strip() != "0"
