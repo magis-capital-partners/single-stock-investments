@@ -642,9 +642,9 @@
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
-      "atm_iv_30d": 0.219519,
-      "atm_iv_91d": 0.213589,
-      "bf_25d_30d": 0.000481,
+      "atm_iv_30d": 0.220652,
+      "atm_iv_91d": 0.214073,
+      "bf_25d_30d": 0.000498,
       "cadence": "daily",
       "component": "options_stress",
       "description": "EOD SPX chain marks from this dashboard's own SPX tab (CBOE delayed quotes), scored against the listed vol complex. No orders, positions, fills or P&L are involved.",
@@ -653,7 +653,7 @@
       "label": "SPX surface stress",
       "latest": {
         "realized_vs_implied_z": -1.4263,
-        "skew_z": null,
+        "skew_z": -1.6047,
         "straddle_residual_z": null,
         "term_ratio_z": 1.3098
       },
@@ -662,18 +662,18 @@
       "model_version": "market-risk-components-v1",
       "observations": 2625,
       "quality_state": "ready",
-      "rr_25d_30d": -0.0696,
+      "rr_25d_30d": -0.0701,
       "scope": "market",
-      "score": 35.66,
+      "score": 40.12,
       "session_date": "2026-12-15",
       "source": "single-stock-investments:dashboard/data/spx_surface_latest.json",
       "spx_eod_mark": 6893.46,
       "spx_rv20": 27.5971,
       "symbol": "SPX",
-      "term_ratio": 1.027764,
+      "term_ratio": 1.030733,
       "term_state": "flat",
       "unit": "z_score",
-      "value": null,
+      "value": -1.6047,
       "z_basis": "trailing 252-session z-scores from vol_metrics_latest.json; straddle_residual_z retired with the spx-0dte intraday feed"
     },
     {
@@ -705,9 +705,9 @@
     {
       "as_of": "2026-12-15T21:00:00+00:00",
       "cadence": "daily",
-      "call_gamma_notional": 156809360068.47,
+      "call_gamma_notional": 156565469494.32,
       "component": "dealer_gamma",
-      "contracts_used": 29804,
+      "contracts_used": 29747,
       "description": "Open-interest gamma proxy from the delayed CBOE chain. This is NOT licensed dealer positioning: the sign convention is an assumption and open interest is start-of-day, so intraday positioning is invisible.",
       "entitlement_mode": "derived",
       "formula": "sum(sign * gamma * open_interest * 100 * spot^2 * 0.01)",
@@ -716,22 +716,22 @@
       "label": "Dealer gamma (open-interest proxy)",
       "method": "proxy",
       "model_version": "market-risk-components-v1",
-      "net_gamma_notional": -92458201964.95,
+      "net_gamma_notional": -92472467406.14,
       "oi_caveat": "Open interest from the 15-minute-delayed CBOE feed is start-of-day and excludes today's trading, so intraday positioning changes are invisible here.",
-      "put_gamma_notional": 249267562033.42,
+      "put_gamma_notional": 249037936900.45,
       "quality_state": "ready",
       "research_only": true,
       "scope": "market",
-      "score": 22.77,
+      "score": 22.8,
       "session_basis": "Latest completed US cash-equity session; delayed chain snapshot time is separate",
       "session_date": "2026-12-15",
       "sign_convention": "ASSUMPTION, not an observation: dealers assumed long calls (+1) and short puts (-1). Dealer positioning is not published; if this convention is wrong for the current regime the sign of this value is wrong.",
-      "snapshot_timestamp": "2026-12-15 21:44:40",
+      "snapshot_timestamp": "2026-12-15 23:46:45",
       "source": "single-stock-investments:dashboard/data/spx_surface_latest.json",
       "symbol": "SPX",
       "unit": "USD",
       "unit_description": "USD delta change per 1% move in spot",
-      "value": -92458201964.95
+      "value": -92472467406.14
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
@@ -743,16 +743,16 @@
       "failed": 33,
       "fear_states": {
         "capitulation_candidate": 22,
-        "normal": 293,
-        "panic": 160,
-        "stress_building": 490
+        "normal": 296,
+        "panic": 161,
+        "stress_building": 486
       },
       "interpretation": "Selling pressure is extreme for this stock; expect higher volatility",
       "label": "Single-stock stress breadth",
       "market_scores": {
         "confidence": 100.0,
         "exhaustion": 0.3,
-        "panic": 76.1,
+        "panic": 76.2,
         "pressure": 89.0
       },
       "market_state": "panic",
@@ -760,24 +760,24 @@
       "quality_state": "ready",
       "requested": 983,
       "scope": "market",
-      "score": 72.25,
+      "score": 72.26,
       "session_date": "2026-12-15",
       "setups": {
-        "deteriorating": 231,
+        "deteriorating": 230,
         "extended": 6,
-        "improving": 151,
-        "neutral": 490,
+        "improving": 150,
+        "neutral": 492,
         "washed_out": 87
       },
-      "severe_share": 0.1886,
+      "severe_share": 0.1896,
       "source": "single-stock-investments:dashboard/data/technical_summary.json",
-      "stress_share": 0.6964,
+      "stress_share": 0.6933,
       "symbol": "SSI_UNIVERSE",
       "unit": "share_of_universe",
-      "value": 0.696373
+      "value": 0.693264
     },
     {
-      "as_of": "2026-12-15T23:27:03.092791+00:00",
+      "as_of": "2026-12-16T05:01:12.954780+00:00",
       "cadence": "daily",
       "component": "observed_vol_target_flows",
       "description": "Observed vol-control and risk-parity holdings are not public; current vol-target output remains a scenario estimate.",
@@ -787,7 +787,7 @@
       "quality_state": "unavailable",
       "scope": "market",
       "score": null,
-      "session_date": "2026-12-15",
+      "session_date": "2026-12-16",
       "source": "institutional-flow-provider",
       "symbol": "US_EQUITY",
       "unit": null,
@@ -802,7 +802,7 @@
     "unavailable": 1
   },
   "expected_session": "2026-12-15",
-  "generated_at": "2026-12-15T23:27:03.092844+00:00",
+  "generated_at": "2026-12-16T05:01:12.954846+00:00",
   "model_version": "market-risk-components-v1",
   "reconciliation": {
     "basis": "Matching trading session and underlying universe only; both legs are modeled estimates.",
@@ -832,7 +832,7 @@
       }
     ]
   },
-  "release_stage": "settled",
+  "release_stage": "provisional",
   "research_only": true,
   "schema_version": 1,
   "source": "single-stock-investments:market-risk-component-builder",
