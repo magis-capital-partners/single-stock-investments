@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 import biotech_revenue_disclosures as disclosures
+import biotech_share_covers as covers
 from market_sessions import NEW_YORK, completed_session, is_session, session_close
 from ownership_common import OWNERSHIP_DIR, SIGNALS_PATH, load_json, save_json
 from sec_client import SecClient
@@ -191,7 +192,7 @@ def _daily_bar(chart, session, quote):
                 price_bar_at=opening.isoformat(), next_session_quote_at=quote.isoformat())
 
 
-def equity(doc, ticker, chart, session):
+def equity(doc, ticker, chart, session, *, fallback=None):
     meta = chart.get("meta") or {}
     if (meta.get("symbol") != ticker or meta.get("currency") != "USD"
             or meta.get("instrumentType") != "EQUITY" or meta.get("exchangeTimezoneName") != "America/New_York"
@@ -206,6 +207,11 @@ def equity(doc, ticker, chart, session):
         if not price:
             return None
     candidates = [r for r in records(doc, SHARES, session) if not r.get("start")]
+    cover = None
+    if fallback and (not candidates or (session - max(stamp(r["end"]) for r in candidates)).days > 135):
+        cover = fallback()
+        if cover:
+            candidates = [dict(end=cover["end"], val=cover["shares"], filed=cover["filed"], accn=cover["accession"])]
     if not candidates:
         return None
     row = max(candidates, key=lambda r: (r["end"], r["filed"]))
@@ -221,7 +227,7 @@ def equity(doc, ticker, chart, session):
             return None
     return dict(**price, shares=row["val"], shares_as_of=row["end"],
                 shares_filed=row["filed"], shares_accession=row["accn"], market_cap=price["price"]*row["val"],
-                price_source=CHART.format(ticker))
+                price_source=CHART.format(ticker), **({"share_cover": cover} if cover else {}))
 
 
 def issues(ticker_map):
@@ -296,7 +302,7 @@ def name_key(name):
         r"\b(?:THE|INCORPORATED|INC|CORP(?:ORATION)?|LTD|LIMITED|PLC|CO|COMPANY|NV|SA)\b", "", cleaned))
 
 
-def evidence(ticker, signal, cik, facts, chart, session, statements=None):
+def evidence(ticker, signal, cik, facts, chart, session, statements=None, previous_cover=None):
     if (str(facts.get("cik")).zfill(10) != cik or not re.fullmatch("[A-Z]{1,5}", ticker)
             or not signal.get("company") or signal["company"].upper() == ticker):
         return None
@@ -305,8 +311,11 @@ def evidence(ticker, signal, cik, facts, chart, session, statements=None):
     if name_key(facts.get("entityName")) not in names:
         return None
     flow = basis(facts, session, statements)
-    cap = equity(facts, ticker, chart, session)
-    if not flow or not cap:
+    if not flow:
+        return None
+    cap = equity(facts, ticker, chart, session, fallback=lambda: covers.read(
+        ticker, cik, flow["periods"][-1], statements, previous_cover))
+    if not cap:
         return None
     # Accept a short-name field only when it contains the full SEC name.
     # Do not replace a conflicting long name or accept prefix matches.
@@ -367,6 +376,12 @@ def verified_inputs(row, ticker, company, as_of):
         periods = row["periods"]
         if not periods or not periods[0]["annual"] or periods[-1]["end"] != row["observed_at"]:
             return False
+        if "share_cover" in row:
+            cover = row["share_cover"]
+            if (not covers.valid(cover, ticker, row["cik"], periods[-1])
+                    or (cover["end"], cover["filed"], cover["accession"], cover["shares"]) !=
+                    (row["shares_as_of"], row["shares_filed"], row["shares_accession"], row["shares"])):
+                return False
         dates = [*periods, *([row["prior_ytd"]] if row["prior_ytd"] else [])]
         for p in dates:
             days = (stamp(p["end"]) - stamp(p["start"])).days + 1
@@ -448,7 +463,8 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
                 invalid.add(ticker)
                 counts["periods_unavailable"] += 1
                 continue
-            row = evidence(ticker, signal, cik, facts, get_chart(ticker), session, statements)
+            row = evidence(ticker, signal, cik, facts, get_chart(ticker), session, statements,
+                           prior.get("share_cover"))
         except urllib.error.HTTPError as e:
             counts["http_" + str(e.code)] += 1
             if e.code in (401, 403, 429):
