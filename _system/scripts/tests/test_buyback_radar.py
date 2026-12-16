@@ -598,4 +598,50 @@ class HistoricalContextTests(unittest.TestCase):
    result=self.normalized(Path(d),self.context("ClassAMember",2,extra='<xbrldi:explicitMember dimension="SegmentAxis">issuer:SubsidiaryMember</xbrldi:explicitMember>')+self.context("ClassBMember",100))
   self.assertEqual(result["share_observations"]["actual"][0]["reason"],"class_scope_dimensions_unresolved")
 
+class EquivalentClassCover(unittest.TestCase):
+ def setUp(self):
+  self.text='The rights of Class A and Class B common stock are identical, except with respect to voting and conversion.'
+  self.unit='<xbrli:unit id="U_shares"><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unit>'
+  self.pair=''.join(f"""<xbrli:context id="{letter}">
+   <xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier>
+   <xbrli:segment><xbrldi:explicitMember dimension="us-gaap:StatementClassOfStockAxis">us-gaap:CommonClass{letter}Member</xbrldi:explicitMember></xbrli:segment></xbrli:entity>
+   <xbrli:period><xbrli:instant>2026-10-16</xbrli:instant></xbrli:period></xbrli:context>
+   <ix:nonfraction name="dei:EntityCommonStockSharesOutstanding" contextref="{letter}" unitref="U_shares">{count}</ix:nonfraction>"""
+   for letter,count in [('A',200),('B',30)])
+  self.html=self.text+self.unit+self.pair
+
+ def read(self,html):
+  from buyback_pipeline import inline_overrides
+  with tempfile.TemporaryDirectory() as tmp:
+   folder=Path(tmp)/"_system/data/buyback_radar/filings/0000000001"
+   folder.mkdir(parents=True)
+   filing=dict(form="10-Q",accession="0000000001-26-000001",filed="2026-10-20",html=html,
+               url="https://www.sec.gov/Archives/edgar/data/1/000000000126000001/report.htm")
+   (folder/"report.json").write_text(json.dumps(filing),encoding="utf8")
+   return inline_overrides({"ticker":"TEST","cik":"0000000001"},[tmp],{},as_of="2026-11-01",online=False)["share_observations"].get("actual",[])
+
+ def test_economically_equal_shares_keep_both_source_contexts(self):
+  point,=self.read(self.html)
+  self.assertEqual(point["value"],230)
+  self.assertEqual(point["end"],"2026-10-16")
+  self.assertIn("identical",point["economic_rights"])
+  self.assertEqual([r["value"] for r in point["sources"]],[200,30])
+
+ def test_only_explicit_zero_for_a_third_class(self):
+  c=self.pair[self.pair.index('<xbrli:context id="B"'):].replace('"B"','"C"').replace("CommonClassB","CommonClassC")
+  self.assertEqual(self.read(self.html+c),[])
+  self.assertEqual(self.read(self.html+c.replace(">30<",">no<")),[])
+  point,=self.read(self.html+c.replace(">30<",' format="ixt:fixed-zero">no<'))
+  self.assertEqual(point["value"],230)
+  self.assertEqual(len(point["sources"]),3)
+
+ def test_never_infer_from_name_votes_other_issuer_missing_class_or_partial_cover(self):
+  for old,new in [("are identical","are not identical"),("identical, except","unequal, except"),
+                  ("conversion.","conversion and dividends."),("xbrli:shares","iso4217:USD"),
+                  ("0000000001","0000000002"),("2026-10-16","2026-10-14"),
+                  ("StatementClassOfStockAxis","SegmentAxis"),("CommonClassBMember","CommonClassCMember"),
+                  (self.text,"<ix:hidden>"+self.text+"</ix:hidden>"),("30</ix:","0</ix:")]:
+   with self.subTest(old=old):self.assertEqual(self.read(self.html.replace(old,new,1)),[])
+  self.assertEqual(self.read(self.html+self.pair),[])
+
 if __name__=="__main__":unittest.main()
