@@ -367,6 +367,7 @@ def build_payload(
     previous: dict | None = None,
     generated_at: str | None = None,
     annual: dict | None = None,
+    quarterly: dict | None = None,
     policy: dict | None = None,
 ) -> dict:
     today = today or date.today()
@@ -406,6 +407,13 @@ def build_payload(
         apply_fico(gates,annual)
         for gate in gates:
             gate["pill"]=PILL[gate["status"]]
+    bureau_checked = bool(quarterly and not sec_error and latest and latest["form"]=="10-Q"
+                          and latest["accession"]==quarterly["accession"] and latest["period_end"]==quarterly["end"])
+    if bureau_checked:
+        from context_filings import apply_bureau_share
+        apply_bureau_share(gates,quarterly)
+        for gate in gates:
+            gate["pill"]=PILL[gate["status"]]
     if sec_error:
         freshness_state = "sec_unchecked"
         freshness_detail = (
@@ -419,7 +427,9 @@ def build_payload(
             f"(period {latest.get('period_end')}, accession {latest.get('accession')}) "
             f"is newer than the filing these segment rows were read from "
             f"({pinned.get('form')} filed {pinned.get('filed')}). "
-            "Check the date on each segment metric. The quarterly narrative and bureau share still require review."
+            "Check the date on each segment metric. "
+            + ("The quarterly bureau share was verified separately. The narrative still needs review."
+               if bureau_checked else "The quarterly narrative and bureau share still require review.")
         )
     else:
         freshness_state = "current"
@@ -650,9 +660,13 @@ def main() -> int:
         gaap = (company.get("facts") or {}).get("us-gaap") or {}
     except Exception as exc:  # network, SEC, or JSON — keep the last good automatic rows
         sec_error = f"{type(exc).__name__}: {exc}"
-    annual=None
+    annual=quarterly=None
     if submissions and not sec_error:
-        from context_filings import annual_fico
+        from context_filings import annual_fico, quarterly_bureau_share
+        try:
+            quarterly=quarterly_bureau_share(today,submissions)
+        except (OSError,TypeError,KeyError,ValueError,IndexError,OverflowError) as exc:
+            print(f"FICO quarterly bureau percentage unavailable ({type(exc).__name__})")
         try:
             annual=annual_fico(today,submissions)
         except (OSError,TypeError,KeyError,ValueError,IndexError,OverflowError) as exc:
@@ -669,6 +683,7 @@ def main() -> int:
         previous=previous,
         policy=policy,
         annual=annual,
+        quarterly=quarterly,
     )
     write_outputs(payload, today)
     print(
