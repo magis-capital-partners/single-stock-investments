@@ -284,7 +284,7 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
     log('source_failure',{source:source.id,stage,error:message,last_success:saved.last_success,watermark:saved.watermark});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false,announcementOnly=false,reconcileOnly=false,repairOnly=false}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false,announcementOnly=false,reconcileOnly=false,repairOnly=false,archiveArticle=false}={}){
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
@@ -315,7 +315,9 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
     AND (?=0 OR kind='publisher_recovery')
     AND (?=0 OR kind='reconcile')
-    AND (?=0 OR kind='classification_replay' OR id LIKE 'wire-identity:%')
+    AND (?=0 OR kind='classification_replay' OR id LIKE 'wire-identity:%'
+      OR (?=1 AND kind='news' AND id GLOB 'publisher-article:v2:*'
+        AND json_extract(payload,'$.recovery_gap_id') IS NOT NULL))
     AND (?=0 OR (kind IN ('filing','news') AND priority>=14))
     ORDER BY
       CASE WHEN kind IN ('filing','news') AND priority>=14
@@ -331,7 +333,7 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
       priority DESC,
       CASE WHEN kind IN ('filing','news') THEN created_at END ASC,
       json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
-    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(repairOnly),Number(announcementOnly),
+    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(repairOnly),Number(archiveArticle),Number(announcementOnly),
       floor,overnightFloor,overnightFloor,overnightFloor,
       Number(Boolean(env.controlDB&&env.DB!==env.controlDB)),overnightFloor,overnightFloor,
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
@@ -340,6 +342,16 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
   }
 }
 export async function repairNewsBindingFailures(env){
+  // Before size and checksum failures were separated, oversize filings could
+  // exhaust the six attempts. Allow one last fully verified pass, once.
+  const sizeRepair='repair:news_filed_release_size.v1';
+  if(!await state(env,sizeRepair)){
+    const at=stamp();
+    const rows=(await env.DB.prepare(`UPDATE rs_jobs SET state='pending',attempts=5,available_at=0,
+      token=NULL,lease_until=0,updated_at=? WHERE kind='news' AND state='failed'
+      AND attempts=6 AND error='Filed release checksum mismatch' RETURNING id`).bind(at).all()).results;
+    await state(env,sizeRepair,JSON.stringify({at,requeued:rows.map(r=>r.id)}));
+  }
   const marker='repair:news_sql_nulls.2026-11-11.v2';if(await state(env,marker))return;
   // Node 24 includes a terminal period; Node 25 does not. Match the same
   // narrowly identified failure without depending on that punctuation.

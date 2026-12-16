@@ -173,7 +173,7 @@ def parse_ibkr_shortstock(data, observed_at):
                 "name": row.get("NAME", ""),
                 "isin": row.get("ISIN", ""),
                 "apr": _percent(fee),
-                "rebate_apr": _percent(rebate),
+                "rebate_apr": _percent(rebate, signed=True),
                 "available_shares": int(available.lstrip(">"))
                 if available.lstrip(">").isdigit()
                 else None,
@@ -197,12 +197,12 @@ def parse_ibkr_shortstock(data, observed_at):
     }
 
 
-def _percent(value):
+def _percent(value, *, signed=False):
     try:
         result = float(value)
     except (TypeError, ValueError):
         return None
-    if result != result or result < 0 or result > 100_000:
+    if not (-100_000 if signed else 0) <= result <= 100_000:
         return None
     return result / 100
 

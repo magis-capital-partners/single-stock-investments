@@ -77,7 +77,8 @@ export async function filedRelease(env,job,hash,now=Date.now()){
     const doc=await env.EVIDENCE.get('documents/'+f.source_sha256);
     if(!doc||doc.size>5*1024*1024)continue;
     const bytes=new Uint8Array(await doc.arrayBuffer());
-    if(bytes.length>5*1024*1024||await hash(bytes)!==f.source_sha256)throw new Error('Filed release checksum mismatch');
+    if(bytes.length>5*1024*1024)continue;
+    if(await hash(bytes)!==f.source_sha256)throw new Error('Filed release checksum mismatch');
     found.push(...extract(new TextDecoder().decode(bytes),f,{headline:normalize(job.title),date:etDay(at),ticker}));
     if(found.length>1)return null;
   }

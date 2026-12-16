@@ -84,6 +84,9 @@ test('reject changed issuers, clocks, ambiguous exhibits, titles and non-release
   for(const more of [{recovery_gap_id:'gap'},{recovery_bundle_sha256:'pin'},{reviewed_replay:{}},
     {title:'Unrelated Business Announces Reverse Stock Split'},{first_seen_at:'2026-12-09T00:00:00Z'}])
     assert.equal(await filedRelease(env,{...job,...more},sha),null);
+  // R2's HTTP adapter may omit content length. Oversize is not corruption.
+  env.EVIDENCE.get=async()=>({arrayBuffer:async()=>new Uint8Array(5504904).buffer});
+  assert.equal(await filedRelease(env,job,sha),null);
   env.EVIDENCE.get=async()=>({arrayBuffer:async()=>new Uint8Array([0]).buffer});
   await assert.rejects(filedRelease(env,job,sha),/checksum/);
 });

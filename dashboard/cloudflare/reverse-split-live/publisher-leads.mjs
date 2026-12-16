@@ -1,7 +1,7 @@
 // A validated publisher page can contain split releases outside the gap for
 // which it was fetched. A headline is evidence of discovery, never of terms.
 import {publisherInventory} from './publisher-inventory.mjs';
-import {publisherArchiveURL} from './publisher-recovery.mjs';
+import {publisherArchiveURL,datedArchiveURL} from './publisher-recovery.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
 
 const split = /\breverse[\s-]+(?:(?:stock|share)[\s-]+)?split\b|\bshare[\s-]+(?:consolidation|combination)\b|\bconsolidation of.{0,30}shares\b/i;
@@ -29,12 +29,20 @@ export async function recordMarketLead(env,item,{hash,recordEvent,enqueue,source
     sources:[{url,sha256,representation:'market_news_summary',captured_at:now}]});
 }
 
+function validArchiveURL(source,page,date) {
+  if(page.url === publisherArchiveURL(source,page.page,date))return true;
+  if(source !== 'prnewswire' || !/^[a-f0-9]{64}$/.test(page.recovery_bundle_sha256||''))return false;
+  const params = new URL(page.url).searchParams;
+  const anchor = {hour:params.get('hour'),date:['year','month','day'].map(k=>params.get(k)).join('-')};
+  return page.url === datedArchiveURL(anchor,page.page);
+}
+
 export async function scanPublisherPage(env, source, page, {hash, enqueue, recordEvent, now}) {
   const key = 'documents/' + page.sha256;
   const date=source==='globenewswire'
     ? /\[(\d{4}-\d{2}-\d{2}) TO /.exec(decodeURIComponent(page.url))?.[1] : page.oldest.slice(0,10);
   if (!/^[a-f0-9]{64}$/.test(page.sha256) || page.object_key !== key ||
-      page.url !== publisherArchiveURL(source,page.page,date) ||
+      !validArchiveURL(source,page,date) ||
       !(Date.parse(page.observed_at) <= Date.parse(now))) throw new Error('Invalid publisher page receipt');
   const object = await env.EVIDENCE.get(key);
   if (!object) throw new Error('Missing publisher inventory');
@@ -76,10 +84,10 @@ export async function scanPublisherReceipts(env, handlers, now = new Date().toIS
   const pages = new Map();
   for (const source of ['prnewswire','globenewswire']) {
     const prefix = 'publisher_recovery:'+source+':';
-    const rows = (await env.DB.prepare("SELECT json_extract(value,'$.pages') AS pages FROM rs_state WHERE key>=? AND key<? ORDER BY key DESC LIMIT 500")
+    const rows = (await env.DB.prepare("SELECT json_extract(value,'$.pages') AS pages,json_extract(value,'$.recovery_bundle_sha256') AS bundle FROM rs_state WHERE key>=? AND key<? ORDER BY key DESC LIMIT 500")
       .bind(prefix+lower,prefix+now).all()).results;
     for (const row of rows) for (const page of JSON.parse(row.pages||'[]')) {
-      if (!pages.has(page.sha256)) pages.set(page.sha256,{source,page});
+      if (!pages.has(page.sha256)) pages.set(page.sha256,{source,page:{...page,recovery_bundle_sha256:row.bundle}});
     }
   }
   let checked=0, leads=0;

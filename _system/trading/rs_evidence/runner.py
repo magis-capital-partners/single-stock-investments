@@ -320,6 +320,8 @@ class Producers:
             "generated_at": now,
             "status": "ok",
             "summary": summary,
+            "halt_feed_clears": cfg["halt_feed_clears"] is True,
+            "halt_feed_complete": (self.state.halt_feed or {}).get("complete") is True,
             "halt_feed_as_of": (self.state.halt_feed or {}).get("as_of"),
             "restriction_file_as_of": (restriction or {}).get("as_of"),
             "intraday_ssr_clearance": bool(cfg.get("market_status_file")),

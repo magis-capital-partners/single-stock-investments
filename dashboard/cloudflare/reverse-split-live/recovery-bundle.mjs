@@ -7,7 +7,7 @@ import {sourceURL,enqueue,consume,addFilings} from './worker.mjs';
 import {DAY,easternTime} from './core.mjs';
 import {MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
 import {publisherInventory} from './publisher-inventory.mjs';
-import {publisherArchiveURL} from './publisher-recovery.mjs';
+import {publisherArchiveURL,datedArchiveURL} from './publisher-recovery.mjs';
 import {archiveIndexedDocument} from './document-archive.mjs';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const encoded=value=>new TextEncoder().encode(JSON.stringify(value));
@@ -37,14 +37,6 @@ function verifiedSecCapture(bundle,row,now){
   throw new Error('Recovered SEC acceptance clock is invalid or still current');
  return {accession,cik:String(Number(row.cik)),form,published_at:acceptance,publication_clock:'timestamp',
   discovery_path:'sec_archive_catchup',sec_capture:true,recovery_bundle_sha256:bundle.sha256};
-}
-function datedArchiveURL(anchor,page){
- const date=anchor?.date,hour=anchor?.hour;
- if(typeof date!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(date)||typeof hour!=='string'||!/^([01]\d|2[0-3])$/.test(hour))throw new Error('Invalid publisher archive anchor');
- const timestamp=new Date(`${date}T${hour}:00:00Z`);
- if(!Number.isFinite(timestamp.getTime())||timestamp.toISOString().slice(0,10)!==date)throw new Error('Invalid publisher archive anchor');
- const [year,month,day]=date.split('-');
- return `https://www.prnewswire.com/news-releases/news-releases-list/?hour=${hour}&month=${month}&day=${day}&year=${year}&page=${page}&pagesize=100`;
 }
 export function openRecoveryBundle(file,{expectedSha256}={}){
  const bytes=readFileSync(file);if(bytes.length>2*1024*1024||!expectedSha256||digest(bytes)!==expectedSha256)throw new Error('Recovery manifest hash or size mismatch');
@@ -123,6 +115,41 @@ export async function installRecoveryBundle(env,bundle,{now=new Date().toISOStri
    }
   }
  }
+ // A previously verified inventory may outlive the publisher's availability.
+ // Pin individual bodies to those existing jobs only. Leave every missing
+ // article and the gap's completeness decision to the normal recovery pass.
+ let pinnedBodies=0;
+ if(bundle.manifest.publisher_bodies!==undefined){
+   const {gap_id}=bundle.manifest.publisher_bodies,documents=bundle.manifest.documents;
+   if(input||replays.length||secFilings.length||!documents.length||documents.length>200||!gap_id)
+     throw new Error('Unexpected partial publisher delivery');
+   const gap=await env.DB.prepare("SELECT id FROM rs_source_gaps WHERE id=? AND source_id='prnewswire' AND resolved_at IS NULL").bind(gap_id).first();
+   const saved=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind('publisher_recovery:'+gap_id).first();
+   const inventory=JSON.parse(saved?.value||'{}');
+   if(!gap||!inventory.inventory_complete||inventory.coverage_complete||!Array.isArray(inventory.items))
+     throw new Error('Missing open publisher inventory');
+   const verified=[];
+   for(const {url} of documents){
+     const id='publisher-article:v2:'+digest(url);
+     const item=inventory.items.find(i=>i.job_id===id&&i.url===url);
+     const job=await env.DB.prepare("SELECT payload,state FROM rs_jobs WHERE id=? AND kind='news'").bind(id).first();
+     const p=JSON.parse(job?.payload||'{}');
+     if(!item||p.url!==url||p.discovery_path!=='publisher_archive_catchup'||p.recovery_gap_id!==gap_id||
+        clock(p.published_at)!==clock(item.published_at))throw new Error('Publisher article job mismatch');
+     const doc=verifyArticle(bundle,item);
+     if(clock(doc.retrieved_at)<clock(item.published_at)||clock(doc.retrieved_at)>clock(now))
+       throw new Error('Invalid publisher capture time');
+     if(job.state==='pending'||job.state==='failed')verified.push({id,payload:job.payload});
+   }
+   for(const {id,payload} of verified){
+     env.assertCollectorLease?.();
+     const changed=await env.DB.prepare(`UPDATE rs_jobs SET payload=json_set(payload,'$.recovery_bundle_sha256',?),
+       state='pending',attempts=0,available_at=0,error=NULL,updated_at=?
+       WHERE id=? AND payload=? AND kind='news' AND state IN ('pending','failed') RETURNING id`)
+       .bind(bundle.sha256,now,id,payload).first();
+     if(changed)pinnedBodies++;
+   }
+ }
  if(input){
   if(input.source!=='prnewswire'||!Array.isArray(input.pages)||!input.pages.length||input.pages.length>120||!Array.isArray(input.gaps)||input.gaps.length>100)throw new Error('Invalid bounded recovery inventory');
   const pages=input.pages.map((p,i)=>{
@@ -183,7 +210,7 @@ export async function installRecoveryBundle(env,bundle,{now=new Date().toISOStri
   await enqueue(env,kind,{...payload,recovery_bundle_sha256:bundle.sha256},9,id);
  }
  const proof={schema:'reverse_split_recovery_capture_install.v1',installed_at:now,manifest:bundle.manifest,manifest_sha256:bundle.sha256,gaps_still_require_archived_body_jobs:plans.map(p=>p.gap.id),sec_accessions:secFilings.map(filing=>filing.accession),reviewed_replay_count:replays.length,...reconciliation},bytes=encoded(proof);await env.EVIDENCE.put('review/repairs/'+digest(bytes)+'.json',bytes,{httpMetadata:{contentType:'application/json'}});
- const result={gaps:plans.length,replays:replays.length,sec_filings:secFilings.length,...reconciliation};
+ const result={...(pinnedBodies?{pinned_bodies:pinnedBodies}:{}),gaps:plans.length,replays:replays.length,sec_filings:secFilings.length,...reconciliation};
  env.assertCollectorLease?.();await env.DB.prepare('INSERT INTO rs_state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(marker,JSON.stringify({at:now,...result}),now).run();return {installed:true,...result};
 }
 

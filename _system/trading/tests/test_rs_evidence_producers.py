@@ -520,6 +520,26 @@ def test_halt_feed_absence_clears_only_when_owner_approved():
     assert row["at"] == "2026-11-18T14:59:50+00:00"
 
 
+def test_owner_approved_absence_requires_complete_fresh_feed_and_preserves_ssr_and_fee():
+    watch = {928148328: "DCX"}
+    ibkr = sources.parse_ibkr_shortstock(ibkr_bytes([
+        "DCX|USD|DIGITAL CURRENCY X TECHNOLOG|928148328|KYG4465R1450|-374.8358|378.9658|300000|",
+    ]), NOW)
+    loans, _ = build_borrow(ibkr, watch, NOW)
+    loan = loans["928148328"]
+    assert loan["apr"] == pytest.approx(3.789658)
+    assert loan["rebate_apr"] == pytest.approx(-3.748358)
+    assert loan["available_shares"] == 300000 and loan["locate_approved"] is False
+    for complete, second, expected in [(True, 30, False), (True, 29, None), (False, 50, None)]:
+        feed = halt_feed(as_of=f"2026-11-18T14:59:{second}+00:00")
+        feed["complete"] = complete
+        rows, _ = build_eligibility(watch, NOW, halt_feed=feed, halt_feed_clears=True,
+                                    restrictions=[restriction({"DCX": "listed"})])
+        row = rows["928148328"]
+        assert row["ssr"] is True and row["halted"] is expected
+        assert row["source_verified"] is (expected is False)
+
+
 def test_a_listed_halt_restricts_and_a_stale_feed_is_unknown():
     event = {"ticker": "TEST", "halt_at": "2026-11-18T14:58:00+00:00", "resume_at": None, "market": "NASDAQ", "reason": "T1"}
     rows, _ = build_eligibility({1001: "TEST"}, NOW, halt_feed=halt_feed([event]))
