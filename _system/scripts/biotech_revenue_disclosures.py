@@ -16,7 +16,10 @@ TAG = "issuer_explicit_no_revenue"
 SENTENCE = re.compile(
     r"\b(?:[Ww]e|[Tt]he [Cc]ompany) (?:have|has) (?:not(?: yet)?|never) "
     r"(?:generated|recognized|recorded) (?:any )?revenues?"
-    r"(?:[.;]| to date[.,;]| since inception[.,;]|,? and (?:[Ww]e |[Tt]he [Cc]ompany |have |has |expect|do |does |incur))"
+    r"(?:[.;]| to date[.,;]| since (?:our )?inception(?:[.,;]| and (?:do |does |we |the Company ))"
+    r"| from (?:any sources?|product sales or (?:any )?other sources)[.,;]"
+    r"| from product sales or (?:any )?other sources and (?:has |have |is |we )"
+    r"|,? and (?:[Ww]e |[Tt]he [Cc]ompany |have |has |expect|do |does |incur))"
 )
 SUB = "https://data.sec.gov/submissions/CIK{}.json"
 PREFIX = "https://www.sec.gov/Archives/edgar/data/{}/{}/"
@@ -60,7 +63,7 @@ class Statements:
     def proof(self, cik, accession, form, filed):
         key = cik + "/" + accession
         receipt = self.saved.get(key)
-        if receipt is None:
+        if receipt is None or (not receipt.get("statement") and receipt.get("reader") != 2):
             if self.client is None or self.remaining <= 0 or time.monotonic() >= self.deadline:
                 return None
             self.remaining -= 1
@@ -78,6 +81,8 @@ class Statements:
                 url = PREFIX.format(int(cik), accession.replace("-", ""))+path
                 receipt = extract(self.client.get_bytes(url, timeout=12), cik, accession, url)
                 if receipt:
+                    if not receipt.get("statement"):
+                        receipt["reader"] = 2
                     self.saved[key] = receipt
             except urllib.error.HTTPError as err:
                 if err.code in (401, 403, 429) or err.code >= 500:
