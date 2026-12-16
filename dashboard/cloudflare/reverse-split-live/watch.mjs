@@ -34,7 +34,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   const remote=env.controlDB,token=crypto.randomUUID(),started=Date.now();let lease,checkpoint,stopping=false,ticks=0,jobs=0,lastSaved=0,lastFullSaved=0,lastRecordCount=0,lastHeartbeat=0,lastImport=0,lastNews=0,lastBorrow=0,lastEnrichment=Date.now(),lastFullEvaluation=0,budgetDay,baseline={},flexTask=null,financialTask=null,sourceTask=null,enrichmentTask=null,newsTask=null,borrowTask=null,evaluation,unsubscribe,leaseTimer,leaseError,renewing=Promise.resolve(),saving=Promise.resolve(),evaluationSavePending=false;let activeSymbols=new Set();
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
-  let prnTask,repairTask,inventoryTask,lastInventory=0;
+  let prnTask,repairTask,inventoryTask,lastInventory=0,nextArchiveArticle=0;
   let historyTask,sourceTimer,urgentTimer,urgentJob,needsTask,recentProfileTask,indexTask,lastIndex=0;
   let businessWireTask=null,lastBusinessWire=0;
   let publisherRecoveryTask=null,lastPublisherRecovery=0;
@@ -178,9 +178,16 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
       if(!repairTask){
         repairTask=(async()=>{
           const pending=[],scoped={...env,MAX_DISPATCH:1,JOBS:{send:async body=>pending.push(body)}};
-          await dispatch(scoped,{repairOnly:true});
+          // One recovery claim at a time. A backlogged financial queue must
+          // not starve already enumerated articles. Honor publisher denials.
+          const archiveArticle=Date.now()>=nextArchiveArticle;
+          await dispatch(scoped,{repairOnly:true,archiveArticle});
           if(pending.length)await consume({messages:[{body:pending[0],ack(){}}]},
             {...scoped,deadline:Date.now()+55_000});
+          if(pending[0]?.id.startsWith('publisher-article:v2:')){
+            const result=await env.DB.prepare('SELECT error FROM rs_jobs WHERE id=?').bind(pending[0].id).first();
+            nextArchiveArticle=Date.now()+(/HTTP (403|429)/.test(result?.error||'')?3600000:3000);
+          }
         })().catch(error=>console.error(JSON.stringify({event:'announcement_repair_deferred',error:error.message})))
           .finally(()=>{repairTask=null;});
       }

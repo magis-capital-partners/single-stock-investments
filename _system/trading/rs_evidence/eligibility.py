@@ -56,8 +56,10 @@ def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clear
             halts.append((status["symbols"][ticker]["halted"], status["as_of"], status["source"]))
         if feed_fresh:
             value, event = halt_state(halt_feed, ticker, now)
-            if value or halt_feed_clears:
+            if value or (halt_feed_clears is True and halt_feed.get("complete") is True):
                 halts.append((value, halt_feed["as_of"], "nasdaqtrader_halt_rss"))
+            elif halt_feed.get("complete") is not True:
+                missing.append("halt_feed_incomplete")
             else:
                 missing.append("halt_clearance_source_not_approved")
             if event:

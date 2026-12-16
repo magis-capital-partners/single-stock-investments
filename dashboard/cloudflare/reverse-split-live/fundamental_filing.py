@@ -189,6 +189,27 @@ def economic_sign(metric,value,label):
     return -abs(value) if negative else value
 
 
+def consistent_inline_amounts(group):
+    """Reduce duplicate amounts only within one tag, document, unit and context."""
+    if len(group) < 2:
+        return group
+    by_precision = {}
+    for fact, decimals in group:
+        if not re.fullmatch(r'-?[0-9]{1,2}', decimals or '') or abs(int(decimals)) > 12:
+            return group
+        precision = int(decimals)
+        if by_precision.setdefault(precision, fact)['value'] != fact['value']:
+            return group
+    best = max(by_precision)
+    precise = by_precision[best]
+    # The most precise reported amount itself must lie inside each coarser
+    # rounding interval. An overlap of two uncertain intervals is insufficient.
+    if any(abs(precise['value'] - row['value']) > 0.5 * 10 ** -precision
+           for precision, row in by_precision.items()):
+        return group
+    return [(precise, str(best))]
+
+
 def extract_html(text, meta, labels=None, resources=None, filename=None):
     parser = FilingHTML(); parser.feed(text)
     facts, candidates, issues = [], [], []
@@ -203,6 +224,7 @@ def extract_html(text, meta, labels=None, resources=None, filename=None):
     if parser.ambiguous and parser.inline:
         issues.append({'reason': 'ambiguous_inline_resource', 'document': filename,
                        'references': sorted(parser.ambiguous)[:20]})
+    amounts = {}
     for row in parser.inline:
         if row.get('inline_type') != 'nonfraction': continue
         tag = row.get('name',''); caption=(labels or {}).get(tag.split(':')[-1]);metric = metric_for(tag.split(':')[-1]) or metric_for(caption or '') or ISSUER_CONCEPTS.get(str(int(meta['cik'])),{}).get(tag.split(':')[-1])
@@ -232,7 +254,11 @@ def extract_html(text, meta, labels=None, resources=None, filename=None):
             inherited = sorted({origins[ref] for ref in refs if origins.get(ref) and origins[ref] != filename})
             if inherited:
                 locator += ' using '+', '.join(inherited)
-        facts.append(make_fact(meta,metric,value,start,end,unit,locator, 'inline_xbrl',original_tag=tag))
+        fact = make_fact(meta,metric,value,start,end,unit,locator, 'inline_xbrl',original_tag=tag)
+        key = (tag, row.get('contextref'), row.get('unitref'))
+        amounts.setdefault(key, []).append((fact, row.get('decimals')))
+    for group in amounts.values():
+        facts.extend(fact for fact, _ in consistent_inline_amounts(group))
     previous_statement = None
     statement_re = r'\bconsolidated\s+(?:balance\s+sheets?|statements?\s+of\s+(?:cash\s+flows?|operations|income|comprehensive\s+(?:income|loss)|financial\s+position|profit|loss))'
     identity_key = lambda v: re.sub(r'[^a-z0-9]','',re.sub(r'\blimited\b','ltd',re.sub(r'\bincorporated\b','inc',str(v).lower())))

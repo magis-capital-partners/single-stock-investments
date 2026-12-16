@@ -5,7 +5,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {PIPELINE_VERSION} from './pipeline-version.mjs';
 import {financialDisclosureGap} from './disclosure-gaps.mjs';
-import {changesFinancialStatements,preRevenueDisclosure} from './financial-context.mjs';
+import {changesFinancialStatements,preRevenueDisclosure,quarterlyRelease} from './financial-context.mjs';
 import {appendFileSync,readFileSync} from 'node:fs';
 import {remoteEnvironment,isolatedWriteFailure} from './collector.mjs';
 import {FinancialSources,extractFiling,hash,primaryURL,isSourceCooldown} from './financials-io.mjs';
@@ -59,7 +59,7 @@ async function read(env,key,fallback=null){const o=await env.EVIDENCE.get(key);r
 async function put(env,key,value){await env.EVIDENCE.put(key,bytes(value),{httpMetadata:{contentType:'application/json'}});}
 function filingRows(sub,cik){const recent=sub.filings?.recent||sub,rows=[];for(let i=0;i<(recent.form||[]).length;i++){
   const form=recent.form[i],filed=recent.filingDate[i],acc=recent.accessionNumber[i];if(!REPORT_FORMS.has(form)||!/^\d{10}-\d{2}-\d{6}$/.test(acc||'')||!filed)continue;
-  rows.push({form,filed,inline_interim:/^6-K/.test(form)&&Number(recent.isInlineXBRL?.[i]||recent.isXBRL?.[i])===1,published_at:recent.acceptanceDateTime?.[i]||filed+'T23:59:59Z',report_end:recent.reportDate?.[i]||null,accession:acc,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});
+  rows.push({form,filed,earnings:form==='8-K'&&/(?:^|,)\s*2\.02\s*(?:,|$)/.test(recent.items?.[i]||''),inline_interim:/^6-K/.test(form)&&Number(recent.isInlineXBRL?.[i]||recent.isXBRL?.[i])===1,published_at:recent.acceptanceDateTime?.[i]||filed+'T23:59:59Z',report_end:recent.reportDate?.[i]||null,accession:acc,url:`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replaceAll('-','')}/${acc}.txt`});
 }return rows;}
 async function vendorMeta(env,ticker,cik){
   const key=process.env.POLYGON_API_KEY||process.env.MASSIVE_API_KEY;if(!key||!ticker||!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker))return null;
@@ -110,7 +110,10 @@ export async function discoverReports(client,cik,sub){
     if(!prior)unique.set(r.url,r);
     else if(r.financial_match)prior.financial_match=true;
   }
-  const interim=r=>Boolean(r.inline_interim||r.financial_match);
+  // Process a results 8-K beside its matching quarter before older reports.
+  const quarterDays=new Set(rows.filter(r=>r.form==='10-Q').map(r=>r.filed));
+  const paired=new Set(rows.filter(r=>r.earnings&&quarterDays.has(r.filed)).map(r=>r.filed));
+  const interim=r=>Boolean(r.inline_interim||r.financial_match||((r.form==='10-Q'||r.earnings)&&paired.has(r.filed)));
   return [...unique.values()].sort((a,b)=>Number(interim(b))-Number(interim(a))||
     (interim(a)&&b.filed.localeCompare(a.filed))||Number(!b.form.startsWith('6-K')&&!b.form.startsWith('8-K'))-Number(!a.form.startsWith('6-K')&&!a.form.startsWith('8-K'))||b.filed.localeCompare(a.filed)).slice(0,120);
 }
@@ -118,7 +121,7 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   const cik=String(Number(job.cik)),key='financials/work/'+cik+'.json',work=await read(env,key,{facts:[],sources:[],processed:{},candidates:[],issues:[],errors:{}});work.errors||={};
   if(work.parser_hash!==PARSER_HASH){
     if(work.parser_hash){const archive={schema:'reverse_split_parser_repair_archive.v1',cik,archived_at:now(),previous_parser:work.parser_hash,next_parser:PARSER_HASH,work};const raw=JSON.stringify(archive),archiveKey='review/repairs/'+hash(raw)+'.json';await env.assertFinancialLease?.();await put(env,archiveKey,archive);work.previous_parser_archive=archiveKey;}
-    Object.assign(work,{facts:[],processed:{},candidates:[],issues:[],errors:{},parser_hash:PARSER_HASH});
+    Object.assign(work,{facts:[],releases:[],processed:{},candidates:[],issues:[],errors:{},parser_hash:PARSER_HASH});
   }
   // Repair only documents that the earlier cooldown handling parked by mistake.
   for(const error of Object.values(work.errors))if(error.terminal&&isSourceCooldown(error)){error.terminal=false;error.attempts=0;error.next_attempt=0;}
@@ -162,7 +165,12 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
       let doc;if(source.source_sha256)doc={bytes:Buffer.from(await(await env.EVIDENCE.get('documents/'+source.source_sha256)).arrayBuffer()),sha256:source.source_sha256,url:source.url};else if(source.accession&&/\.txt$/i.test(source.url)){const loaded=await loadFilingDocuments(env,{...source,cik},async(url,opts={})=>{try{const d=await client.get(url,{origins:source.origins||[],maximum:opts.maximum||24000000});return {...d,content_type:d.content_type||'application/octet-stream'};}catch(e){if(/Financial document size limit/.test(e.message))throw new Error('Source exceeds document size limit');throw e;}});doc=loaded.documents[0];for(const extra of loaded.documents.slice(1)){if(!reports.some(r=>r.url===extra.url)){const attachment={...source,url:extra.url,source_sha256:extra.sha256,form:extra.form||'EX-99',trusted_parent:source.url};reports.push(attachment);(work.discovered||=[]).push(attachment);}}}else doc=await client.get(source.url,{origins:source.origins||[],maximum:24000000});
       if(source.source_sha256&&hash(doc.bytes)!==source.source_sha256)throw new Error('Financial recovery document hash mismatch');
       // Retain the captured document for owner review even if extraction fails.
-      work.sources.push({sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,observed_at:now(),publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null});
+      const captured={sha256:doc.sha256,url:source.url,form:source.form,filed:source.filed,published_at:source.published_at,observed_at:now(),publication_basis:source.publication_basis||'SEC_disclosure',parent:source.trusted_parent||null};
+      work.sources.push(captured);
+      if(source.form==='8-K'&&source.accession&&hash(doc.bytes)===doc.sha256){
+        const release=quarterlyRelease(doc.bytes.toString('utf8'),{...captured,cik,accession:source.accession});
+        if(release)(work.releases||=[]).push(release);
+      }
       observeFinancialContext(doc,source);
       const disclosureGap=financialDisclosureGap(doc.bytes,{...source,sha256:doc.sha256},now());if(disclosureGap){work.disclosure_gaps||=[];if(!work.disclosure_gaps.some(g=>g.source_sha256===disclosureGap.source_sha256))work.disclosure_gaps.push(disclosureGap);}
       const parsedKey='financials/parsed/'+doc.sha256+'-'+cik+'-'+PARSER_HASH+'.json';let parsed=await read(env,parsedKey);
@@ -187,13 +195,14 @@ export async function harvestIssuer(env,job,{client=new FinancialSources(env),ma
   profile.disclosure_gaps=(work.disclosure_gaps||[]).slice(-12);
   const vendorKey='financials/vendor-comparison/'+cik+'.json';if(!await read(env,vendorKey)&&job.ticker)await put(env,vendorKey,await vendorComparison(env,job.ticker));profile.vendor_comparison_key=vendorKey;
   const {evaluated_at,...shadowMaterial}=profile.policy_financials.pre_revenue_shadow;
-  const material={...profile,observed_at:undefined,
+  const releases=(work.releases||[]).slice(-12);
+  const material={...profile,releases,observed_at:undefined,
     policy_financials:{...profile.policy_financials,cutoff:undefined,pre_revenue_shadow:shadowMaterial},
     issuer_financials:{...profile.issuer_financials,cutoff:undefined},
     collection:{...profile.collection,issues:profile.collection.issues.map(({at,...r})=>r)}};
   await env.assertFinancialLease?.();
   work.last_signal=job.last_signal||work.last_signal;
-  profile.version=hash(JSON.stringify(material));const factsKey='financials/facts/'+cik+'/'+profile.version+'.json',ledger={schema:FINANCIAL_VERSION,cik,observed_at:profile.observed_at,facts:profile.facts,source_profile_version:profile.version};await put(env,factsKey,ledger);
+  profile.version=hash(JSON.stringify(material));const factsKey='financials/facts/'+cik+'/'+profile.version+'.json',ledger={schema:FINANCIAL_VERSION,cik,observed_at:profile.observed_at,facts:profile.facts,releases,source_profile_version:profile.version};await put(env,factsKey,ledger);
   const {facts,...compact}=profile;compact.facts_object_key=factsKey;compact.facts_sha256=hash(JSON.stringify(ledger));await put(env,'financials/profiles/'+cik+'/'+profile.version+'.json',compact);await put(env,'financials/profiles/'+cik+'/latest.json',compact);await put(env,key,work);(await coverageCache(env)).set(cik,coverageCard(compact));
   return {profile:compact,complete:remaining===0,processed,next_attempt:Math.max(Number(client.cooldown)||0,Math.min(...Object.values(work.errors).filter(e=>!e.terminal).map(e=>e.next_attempt),Date.now()+60000))};
 }

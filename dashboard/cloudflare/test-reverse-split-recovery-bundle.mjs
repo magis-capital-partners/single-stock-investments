@@ -165,3 +165,22 @@ test('a filed issuer match cannot prevent a later pinned publisher-body recovery
   assert.equal(JSON.parse(row.payload).recovery_bundle_sha256,bundle.sha256);
   assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
 });
+
+test('an incomplete set can fill only matching queued bodies without attesting the inventory or closing its gap',async t=>{
+ const {bundle,db,env}=setup(t);
+ const item={url:article,published_at:'2026-11-20T14:15:00.000Z',job_id:'publisher-article:v2:'+hash(article)};
+ const original=JSON.stringify({inventory_complete:true,coverage_complete:false,items:[item,{url:'missing'}]});
+ db.prepare('INSERT INTO rs_state VALUES(?,?,?)').run('publisher_recovery:gap',original,at);
+ const payload={...item,discovery_path:'publisher_archive_catchup',recovery_gap_id:'gap',first_seen_at:at};
+ db.prepare("INSERT INTO rs_jobs(id,kind,payload,state,priority,created_at,updated_at) VALUES(?,'news',?,'pending',4,?,?)").run(item.job_id,JSON.stringify(payload),at,at);
+ const manifest={schema:bundle.manifest.schema,documents:bundle.manifest.documents.filter(d=>d.url===article),publisher_bodies:{gap_id:'gap'}};
+ const partial={...bundle,manifest};
+ await assert.rejects(installRecoveryBundle(env,{...partial,read:url=>{
+   const doc=bundle.read(url);return {...doc,bytes:Buffer.from(doc.bytes.toString().replace('14:15','15:15'))};
+ }},{now:at}),/publication/);
+ assert.equal(JSON.parse(db.prepare('SELECT payload FROM rs_jobs').get().payload).recovery_bundle_sha256,undefined);
+ await installRecoveryBundle(env,partial,{now:at});
+ assert.equal(JSON.parse(db.prepare('SELECT payload FROM rs_jobs').get().payload).recovery_bundle_sha256,bundle.sha256);
+ assert.equal(db.prepare("SELECT value FROM rs_state WHERE key='publisher_recovery:gap'").get().value,original);
+ assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
+});

@@ -177,6 +177,11 @@ test('ZCMD is retained from an overlapping archive even when its article is bloc
   assert.equal(displayTiming(event).entry_deadline,null);
   assert.equal(db.prepare('SELECT resolved_at FROM rs_source_gaps').get().resolved_at,null);
   assert.equal(db.prepare("SELECT count(*) n FROM rs_jobs WHERE kind='news'").get().n,1);
+  const dated={...page,url:'https://www.prnewswire.com/news-releases/news-releases-list/?hour=14&month=12&day=09&year=2026&page='+page.page+'&pagesize=100'};
+  await assert.rejects(scanPublisherPage(env,'prnewswire',dated,{...handlers,now}),/Invalid publisher/);
+  dated.recovery_bundle_sha256='c'.repeat(64);
+  await scanPublisherPage(env,'prnewswire',dated,{...handlers,now});
+  await assert.rejects(scanPublisherPage(env,'prnewswire',{...dated,url:dated.url+'&extra=1'},{...handlers,now}),/Invalid publisher/);
   objects.set(page.object_key,Buffer.from('modified'));
   await assert.rejects(scanPublisherPage(env,'prnewswire',page,{...handlers,now}),/checksum/);
 });
@@ -291,4 +296,31 @@ test('Collector startup can replay persisted inventory leads with absent ticker 
     assert.equal(JSON.parse(row.payload).entry_shares,0);
   }
   assert.equal(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(lead.id).payload,saved);
+});
+
+test('archive articles receive a bounded claim through the repair lane and obey retry times',async t=>{
+  const {env,db,sent}=setup(t);
+  await enqueue(env,'rescore',{id:'other'},14,'score');
+  const body={recovery_gap_id:'prnewswire:2026-12-03T14:58:00.000Z',discovery_path:'publisher_archive_catchup'};
+  await enqueue(env,'news',body,4,'publisher-article:v2:held');
+  await enqueue(env,'news',body,4,'publisher-article:v2:due');
+  db.prepare("UPDATE rs_jobs SET available_at=? WHERE id='publisher-article:v2:held'").run(Date.now()+60000);
+  await dispatch(env,{repairOnly:true,archiveArticle:true});
+  assert.deepEqual(sent.map(row=>row.id),['publisher-article:v2:due']);
+  assert.equal(db.prepare("SELECT attempts FROM rs_jobs WHERE id='publisher-article:v2:held'").get().attempts,0);
+});
+
+test('a terminal size-check failure gets a single retry without resetting unrelated failures',async t=>{
+  const {env,db}=setup(t);
+  await enqueue(env,'news',{url:'https://www.prnewswire.com/news-releases/test-302900002.html'},14,'wire-large');
+  await enqueue(env,'news',{},14,'other');
+  const fail=()=>db.exec("UPDATE rs_jobs SET state='failed',attempts=6,error=CASE WHEN id='wire-large' THEN 'Filed release checksum mismatch' ELSE 'unreadable' END");
+  fail();
+  await dispatch(env,{repairOnly:true});
+  const read=id=>db.prepare('SELECT state FROM rs_jobs WHERE id=?').get(id).state;
+  assert.equal(read('wire-large'),'pending');
+  assert.equal(read('other'),'failed');
+  fail();
+  await dispatch(env,{repairOnly:true});
+  assert.equal(read('wire-large'),'failed');
 });

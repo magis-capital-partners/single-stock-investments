@@ -20,6 +20,15 @@ export async function schedulePublisherRecovery(env,enqueue,at=Date.now()){
   .bind(new Date(at).toISOString(),PUBLISHER_RECOVERY_JOB,new Date(at-60_000).toISOString()).run();
  return true;
 }
+export function datedArchiveURL(anchor,page){
+ const date=anchor?.date,hour=anchor?.hour;
+ if(typeof date!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(date)||typeof hour!=='string'||!/^([01]\d|2[0-3])$/.test(hour))throw new Error('Invalid publisher archive anchor');
+ const timestamp=new Date(`${date}T${hour}:00:00Z`);
+ if(!Number.isFinite(timestamp.getTime())||timestamp.toISOString().slice(0,10)!==date)throw new Error('Invalid publisher archive anchor');
+ const [year,month,day]=date.split('-');
+ return `https://www.prnewswire.com/news-releases/news-releases-list/?hour=${hour}&month=${month}&day=${day}&year=${year}&page=${page}&pagesize=100`;
+}
+
 export function publisherArchiveURL(source,page,day){
  if(!Number.isInteger(page)||page<1||page>120||!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('Invalid bounded archive request');
  if(source==='prnewswire')return `https://www.prnewswire.com/news-releases/news-releases-list/?page=${page}&pagesize=100`;

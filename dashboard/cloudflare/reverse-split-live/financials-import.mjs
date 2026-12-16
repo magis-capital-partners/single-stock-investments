@@ -1,4 +1,5 @@
 // External collector only. Verified scores survive handoffs; urgent lookups bypass batch warming.
+import {matchQuarterlyRelease} from './financial-context.mjs';
 import {buildFinancialProfile,FINANCIAL_VERSION} from './financials-core.mjs';
 import {usableFinancialScore,unincorporatedFinancialFiling} from './financial-cache.mjs';
 import {enqueue,sha} from './worker.mjs';
@@ -9,7 +10,7 @@ const read=async(env,key,signal,urgent=false)=>{const o=await env.EVIDENCE.get(k
 const validCik=cik=>/^\d{1,10}$/.test(String(cik));
 const cacheKey=cik=>'financial_score_cache:'+cik;
 const filingKey=cik=>'financial_material_filing:'+cik;
-export const FINANCIAL_EVIDENCE_REVISION='primary_source_reconciliation.2026-12-14.v1';
+export const FINANCIAL_EVIDENCE_REVISION='primary_source_reconciliation.2026-12-16.v2';
 const cacheOptions={schema:FINANCIAL_VERSION,revision:FINANCIAL_EVIDENCE_REVISION};
 const usableCache=(env,cik,saved,cutoff)=>usableFinancialScore(saved,cutoff,env.financialMaterialFilings.get(cik),cacheOptions);
 const accessionFromURL=url=>/\/(\d{10}-\d{2}-\d{6})\.(?:txt|html?)$/.exec(url||'')?.[1]||
@@ -34,6 +35,25 @@ function bestAvailableSourceClock(profile,at){
 }
 function calculate(saved,cik,cutoff){
   const p=buildFinancialProfile({cik,companyfacts:saved.raw,facts:saved.facts,sources:saved.profile.sources,as_of:cutoff,instrument:saved.profile.coverage.instrument,financial_context:saved.profile.financial_context});
+  // The compact ledger contains only resolved facts. Rebuilding that subset
+  // must never erase a refusal from the complete source profile.
+  if(saved.profile.coverage.conflicts?.length){
+    p.coverage.conflicts=saved.profile.coverage.conflicts;
+    p.coverage.status='needs_review';
+    const refusal={status:'financial_source_conflict',score:null};
+    Object.assign(p.policy_financials,refusal);
+    Object.assign(p.issuer_financials,refusal);
+    Object.assign(p.policy_financials.pre_revenue_shadow,refusal);
+  }
+  const matched=(saved.releases||[]).filter(r=>saved.profile.sources.some(source=>
+    source.form==='8-K' && source.sha256===r.sha256 && source.url===r.url &&
+    source.filed===r.filed && source.published_at===r.published_at && source.observed_at===r.observed_at))
+    .map(r=>matchQuarterlyRelease(r,saved.raw,p.policy_financials,cutoff)).filter(Boolean);
+  if(matched.length){
+    p.policy_financials.reconciled_releases=matched;
+    p.policy_financials.financial_input_accessions=[...new Set([
+      ...(p.policy_financials.financial_input_accessions||[]),...matched.map(m=>m.accession)])];
+  }
   return {...p.policy_financials,facts_sha256:saved.profile.facts_sha256,profile_observed_at:saved.profile.observed_at,conflicts:p.coverage.conflicts,disclosure_gaps:[...(saved.profile.disclosure_gaps||[]),...(saved.reviewed_disclosure_gaps||[])].filter(g=>Date.parse(g.observed_at)<=Date.parse(cutoff)&&Date.parse(g.published_at)<=Date.parse(cutoff)),evidence_revision:FINANCIAL_EVIDENCE_REVISION,issuer_financials:p.issuer_financials,source_profile_version:saved.profile.version,coverage_status:p.coverage.status,source_url:saved.profile.sources[0]?.url,source_sha256:saved.profile.collection.api_source_sha256||saved.profile.sources[0]?.sha256};
 }
 async function verifiedCompanyFacts(env,digest,signal,urgent){
@@ -66,7 +86,7 @@ async function loadEnhanced(env,cik,{version,signal,rescore=false,urgent=false}=
   if(!ledger||ledger.schema!==FINANCIAL_VERSION||ledger.cik!==cik||ledger.source_profile_version!==profile.version||!Array.isArray(ledger.facts)||ledger.facts.length>15000||!profile.facts_sha256||await sha(JSON.stringify(ledger))!==profile.facts_sha256)throw new Error('Financial fact ledger integrity check failed');
   const raw=rawDoc||{cik,facts:{}};if(String(Number(raw.cik))!==cik||(profile.collection.api_source_sha256&&!rawDoc))throw new Error('Financial API cache identity mismatch');
   if(signal?.aborted)throw signal.reason;
-  const saved={profile,raw,facts:ledger.facts};
+  const saved={profile,raw,facts:ledger.facts,releases:ledger.releases};
   const at=new Date().toISOString();
   const request=(await (env.controlDB||env.DB).prepare('SELECT value FROM rs_state WHERE key=?').bind('reviewed_disclosure_source:'+cik).first())?.value;
   if(request){const s=JSON.parse(request),u=new URL(s.url);if(s.cik!==cik||u.origin!=='https://www.sec.gov'||!u.pathname.startsWith('/Archives/edgar/data/'+cik+'/')||!Number.isFinite(Date.parse(s.published_at))||!/^[a-f0-9]{64}$/.test(s.sha256||''))throw new Error('Reviewed financial disclosure binding is invalid');const o=await env.EVIDENCE.get('documents/'+s.sha256);if(!o)throw new Error('Reviewed financial disclosure is missing');const bytes=new Uint8Array(await o.arrayBuffer());if(bytes.length>5*1024*1024||await sha(bytes)!==s.sha256)throw new Error('Reviewed financial disclosure checksum mismatch');const gap=financialDisclosureGap(bytes,s,at);if(gap)saved.reviewed_disclosure_gaps=[gap];}

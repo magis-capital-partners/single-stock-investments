@@ -30,11 +30,22 @@ async function run(message){
     await send(health,receipt,true,true);
     const operations=operationalEvidence(db,undefined,{includeCandidates:publishOperations});
     if(publishOperations)await send({key:'operations.json',value:operations},receipt,true,true);
-    const snapshot=captureReadSnapshot(db,{operations,health});
+    const snapshot=captureReadSnapshot(db,{operations,health,deferDetails:true});
     for(let i=0;i<snapshot.objects.length;i++){
       const object=snapshot.objects[i];snapshot.objects[i]=null;
       if(object.key==='operations.json'||object.key==='health.json')continue;
       if((await send(object,receipt,CURRENT_KEYS.has(object.key))).stop){parentPort.postMessage({type:'done',complete:false,at:snapshot.at});return;}
+    }
+    // Stop on a newer checkpoint without building the rest of the old one.
+    // The usual parent-side lease and digest checks still gate every write.
+    const known=db.prepare('SELECT value FROM rs_state WHERE key=?');
+    let skipped=0;
+    for(const object of snapshot.details()){
+      // Content-addressed history is immutable. Its committed marker means
+      // the leased writer already uploaded these bytes in an earlier cycle.
+      const fingerprint=/\/(?:records|pages)\/([0-9a-f]{64})\.json$/.exec(object.key)?.[1];
+      if(fingerprint && known.get('snapshot:'+object.key)?.value===fingerprint && ++skipped%100!==0)continue;
+      if((await send(object,receipt)).stop){parentPort.postMessage({type:'done',complete:false,at:snapshot.at});return;}
     }
     const days={};for(const row of snapshot.borrow)(days[row.observed_at.slice(0,10)]||=[]).push(row);
     snapshot.borrow=[];

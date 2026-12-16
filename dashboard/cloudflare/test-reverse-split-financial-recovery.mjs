@@ -95,15 +95,63 @@ test('a revised financial calculation queues a new decision even when the same p
  const db=new DatabaseSync(':memory:');for(const f of readdirSync(new URL('./reverse-split-live/migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./reverse-split-live/migrations/'+f,import.meta.url),'utf8'));t.after(()=>db.close());
  const cik='1780652',version='a'.repeat(64),eventId='same-profile-repair',at=new Date().toISOString(),oldId='financial-profile:'+version+':'+eventId;
  const ledger={schema:FINANCIAL_VERSION,cik,source_profile_version:version,facts:[]},factsKey='financials/facts/'+cik+'/'+version+'.json';
- const profile={schema:FINANCIAL_VERSION,cik,version,facts_object_key:factsKey,facts_sha256:await sha(JSON.stringify(ledger)),sources:[],collection:{api_source_sha256:null},coverage:{instrument:{type:'ADRC'}}};
+ const profile={schema:FINANCIAL_VERSION,cik,version,facts_object_key:factsKey,facts_sha256:await sha(JSON.stringify(ledger)),sources:[],collection:{api_source_sha256:null},coverage:{instrument:{type:'ADRC'},conflicts:[{key:'cash||2026-09-30|USD'}]}};
  const objects=new Map([['financials/manifest-latest.json',{schema:FINANCIAL_VERSION,profiles:[{cik,version}]}],['financials/profiles/'+cik+'/'+version+'.json',profile],[factsKey,ledger]]);
  const original=JSON.stringify({id:eventId,cik,first_seen_at:at,financials:{score:null}});
  db.prepare('INSERT INTO rs_events(id,cik,first_seen_at,payload) VALUES(?,?,?,?)').run(eventId,cik,at,original);
  db.prepare('INSERT INTO rs_jobs(id,kind,payload,priority,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run(oldId,'rescore',JSON.stringify({id:eventId}),14,'complete',at,at);
  const env={DB:localAdapter(db),EVIDENCE:{get:async key=>objects.has(key)?{json:async()=>objects.get(key)}:null}};installFinancialImport(env);await importFinancialProfiles(env);
+ assert.equal(env.financialScoreCache.get(cik).score.status,'financial_source_conflict');
+ assert.equal(env.financialScoreCache.get(cik).score.score,null);
  const newId='financial-profile:'+FINANCIAL_EVIDENCE_REVISION+':'+version+':'+eventId;
  assert.equal(db.prepare('SELECT state FROM rs_jobs WHERE id=?').get(newId)?.state,'pending');
  assert.equal(db.prepare('SELECT state FROM rs_jobs WHERE id=?').get(oldId).state,'complete');
  assert.equal(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(eventId).payload,original);
  await importFinancialProfiles(env);assert.equal(db.prepare('SELECT count(*) AS n FROM rs_jobs WHERE id=?').get(newId).n,1);
+});
+
+import * as earnings from './reverse-split-live/financial-context.mjs';
+
+test('an earnings release can only corroborate the same issuer and complete scored quarter',async()=>{
+ const accession='0000123456-26-100001',periodic='0000123456-26-100000',cik='123456',filed='2026-11-16';
+ const source={cik,form:'8-K',accession,filed,published_at:filed+'T22:00:35Z',observed_at:filed+'T22:01:00Z',
+   url:'https://www.sec.gov/Archives/edgar/data/'+cik+'/000012345626100001/'+accession+'.txt'};
+ const release=`<SEC-HEADER>
+ACCESSION NUMBER: 0000123456-26-100001
+CONFORMED SUBMISSION TYPE: 8-K
+CENTRAL INDEX KEY: 0000123456
+ITEM INFORMATION: Results of Operations and Financial Condition
+FILED AS OF DATE: 20261116
+</SEC-HEADER>
+<DOCUMENT><TYPE>EX-99.1
+<TEXT>Subsidiary numbers: $1.0 million in cash.</TEXT></DOCUMENT>
+<DOCUMENT><TYPE>EX-99.2
+<TEXT>Condensed Consolidated Statements of Operations (Unaudited in U.S. dollars, thousands)
+Three Months Ended Sep 30 Nine Months Ended Sep 30 Q3 2026 Q3 2025 9M 2026 9M 2025
+Revenue $ 1,150 $ 37 $ 2,498 $ 407 Loss from operations (19,461) (206,807) (90,194) (298,746)
+Net loss $ (9,781) $ (222,187) $ (91,061) $ (357,141)
+Condensed Consolidated Balance Sheets (Unaudited in U.S. dollars, thousands) Assets Sep 30, 2026 Dec 31, 2025
+Cash and cash equivalents $ 7,228 $ 34,927 Total assets $ 256,884 $ 277,862
+Condensed Consolidated Statements of Cash Flows (Unaudited in U.S. dollars, thousands nine months ended September 30)
+Operating 9M 2026 9M 2025 Net cash used in operating activities $ (75,638) $ (79,171)</TEXT></DOCUMENT>`;
+ const parse=async text=>earnings.quarterlyRelease(text,{...source,sha256:await sha(text)});
+ const receipt=await parse(release);
+ const end='2026-09-30',gaap={},raw={cik,facts:{'us-gaap':gaap}};
+ for(const [tag,val,start] of [['CashAndCashEquivalentsAtCarryingValue',7228000],['Assets',256884000],
+   ['RevenueFromContractWithCustomerExcludingAssessedTax',1150000,'2026-07-01'],['OperatingIncomeLoss',-19461000,'2026-07-01'],
+   ['ProfitLoss',-9781000,'2026-07-01'],['NetCashProvidedByUsedInOperatingActivities',-75638000,'2026-01-01']]){
+   gaap[tag]={units:{USD:[{val,start,end,accn:periodic,form:'10-Q',filed}]}};
+ }
+ const score={period:end,currency:'USD',score:30,status:'scored',evidence:[{accn:periodic}]};
+ const check=(r,s=score,cutoff=filed+'T22:02:00Z')=>earnings.matchQuarterlyRelease(r,raw,s,cutoff);
+ assert.equal(check(receipt)?.accession,accession);
+ assert.equal(check(receipt,{...score,evidence:[]}),null);
+ assert.equal(check(receipt,score,filed+'T22:00:59Z'),null);
+ assert.equal(check(receipt,{...score,period:'2026-06-30'}),null);
+ assert.equal(check(await parse(release.replace('7,228','7,229'))),null);
+ assert.equal(check(await parse(release.replace('0000123456\nITEM','0000123457\nITEM'))),null);
+ assert.equal(check(await parse(release.replace('Loss from operations','Restatement. Loss from operations'))),null);
+ assert.equal(check(await parse(release.replace('Total assets','Segment assets'))),null);
+ gaap.Assets.units.USD[0].accn=accession;
+ assert.equal(check(receipt),null);
 });

@@ -97,6 +97,23 @@ class FilingExtraction(unittest.TestCase):
         self.assertFalse(extract_document(raw,{**META,'require_company_identity':True})['facts'])
         self.assertFalse(extract_document(raw,{**META,'require_table_identity':True})['facts'])
         self.assertFalse(extract_document(raw.replace(b'consolidated',b'parent company'),META)['facts'])
+    def test_duplicate_inline_amounts_need_explicit_consistent_precision(self):
+        header = ('<xbrli:context id="c"><xbrli:identifier>123</xbrli:identifier>'
+                  '<xbrli:instant>2026-06-30</xbrli:instant></xbrli:context>'
+                  '<xbrli:unit id="u"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>')
+        def amount(scale, decimals, value):
+            return ('<ix:nonFraction name="us-gaap:CashAndCashEquivalentsAtCarryingValue" '
+                    f'contextRef="c" unitRef="u" scale="{scale}" decimals="{decimals}">'
+                    f'{value}</ix:nonFraction>')
+        exact = amount(3, -3, '7,228')
+        def values(*rows):
+            return sorted(f['value'] for f in extract_document((header + ''.join(rows)).encode(), META)['facts'])
+        self.assertEqual(values(amount(6, -5, '7.2'), exact), [7228000])
+        self.assertEqual(values(exact, amount(6, -5, '7.3')), [7228000, 7300000])
+        self.assertEqual(len(values(exact, amount(6, '', '7.2'))), 2)
+        self.assertEqual(len(values(exact, amount(3, -3, '7,229'))), 2)
+        self.assertEqual(len(values(exact, amount(6, -5, '7.2'), amount(6, -5, '7.3'))), 3)
+
     def test_inline_custom_concept_preserves_entity_scale_sign_and_context(self):
         html = '''<html><xbrli:context id="c"><xbrli:entity><xbrli:identifier>0000000123</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-06-30</xbrli:endDate></xbrli:period></xbrli:context><xbrli:unit id="u"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit><ix:nonFraction name="example:NetCashUsedInOperatingActivities" contextRef="c" unitRef="u" scale="3" sign="-">1,250</ix:nonFraction></html>'''
         result = extract_document(html.encode(), META)
