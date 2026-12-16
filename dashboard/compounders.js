@@ -160,5 +160,11 @@
       if(host.isConnected&&host.dataset.version===version&&!host.hidden)render(host,currentTickers(),scope);
     }catch(e){if(host.isConnected&&host.dataset.version===version)host.textContent=e.message;}
   }
-  global.Compounders={load,member,rows,mount,count,mergeCoverage,reset,reviewPanel};
+  function studies(host, ticker) {
+    if(!roster){host.textContent='Company studies unavailable.';return}
+    const members=ticker?roster.companies.filter(c=>c.ticker===ticker||c.aliases?.includes(ticker)):roster.companies;
+    host.innerHTML='<p class="desk-caption">Private scenarios and historical comparisons. Separate from the published forecast.</p><div data-study-host></div>'+(ticker?'':researchSummary(roster));
+    return global.CompounderStudy?.mountPublished(host.querySelector('[data-study-host]'),members,studyLoader());
+  }
+  global.Compounders={load,member,rows,mount,count,mergeCoverage,reset,reviewPanel,studies,rosters:()=>[roster,serialRoster].map(r=>r||{companies:[]})};
 })(window);

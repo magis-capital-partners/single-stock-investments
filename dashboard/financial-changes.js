@@ -21,14 +21,19 @@
   function save() { try {localStorage.setItem('financial-changes-view',JSON.stringify(state));} catch {} }
   async function load() {
     if (!pending) pending=(async () => {
+      let previous=null;
       for (const url of ['/api/v1/research/data?view=changes','data/research-explorer/changes.json']) {
         try {
           const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});
           if (!r.ok) continue;
           const data=await r.json();
-          if (data.version===1 && data.rows && data.profiles && data.registered) return data;
+          if (data.version===1 && data.rows && data.profiles && data.registered) {
+            if(data.profiles.operating?.includes('operating_income')&&(!previous||!previous.as_of||data.as_of>=previous.as_of))return data;
+            previous ||= data;
+          }
         } catch {}
       }
+      if(previous)return previous;
       throw Error('The financial comparison release is unavailable.');
     })().catch(err=>{pending=null;throw err;});
     return pending;
@@ -248,6 +253,11 @@
       host.querySelector('button').onclick=()=>mount(host,context,ticker);
     }
   }
-  global.FinancialChanges={load,mount,peerStats,sortTickers,matchesDivergence,delta};
+  global.FinancialChanges={load,mount,peerStats,sortTickers,matchesDivergence,delta,format,profileNames,reason,refLinks,
+    proof(host,data,ticker,key,mode) {
+      state.mode=mode==='ttm'?'ttm':'quarter';
+      if(data.rows[ticker])evidence(host,data,ticker,key);
+    }
+  };
   if(typeof module!=='undefined')module.exports=global.FinancialChanges;
 })(typeof window!=='undefined'?window:globalThis);

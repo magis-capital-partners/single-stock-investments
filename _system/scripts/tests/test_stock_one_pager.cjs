@@ -10,8 +10,8 @@ const ui=context.StockOnePager;
 const p=(period,value)=>({period,value,source:{ref:'https://example.com/filing'}});
 const t={ticker:'CPRT',one_pager:{schema_version:'stock-one-pager.v1',profile:{type:'Operating company',description:'Auction marketplace',focus:'Cash generation',countercase:'Lower volumes',kpis:['revenue'],drivers:['Units','Price'],chart_metrics:['revenue']},financials:{fiscal_year_end:'07-31',latest_period:'2025-07-31',notes:[],series:[{id:'revenue',label:'Revenue',unit:'USD',statement:'income',annual:[p('2024-07-31',10),p('2025-07-31',12)],quarterly:[p('2024-10-31',1),p('2025-01-31',2),p('2025-04-30',3),p('2025-07-31',4)]},{id:'cash',label:'Cash',unit:'USD',statement:'balance',annual:[],quarterly:[p('2024-10-31',10),p('2025-01-31',20),p('2025-04-30',30),p('2025-07-31',40)]}]},model:{as_of:'2025-07-31',assumptions:[{label:'<script>unsafe</script>',component:'Business',kind:'estimate',unit:'ratio',values:{low:.02,base:.04,high:.06},source:{ref:'https://example.com/filing'}}],components:[]},risks:['Volumes fall']} };
 const h={linkHtml:(url,label)=>`<a href="${url}">${label}</a>`,developments:[]};
-test('six stock tabs and existing aliases preserve the intended section',()=>{
- assert.equal(ui.tabs.length,6);assert.equal(ui.validTab('models'),'valuation');assert.equal(ui.validTab('evidence'),'sources');assert.equal(ui.validTab('buyback'),'business');
+test('four stock tabs and existing aliases preserve the intended section',()=>{
+ assert.equal(ui.tabs.length,4);assert.equal(ui.validTab('models'),'valuation');assert.equal(ui.validTab('evidence'),'sources');assert.equal(ui.validTab('buyback'),'financials');assert.equal(ui.validTab('business'),'financials');assert.equal(ui.validTab('updates'),'sources');
  assert.equal(ui.isPilot(t),true);assert.equal(ui.isPilot({ticker:'CPRT'}),false);assert.equal(ui.isPilot({ticker:'AAPL',one_pager:t.one_pager}),true);
 });
 test('TTM sums only four consecutive quarters and never sums balance sheet stocks',()=>{

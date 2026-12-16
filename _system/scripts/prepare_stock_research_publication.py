@@ -78,7 +78,9 @@ def prepare(root: Path, site: Path, vault: Path | None = None) -> dict:
     if (root / EXPLORER_INPUT_PATH).is_file():
         load_explorer_inputs(root, resolve_private=True)
     links = SourceLinks(root, vault)
+    from valuation_forecast import project_research_fields
     pilots, changed = [], 0
+    research_fields = {}
     data = site / "data"
     consolidate_aliases(root, data)
     prior_index = data / "source_links.json"
@@ -112,6 +114,15 @@ def prepare(root: Path, site: Path, vault: Path | None = None) -> dict:
             if not isinstance(ticker, str) or not ticker:
                 raise ValueError(f"Missing stock identity in {path.name}")
             quarantine_prior_valuation(value, valuation_inputs(root).get(ticker, {}))
+            # A deploy can reuse an older, signed snapshot. Carry over only the two
+            # list fields from each already-authenticated detail, never a new estimate.
+            forecast = value.get("shared_forecast") or {}
+            if forecast and forecast.get("ticker", ticker) == ticker:
+                detail = value.get("valuation_decision") or {}
+                project_research_fields(detail, forecast)
+                research_fields[ticker] = (detail.get("forecast_id"), detail.get("calculation_status"),
+                                           (detail.get("dates") or {}).get("report_filed"),
+                                           detail.get("entry_price_12pct"))
             value["one_pager"] = build_one_pager(root, ticker, value)
             pilots.append(ticker)
         # Register links in references as well, without changing frozen proof inputs.
@@ -147,6 +158,20 @@ def prepare(root: Path, site: Path, vault: Path | None = None) -> dict:
         expected = {r["ticker"] for r in core.get("tickers", [])}
         if expected - set(pilots):
             raise ValueError(f"Missing stock briefs: {sorted(expected - set(pilots))}")
+        # Retain the hard boot-size ceiling even on releases with little headroom.
+        for row in core.get("tickers", []):
+            d = row.get("valuation_decision") or {}
+            fields = research_fields.get(row["ticker"])
+            if not fields or not fields[0] or fields[:2] != (d.get("forecast_id"), d.get("calculation_status")):
+                continue
+            if fields[2]:
+                d.setdefault("dates", {})["report_filed"] = fields[2]
+            if fields[3] is not None and d.get("research_return_available"):
+                d["entry_price_12pct"] = fields[3]
+        enriched = json.dumps(core, ensure_ascii=False, separators=(",", ":")) + "\n"
+        if len(enriched.encode()) < 6_000_000 and enriched != core_path.read_text(encoding="utf-8"):
+            _atomic_write_text(core_path, enriched)
+            changed += 1
         if core_path.stat().st_size >= 6_000_000:
             raise ValueError("Dashboard core exceeds the 6 MB startup budget")
     from build_cloudflare_pages_site import MAX_FILE_BYTES

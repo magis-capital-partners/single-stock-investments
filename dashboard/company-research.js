@@ -44,8 +44,16 @@
     return rows.filter(r=> !(r.locations||[]).some(l=>/\/research\/activist_reconcile(?:_\d{4}-\d{2}-\d{2})?\.md(?:$|[?#])/i.test(l.url||'')) && (state.versions!=='current'||r.is_latest!==false) && (!state.category||r.category===state.category) && (!state.relation||r.relationship===state.relation)
       && (!state.author||String(r.author).toLowerCase().includes(state.author.toLowerCase()))
       && (!state.from||r.date&&r.date>=state.from) && (!state.to||r.date&&r.date.slice(0,10)<=state.to)
-      && (!terms.length || matches ? !terms.length||matches.every(ids=>ids.has(r.id)) : terms.every(t=>words(`${r.title} ${r.author} ${r.reason}`).includes(t))))
-      .sort((a,b)=>state.sort==='date'?String(b.date||'').localeCompare(String(a.date||'')):Number(b.relationship==='direct')-Number(a.relationship==='direct')||String(b.date||'').localeCompare(String(a.date||''))||a.title.localeCompare(b.title));
+      && (!terms.length || terms.every((term,i)=>matches?.[i].has(r.id)||
+          words([r.title,r.author,r.reason,r.period,...(r.developments||[]).map(d=>d.label)].join(' ')).some(word=>word===term||term.length>=3&&word.startsWith(term)))))
+      .sort((a,b)=>{
+        const [field,order]=String(state.sort||'relevance').split('-');
+        const dir=order==='asc'?1:-1;
+        const compare=(x,y,sign)=>x&&y?sign*String(x).localeCompare(String(y),undefined,{numeric:true}):Number(!x)-Number(!y);
+        const first=['date','title','category','author','relationship'].includes(field)?
+          compare(a[field],b[field],dir):Number(b.relationship==='direct')-Number(a.relationship==='direct');
+        return first||compare(a.date,b.date,-1)||compare(a.title,b.title,1)||compare(a.id,b.id,1);
+      });
   }
   function coverage(meta) {
     const c=meta.coverage||{};
@@ -60,11 +68,41 @@
     // The original issuer research folder is a dated archive, not a ticker match.
     return (row.locations||[]).some(l=>/\/SATS\/(?:research|investor-documents)\//.test(l.url||''));
   }
+  // Only identical source versions can be merged. A shared URL alone is insufficient.
+  function combineSources(rows,events) {
+    const byVersion=new Map(),combined=[],links=new Map();
+    for(const row of rows){
+      const id=row.id&&JSON.stringify([row.id,row.revision,row.date,row.content_path,row.is_latest]);
+      const prior=id&&byVersion.get(id);
+      if(prior){
+        for(const field of ['locations','passages','source_refs']){
+          const values=[...(prior[field]||[]),...(row[field]||[])];
+          prior[field]=[...new Map(values.map(v=>[JSON.stringify(v),v])).values()];
+        }
+        continue;
+      }
+      if(id)byVersion.set(id,row);
+      combined.push(row);
+      for(const loc of row.locations||[])if(loc.url&&row.is_latest!==false)links.set(loc.url,row);
+    }
+    for(const event of events||[]){
+      const source=event.url&&links.get(event.url);
+      if(source&&source.date?.slice(0,10)===event.date?.slice(0,10)){
+        (source.developments??=[]).push(event);
+      }else combined.push({event,category:'events',title:event.label,author:event.source,
+        relationship:'direct',date:event.date,reason:event.type});
+    }
+    return combined;
+  }
   function rowHTML(row) {
+    if(row.event){
+      const url=resolvedURL(row.event.url);
+      return '<article class="cr-source"><h4>'+(url?'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(row.title)+'</a>':esc(row.title))+'</h4><p class="cr-meta">'+esc([row.date,row.event.type,row.author].filter(Boolean).join(' · '))+'</p></article>';
+    }
     const url=sourceURL(row);
     const passages=(row.passages||[]).map(p=>`<blockquote><p>${esc(p.text)}</p><cite>${esc(p.locator)}${p.timestamp?` · ${esc(p.timestamp)}`:''}</cite></blockquote>`).join('');
     const links=(row.locations||[]).filter(l=>resolvedURL(l.url)).map(l=>`<a href="${esc(resolvedURL(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label||l.kind)}</a>`).join(' · ');
-    return `<article class="cr-source"><div class="cr-source-main"><div><h4>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(sourceTitle(row.title))}</a>`:esc(sourceTitle(row.title))}</h4><p class="cr-meta">${row.author?`${esc(row.author)} · `:''}${esc(String(row.date||'Undated').slice(0,10))} · ${esc(categories[row.category]||row.category)}${row.version_count>1?` · ${row.version_count} versions`:''}${row.relationship!=='direct'?' · Related business research':''}</p>${row.relationship!=='direct'?`<p>${esc(row.reason)}</p>`:''}</div><button type="button" data-cr-read="${esc(row.id)}">Read${row.processing_status==='indexed'?' passage':' details'}</button></div><details><summary>Source details${row.availability!=='available'?` · ${esc(String(row.availability).replaceAll('_',' '))}`:''}</summary>${passages||'<p class="cr-meta">Company-specific collection or reviewed business-driver link. Open the original for context.</p>'}<p>${links||'Original link unavailable.'}</p>${row.period?`<p>Reporting period: ${esc(row.period)}</p>`:''}${row.revision?`<p>Version: ${esc(row.revision)}</p>`:''}${row.model_purpose?`<p>Purpose: ${esc(row.model_purpose)}</p>`:''}${row.assumptions?`<details><summary>Model assumptions</summary><pre>${esc(JSON.stringify(row.assumptions,null,2))}</pre></details>`:''}${referencesHTML(row.source_refs)}${row.extraction_review?`<p class="cr-meta">${esc(row.extraction_review)}</p>`:''}<p class="cr-meta">${row.processing_status==='indexed'?'Text indexed for search':esc(row.processing_status.replaceAll('_',' '))}</p></details></article>`;
+    return `<article class="cr-source"><div class="cr-source-main"><div><h4>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(sourceTitle(row.title))}</a>`:esc(sourceTitle(row.title))}</h4><p class="cr-meta">${row.author?`${esc(row.author)} · `:''}${esc(String(row.date||'Undated').slice(0,10))} · ${esc(categories[row.category]||row.category)}${row.version_count>1?` · ${row.version_count} versions`:''}${row.relationship!=='direct'?' · Related business research':''}</p>${row.relationship!=='direct'?`<p>${esc(row.reason)}</p>`:''}</div><button type="button" data-cr-read="${esc(row.id)}">Read${row.processing_status==='indexed'?' passage':' details'}</button></div><details><summary>Source details${row.availability!=='available'?` · ${esc(String(row.availability).replaceAll('_',' '))}`:''}</summary>${(row.developments||[]).map(d=>'<p>'+esc(d.type)+' · '+esc(d.label)+'</p>').join('')}${passages||'<p class="cr-meta">Company-specific collection or reviewed business-driver link. Open the original for context.</p>'}<p>${links||'Original link unavailable.'}</p>${row.period?`<p>Reporting period: ${esc(row.period)}</p>`:''}${row.revision?`<p>Version: ${esc(row.revision)}</p>`:''}${row.model_purpose?`<p>Purpose: ${esc(row.model_purpose)}</p>`:''}${row.assumptions?`<details><summary>Model assumptions</summary><pre>${esc(JSON.stringify(row.assumptions,null,2))}</pre></details>`:''}${referencesHTML(row.source_refs)}${row.extraction_review?`<p class="cr-meta">${esc(row.extraction_review)}</p>`:''}<p class="cr-meta">${row.processing_status==='indexed'?'Text indexed for search':esc(row.processing_status.replaceAll('_',' '))}</p></details></article>`;
   }
   async function read(row, host) {
     const request={};host._readRequest=request;
@@ -98,9 +136,9 @@
         return;
       }
       const state={category:options.models?'models':(global.CompanyResearch.pendingCategory||''),query:'',relation:'',sort:'relevance',versions:'current',page:0};global.CompanyResearch.pendingCategory='';
-      host.innerHTML=`<p class="cr-meta">${coverage(meta)}</p><form class="cr-filters" role="search"><label>Search this company’s sources<input name="query" type="search" placeholder="Search all indexed text"></label><label>Source type<select name="category"><option value="">All sources (${meta.total})</option>${Object.entries(categories).map(([id,label])=>`<option value="${id}">${esc(label)} (${meta.categories?.[id]||0})</option>`).join('')}</select></label><details class="cr-filter-more"><summary>More filters &amp; history</summary><div class="cr-filter-fields"><label>Relevance<select name="relation"><option value="">Company + related research</option><option value="direct">Company research</option><option value="industry_context">Related business research</option></select></label><label>Author or provider<input name="author" type="search"></label><label>Versions<select name="versions"><option value="current">Latest versions</option><option value="all">All versions &amp; history</option></select></label><label>From<input name="from" type="date"></label><label>To<input name="to" type="date"></label><label>Sort<select name="sort"><option value="relevance">Relevance, then newest</option><option value="date">Newest first</option></select></label></div></details></form><p class="cr-meta" aria-live="polite" data-cr-status>Loading complete inventory…</p><section data-cr-reader class="cr-reader" hidden aria-label="Source reader"></section><div data-cr-results></div><nav class="cr-pages" aria-label="Source pages"><button type="button" data-cr-prev>Previous</button><span data-cr-page></span><button type="button" data-cr-next>Next</button></nav><details class="cr-coverage"><summary>Coverage and processing details</summary>${meta.coverage?.unassigned_pending?`<p>${Number(meta.coverage.unassigned_pending).toLocaleString()} files across the archive still need text processing before company relevance can be checked.</p>`:''}${(meta.coverage?.receipts||[]).filter(r=>!r.collection.startsWith('company:')||r.collection==='company:'+ticker).map(r=>`<p>${esc(r.collection)} · ${Number(r.discovered)} discovered · ${esc(r.status)}${r.detail?` · ${esc(r.detail)}`:''}</p>`).join('')}</details>`;
+      host.innerHTML=`<p class="cr-meta">${coverage(meta)}</p><form class="cr-filters" role="search"><label>Search this company’s sources<input name="query" type="search" placeholder="Search all indexed text"></label><label>Source type<select name="category"><option value="">All sources (${meta.total})</option>${Object.entries(categories).map(([id,label])=>`<option value="${id}">${esc(label)} (${meta.categories?.[id]||0})</option>`).join('')}</select></label><details class="cr-filter-more"><summary>More filters &amp; history</summary><div class="cr-filter-fields"><label>Relevance<select name="relation"><option value="">Company + related research</option><option value="direct">Company research</option><option value="industry_context">Related business research</option></select></label><label>Author or provider<input name="author" type="search"></label><label>Versions<select name="versions"><option value="current">Latest versions</option><option value="all">All versions &amp; history</option></select></label><label>From<input name="from" type="date"></label><label>To<input name="to" type="date"></label><label>Sort<select name="sort"><option value="relevance">Relevance, then newest</option><option value="date">Newest first</option><option value="date-asc">Oldest first</option><option value="title-asc">title A–Z</option><option value="title-desc">title Z–A</option><option value="category-asc">category A–Z</option><option value="category-desc">category Z–A</option><option value="author-asc">author A–Z</option><option value="author-desc">author Z–A</option><option value="relationship-asc">relationship A–Z</option><option value="relationship-desc">relationship Z–A</option></select></label></div></details></form><p class="cr-meta" aria-live="polite" data-cr-status>Loading complete inventory…</p><section data-cr-reader class="cr-reader" hidden aria-label="Source reader"></section><div data-cr-results></div><nav class="cr-pages" aria-label="Source pages"><button type="button" data-cr-prev>Previous</button><span data-cr-page></span><button type="button" data-cr-next>Next</button></nav><details class="cr-coverage"><summary>Coverage and processing details</summary>${meta.coverage?.unassigned_pending?`<p>${Number(meta.coverage.unassigned_pending).toLocaleString()} files across the archive still need text processing before company relevance can be checked.</p>`:''}${(meta.coverage?.receipts||[]).filter(r=>!r.collection.startsWith('company:')||r.collection==='company:'+ticker).map(r=>`<p>${esc(r.collection)} · ${Number(r.discovered)} discovered · ${esc(r.status)}${r.detail?` · ${esc(r.detail)}`:''}</p>`).join('')}</details>`;
       const form=host.querySelector('form');form.elements.category.value=state.category;form.onsubmit=e=>e.preventDefault();
-      const rows=[];
+      let rows=[];
       // Bounded concurrent requests; every manifest page is consumed without a result cutoff.
       for(let i=0;i<meta.pages.length;i+=6){const batch=await Promise.all(meta.pages.slice(i,i+6).map(asset));rows.push(...batch.flat());if(!live())return;}
       if(options.archive) {
@@ -110,8 +148,18 @@
         form.elements.category.value=state.category;
         host.querySelector('p.cr-meta').textContent=`${rows.length.toLocaleString()} confirmed EchoStar archive sources · ${(original-rows.length).toLocaleString()} ambiguous or different-issuer matches excluded`;
       }
+      rows=combineSources(rows,options.events);
+      meta.total=rows.length;
+      if(options.events?.length){
+        const count=rows.filter(r=>r.event).length;
+        if(count)form.elements.category.add(new Option('Risks and developments ('+count+')','events'));
+        form.elements.category.options[0].text='All evidence ('+rows.length+')';
+        const timeline=host.closest('.rw-panel')?.querySelector('[data-rl-events]');
+        if(timeline?.open&&count)form.elements.category.value='events';
+        if(timeline)timeline.hidden=true;
+      }
       let index=null,version=0;
-      async function render(){const v=++version;Object.assign(state,Object.fromEntries(new FormData(form)));if(state.query&&!index){host.querySelector('[data-cr-status]').textContent='Searching full source text…';index=await searchIndex(meta.search_path);}if(!live()||v!==version)return;const found=filter(rows,state,index);const pages=Math.max(1,Math.ceil(found.length/25));state.page=Math.min(state.page,pages-1);host.querySelector('[data-cr-results]').innerHTML=found.slice(state.page*25,(state.page+1)*25).map(rowHTML).join('')||'<p>No sources match these filters.</p>';host.querySelector('[data-cr-status]').textContent=`${found.length.toLocaleString()} of ${meta.total.toLocaleString()} sources${meta.coverage.pending?' · Some source text is still awaiting processing':''}`;host.querySelector('[data-cr-page]').textContent=`Page ${state.page+1} of ${pages}`;host.querySelector('[data-cr-prev]').disabled=state.page===0;host.querySelector('[data-cr-next]').disabled=state.page>=pages-1;}
+      async function render(){const v=++version;Object.assign(state,Object.fromEntries(new FormData(form)));if(state.query&&!index){host.querySelector('[data-cr-status]').textContent='Searching full source text…';try{index=await searchIndex(meta.search_path);}catch{index={};host.querySelector('p.cr-meta').textContent='Full text unavailable. Searching source descriptions, events and risks.';}}if(!live()||v!==version)return;const found=filter(rows,state,index);const pages=Math.max(1,Math.ceil(found.length/25));state.page=Math.min(state.page,pages-1);host.querySelector('[data-cr-results]').innerHTML=found.slice(state.page*25,(state.page+1)*25).map(rowHTML).join('')||'<p>No sources match these filters.</p>';host.querySelector('[data-cr-status]').textContent=`${found.length.toLocaleString()} of ${meta.total.toLocaleString()} sources${meta.coverage.pending?' · Some source text is still awaiting processing':''}`;host.querySelector('[data-cr-page]').textContent=`Page ${state.page+1} of ${pages}`;host.querySelector('[data-cr-prev]').disabled=state.page===0;host.querySelector('[data-cr-next]').disabled=state.page>=pages-1;}
       const redraw=()=>render().catch(e=>{if(live())host.querySelector('[data-cr-status]').textContent=e.message;});
       host._setCategory=value=>{form.elements.category.value=value;state.page=0;global.CompanyResearch.pendingCategory='';redraw();};
       form.oninput=()=>{state.page=0;redraw();};
@@ -120,7 +168,7 @@
       await render();
       const pending=rows.find(r=>r.id===global.CompanyResearch.pendingReadId);
       if(pending){global.CompanyResearch.pendingReadId=null;await read(pending,host);}
-    }catch(e){if(live()){host.innerHTML=`<p class="cr-meta">${esc(e.message)}</p><button type="button" data-cr-retry>Retry library</button>`;host.querySelector('button').onclick=()=>mount(host,ticker,options);}}
+    }catch(e){if(live()){const events=host.closest('.rw-panel')?.querySelector('[data-rl-events]');if(events)events.hidden=false;host.innerHTML=`<p class="cr-meta">${esc(e.message)}</p><button type="button" data-cr-retry>Retry library</button>`;host.querySelector('button').onclick=()=>mount(host,ticker,options);}}
   }
   async function retrieve(ticker, question, options={}) {
     const stop=new Set(['what','when','where','which','have','has','had','the','are','and','about','with','from','that','this','how','does','did','for','stock','company','saying','been','into','their','they','our','its']);
@@ -143,6 +191,6 @@
     }
     return results;
   }
-  global.CompanyResearch={mount,filter,words,safeURL,rowHTML,categories,archiveMatch,retrieve,pendingCategory:''};
+  global.CompanyResearch={combineSources,mount,filter,words,safeURL,rowHTML,categories,archiveMatch,retrieve,pendingCategory:''};
   if(typeof module!=='undefined')module.exports=global.CompanyResearch;
 })(typeof window!=='undefined'?window:globalThis);

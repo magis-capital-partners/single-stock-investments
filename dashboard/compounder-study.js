@@ -321,12 +321,13 @@
     const list=host.querySelector('[data-study-list]'), detail=host.querySelector('[data-study-detail]');
     const update=host.querySelector('[data-update]'), button=host.querySelector('[data-refresh]');
     let version=0, fingerprint='', ticker='', pending=false, lastCheck=0, showing=false;
+    const shared=host.closest('.compounder-desk')?.querySelector('[data-shared]');
     function restricted() {
       version++;
       fingerprint='';ticker='';
       list.textContent='Sign in as the owner to see published valuations.';
       detail.textContent='';update.textContent='';
-      host.closest('.compounder-desk').querySelector('[data-shared]').open=true;
+      if(shared)shared.open=true;
       showing=false;
     }
     async function refresh() {
@@ -357,7 +358,7 @@
             update.textContent='No current valuations.';
             return;
           }
-          if (!showing) host.closest('.compounder-desk').querySelector('[data-shared]').open=false;
+          if (!showing&&shared)shared.open=false;
           showing=true;
           list.insertAdjacentHTML('beforeend',`<div class="cs-controls"><label>Company<select data-study-issuer>
             ${live.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join('')}</select></label></div>`);

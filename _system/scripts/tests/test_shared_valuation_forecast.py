@@ -311,3 +311,68 @@ def test_replay_reads_served_content_even_when_its_timestamp_is_reused(tmp_path)
     os.utime(core, ns=(before.st_atime_ns, before.st_mtime_ns))
     with pytest.raises(ValueError, match='served calculation_status'):
         refresh.check(tmp_path)
+
+
+def test_slim_and_detailed_rows_reconcile_in_the_browser_decision():
+    """Replay real published values through the JS gate without using a data feed."""
+    import json
+    import shutil
+    import subprocess
+    from build_dashboard_shards import slim_valuation_decision
+
+    forecast = build_forecast(model())
+    forecast["market_sync"]["latest_report"] = {"filed": "2026-10-14", "source_url": "https://issuer.test/report"}
+    detail = attach_forecast({"ticker": "TEST"}, forecast)
+    slim = slim_valuation_decision(detail["valuation_decision"])
+    assert slim["dates"]["report_filed"] == "2026-10-14"
+    threshold = next(b for b in forecast["buy_prices"] if b["hurdle_pct"] == 12)
+    assert slim["entry_price_12pct"] == threshold["prices"]["base"]
+    if not shutil.which("node"):
+        pytest.skip("Node required to replay the browser's publication check")
+    code = """
+      const D = require('./dashboard/research-data.js');
+      const [slim,detail] = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+      const full = D.merge({ticker:'TEST',valuation_decision:slim},detail);
+      const now = Date.parse(slim.market_sync.valid_until);
+      const {ready,base,irr,entry,filed} = D.describe(full, now - 1);
+      console.log(JSON.stringify({ready,base,irr,entry,filed,expired:D.describe(full,now).base}));
+    """
+    result = subprocess.run(["node", "-e", code], input=json.dumps([slim, detail]),
+                            cwd=Path(__file__).resolve().parents[3], capture_output=True,
+                            text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "ready": True, "base": forecast["present_value_today_per_share"]["base"],
+        "irr": forecast["forward_irr_pct"]["base"], "entry": slim["entry_price_12pct"],
+        "filed": "2026-10-14", "expired": None,
+    }
+
+
+def test_existing_snapshot_gets_only_matching_research_fields(tmp_path, monkeypatch):
+    import json
+    import prepare_stock_research_publication as deploy
+
+    monkeypatch.setattr(deploy, 'stage_explorer', lambda *args: {})
+    monkeypatch.setattr(deploy, 'valuation_inputs', lambda root: {})
+    monkeypatch.setattr(deploy, 'build_one_pager', lambda *args: {})
+    data = tmp_path / 'site' / 'data'
+    (data / 'tickers').mkdir(parents=True)
+    forecast = build_forecast(model())
+    forecast['market_sync']['latest_report'] = {'filed': '2026-10-12'}
+    detail = attach_forecast({'ticker': 'TEST'}, forecast)
+    projection = detail['valuation_decision']
+    entry = projection.pop('entry_price_12pct')
+    projection['dates'].pop('report_filed')
+    (data / 'tickers' / 'TEST.json').write_text(json.dumps(detail))
+    core_path = data / 'core.json'
+    for matches in [True, False]:
+        old = copy.deepcopy(projection)
+        if not matches:
+            old['forecast_id'] = 'old-publication'
+        core_path.write_text(json.dumps({'tickers': [{'ticker': 'TEST', 'valuation_decision': old}]}))
+        deploy.prepare(tmp_path, tmp_path / 'site')
+        actual = json.loads(core_path.read_text())['tickers'][0]['valuation_decision']
+        if matches:
+            assert actual.pop('entry_price_12pct') == entry
+            assert actual['dates'].pop('report_filed') == '2026-10-12'
+        assert actual == old

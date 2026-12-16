@@ -48,7 +48,8 @@
     }
   }
 
-  function drawPrice(host, visible, currency) {
+  function drawPrice(host, visible, currency, metric=null) {
+    const format=n=>metric?global.StockResearchMetrics.format(n,metric.unit,true):formatPrice(n,currency);
     const canvas=host.querySelector('[data-close-chart]');
     if (!canvas || !global.Chart) return;
     const style=getComputedStyle(host);
@@ -58,14 +59,14 @@
     const points=visible.map(([date,close])=>({x:Date.parse(date),y:close}));
     const chart=new global.Chart(canvas,{
       type:'line',data:{datasets:[{data:points,borderColor:accent,borderWidth:2,pointRadius:0,
-        pointHoverRadius:4,spanGaps:false,segment:{borderColor: c=> c.p1.parsed.x-c.p0.parsed.x>14*dayMs?'transparent':accent}}]},
+        pointHoverRadius:4,spanGaps:false,segment:{borderColor: c=> c.p1.parsed.x-c.p0.parsed.x>(metric?metric.maxGap:14)*dayMs?'transparent':accent}}]},
       options:{responsive:true,maintainAspectRatio:false,animation:false,parsing:false,normalized:true,
         interaction:{mode:'nearest',intersect:false,axis:'x'},
         plugins:{legend:{display:false},tooltip:{callbacks:{
-          title:items=>dateLabel(items[0].raw.x),label:ctx=>formatPrice(ctx.raw.y,currency),
+          title:items=>dateLabel(items[0].raw.x),label:ctx=>format(ctx.raw.y),
         }}},
         scales:{x:{type:'linear',ticks:{maxTicksLimit:6,color:text,callback:value=>dateLabel(value)},grid:{display:false}},
-          y:{ticks:{maxTicksLimit:6,color:text,callback:value=>formatPrice(value,currency)},grid:{color:grid}}},
+          y:{ticks:{maxTicksLimit:6,color:text,callback:value=>format(value)},grid:{color:grid}}},
       },
     });
     charts.set(host,chart);
@@ -91,7 +92,7 @@
     const change=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'}).format(move);
     return '<div class="stock-price"><div class="stock-price-heading"><div><h3>Closing price</h3><p class="stock-summary-note">'+
       esc(price.basis)+' · '+esc(price.currency)+' · '+esc(dateLabel(first[0]))+' – '+esc(dateLabel(last[0]))+'</p></div>'+
-      '<div class="stock-price-value"><strong>'+esc(formatPrice(last[1],price.currency))+'</strong><small>'+esc(change)+' over selected period</small></div></div>'+
+      '<div class="stock-price-value"><strong>'+esc(change)+'</strong><small>over selected period</small></div></div>'+
       '<div class="stock-price-ranges" role="group" aria-label="Price history period">'+eligibleRanges(price.points).map(([name])=>
         '<button type="button" data-close-range="'+name+'" aria-pressed="'+(range===name)+'">'+(name==='All'?'All history':name)+'</button>').join('')+'</div>'+
       (price.reason?'<p class="stock-price-status" role="status">'+esc(price.reason)+'</p>':'')+
@@ -119,19 +120,34 @@
     const returns=record.performance?{...ticker,one_pager:{...ticker.one_pager,performance:record.performance}}:ticker;
     let range=periods.some(([name])=>name==='1Y')?'1Y':'All';
     let mode='price';
+    const metrics=(ticker.one_pager?.financials?.series||[]).filter(r=>!['price','return'].includes(r.id)&&global.StockResearchMetrics&&
+      !ticker.one_pager.quarantine_library&&(r.annual?.length>1||r.quarterly?.length>1));
+    function businessChart(metric) {
+      const quarterly=metric.quarterly?.length>1;
+      const points=(quarterly?metric.quarterly:metric.annual).filter(p=>Number.isFinite(p.value)&&p.period)
+        .sort((a,b)=>a.period.localeCompare(b.period)).map(p=>[p.period,p.value]);
+      const label=metric.label+' · '+(quarterly?'Fiscal quarters':'Fiscal years')+' · '+metric.unit;
+      return {points,maxGap:quarterly?130:415,html:'<div class="stock-price"><h3>'+esc(label)+'</h3>'+
+        '<div class="stock-close-chart"><canvas data-close-chart role="img" aria-label="'+esc(label)+'"></canvas></div>'+
+        '<button type="button" class="sp-text-link" data-rw-go="financials" data-rl-metric="'+esc(metric.id)+'">Reported figures and sources →</button></div>'};
+    }
     function redraw(focus) {
+      const metric=metrics.find(r=>mode===r.id),business=metric&&businessChart(metric);
       charts.get(host)?.destroy();
       charts.delete(host);
       global.StockPerformance?.destroy(host);
       const controls='<div class="stock-price-tabs" role="group" aria-label="Chart view">'+
         '<button type="button" data-close-mode="price" aria-pressed="'+(mode==='price')+'">Price</button>'+
-        '<button type="button" data-close-mode="return" aria-pressed="'+(mode==='return')+'">Total return</button></div>';
+        '<button type="button" data-close-mode="return" aria-pressed="'+(mode==='return')+'">Total return</button>'+
+        (metrics.length?'<select aria-label="Business metric" data-business-chart><option value="price">Business metric…</option>'+metrics.map(r=>'<option value="'+esc(r.id)+'" '+(r===metric?'selected':'')+'>'+esc(r.label)+'</option>').join('')+'</select>':'')+'</div>';
       host.innerHTML=profileMarkup(record.description,record)+controls+
-        (mode==='price'?priceMarkup(price,range):global.StockPerformance?.render(returns,helpers) || '');
+        (business?business.html:mode==='price'?priceMarkup(price,range):global.StockPerformance?.render(returns,helpers) || '');
       if(mode==='price' && price.points?.length) drawPrice(host,selectedPoints(price.points,range),price.currency);
+      if(business)drawPrice(host,business.points,null,{...metric,maxGap:business.maxGap});
       if(mode==='return') global.StockPerformance?.mount(host,returns,helpers);
       if(focus) host.querySelector(focus)?.focus({preventScroll:true});
     }
+    host.onchange=event=>{if(event.target.hasAttribute('data-business-chart')){mode=event.target.value;redraw('[data-business-chart]')}};
     host.onclick=event=>{
       const button=event.target.closest('button');
       if (!button) return;
@@ -159,7 +175,7 @@
       render(host,record,ticker,helpers);
     } catch (error) {
       delete host.dataset.loaded;
-      host.innerHTML='<p role="status">'+esc(error.message)+'</p><button type="button">Retry company Summary</button>';
+      host.innerHTML=(ticker.one_pager?.profile?.description?'<h3>The business</h3><p>'+esc(ticker.one_pager.profile.description)+'</p>':'')+'<p role="status">'+esc(error.message)+'</p><button type="button">Retry company brief</button>';
       host.querySelector('button').onclick=()=>mount(host,ticker,helpers);
     }
   }

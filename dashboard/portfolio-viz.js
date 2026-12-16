@@ -216,6 +216,7 @@
 
   function openLinkedSymbol(symbol) {
     const ticker = String(symbol || '').split(' ')[0];
+    if (typeof window.openStockResearch === 'function') return window.openStockResearch(ticker);
     if (typeof window.selectTicker === 'function' && typeof window.setView === 'function') {
       window.setView('holdings', { syncHash: false });
       window.selectTicker(ticker);
