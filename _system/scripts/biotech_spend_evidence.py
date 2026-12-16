@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 import biotech_revenue_disclosures as disclosures
-from market_sessions import NEW_YORK, completed_session, session_close
+from market_sessions import NEW_YORK, completed_session, is_session, session_close
 from ownership_common import OWNERSHIP_DIR, SIGNALS_PATH, load_json, save_json
 from sec_client import SecClient
 
@@ -22,6 +22,13 @@ FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{}.json"
 CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{}?interval=1d&range=6mo&events=splits"
 REVENUES = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
             "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet")
+# These two cash flow and asset disposal concepts can contain the word
+# "Sales" in a pre-revenue business. Only exempt these exact US GAAP tags.
+# The issuer disclosure, expense bridge and all other sales checks still apply.
+DISPOSALS = frozenset({
+    "ProceedsFromSalesOfBusinessAffiliateAndProductiveAssets",
+    "GainLossOnSalesOfAssetsAndAssetImpairmentCharges",
+})
 CASH = "NetCashProvidedByUsedInOperatingActivities"
 SHARES = "EntityCommonStockSharesOutstanding"
 FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A"}
@@ -58,7 +65,8 @@ def _periods(doc, cutoff, statements=None):
     statement_tags = ("OperatingExpenses", "OperatingIncomeLoss")
     inspect = (statements is not None and re.fullmatch(r"\d{10}", cik)
                and not any(r["val"] != 0 for name in doc.get("facts", {}).get("us-gaap", {})
-                           if "Revenue" in name or "Sales" in name for r in records(doc, name, cutoff)))
+                           if name not in DISPOSALS and ("Revenue" in name or "Sales" in name)
+                           for r in records(doc, name, cutoff)))
     for tag in (*REVENUES, CASH, *(statement_tags if inspect else ())):
         for r in records(doc, tag, cutoff):
             start, end = stamp(r.get("start")), stamp(r["end"])
@@ -143,6 +151,46 @@ def basis(doc, cutoff, statements=None):
                 cumulative_spend=cumulative, periods=sequence, prior_ytd=prior, currency="USD")
 
 
+def _next_session_quote(quote, session):
+    # A delayed nightly run may cross the next open. Never project an open
+    # session's live quote backwards, including during the closing grace period.
+    if quote.tzinfo is None:
+        return False
+    local = quote.astimezone(NEW_YORK)
+    return (local.date() > session and is_session(local.date())
+            and local >= local.replace(hour=9, minute=30, second=0, microsecond=0)
+            and completed_session(local) == str(session))
+
+
+def _daily_bar(chart, session, quote):
+    meta = chart["meta"]
+    times = chart.get("timestamp") or []
+    rows = (chart.get("indicators") or {}).get("quote") or []
+    digits = meta.get("priceHint")
+    if (meta.get("dataGranularity") != "1d" or type(digits) is not int or not 0 <= digits <= 6
+            or not _next_session_quote(quote, session) or len(rows) != 1 or len(times) < 2
+            or not all(finite(t) for t in times)):
+        return None
+    days = [datetime.fromtimestamp(t, NEW_YORK).date() for t in times]
+    opening = session_close(session).replace(hour=9, minute=30)
+    # Require one bar per day and a subsequent trading day. Only use the
+    # unadjusted close from the provider's regular daily quote series.
+    if (days != sorted(set(days)) or days[-1] != quote.date() or times[-2] != opening.timestamp()
+            or times[-1] > quote.timestamp()):
+        return None
+    series = [rows[0].get(k) for k in ("low", "close", "high", "volume")]
+    if any(not isinstance(s, list) or len(s) != len(times) or not finite(s[-2]) for s in series):
+        return None
+    low, price, high, volume = (s[-2] for s in series)
+    if not 0 < low <= price <= high or volume <= 0:
+        return None
+    price = round(price, digits)
+    if price <= 0:
+        return None
+    return dict(price=price, price_at=session_close(session).isoformat(),
+                price_bar_at=opening.isoformat(), next_session_quote_at=quote.isoformat())
+
+
 def equity(doc, ticker, chart, session):
     meta = chart.get("meta") or {}
     if (meta.get("symbol") != ticker or meta.get("currency") != "USD"
@@ -151,8 +199,12 @@ def equity(doc, ticker, chart, session):
             or meta["regularMarketPrice"] <= 0):
         return None
     quote = datetime.fromtimestamp(meta["regularMarketTime"], NEW_YORK)
-    if not 0 <= (quote - session_close(session)).total_seconds() <= 900:
-        return None
+    if 0 <= (quote - session_close(session)).total_seconds() <= 900:
+        price = dict(price=meta["regularMarketPrice"], price_at=quote.isoformat())
+    else:
+        price = _daily_bar(chart, session, quote)
+        if not price:
+            return None
     candidates = [r for r in records(doc, SHARES, session) if not r.get("start")]
     if not candidates:
         return None
@@ -167,9 +219,8 @@ def equity(doc, ticker, chart, session):
     for split in ((chart.get("events") or {}).get("splits") or {}).values():
         if not finite(split.get("date")) or datetime.fromtimestamp(split["date"], NEW_YORK).date() > stamp(row["end"]):
             return None
-    price = meta["regularMarketPrice"]
-    return dict(price=price, price_at=quote.isoformat(), shares=row["val"], shares_as_of=row["end"],
-                shares_filed=row["filed"], shares_accession=row["accn"], market_cap=price*row["val"],
+    return dict(**price, shares=row["val"], shares_as_of=row["end"],
+                shares_filed=row["filed"], shares_accession=row["accn"], market_cap=price["price"]*row["val"],
                 price_source=CHART.format(ticker))
 
 
@@ -302,6 +353,11 @@ def verified_inputs(row, ticker, company, as_of):
         return False
     try:
         market = datetime.fromisoformat(row["price_at"])
+        if "price_bar_at" in row or "next_session_quote_at" in row:
+            close = session_close(session)
+            if (market != close or row["price_bar_at"] != close.replace(hour=9, minute=30).isoformat()
+                    or not _next_session_quote(datetime.fromisoformat(row["next_session_quote_at"]), session)):
+                return False
         if (not 0 <= (market - session_close(session)).total_seconds() <= 900
                 or not stamp(row["shares_as_of"]) <= stamp(row["shares_filed"]) <= session
                 or (session - stamp(row["shares_as_of"])).days > 135
@@ -364,8 +420,12 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
     # Start each refresh at the least recent checked ticker. Bound both origins.
     order = sorted(signals.items(), key=lambda item: (
         previous.get("by_ticker", {}).get(item[0], {}).get("session", ""), item[0]))
+    # A long run can repeatedly spend its budget on the same unresolved
+    # symbols. Resume at the first unexamined name, then wrap around.
+    start = next((i for i, (t, _) in enumerate(order) if t == previous.get("resume_from")), 0)
+    resume_from = None
     invalid = set()
-    for ticker, signal in order:
+    for ticker, signal in order[start:] + order[:start]:
         if not signal.get("in_biotech_quant_universe") or ticker not in ids:
             continue
         prior = previous.get("by_ticker", {}).get(ticker) or {}
@@ -379,6 +439,7 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
             continue
         if time.monotonic() >= deadline:
             counts["deadline"] += 1
+            resume_from = ticker
             break
         try:
             facts = fetch(FACTS.format(cik), timeout=12)
@@ -408,10 +469,11 @@ def refresh(signals, session, previous, *, seconds=480, fetch=None, get_chart=qu
         if (ticker in signals and ticker not in invalid and ticker not in rows and old.get("cik") == ids.get(ticker)
                 and verified_inputs(old, ticker, signals[ticker].get("company"), session)):
             rows[ticker] = old
-    if rows == previous.get("by_ticker") and statements.saved == previous.get("statements", {}):
+    if (rows == previous.get("by_ticker") and statements.saved == previous.get("statements", {})
+            and resume_from == previous.get("resume_from")):
         return previous
     return {"schema": SCHEMA, "session": str(session), "by_ticker": rows, "checks": dict(counts),
-            "statements": statements.saved}
+            "statements": statements.saved, **({"resume_from": resume_from} if resume_from else {})}
 
 
 if __name__ == "__main__":
