@@ -30,17 +30,25 @@ function extract(raw,filing,{headline,date,ticker}){
     const month=months.indexOf(dateline[1].slice(0,3).toLowerCase())+1;
     const day=dateline[3]+'-'+String(month).padStart(2,'0')+'-'+dateline[2].padStart(2,'0');
     if(day!==date||tickerPattern.exec(text.slice(0,650))?.[1]?.toUpperCase()!==ticker)continue;
-    matches.push({text:body,hash:filing.source_sha256,url:filing.source_url,
+    // The filing can announce implementation while the attached release
+    // describes only authority to choose a ratio later. Never reuse that clock.
+    const authorization_only=/\bup to 1-for-\d+\b.{0,80}\bfinal ratio and timing\b.{0,60}\bto be determined\b/.test(lead)&&
+      /\bwill announce the final reverse stock split ratio\b/.test(lead);
+    matches.push({text:body,hash:filing.source_sha256,url:filing.source_url,authorization_only,
       accession:filing.accession,form:filing.form,exhibit_url:new URL(file,filing.source_url).href,
       filed_at:filing.published_at,issuer_cik:filing.cik,ticker});
   }
   return matches;
 }
 
+const businessFeed='https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJcFVJYWQ==';
+const businessArticle=/^https:\/\/www\.businesswire\.com\/news\/home\/\d{14}\/en\/[a-z0-9-]+\/$/i;
+
 export async function filedRelease(env,job,hash,now=Date.now()){
+  const business=job.source==='businesswire'&&businessArticle.test(job.url);
   if(env.COLLECTOR_MODE!=='external_collector'||job.discovery_path!=='publisher_archive_catchup'||
      job.primary_publisher||job.reviewed_replay||job.recovery_bundle_sha256||job.recovery_gap_id||
-     !/^https:\/\/www\.prnewswire\.com\/news-releases\/[a-z0-9-]+-\d{9,10}\.html$/i.test(job.url)||
+     (!business&&!/^https:\/\/www\.prnewswire\.com\/news-releases\/[a-z0-9-]+-\d{9,10}\.html$/i.test(job.url))||
      typeof job.title!=='string'||job.title.length<24||job.title.length>600||
      !/reverse.{0,20}split|share consolidation|share combination/i.test(job.title))return null;
   const at=Date.parse(job.published_at);
@@ -52,6 +60,9 @@ export async function filedRelease(env,job,hash,now=Date.now()){
      !/^[1-9]\d{0,9}$/.test(cik)||!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||
      prev.primary_content_complete!==false||prev.published_at!==job.published_at||prev.company!==job.title||
      !prev.sources?.some(s=>s.url===job.url&&s.representation==='primary_publisher_rss_excerpt'))return null;
+  if(business&&(prev.discovery_path!=='businesswire'||prev.publication_clock!=='timestamp'||
+      prev.first_seen_at!==job.first_seen_at||!prev.sources.some(s=>s.url===job.url&&
+        s.representation==='primary_publisher_rss_excerpt'&&s.feed_url===businessFeed&&/^[a-f0-9]{64}$/.test(s.sha256))))return null;
   const rows=(await env.DB.prepare(
     "SELECT accession,cik,form,published_at,source_url,source_sha256 FROM rs_filings "+
     "WHERE cik=? AND state='complete' AND form IN ('8-K','6-K') AND published_at BETWEEN ? AND ? "+

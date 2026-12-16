@@ -40,9 +40,22 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
   rows.push({day,id:event.id});
   byIssuer.set(cik,rows);
  }
+ // A matching exhibit explains a refusal. It cannot change either clock,
+ // remove a blocker, or qualify a wire-only detection for trading.
+ const approvals=new Set();
+ for(const wire of events){
+   const check=wire.issuer_release_check;
+   if(check?.authorization_only&&check.representation==='sec_filed_issuer_release'&&
+      check.original_clock_eligible===false&&check.sha256&&check.accession)
+     approvals.add([wire.cik,wire.ticker,check.accession,check.sha256].join(':'));
+ }
  const candidates=includeCandidates?events.map(event=>{
   const e=duplicates.has(event.id)?{...event,duplicate_of:duplicates.get(event.id)}:event;
   const own=tracksByEvent.get(e.id)||[],base=own.filter(t=>!t.policy_id.includes('_delay'));
+  const timing=displayTiming(e),source=e.issuer_disclosure?.source;
+  if(timing.original_publication_blocker&&source?.complete&&
+     approvals.has([e.cik,e.ticker,source.accession,source.sha256].join(':')))
+    timing.original_publication_blocker='Matched press release confirmed authorization only. Publication time for the final terms remains unverified.';
   return {
    id:e.id,cik:e.cik,ticker:e.ticker,company:e.company,status:e.status,ratio:e.ratio??null,
    completed_date:e.completed_date,duplicate_of:e.duplicate_of,
@@ -50,7 +63,7 @@ export function operationalEvidence(db,now=new Date().toISOString(),{includeCand
    implementation_conditions:e.implementation_conditions||[],result:e.result,
    published_at:e.published_at,publication_clock:e.publication_clock,first_seen_at:e.first_seen_at,analyzed_at:e.analyzed_at,
    source_to_receipt_seconds:e.source_delay_seconds??null,...decisionTiming(db,e,now),
-   ...displayTiming(e),opening_research:e.duplicate_of?null:openingResearch(db,e,now),
+   ...timing,opening_research:e.duplicate_of?null:openingResearch(db,e,now),
    session_research:e.duplicate_of?null:nextSessionResearch(db,e,now),
    checks:e.checks||{},financial_assessment:financialAssessment(e),financials:{score:e.financials?.score??null,
     signal_count:e.financials?.signal_count??0,period:e.financials?.period,status:e.financials?.status,

@@ -29,8 +29,15 @@ function securityClasses(text) {
   return unique([...text.matchAll(SECURITY)].map(m => m[0].toLowerCase().replace(/\s+/g, ' ').replace(/(?:stock|shares?)$/, 'shares')));
 }
 
+// A ticker's final punctuation can precede an encoded closing quote. Keep
+// the next sentence (often the mechanics for every class) out of its scope.
+function sentences(text) {
+  return text.replace(/([.!?])(?:["'”’]|&(?:rdquo|rsquo|quot);)(?=\s|$)/gi, '$1')
+    .replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/);
+}
+
 function listedClauses(text) {
-  return text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).filter(clause =>
+  return sentences(text).filter(clause =>
     /\b(?:ordinary|common)\s+(?:shares?|stock)\b/i.test(clause) &&
     /post[ -](?:split|(?:share[ -])?consolidation)|(?:split|share consolidation)[ -]adjusted/i.test(clause));
 }
@@ -57,7 +64,7 @@ function datedTradingClauses(text) {
   const days = [];
   // Some releases put the date before "will begin trading". Use only sentences
   // that explicitly describe split-adjusted trading and name exactly one date.
-  for (const sentence of text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
+  for (const sentence of sentences(text)) {
     if (!/\btrading\b/i.test(sentence) || !/(?:(?:split|share consolidation).adjusted|post[- ](?:share )?(?:split|consolidation))/i.test(sentence)) continue;
     const dates = unique([...sentence.matchAll(DATE)].map(m => iso(m[0])?.slice(0, 10)).filter(Boolean));
     if (dates.length === 1) days.push(dates[0]);

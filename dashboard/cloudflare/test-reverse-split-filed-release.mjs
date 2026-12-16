@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {localAdapter} from './reverse-split-live/checkpoint.mjs';
+import {operationalEvidence} from './reverse-split-live/operational-evidence.mjs';
 import {filedRelease} from './reverse-split-live/filed-release.mjs';
 import {consume,enqueue,dispatch,sha} from './reverse-split-live/worker.mjs';
 
@@ -85,4 +86,49 @@ test('reject changed issuers, clocks, ambiguous exhibits, titles and non-release
     assert.equal(await filedRelease(env,{...job,...more},sha),null);
   env.EVIDENCE.get=async()=>({arrayBuffer:async()=>new Uint8Array([0]).buffer});
   await assert.rejects(filedRelease(env,job,sha),/checksum/);
+});
+
+test('a Business Wire RSS excerpt can match one filed release, never a different feed or publisher ID',async t=>{
+  const {env,db,id}=await fixture(t,data.replace('December 10','Dec. 10'));
+  const business='https://www.businesswire.com/news/home/20261210798537/en/Sample-Corp-Announces-Reverse-Stock-Split/';
+  const key='news:'+await sha(business);
+  const prev=JSON.parse(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(id).payload);
+  const item={...job,url:business,source:'businesswire',first_seen_at};
+  const feed='https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJcFVJYWQ==';
+  const update=(feed_url)=>db.prepare('UPDATE rs_events SET id=?,payload=?').run(key,JSON.stringify({...prev,id:key,
+    discovery_path:'businesswire',publication_clock:'timestamp',sources:[{url:business,sha256:'a'.repeat(64),
+    representation:'primary_publisher_rss_excerpt',feed_url}]}));
+  update(feed);
+  assert.equal((await filedRelease(env,item,sha))?.accession,accession);
+  for(const more of [{url:business.replace('798537','798539')},{source:'prnewswire'},{first_seen_at:published_at}]){
+    assert.equal(await filedRelease(env,{...item,...more},sha),null);
+  }
+  update('https://example.com/');
+  assert.equal(await filedRelease(env,item,sha),null);
+});
+
+test('an authorization-only exhibit explains the missing clock on its exact filing and never opens a window',async t=>{
+  const raw=data.replace('announces a 1-for-10 reverse stock split.',
+    'authorizes the board to effect a reverse stock split at a ratio of up to 1-for-10, with the final ratio and timing, if any, to be determined by the board.')
+    .replace('The ordinary shares will begin trading on a split adjusted basis on December 16, 2026.',
+      'If the board elects to proceed, the company will announce the final reverse stock split ratio and effective date.');
+  const {db,env,id,digest,pending}=await fixture(t,raw);
+  t.mock.method(globalThis,'fetch',async()=>{throw new Error('offline');});
+  await enqueue(env,'news',job,14,'publisher-article:v2:'+digest);
+  await dispatch(env);
+  await consume({messages:[{body:pending[0],ack(){}}]},env);
+  const wire=JSON.parse(db.prepare('SELECT payload FROM rs_events WHERE id=?').get(id).payload);
+  assert.equal(wire.issuer_release_check?.authorization_only,true);
+  const record={id:'sec:'+accession,cik:'10',ticker:'TEST',published_at:'2026-12-10T21:30:00Z',
+    first_seen_at:'2026-12-10T21:31:00Z',publication_clock:'timestamp',status:'scheduled',effective_date:'2026-12-16',
+    issuer_disclosure:{press_release_reference:{day:'2026-12-10'},source:{url:source,accession,sha256:await sha(raw),complete:true}}};
+  db.prepare('INSERT INTO rs_events(id,cik,ticker,published_at,first_seen_at,payload) VALUES(?,?,?,?,?,?)')
+    .run(record.id,record.cik,record.ticker,record.published_at,record.first_seen_at,JSON.stringify(record));
+  const report=()=>operationalEvidence(db,new Date().toISOString()).candidates.find(c=>c.id===record.id);
+  assert.match(report().original_publication_blocker,/authorization only/i);
+  assert.equal(report().entry_deadline,null);
+  assert.equal(report().published_at,record.published_at);
+  record.issuer_disclosure.source.sha256='c'.repeat(64);
+  db.prepare('UPDATE rs_events SET payload=? WHERE id=?').run(JSON.stringify(record),record.id);
+  assert.equal(report().original_publication_blocker,'Original press release publication time is unverified');
 });

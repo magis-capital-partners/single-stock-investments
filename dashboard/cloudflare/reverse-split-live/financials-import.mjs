@@ -104,7 +104,9 @@ export function installFinancialImport(env){
     const previous=env.financialScoreCache.get(cik);
     if(!retained && previous?.score.source_profile_version &&
        (previous.score.period>=(score.period||'') || previous.score.status==='financial_source_conflict')){
-      const status=previous.score.status==='financial_source_conflict'?'financial_source_conflict':'financial_profile_refresh_required';
+      // Losing the in-memory ledger does not invalidate an already established refusal.
+      const status=['financial_source_conflict','stale_or_missing_period'].includes(previous.score.status)
+        ? previous.score.status : 'financial_profile_refresh_required';
       return {...previous.score,score:null,status,issuer_financials:{...previous.score.issuer_financials,score:null,status},
         pre_revenue_shadow:{...previous.score.pre_revenue_shadow,score:null,status}};
     }
