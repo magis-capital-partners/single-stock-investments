@@ -461,7 +461,7 @@ def _write_receipt_entry(path: Path, relative: str, entry: dict) -> None:
     text = json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
+    temporary.write_text(text, encoding="utf-8", newline="\n")
     temporary.replace(path)
 
 
@@ -512,7 +512,7 @@ def _export_managed_document(repo: Path, relative: str, document: dict) -> None:
         shutil.copy2(receipt, vault_receipt)
     public_path = repo / "dashboard" / relative
     temporary = public_path.with_suffix(public_path.suffix + ".tmp")
-    temporary.write_text(public_text, encoding="utf-8")
+    temporary.write_text(public_text, encoding="utf-8", newline="\n")
     temporary.replace(public_path)
     if _read_json(public_path).get("private_snapshot") is not True:
         raise RuntimeError(f"Managed dashboard asset was published in full: {relative}")
@@ -558,7 +558,7 @@ def _restore_recorded_placeholder(path: Path, document: dict, entry: dict) -> No
             + path.as_posix()
         )
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(public_text, encoding="utf-8")
+    temporary.write_text(public_text, encoding="utf-8", newline="\n")
     temporary.replace(path)
 
 
@@ -602,7 +602,7 @@ def write_sealed_manifest(path: Path, manifest: dict, *, videos: bool, podcasts:
     previous = path.read_bytes() if path.is_file() else None
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(_canonical_json(manifest), encoding="utf-8")
+    temporary.write_text(_canonical_json(manifest), encoding="utf-8", newline="\n")
     temporary.replace(path)
     try:
         seal_insights_manifest(path, videos=videos, podcasts=podcasts)
@@ -734,7 +734,7 @@ def _republish_managed_manifest(path: Path, document: dict) -> None:
     text = json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     if managed is None:
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         return
     root, relative, entry = managed
     from migrate_dashboard_sources import migrate
@@ -743,7 +743,7 @@ def _republish_managed_manifest(path: Path, document: dict) -> None:
     state = hydration_state(root)
     state["dashboard/" + relative] = entry["private_sha256"]
     write_hydration(root, state)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     migrate(root, paths=["dashboard/" + relative])
     published = _read_json(path)
     if published.get("private_snapshot") is not True:
@@ -766,7 +766,12 @@ def _sync_insight_manifest(src: Path, dst: Path, *, videos: bool, podcasts: bool
     from reconcile_insights_event_summary import apply_media_fields, reconciled_manifest
 
     destination = _resolved_manifest(dst)
-    merged = apply_media_fields(destination, _read_json(src), videos=videos, podcasts=podcasts)
+    source = _read_json(src)
+    if source.get("private_snapshot") is True:
+        # A sealed source contains no media fields. Resolve its verified
+        # private bytes before copying the publisher-owned fields.
+        source = _resolved_manifest(src)
+    merged = apply_media_fields(destination, source, videos=videos, podcasts=podcasts)
     events = _events_beside(dst)
     if not isinstance(events, list):
         raise RuntimeError(f"insight events shard missing beside {dst}")

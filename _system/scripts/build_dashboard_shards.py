@@ -563,6 +563,11 @@ def _shard_payload(insights_doc: dict, insights_dir: Path, name: str, keys: tupl
     for extra in ("video_status_counts", "video_newest_published", "episode_count"):
         if extra not in shard and extra in existing and extra not in insights_doc:
             shard[extra] = existing[extra]
+    # Media has independent publishers. Rewriting an unchanged index with
+    # the nightly clock misdates it and creates a spurious Git conflict.
+    if name in {"videos", "podcasts"} and current is not None:
+        if shard == {k: v for k, v in existing.items() if k != "generated_at"}:
+            return None
     if stamp is not None:
         shard["generated_at"] = stamp
     elif existing.get("generated_at"):
@@ -627,7 +632,7 @@ def write_insights_shards(insights_doc: dict | None, data_dir: Path, *, research
     else:
         stamp = None
 
-    # Every shard carries the parent doc's stamp. Without it a shard cannot be
+    # New shards carry the parent doc's stamp. Without it a shard cannot be
     # registered as a P6 data feed at all: podcasts.json held 3,561 episodes and
     # no date, so nothing could tell that its newest episode was 2026-07-28 and
     # the pipeline had not run since. A feed with no stamp cannot go stale --
