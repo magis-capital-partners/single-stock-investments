@@ -1,7 +1,7 @@
 # Core compounder review: AMZN
 
 Research only; pending human review.
-Proposal: `tci-6037285d5e5a16d5e63d`
+Proposal: `tci-47d6cd05b33b3a5ded4f`
 
 ## Evidence and underwriting gaps
 

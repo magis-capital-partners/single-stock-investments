@@ -1,7 +1,7 @@
 # Core compounder review: LSEG
 
 Research only; pending human review.
-Proposal: `tci-e05cc26e8a4328254eb9`
+Proposal: `tci-7b254354a1e1f0021ad6`
 
 ## Evidence and underwriting gaps
 

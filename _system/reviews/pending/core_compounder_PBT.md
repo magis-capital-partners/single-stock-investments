@@ -1,7 +1,7 @@
 # Core compounder review: PBT
 
 Research only; pending human review.
-Proposal: `tci-2143444d7818b404582c`
+Proposal: `tci-7c4f88eec9dec24f36cd`
 
 ## Evidence and underwriting gaps
 

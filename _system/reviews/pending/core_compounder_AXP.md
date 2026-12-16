@@ -1,7 +1,7 @@
 # Core compounder review: AXP
 
 Research only; pending human review.
-Proposal: `tci-f292e6fb5c76340971a8`
+Proposal: `tci-6a5b38cd9e4627a6ad94`
 
 ## Evidence and underwriting gaps
 

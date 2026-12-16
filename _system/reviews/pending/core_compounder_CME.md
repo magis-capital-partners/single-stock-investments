@@ -1,7 +1,7 @@
 # Core compounder review: CME
 
 Research only; pending human review.
-Proposal: `tci-e1ec9920a088b9cafc92`
+Proposal: `tci-792009f56ac01a49d384`
 
 ## Evidence and underwriting gaps
 
