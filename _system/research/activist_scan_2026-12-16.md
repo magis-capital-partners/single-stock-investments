@@ -983,7 +983,7 @@
 | XP | 11 | 0 | 2026-07-07 | 11 indexed |
 | XPEV | 3 | 0 | 2024-03-22 | 3 indexed |
 | XRPZ | 0 | 0 | — | no hits |
-| XTIA | 275 | 0 | 2026-12-08 | 275 indexed |
+| XTIA | 276 | 0 | 2026-12-16 | 276 indexed |
 | XYL | 0 | 1 | 2023-08-09 | 1 indexed |
 | XYZ | 1 | 0 | 2023-05-03 | 1 indexed |
 | YUM | 4 | 0 | 2025-05-14 | 4 indexed |

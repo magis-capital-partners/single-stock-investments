@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-16T19:55:06Z",
+  "generated": "2026-12-16T21:52:13Z",
   "rules_as_of": "2026-07-09",
   "as_of": "2026-12-16",
   "caption": "The average large-cap S&P 500 index effect has fallen to near zero since 2010; treat these as research triggers, weighted by demand-shock size, not mechanical trades. Migrations across the Russell 1000/2000 breakpoint are typically net-negative for the promoted stock (Horizon Kinetics 2013).",
@@ -2357,12 +2357,12 @@
               "pass": false,
               "value": "cvr",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -23394,12 +23394,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -23676,22 +23676,38 @@
       ],
       "badge_status": "ineligible",
       "impact_proxy": {
-        "demand_shock_pct_of_adv": 3.475,
-        "priority_score": 0.2947,
-        "demand_shock_source": "assumed_bps_fallback"
+        "demand_shock_pct_of_adv": 37.5,
+        "priority_score": 0.4989,
+        "demand_shock_source": "float_impact",
+        "pct_of_float_base": 0.541,
+        "report_boost": null
       },
       "confirmed_events": [],
       "news_notes": [
         {
           "ticker": "AZO",
           "index": "russell_midcap",
+          "action": "add",
+          "announced": "2026-12-14",
+          "effective": null,
+          "source_url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxORXdGU3RPd1F0WEdjQnlNWVdHSk9TNUx6R1hKTDd6S20yX21ZbG40WF9HX2c3NHU5djgta0lEN3RQUkRpWF9CY1dIR01sUHVZZ0Y0WGkySnRYbnpybEQ0ZWFlWFRWbDVNVVhaemVxVlNZeVhDa1gzRnV3ZGprczRqVDdkR3JxN1BfeV9lRHBzLUtWZC1PeEFZRDdyWTZGZXB0Vm4xR0JNWQ?oc=5",
+          "source_type": "news",
+          "confidence": "news_unconfirmed",
+          "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Index - www.marketscreener.com",
+          "style_subset": false,
+          "quality_gated": false,
+          "related_indexes": []
+        },
+        {
+          "ticker": "AZO",
+          "index": "russell_midcap",
           "action": "reclassify",
           "announced": "2026-12-14",
           "effective": null,
-          "source_url": null,
-          "source_type": "news_review_archive",
+          "source_url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxQLTNJb1dpOUYwRDdOTm5hN29jZTFGVDkwT3NXYWl0Qnk3YkZlcUxPQlFORjN4OW52RVFXcVVCTGtHLUhvY19nOUY2NzIxdE10MkZjLWFkeGcweTJLdnU2UzFWdTF0LTdTTXd3NmtnVWZuazg2STZDc0pmU2ltT0dRbnpMRkVQeklPc3dra0hpVV9YNkNnQUN2YUctQzltYjhtVV93WU9uVnh0MDU4Z3IwQURlOFk?oc=5",
+          "source_type": "news",
           "confidence": "news_unconfirmed",
-          "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Value Benchmark - www.marketscreener.com",
+          "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Value Benchmark - marketscreener.com",
           "style_subset": true,
           "quality_gated": false,
           "related_indexes": [
@@ -23726,12 +23742,69 @@
           {
             "ticker": "AZO",
             "primary_index": "russell_midcap",
-            "action": "reclassify",
-            "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Value Benchmark - www.marketscreener.com",
+            "action": "add",
+            "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Index - www.marketscreener.com",
             "confidence": "news_unconfirmed",
             "announced": "2026-12-14",
             "effective": null,
-            "source_url": null,
+            "source_url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxORXdGU3RPd1F0WEdjQnlNWVdHSk9TNUx6R1hKTDd6S20yX21ZbG40WF9HX2c3NHU5djgta0lEN3RQUkRpWF9CY1dIR01sUHVZZ0Y0WGkySnRYbnpybEQ0ZWFlWFRWbDVNVVhaemVxVlNZeVhDa1gzRnV3ZGprczRqVDdkR3JxN1BfeV9lRHBzLUtWZC1PeEFZRDdyWTZGZXB0Vm4xR0JNWQ?oc=5",
+            "style_subset": false,
+            "float_flag": "float_adj",
+            "float_mcap_usd": 46935395223.1424,
+            "status": "ok",
+            "legs": [
+              {
+                "index": "russell_midcap",
+                "sign": 1,
+                "reason": "announced_add",
+                "weight": 0.0031713104880501625,
+                "weight_bps": 31.713,
+                "label": "Russell Midcap",
+                "overlap_parent": "russell_1000",
+                "status": "ok",
+                "flow_usd_low": 142708971.9622573,
+                "flow_usd_base": 253704839.044013,
+                "flow_usd_high": 380557258.5660195
+              }
+            ],
+            "stacks": {
+              "low": {
+                "net_flow_usd": 142708971.96,
+                "pct_of_float": 0.304,
+                "status": "ok"
+              },
+              "base": {
+                "net_flow_usd": 253704839.04,
+                "pct_of_float": 0.541,
+                "status": "ok"
+              },
+              "high": {
+                "net_flow_usd": 380557258.57,
+                "pct_of_float": 0.811,
+                "status": "ok"
+              }
+            },
+            "hk_weight_cliff_ratio": null,
+            "is_russell_breakpoint_migration": false,
+            "assumed_graduation": false,
+            "aum_as_of": "2026-07-15",
+            "aum_stale": true,
+            "pct_of_adv_days": 0.375,
+            "pct_of_float_base": 0.541,
+            "pct_of_float_low": 0.304,
+            "pct_of_float_high": 0.811,
+            "net_flow_usd_base": 253704839.04,
+            "event_source": "news_note"
+          },
+          {
+            "ticker": "AZO",
+            "primary_index": "russell_midcap",
+            "action": "reclassify",
+            "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Value Benchmark - marketscreener.com",
+            "confidence": "news_unconfirmed",
+            "announced": "2026-12-14",
+            "effective": null,
+            "source_url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxQLTNJb1dpOUYwRDdOTm5hN29jZTFGVDkwT3NXYWl0Qnk3YkZlcUxPQlFORjN4OW52RVFXcVVCTGtHLUhvY19nOUY2NzIxdE10MkZjLWFkeGcweTJLdnU2UzFWdTF0LTdTTXd3NmtnVWZuazg2STZDc0pmU2ltT0dRbnpMRkVQeklPc3dra0hpVV9YNkNnQUN2YUctQzltYjhtVV93WU9uVnh0MDU4Z3IwQURlOFk?oc=5",
             "style_subset": true,
             "float_flag": "float_adj",
             "float_mcap_usd": 46935395223.1424,
@@ -23747,7 +23820,63 @@
             "event_source": "news_note"
           }
         ],
-        "primary": null,
+        "primary": {
+          "ticker": "AZO",
+          "primary_index": "russell_midcap",
+          "action": "add",
+          "title": "AutoZone, Inc.(NYSE: AZO) added to Russell Midcap Index - www.marketscreener.com",
+          "confidence": "news_unconfirmed",
+          "announced": "2026-12-14",
+          "effective": null,
+          "source_url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxORXdGU3RPd1F0WEdjQnlNWVdHSk9TNUx6R1hKTDd6S20yX21ZbG40WF9HX2c3NHU5djgta0lEN3RQUkRpWF9CY1dIR01sUHVZZ0Y0WGkySnRYbnpybEQ0ZWFlWFRWbDVNVVhaemVxVlNZeVhDa1gzRnV3ZGprczRqVDdkR3JxN1BfeV9lRHBzLUtWZC1PeEFZRDdyWTZGZXB0Vm4xR0JNWQ?oc=5",
+          "style_subset": false,
+          "float_flag": "float_adj",
+          "float_mcap_usd": 46935395223.1424,
+          "status": "ok",
+          "legs": [
+            {
+              "index": "russell_midcap",
+              "sign": 1,
+              "reason": "announced_add",
+              "weight": 0.0031713104880501625,
+              "weight_bps": 31.713,
+              "label": "Russell Midcap",
+              "overlap_parent": "russell_1000",
+              "status": "ok",
+              "flow_usd_low": 142708971.9622573,
+              "flow_usd_base": 253704839.044013,
+              "flow_usd_high": 380557258.5660195
+            }
+          ],
+          "stacks": {
+            "low": {
+              "net_flow_usd": 142708971.96,
+              "pct_of_float": 0.304,
+              "status": "ok"
+            },
+            "base": {
+              "net_flow_usd": 253704839.04,
+              "pct_of_float": 0.541,
+              "status": "ok"
+            },
+            "high": {
+              "net_flow_usd": 380557258.57,
+              "pct_of_float": 0.811,
+              "status": "ok"
+            }
+          },
+          "hk_weight_cliff_ratio": null,
+          "is_russell_breakpoint_migration": false,
+          "assumed_graduation": false,
+          "aum_as_of": "2026-07-15",
+          "aum_stale": true,
+          "pct_of_adv_days": 0.375,
+          "pct_of_float_base": 0.541,
+          "pct_of_float_low": 0.304,
+          "pct_of_float_high": 0.811,
+          "net_flow_usd_base": 253704839.04,
+          "event_source": "news_note"
+        },
         "aum_as_of": "2026-07-15",
         "aum_stale": true
       }
@@ -34965,12 +35094,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -35032,12 +35161,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -38534,12 +38663,12 @@
               "pass": false,
               "value": "private",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -55620,12 +55749,12 @@
               "pass": false,
               "value": "debenture",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -73989,12 +74118,12 @@
               "pass": false,
               "value": "private",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -86671,12 +86800,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -86738,12 +86867,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -87032,10 +87161,10 @@
           "action": "reclassify",
           "announced": "2026-12-14",
           "effective": null,
-          "source_url": null,
-          "source_type": "news_review_archive",
+          "source_url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxPNE5wNmdUOTlfOVpRSlNxSjJSa2ROQzhydThNY1diQm9YRHlMcFZzc0l3a2cxTFZZQV9rTE9jY2c3VGQwMjBGUUFyTTUwRUNta2l4Smo0bmthWlFMUGZJeTlvOE5wZ3RuNks5NFJHRlFlcWRiV2VNSXY0Slh4TDBteTQ2RzM4eE55QnFwbFVOUFpGcGVKQ2dVRlZLY3dVUThGeFFSd2JiRDNCSDl6?oc=5",
+          "source_type": "news",
           "confidence": "news_unconfirmed",
-          "title": "Fabrinet(NYSE: FN) added to Russell 2500 Index - marketscreener.com",
+          "title": "Fabrinet(NYSE: FN) added to Russell 2500 Growth Benchmark - marketscreener.com",
           "style_subset": true,
           "quality_gated": false,
           "related_indexes": [
@@ -87071,11 +87200,11 @@
             "ticker": "FN",
             "primary_index": "russell_1000",
             "action": "reclassify",
-            "title": "Fabrinet(NYSE: FN) added to Russell 2500 Index - marketscreener.com",
+            "title": "Fabrinet(NYSE: FN) added to Russell 2500 Growth Benchmark - marketscreener.com",
             "confidence": "news_unconfirmed",
             "announced": "2026-12-14",
             "effective": null,
-            "source_url": null,
+            "source_url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxPNE5wNmdUOTlfOVpRSlNxSjJSa2ROQzhydThNY1diQm9YRHlMcFZzc0l3a2cxTFZZQV9rTE9jY2c3VGQwMjBGUUFyTTUwRUNta2l4Smo0bmthWlFMUGZJeTlvOE5wZ3RuNks5NFJHRlFlcWRiV2VNSXY0Slh4TDBteTQ2RzM4eE55QnFwbFVOUFpGcGVKQ2dVRlZLY3dVUThGeFFSd2JiRDNCSDl6?oc=5",
             "style_subset": true,
             "float_flag": "float_adj",
             "float_mcap_usd": 11626488595.968,
@@ -87111,12 +87240,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -87178,12 +87307,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -92244,12 +92373,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -95627,12 +95756,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -95700,12 +95829,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -95773,12 +95902,12 @@
               "pass": false,
               "value": "preferred",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -106185,12 +106314,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -115427,12 +115556,12 @@
               "pass": false,
               "value": "rights",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -121389,12 +121518,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -146500,12 +146629,12 @@
               "pass": false,
               "value": "cvr",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -167370,12 +167499,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -167932,7 +168061,7 @@
           "announced": "2026-12-09",
           "effective": null,
           "source_url": "https://news.google.com/rss/articles/CBMipgFBVV95cUxNNllETjd2RVRqSzFQTEFidGQwLTNiY2Nwal8zUHZrdy05dnpDRExCYTVFNEtQUGNGR29kSkR5Z0ZCRUxqXzBvYVFLYUM0U2FtVWJKekpQbkV6WGJmb1NGRnVEQ2k2RlA2OUQ0UEdrMEtXWWxfVnZkTDVRTFVIZzQzMG5BdzluY1B0M2NIanZScWZxYkZNbmFPOE91Q1l0aG0tUXdLb1Rn?oc=5",
-          "source_type": "news",
+          "source_type": "ticker_news_archive",
           "confidence": "news_unconfirmed",
           "title": "PepsiCo (PEP) Reshuffles Leadership and Scraps Supply Chain Merger - GuruFocus",
           "style_subset": true,
@@ -174098,12 +174227,12 @@
               "pass": false,
               "value": "cvr",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -238142,12 +238271,12 @@
               "pass": false,
               "value": "otc_pink",
               "threshold": [
-                "rights",
-                "preferred",
+                "cvr",
                 "otc_pink",
-                "private",
                 "debenture",
-                "cvr"
+                "private",
+                "preferred",
+                "rights"
               ],
               "reason": "excluded security type"
             }
@@ -245802,7 +245931,7 @@
     "ticker_count": 986,
     "quality_gated_events": 16,
     "provider_confirmed_events": 0,
-    "news_notes": 55,
+    "news_notes": 56,
     "style_subset_notes": 50,
     "max_candidate_distance_pct": 15.0,
     "top_float_impacts": [
@@ -246020,6 +246149,26 @@
         "action": "add",
         "confidence": "news_unconfirmed",
         "event_source": "confirmed",
+        "float_flag": "float_adj",
+        "status": "ok",
+        "predicted": false,
+        "recon_status": null,
+        "distance_to_boundary_pct": null
+      },
+      {
+        "ticker": "AZO",
+        "pct_of_float_base": 0.541,
+        "pct_of_float_low": 0.304,
+        "pct_of_float_high": 0.811,
+        "pct_of_adv_days": 0.375,
+        "net_flow_usd_base": 253704839.04,
+        "hk_weight_cliff_ratio": null,
+        "is_russell_breakpoint_migration": false,
+        "assumed_graduation": false,
+        "primary_index": "russell_midcap",
+        "action": "add",
+        "confidence": "news_unconfirmed",
+        "event_source": "news_note",
         "float_flag": "float_adj",
         "status": "ok",
         "predicted": false,
