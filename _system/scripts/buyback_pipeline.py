@@ -158,17 +158,27 @@ def inline_overrides(entry, roots, config, *, as_of, online):
     observations=[]
     class_weights=config.get("class_weights") or {}
     covers=[]
+    weighted=bool(class_weights and config.get("cover_members"))
+    checked=[]
     for d in docs:
         parser=FilingFactsParser(d["accession"],d["filed"],d["url"])
         parser.feed(d["html"])
         rows=parser.observations()
         observations.extend({**r,"form":d.get("form")} for r in rows)
-        if not class_weights:
-            cover=equivalent_cover_shares(parser,rows,entry.get("cik"),d.get("form"),d["html"])
+        if not class_weights or weighted:
+            cover=equivalent_cover_shares(parser,rows,entry.get("cik"),d.get("form"),d["html"],
+                                         policy=config if weighted else None)
+            if weighted and d.get("form") in {"10-K","10-Q","10-K/A","10-Q/A"}:
+                checked.append((d["filed"],bool(cover)))
             if cover:covers.append(cover)
     out={}
     actual_names={f"{ns}:{tag}".lower() for ns,tag in SHARE_TAGS["actual"]}
     actual=[r for r in observations if r["tag"].lower() in actual_names and r.get("end") and not r.get("start")]
+    if weighted:
+        # An incomplete new cover must not fall back to an old, seemingly current pair.
+        newest=max((day for day,_ in checked),default=None)
+        resolved=bool(covers and newest and all(ok for day,ok in checked if day==newest))
+        return {"share_observations":{"actual":covers if resolved else []},"class_resolved":resolved}
     if class_weights:
         grouped={}
         for r in actual:

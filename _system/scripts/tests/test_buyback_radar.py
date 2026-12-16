@@ -620,6 +620,39 @@ class EquivalentClassCover(unittest.TestCase):
    (folder/"report.json").write_text(json.dumps(filing),encoding="utf8")
    return inline_overrides({"ticker":"TEST","cik":"0000000001"},[tmp],{},as_of="2026-11-01",online=False)["share_observations"].get("actual",[])
 
+ def test_weighted_covers_require_complete_qualified_members_and_latest_accession(self):
+  from buyback_pipeline import inline_overrides
+  config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  for cik,count,total in [("0001067983",2,300030),("0001652044",3,260),("0000037996",2,230)]:
+   selected=config["issuers"][cik]
+   members=list(selected["cover_members"])
+   pair=self.pair
+   if count==3:
+    pair+=self.pair[self.pair.index('<xbrli:context id="B"'):].replace('"B"','"C"').replace("CommonClassB","CommonClassC")
+   for letter,member in zip("ABC",members):
+    pair=pair.replace(f"us-gaap:CommonClass{letter}Member",member)
+   pair=self.unit+pair.replace("0000000001",cik)
+   with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp);folder=root/"_system/data/buyback_radar/filings"/cik
+    def put(n,body):
+     acc=f"{cik}-26-00000{n}"
+     url=f'https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace("-","")}/report.htm'
+     write(folder/f"{n}.json",dict(form="10-Q",accession=acc,filed=f"2026-10-2{n}",url=url,html=body))
+    def result():
+     return inline_overrides({**entry(),"cik":cik},[root],selected,as_of="2026-10-30",online=False)
+    put(1,pair)
+    point,=result()["share_observations"]["actual"]
+    self.assertTrue(result()["class_resolved"])
+    self.assertEqual(point["value"],total)
+    self.assertEqual(len(point["sources"]),count)
+    for old,new in [(members[-1],"bad:ClassBMember"),(cik,"0000000001"),("xbrli:shares","iso4217:USD"),
+                    ("StatementClassOfStockAxis","OtherAxis"),("2026-10-16","2026-10-15")]:
+     put(2,pair.replace(old,new,1))
+     self.assertFalse(result()["class_resolved"])
+     self.assertEqual(result()["share_observations"]["actual"],[])
+    put(2,pair+self.pair)
+    self.assertFalse(result()["class_resolved"])
+
  def test_economically_equal_shares_keep_both_source_contexts(self):
   point,=self.read(self.html)
   self.assertEqual(point["value"],230)

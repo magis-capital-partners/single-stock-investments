@@ -390,8 +390,8 @@ _EQUAL_RIGHTS = re.compile(
     r")(?=\s*[.;])", re.I,
 )
 
-def equivalent_cover_shares(parser, rows, cik, form, html):
-    """Admit only one exact A/B pair for one registrant on one DEI cover."""
+def equivalent_cover_shares(parser, rows, cik, form, html, *, policy=None):
+    """Require one complete, same-date set of common classes on one SEC cover."""
     if form not in {"10-Q","10-K","10-Q/A","10-K/A"} or not re.fullmatch(r"\d{1,10}",str(cik or "")):
         return None
     accession=parser.accession
@@ -403,9 +403,19 @@ def equivalent_cover_shares(parser, rows, cik, form, html):
     name="dei:entitycommonstocksharesoutstanding"
     pair=[r for r in rows if r["tag"].lower()==name]
     facts=[f for f in parser.facts if f["name"].lower()==name]
-    # A third class is allowed only when the cover explicitly reports zero.
-    members={"us-gaap:CommonClassAMember","us-gaap:CommonClassBMember"}
-    if len(pair)==3:members.add("us-gaap:CommonClassCMember")
+    if policy:
+        # Reuse reviewed conversion factors only for the issuer's exact qualified members.
+        mapping=policy.get("cover_members",{})
+        weights=policy.get("class_weights",{})
+        members=set(mapping)
+        if (not members or set(mapping.values())!=set(weights) or len(mapping)!=len(weights)
+                or any(not finite(w) or w<=0 for w in weights.values())
+                or not policy.get("cover_source","").startswith(f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/")):
+            return None
+    else:
+        # An unconfigured third class is allowed only for an explicit zero.
+        members={"us-gaap:CommonClassAMember","us-gaap:CommonClassBMember"}
+        if len(pair)==3:members.add("us-gaap:CommonClassCMember")
     if len(facts)!=len(pair) or len(pair)!=len(members) or {r["scope"] for r in pair}!=members:
         return None
     end=pair[0]["end"]
@@ -418,10 +428,16 @@ def equivalent_cover_shares(parser, rows, cik, form, html):
                 parser.measures.get(row["unit"])!=["xbrli:shares"] or fact.get("xsi:nil") or
                 not row["value"].is_integer() or row["value"]>=2**52):
             return None
-        if row["scope"]=="us-gaap:CommonClassCMember":
+        if not policy and row["scope"]=="us-gaap:CommonClassCMember":
             if row["value"]!=0 or fact.get("format")!="ixt:fixed-zero":return None
         elif row["value"]<=0:
             return None
+    if policy:
+        components=[{**r,"class_weight":weights[mapping[r["scope"]]]} for r in pair]
+        return {**pair[0],"scope":"entity","tag":"derived:EquivalentCommonShares",
+                "source":parser.url,"form":form,"unit":"shares","status":"verified","reason":None,
+                "value":sum(r["value"]*r["class_weight"] for r in components),
+                "sources":components,"economic_rights":policy.get("source") or policy["cover_source"]}
     # Search rendered prose only after checking the two candidate facts. Ignore
     # headers, hidden XBRL and scripts so metadata cannot attest to rights.
     cleaned=re.sub(r"<(ix:header|ix:hidden|script|style|head)\b[^>]*>.*?</\1\s*>|<!--.*?-->", " ", html, flags=re.I|re.S)
