@@ -47,7 +47,7 @@ def metric(value=None, *, status="verified", reason=None, unit="percent", start=
             "reason": reason, "start": start, "end": end, "sources": sources or [], "formula_version": VERSION}
 
 def source(row):
-    return {k: row.get(k) for k in ("tag", "accn", "filed", "start", "end", "unit", "scope", "url", "economic_rights") if row.get(k) is not None}
+    return {k: row.get(k) for k in ("tag", "accn", "filed", "start", "end", "unit", "scope", "url", "economic_rights", "split_sources", "issuance_evidence", "basis_evidence") if row.get(k) is not None}
 
 def filing_url(cik, accession):
     if not cik or not accession:
@@ -103,7 +103,69 @@ def share_series(doc, cutoff):
         result[basis] = sorted(grouped.values(), key=lambda r: (r["end"], r.get("start") or ""))
     return result
 
-def apply_actions(rows, actions, cutoff, *, basis="actual"):
+def filed_splits(doc, cik, rows, cutoff, known):
+    """A filed split conversion ratio and the next issuer cover must agree."""
+    if not re.fullmatch(r"\d{10}",str(cik)) or str(doc.get("cik")).zfill(10)!=cik:
+        return []
+    raw=(((doc.get("facts") or {}).get("us-gaap") or {}).get(
+        "StockholdersEquityNoteStockSplitConversionRatio1") or {}).get("units",{}).get("pure",[])
+    groups={}
+    for item in raw:
+        end, filed=day(item.get("end")),day(item.get("filed"))
+        if (end and filed and end<=filed<=day(cutoff) and item.get("form") in {"10-K","10-Q"}
+                and not item.get("start") and finite(item.get("val"))):
+            groups.setdefault(item["end"],[]).append(item)
+    found=[]
+    for before,after in zip(rows,rows[1:]):
+        if not all(r.get("status")=="verified" and r.get("tag")=="dei:EntityCommonStockSharesOutstanding"
+                   and r.get("scope")=="entity" and finite(r.get("value")) and r["value"]>0
+                   and not r.get("start") and r.get("unit")=="shares" for r in (before,after)):
+            continue
+        if (day(after["end"])-day(before["end"])).days>150:
+            continue
+        dates=[d for d in groups if before["end"]<d<after["end"]]
+        if len(dates)!=1:
+            continue
+        effective=dates[0]
+        if not before.get("filed") or before["filed"]>=effective or any(
+                abs((day(a["effective"])-day(effective)).days)<=10 for a in known+found):
+            continue
+        matches=[r for r in groups[effective] if r.get("accn")==after.get("accn")
+                 and r["filed"]==after.get("filed") and re.fullmatch(r"\d{10}-\d{2}-\d{6}",r.get("accn") or "")]
+        if len(matches)!=1 or len({r["val"] for r in groups[effective]})!=1:
+            continue
+        factor=matches[0]["val"]
+        if not (2<=factor<=100 and int(factor)==factor and abs(after["value"]/before["value"]/factor-1)<=0.05):
+            continue
+        found.append({"type":"forward_split","effective":effective,"ratio":factor,"filed":after["filed"],
+                      "source":filing_url(cik,after["accn"]),"accn":after["accn"],
+                      "tag":"us-gaap:StockholdersEquityNoteStockSplitConversionRatio1"})
+    return found
+
+
+def reviewed_issuance(prev, cur, proof, cik):
+    """Bind an explained increase to its exact period, amounts and filing."""
+    if not proof or not re.fullmatch(r"\d{10}", str(cik)):
+        return False
+    acc=cur.get("accn")
+    if (not re.fullmatch(r"\d{10}-\d{2}-\d{6}",acc or "")
+            or not proof.get("source","").startswith(filing_url(cik,acc))
+            or prev["end"]!=proof.get("start") or cur["end"]!=proof.get("end")
+            or prev.get("reported_value")!=proof.get("before") or cur.get("reported_value")!=proof.get("after")
+            or prev["split_factor"]!=cur["split_factor"] or not proof.get("cause") or not proof.get("explanation")
+            or not all(r.get("status")=="verified" and r.get("scope")=="entity" for r in (prev,cur))):
+        return False
+    components=proof.get("issued") or {}
+    if not components or not all(finite(n) and n>0 for n in components.values()):
+        return False
+    residual=proof["after"]-proof["before"]-sum(components.values())
+    if residual!=proof.get("residual") or abs(residual)>proof["before"]*.01:
+        return False
+    cur["issuance_evidence"]=proof
+    return True
+
+
+def apply_actions(rows, actions, cutoff, *, basis="actual", issuance=None, cik=None):
     out = copy.deepcopy(rows)
     for r in out:
         r["reported_value"] = r.get("value")
@@ -126,12 +188,15 @@ def apply_actions(rows, actions, cutoff, *, basis="actual"):
             if finite(r.get("value")):
                 r["value"] *= a["ratio"]
                 r["split_factor"] *= a["ratio"]
+                r.setdefault("split_sources",[]).append(a)
         r["basis_as_of"] = cutoff
     # A ratio alone never establishes a split, merger, or cancellation.
     for prev, cur in zip(out, out[1:]) if basis != "flow_shares" else []:
         if finite(prev.get("value")) and finite(cur.get("value")) and prev["value"] > 0:
             ratio = cur["value"] / prev["value"]
             if ratio >= 1.4 or ratio <= .6:
+                if basis=="actual" and ratio>=1.4 and reviewed_issuance(prev,cur,issuance,cik):
+                    continue
                 # Known actions already normalized these observations.
                 cur.update(status="ambiguous", reason="unexplained_share_discontinuity")
     return out
@@ -246,6 +311,9 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
         cik=None
     issuer_id = "cik:" + str(int(cik)) if cik else "issuer:" + ticker
     series = share_series(doc, as_of)
+    actions=list(actions or [])
+    if not overrides.get("class_weights"):
+        actions.extend(filed_splits(doc,cik,series["actual"],as_of,actions))
     for basis, extra in (overrides.get("share_observations") or {}).items():
         if basis == "actual" and overrides.get("class_weights"):
             series[basis] = []
@@ -259,9 +327,21 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
             # Never calculate changes across a switch in class basis.
             latest_is_pair=bool(series[basis][-1].get("cover_pair"))
             series[basis]=[r for r in series[basis] if bool(r.get("cover_pair"))==latest_is_pair]
+    cover=overrides.get("cover_only")
+    if (cover and re.fullmatch(r"\d{10}",str(cik)) and cover.get("source","").startswith(
+            f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/") and cover["filed"]<=as_of):
+        # Do not splice an issued-share or class-specific balance sheet count into a consolidated cover series.
+        series["actual"]=[{**r,"basis_evidence":cover} for r in series["actual"]
+                          if r.get("tag","").lower()=="dei:entitycommonstocksharesoutstanding"
+                          and r.get("scope")=="entity" and not r.get("start")]
     for basis in series:
-        series[basis] = apply_actions(series[basis], actions or [], as_of, basis=basis)
+        series[basis] = apply_actions(series[basis], actions, as_of, basis=basis,
+                                      issuance=overrides.get("reviewed_issuance"),cik=cik)
     current = latest_actual(series["actual"])
+    if current and current.get("issuance_evidence"):
+        review=current["issuance_evidence"]
+        overrides={**overrides,"issuance_cause":review["cause"],
+                   "explanation":review["explanation"],"source":review["source"]}
     annual_only = not any(str(r.get("form") or "").startswith("10-Q") for r in series["actual"])
     max_age = policy["annual_share_days"] if annual_only and any("20-F" in str(r.get("form")) or "40-F" in str(r.get("form")) for r in series["actual"]) else policy["quarterly_share_days"]
     age = (day(as_of) - day(current["end"])).days if current else None
