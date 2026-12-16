@@ -318,7 +318,7 @@ export async function poll(env,source,{fetchDocument=(url,options)=>limitedFetch
     log('source_failure',{source:source.id,stage,error:message,last_success:saved.last_success,watermark:saved.watermark});
   }
 }
-export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false,announcementOnly=false,reconcileOnly=false,repairOnly=false,archiveArticle=false}={}){
+export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enrichment=null,historyOnly=false,publisherOnly=false,announcementOnly=false,reconcileOnly=false,repairOnly=false,archiveArticle=false,filingRetries=env.ISOLATED_FILING_RETRIES?false:null}={}){
   const now=Date.now();
   if(enrichment===true){
     const marker='repair:recent_enrichment_retries.v1';
@@ -342,10 +342,13 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
     await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL WHERE state IN ('queued','running') AND lease_until<? AND attempts<6").bind(now).run();
     await env.DB.prepare("UPDATE rs_jobs SET state='failed',error=COALESCE(error,'Lease expired after retry limit') WHERE state IN ('queued','running') AND lease_until<? AND attempts>=6").bind(now).run();
   }
+  const retryFilter=filingRetries===null?null:Number(filingRetries);
   const selectedEnrichment=enrichment===null?null:Number(enrichment);
   const floor=researchFloor(now),overnightFloor=researchFloor(now,{includeOvernight:true});
   const rows=(await env.DB.prepare(`SELECT id FROM rs_jobs WHERE state='pending' AND available_at<=?
     AND priority>=? AND priority<=? AND (? IS NULL OR (kind='enrich')=?)
+    AND (? IS NULL OR (kind IN ('filing','history_filing') AND coalesce(error,'') IN
+      (?,'Announcement PDF text timeout','The operation was aborted due to timeout'))=?)
     AND (?=0 OR kind IN ('history','history_filing') OR (kind='rescore' AND id LIKE 'history-rescore:%'))
     AND (?=0 OR kind='publisher_recovery')
     AND (?=0 OR kind='reconcile')
@@ -367,7 +370,7 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
       priority DESC,
       CASE WHEN kind IN ('filing','news') THEN created_at END ASC,
       json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
-    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(repairOnly),Number(archiveArticle),Number(announcementOnly),
+    .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,retryFilter,SOURCE_DEADLINE,retryFilter,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(repairOnly),Number(archiveArticle),Number(announcementOnly),
       floor,overnightFloor,overnightFloor,overnightFloor,
       Number(Boolean(env.controlDB&&env.DB!==env.controlDB)),overnightFloor,overnightFloor,
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;

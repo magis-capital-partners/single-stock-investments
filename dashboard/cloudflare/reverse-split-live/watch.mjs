@@ -30,11 +30,23 @@ const DASHBOARD_INTERVAL_MS=60000;
 const WORKING_ARCHIVE_INTERVAL_MS=120000;
 export const researchWriteBudget=(day,registrationDay)=>day===registrationDay?70000:40000;
 export const needsStartupReconciliation=(last,at=Date.now())=>Number.isFinite(Date.parse(last))&&at-Date.parse(last)>15*60000;
+// A long chain of separately paced SEC exhibits may outlast a normal
+// first pass. Give one deferred filing its own bounded worker. Network,
+// reader, cooldown and lease checks are the same as in the original job.
+export async function retryTimedOutFiling(env){
+  const pending=[],scoped={...env,MAX_DISPATCH:1,JOBS:{send:async body=>pending.push(body)}};
+  await dispatch(scoped,{filingRetries:true});
+  if(!pending.length)return;
+  console.log(JSON.stringify({event:'filing_timeout_retry',id:pending[0].id,budget_ms:120_000}));
+  await consume({messages:[{body:pending[0],ack(){}}]},{...scoped,deadline:Date.now()+120_000});
+}
+
 export async function watchCollector(env,{interval=1,maximumMs=300*60000,standbyMs=0,sleep=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,operations=operationsRefreshSettings(),workingDirectory=process.env.RS_COLLECTOR_WORKING_DIR}={}){
   const remote=env.controlDB,token=crypto.randomUUID(),started=Date.now();let lease,checkpoint,stopping=false,ticks=0,jobs=0,lastSaved=0,lastFullSaved=0,lastRecordCount=0,lastHeartbeat=0,lastImport=0,lastNews=0,lastBorrow=0,lastEnrichment=Date.now(),lastFullEvaluation=0,budgetDay,baseline={},flexTask=null,financialTask=null,sourceTask=null,enrichmentTask=null,newsTask=null,borrowTask=null,evaluation,unsubscribe,leaseTimer,leaseError,renewing=Promise.resolve(),saving=Promise.resolve(),evaluationSavePending=false;let activeSymbols=new Set();
   let announcementTimer,announcementTask=null,refresher=null,operationsTimer,operationsTask=null,operationsCheckpointTask=null,operationsCheckpointRetryAt=0;let evaluationTimer,draining=false,normalHandoff=false,warmTask=null,warmQueued=false,warmAttempts=0,warmRetryAt=0;const stop=()=>{stopping=true;};process.once('SIGTERM',stop);process.once('SIGINT',stop);
   let archiveTask=null,archiveNextAt=0;
   let prnTask,repairTask,inventoryTask,lastInventory=0,nextArchiveArticle=0;
+  let filingRetryTask,lastFilingRetry=0;
   let historyTask,sourceTimer,urgentTimer,urgentJob,needsTask,recentProfileTask,indexTask,lastIndex=0;
   let businessWireTask=null,lastBusinessWire=0;
   let publisherRecoveryTask=null,lastPublisherRecovery=0;
@@ -42,6 +54,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
   let exchangeTask = null, lastExchange = 0, discoveryStartup = true;
   const approvalPolicy=process.env.RS_AUTO_SPLIT_TERMS==='off'?null:AUTO_TERMS_POLICY;
   env.ISOLATED_PUBLISHER_RECOVERY=true;
+  env.ISOLATED_FILING_RETRIES=true;
   const sessionHealth=createSessionHealthSampler(env,()=>({
     status:runtimeStatus,heartbeat_at:runtimeHeartbeatAt,market_data:env.market?.health||null,publication:env.publicationHealth||null,
   }),error=>console.error(JSON.stringify({event:'session_health_sample_deferred',error:error.message})));
@@ -229,6 +242,12 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     urgentTimer=setInterval(()=>{
       if(!available())return;
       try{env.assertCollectorLease();}catch{return;}
+      if(!filingRetryTask&&Date.now()-lastFilingRetry>=5000){
+        lastFilingRetry=Date.now();
+        filingRetryTask=retryTimedOutFiling(env)
+          .catch(error=>console.error(JSON.stringify({event:'filing_retry_deferred',error:error.message})))
+          .finally(()=>{filingRetryTask=null;});
+      }
       if(!historyTask){
         historyTask=(async()=>{
           const pending=[],scoped={...env,MAX_DISPATCH:1,JOBS:{send:async body=>pending.push(body)}};
@@ -336,7 +355,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
     draining=true;
     clearInterval(urgentTimer);clearInterval(sourceTimer);
     try{await finishHandoff({keepQuotes:normalHandoff&&!stopping&&!leaseError,
-      drain:async()=>{await Promise.allSettled([prnTask,repairTask,inventoryTask,urgentJob,needsTask,recentProfileTask,indexTask,historyTask]);if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(businessWireTask)await businessWireTask;if(publisherRecoveryTask)await publisherRecoveryTask;if(enrichmentTask)await enrichmentTask;if(exchangeTask)await exchangeTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
+      drain:async()=>{await Promise.allSettled([prnTask,repairTask,inventoryTask,urgentJob,needsTask,recentProfileTask,indexTask,historyTask,filingRetryTask]);if(recoveryTask)await recoveryTask;if(operationsCheckpointTask)await operationsCheckpointTask;if(operationsTask)await operationsTask;if(sourceTask)await sourceTask;if(businessWireTask)await businessWireTask;if(publisherRecoveryTask)await publisherRecoveryTask;if(enrichmentTask)await enrichmentTask;if(exchangeTask)await exchangeTask;if(newsTask)await newsTask;if(borrowTask)await borrowTask;if(flexTask)await flexTask;if(financialTask)await financialTask;if(warmTask)await warmTask;if(announcementTask)await announcementTask;if(env.financialLoads?.size)await Promise.allSettled([...env.financialLoads.values()]);await archiveTask;await saving;await checkpoint?.flush({handoff:true});},
       quiesce:async()=>{stopping=true;clearInterval(evaluationTimer);clearInterval(announcementTimer);clearInterval(operationsTimer);if(operationsTask)await operationsTask;env.onAnnouncementDetection=null;unsubscribe?.();env.onShadowDecision=null;await sessionHealth.flush();await evaluation?.close();},
       persist:async()=>{if(checkpoint){try{await heartbeat(normalHandoff?'handoff':'stopped');}finally{await save({checkpointOnly:true,handoff:true});}}},
       close:async()=>{try{await refresher?.close();}finally{checkpoint?.close();}}});}finally{
