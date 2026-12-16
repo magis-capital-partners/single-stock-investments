@@ -1,5 +1,14 @@
 // Narrow visual supplements: never an automatic acceptance of OCR candidates.
 export const ANNOUNCEMENT_REVIEWS=Object.freeze({
+ '7caff09efd4f4149c0f7842b8e8357933cc4781babb72a0dbe9568168dda9bfb':{
+   schema:'announcement_visual_review.v1',reviewed_at:'2026-12-16T18:03:55Z',
+   reviewer:'Codex visual inspection of rendered original page',
+   source_url:'https://www.sec.gov/Archives/edgar/data/1515964/000110465926105148/goro-20260831xex99d14.pdf',
+   source_sha256:'7caff09efd4f4149c0f7842b8e8357933cc4781babb72a0dbe9568168dda9bfb',
+   pages:386,supplements:[{page:377,text:'28.0 CERTIFICATES. Page 28-1.',
+     basis:'Section divider with two horizontal rules, the heading and the page number.'}],
+   scope:'Only page 377 of this exhibit. All other pages retain native text. No OCR, financial values or action terms were taken from the divider.'
+ },
  '3b5ae7a18da7444a715746c13f1e7c887e2a6ca356d12f0c689432345195f312':{
    "schema": "announcement_visual_review.v1",
    "reviewed_at": "2026-12-16T12:24:49Z",

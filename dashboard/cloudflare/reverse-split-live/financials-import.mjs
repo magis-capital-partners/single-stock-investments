@@ -118,7 +118,8 @@ export function installFinancialImport(env){
       const api={form:'SEC_COMPANYFACTS',url:score.source_url,sha256:score.source_sha256,published_at:capturedAt};
       const profile={...retained.profile,sources:[api,...retained.profile.sources.filter(r=>r.form!=='SEC_COMPANYFACTS')]};
       const combined=calculate({...retained,profile,raw},cik,at);
-      score={...combined,source_sha256:score.source_sha256,source_url:score.source_url,
+      score={...combined,...(score.issuer_evidence?{issuer_evidence:score.issuer_evidence}:{}),
+        source_sha256:score.source_sha256,source_url:score.source_url,
         facts_sha256:retained.profile.facts_sha256};
     }
     const previous=env.financialScoreCache.get(cik);
