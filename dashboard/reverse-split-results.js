@@ -112,6 +112,7 @@
     function paint() {
       if (!host.isConnected) return;
       const s = model?.summary;
+      const sameDay = doc?.models.find(m=>m.id==='split_day_h1_score_stress')?.summary;
       const verified = sessions?.filter(r=>['no_fill','closed','fees_pending'].includes(r.state)) || [];
       const live = verified.some(r=>r.state !== 'fees_pending') ? verified : null;
       const current = last ? 'Last report ' + text(last.day) : '';
@@ -122,15 +123,15 @@
       host.innerHTML = `<div class="rs-split">
         <section class="rs-curve"><div class="rs-inline"><h3>Historical backtest</h3>
           <div class="rs-switch">${['pnl','drawdown'].map(key=>`<button type="button" data-series="${key}" aria-pressed="${series===key}">${key==='pnl'?'P&L':'Drawdown'}</button>`).join('')}</div></div>
-          ${model ? `<p class="rs-asof">${text(model.daily[0].date)} – ${text(doc.as_of)} · ${s.issuers} issuers</p>
+          ${model ? `<p class="rs-asof">${text(model.daily[0].date)} – ${text(doc.as_of)} · ${s.issuers} issuers · ${s.entry_days} entry days</p>
           <div class="rs-value">${dollars(series === 'pnl' ? s.net_pnl : -Math.abs(s.max_drawdown_dollars))}</div>
-          ${curve}<p class="rs-note">Announcement model · $25,000 target · 5 sessions · base costs. Historical locates unverified. ${s.open_positions} unresolved. The holding period was selected from this sample.</p>
+          ${curve}<p class="rs-note">All scored repeats · split-day open · 5 sessions · score tiers · base costs. ${s.overdue_positions} late or open, ${s.open_positions} unresolved. Historical locates are unverified.</p>
           <p class="rs-note">Worst closing drawdown ${dollars(-Math.abs(s.max_drawdown_dollars))} · Net without the best five issuers ${dollars(s.pnl_without_best5_issuers)}</p>` :
           `<p role="status">${text(modelIssue || 'Verifying the scenario ledger…')}</p>`}
         </section><section class="rs-live"><h3>Backtest &amp; live results</h3>
           <p class="rs-asof" role="status">${text(status)}</p>${comparison(model,live)}
         </section></div>
-        <div class="rs-bridge"><strong>Different holding periods</strong><span>Live targets up to $10,000 in one name and covers the same day. The backtest uses the next eligible open and a five-session exit. Compare the rules before attributing a gap to execution.</span>
+        <div class="rs-bridge"><strong>Same-day risk</strong><span>The pilot uses verified announcements before the split, one name and a $10,000 maximum. It must cover the same day. ${sameDay ? `The one-session split-day proxy ${sameDay.net_pnl<0?'lost':'earned'} ${dollars(Math.abs(sameDay.net_pnl))} under stress, with ${sameDay.overdue_positions} late covers. It cannot reproduce live quotes or arrival times.` : ''}</span>
           <button type="button" data-rss-section="backtest">Explore backtest</button></div>
         <div class="rs-inline"><h3>Live session log</h3>
           <button type="button" data-rss-section="execution">Live status &amp; fills</button></div>

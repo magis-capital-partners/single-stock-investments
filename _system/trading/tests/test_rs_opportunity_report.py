@@ -86,7 +86,7 @@ def test_known_action_aliases_keep_publications_and_independent_policy_observati
     assert report["prospective_research"] == [{"policy_id": "five_day_shadow.v1",
             "observed_actions": 3, "simulated_entries": 3, "open_at_capture": 3}]
     assert report["journal"] is None and report["disposition_counts"] == {"research_record_only": 3}
-    assert frozen_study(RESEARCH_DIRECTORY)["cases"][1]["open_positions"] == 3
+    assert frozen_study(RESEARCH_DIRECTORY)["cases"][1]["open_positions"] == 0
 
 
 @pytest.mark.parametrize("role,prefix,pilot,expected", [
@@ -107,7 +107,7 @@ def test_round_trip_reports_exact_shares_without_conflating_paper_and_study(tmp_
     assert ticket["policy_hash"] == "policy-digest"
     assert "U1234" not in json.dumps(report)
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
-    assert report["historical_five_session"]["cases"][0]["entered"] == 21
+    assert report["historical_five_session"]["cases"][0]["entered"] == 105
     assert report["journal"]["entry"]["orders"] == 1 and report["prospective_research"][0]["simulated_entries"] == 1
     assert len(action["broker_decisions"]) == 2
 

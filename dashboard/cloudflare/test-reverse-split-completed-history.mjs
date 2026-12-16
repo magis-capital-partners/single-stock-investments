@@ -13,7 +13,7 @@ test('an older ticker and a zero-padded SEC company ID still identify the same i
   published_at:'2026-12-09T12:05:35Z',first_seen_at:'2026-12-09T12:06:15Z'};
  const filing={cik:'0001509745',ticker:'LPTX',effective_date:'2023-06-21',
   known_at:'2025-03-27T04:00:00Z',verified:true};
- const now='2026-12-09T12:51:20Z',financials={score:65.6,status:'scored'};
+ const now='2026-12-09T12:51:20Z',financials={score:65.6,status:'scored',signal_count:4,period:'2026-09-30'};
  const unrelated={...filing,cik:'1509746',ticker:'CYPH',effective_date:'2024-01-08'};
  const afterReceipt={...filing,effective_date:'2024-02-12',known_at:'2026-12-09T12:06:16Z'};
  const replay=screen(event,financials,[unrelated,afterReceipt,filing],now);
@@ -45,7 +45,7 @@ test('CYPH backfill is idempotent and survives CIK formatting and a separate leg
  assert.equal(rows[1].ratio,10);
  assert.match(rows[1].source_sha256,/^[a-f0-9]{64}$/);
  const result=screen({cik:'0001509745',ticker:'CYPH',status:'scheduled',effective_date:'2026-12-11',
-  first_seen_at:'2026-12-09T12:06:15Z'},{score:65.6,status:'scored'},rows,'2026-12-09T12:51:20Z');
+  first_seen_at:'2026-12-09T12:06:15Z'},{score:65.6,status:'scored',signal_count:4,period:'2026-09-30'},rows,'2026-12-09T12:51:20Z');
  assert.equal(result.ordinal_min,2);
  assert.equal(result.result,'passes_screen');
  assert.equal(db.prepare('SELECT id FROM rs_jobs').get().id,'history-rescore:cyph-2023:cyph');
@@ -72,7 +72,7 @@ test('reviewed legal and trading dates count as one action without editing sourc
  const r=REVIEWED_SPLIT_HISTORY,rows=r.actions.flatMap(a=>[a.effective_date,a.trading_date].map((effective_date,i)=>({cik:r.cik,effective_date,known_at:'2026-09-01T00:00:00Z',verified:true,source_sha256:a.source_sha256[i]}))).concat(r.excluded.map(x=>({...x,cik:r.cik,known_at:'2026-09-01T00:00:00Z',verified:true})),r.preserved_completed.map(x=>({...x,cik:r.cik,known_at:'2026-09-01T00:00:00Z',verified:true}))),original=structuredClone(rows),view=reviewedPriorHistory(rows,'2026-11-10T17:30:00Z');
  assert.equal(new Set(view.filter(x=>x.verified).map(x=>x.effective_date)).size,3);assert.deepEqual(rows,original);
  const event={cik:r.cik,status:'scheduled',published_at:'2026-11-09T12:00:00Z',first_seen_at:'2026-11-09T12:03:33Z',effective_date:'2026-11-11'};
- const decision=screen(event,{score:56.5,status:'scored'},rows,'2026-11-10T17:30:00Z');assert.equal(decision.ordinal_min,4);assert.equal(screen(event,{score:56.5,status:'scored'},rows,'2026-11-09T20:00:00Z').ordinal_min,7);assert.equal(decision.checks.repeat.state,'pass');assert.equal(decision.checks.fundamentals.state,'fail');
+ const decision=screen(event,{score:56.5,status:'scored',signal_count:3,period:'2026-09-30'},rows,'2026-11-10T17:30:00Z');assert.equal(decision.ordinal_min,4);assert.equal(screen(event,{score:56.5,status:'scored',signal_count:3,period:'2026-09-30'},rows,'2026-11-09T20:00:00Z').ordinal_min,7);assert.equal(decision.checks.repeat.state,'pass');assert.equal(decision.checks.fundamentals.state,'pass');
  const foreign=rows.map(x=>({...x,cik:'123'}));assert.deepEqual(reviewedPriorHistory(foreign),foreign);
  const wrong=rows.map(x=>({...x,source_sha256:'f'.repeat(64)}));assert.deepEqual(reviewedPriorHistory(wrong),wrong);
 });

@@ -4,7 +4,9 @@ import {reportedPressRelease} from './split-review.mjs';
 
 const sessionsByDay = new Map(sessions.map(session => [session.day, session]));
 const clock = value => Date.parse(value ?? '');
-const terms = row => [row.cik, row.ticker, row.ratio, row.effective_date, row.legal_effective_date, row.trading_date];
+// A later financial revision must not change the size justified by the earlier receipt.
+const terms = row => [row.cik, row.ticker, row.ratio, row.effective_date, row.legal_effective_date, row.trading_date,
+  row.ordinal_min, row.financials?.score, row.financials?.period, row.financials?.signal_count];
 const primary = new Set(['complete_submission', 'official_primary_report_and_exhibits', 'original_release']);
 
 export function announcementSession(publishedAt) {
@@ -54,7 +56,7 @@ function passed(row) {
     !row.implementation_conditions?.length && !row.multiple_securities &&
     row.financials?.status !== 'financial_source_conflict' &&
     row.checks?.fundamentals?.reason !== 'financial_source_conflict' &&
-    Number.isFinite(row.financials?.score) && row.financials.score >= POLICY.minimum_score &&
+    Number.isFinite(row.financials?.score) && row.financials.score >= POLICY.minimum_score && row.financials.score <= 100 &&
     Number.isInteger(row.financials?.signal_count) && row.financials.signal_count >= POLICY.minimum_signals &&
     ['announcement', 'repeat', 'fundamentals', 'timing'].every(key => row.checks?.[key]?.state === 'pass');
 }

@@ -19,6 +19,7 @@ from .operations_payload import OPERATIONS_FRESH_SECONDS
 from .pilot_journal import empty_ticket, read_ticket
 from .pilot_timing import entry_window, entry_research_blocker, require_entry_research
 from .policy import Calendar, Policy
+from .pilot import require_pilot_screen
 from .safety import LIVE_APPROVAL, endpoint_from_config, fresh, integer, number, timestamp
 
 WATCHDOG_STATUS = Path("/var/lib/rs-live/watchdog.json")
@@ -152,6 +153,13 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         "first_analysis_at": row.get("first_analysis_at") or row.get("analyzed_at"), "analyzed_at": row.get("analyzed_at"),
         "effective_date": row.get("effective_date"), "score": financials.get("score"), "result": row.get("result"),
     }
+    if policy.score_sizing and item["result"] == "passes_screen":
+        try:
+            require_pilot_screen(row, financials, policy)
+            limits = policy.entry_limits(item["score"])
+            item.update(score_multiplier=limits["multiplier"], target_ceiling=limits["target"])
+        except (TypeError, AttributeError, ValueError):
+            pass
     for name in ("pilot_received_at", "pilot_pass_received_at", "first_pass_at", "first_scored_at"):
         if row.get(name):
             item[name] = row[name]
@@ -192,6 +200,10 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         reason = "Prior split is unverified"
     if not reason and (row.get("result") != "passes_screen" or checks.get("fundamentals", {}).get("state") != "pass"):
         reason = "Financial or timing screen did not pass"
+    if not reason and policy.score_sizing and "target_ceiling" not in item:
+        reason = "Missing or inconsistent scored-repeat decision"
+    if not reason and not policy.score_sizing and type(item["score"]) in (int, float) and item["score"] < 60:
+        reason = "Legacy ticket requires a score of at least 60"
     if not reason and not journal_available:
         reason = "Current NY4 journal status is unavailable"
     if not reason:
@@ -228,7 +240,8 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
     review_due = (
         row.get("ticker") and row.get("status") == "scheduled" and not row.get("implementation_conditions")
         and (row.get("effective_date") or "") > et_day(now)
-        and row.get("result") == "passes_screen" and type(score) in (int, float) and 60 <= score <= 100
+        and row.get("result") == "passes_screen" and type(score) in (int, float) and 0 <= score <= 100
+        and ("target_ceiling" in item if policy.score_sizing else score >= 60)
         and all(checks.get(key, {}).get("state") == "pass" for key in ("announcement", "repeat", "fundamentals"))
         and not row.get("metadata_error") and not opening_blocker
         and at <= alert_due <= at + timedelta(minutes=5)
@@ -374,6 +387,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
         "schema": "rs_pilot_status.v1",
         "observed_at": now, "session_day": day, "account": endpoint.account[0] + "***" + endpoint.account[-4:],
         "client_id": endpoint.client_id, "target_notional": policy.target_notional,
+        "sizing_mode": "score_bands" if policy.score_sizing else "fixed",
         "max_names": policy.max_names, "armed": bool(mode and approved_host), "host_approved": approved_host,
         "launch_mode": mode if approved_host else None,
         "arm_reason": arm_reason, "policy_hash": policy.digest,

@@ -1913,7 +1913,7 @@
   <section class="portfolio-panel" id="portfolio-panel" aria-label="IBKR portfolio"><div id="portfolio-content"></div></section>
   <section class="portfolio-panel" id="spx-0dte-panel" aria-label="SPX 0DTE strategy"><div id="spx-0dte-content"></div></section>
   <section class="portfolio-panel" id="letf-panel" aria-label="Leveraged ETF strategies"><div id="letf-content"></div></section>
-  <section class="portfolio-panel" id="reverse-split-strategy-panel" aria-label="Announcement-first reverse-split strategy"><div id="reverse-split-strategy-content"></div></section>
+  <section class="portfolio-panel" id="reverse-split-strategy-panel" aria-label="Repeat reverse-split strategy"><div id="reverse-split-strategy-content"></div></section>
   <section class="strategy-panel" id="biotech-quant-panel" data-strategy-panel aria-label="Biotech Quant"><div class="strategy-workbench" id="biotech-quant-content"></div></section>
 
   <div class="holdings-view" id="holdings-view">
@@ -2096,12 +2096,12 @@
 <script src="index-viz.js"></script>
 <script src="activist-viz.js?v=20260819-dashboard-rebuild"></script>
 <script src="reverse-split-shadow.js?v=20261109-readiness-completion"></script>
-<script src="reverse-split-live.js?v=20261029-live"></script>
+<script src="reverse-split-live.js?v=20261216-score"></script>
 <script src="reverse-split-fundamentals.js?v=20261105-financials-v1"></script>
 <script src="reverse-split-research.js?v=20261029-research"></script>
-<script src="reverse-split-execution.js?v=3"></script>
-<script src="reverse-split-results.js?v=20261212"></script>
-<script src="reverse-split-strategy.js?v=20261212-results"></script>
+<script src="reverse-split-execution.js?v=20261216-score"></script>
+<script src="reverse-split-results.js?v=20261216-score"></script>
+<script src="reverse-split-strategy.js?v=20261216-score"></script>
 <script src="warrant-viz.js?v=20261212"></script>
 <script src="spac-tracker.js?v=20261212"></script>
 <script src="special-situations-viz.js?v=20261018-buyback"></script>
@@ -2674,6 +2674,9 @@ function applyRouteFromHash() {
 function applyParsedRouteFromHash() {
   const route = parseRouteFromHash();
   if (!route) return false;
+  if (route.view === 'reverse-split-strategy' && !location.hash.startsWith('#/strategies/reverse-split')) {
+    setAppHash(`#/strategies/reverse-split/${route.reverseSplitStrategySection}`);
+  }
   if (!data) {
     if (route.view === 'spac-tracker' || route.view === 'warrants' || route.view === 'atlas') {
       setView(route.view, {syncHash: false});

@@ -7,10 +7,10 @@ from _system.trading.rs_evidence.identity import duplicate_records
 from .book import et_day
 from .inbox import candidate_proposal, require_fresh_operations
 from .operations_feed import read_local, read_local_clocks
-from .pilot import require_protected_health
+from .pilot import require_pilot_screen, require_protected_health
 from .pilot_timing import require_entry_window, require_entry_research
 from .probe import require_local_ib_listener
-from .safety import SafetyError, integer, number, timestamp
+from .safety import SafetyError, integer, timestamp
 
 
 BROKER_CHECK_TIMEOUT_SECONDS = 25
@@ -36,7 +36,7 @@ async def check_ticket(executor, operations_file, read_evidence, ticket_id, day)
             raise SafetyError("selected rehearsal ticket has no passing research decision")
         evidence = read_evidence()
         proposal = candidate_proposal(row, evidence, operations["generated_at"], current)
-        number(proposal.get("score"), "financial score", minimum=60)
+        require_pilot_screen(row, proposal, policy)
         require_entry_research(row, proposal, window, current)
         executor.validate_local_entry(proposal, evidence, current, live_pilot=True)
         require_protected_health(executor.book.read_root, current)

@@ -14,10 +14,10 @@ from .inbox import candidate_proposal, proposals, read_json, require_fresh_opera
 from .operations_feed import read_local
 from .pilot_timing import PRETRADE_SECONDS, latest_start, require_entry_window, require_entry_research
 from .sec_split_terms import SEC_TERMS_BASIS
-from .policy import CANCEL_CONFIRM_SECONDS
+from .policy import CANCEL_CONFIRM_SECONDS, SCREEN_VERSION, score_multiplier
 from .probe import require_local_ib_listener
 from .protected_state import require_protected_gateway_listener, require_protected_health
-from .safety import SafetyError, number, owned_order, timestamp
+from .safety import SafetyError, owned_order, timestamp
 
 PILOT_NOTIONAL = 10_000
 
@@ -165,11 +165,24 @@ def require_pilot_receipt(meta, automatic):
         raise SafetyError("automatic entry requires the verified immutable operations generation")
 
 
-def require_automatic_screen(row, proposal):
+def require_pilot_screen(row, proposal, policy):
     fundamentals = (row.get("checks") or {}).get("fundamentals") or {}
     if row.get("result") != "passes_screen" or fundamentals.get("state") != "pass":
-        raise SafetyError("automatic entry requires a verified passing financial screen")
-    number(proposal.get("score"), "financial score", minimum=60)
+        raise SafetyError("entry requires a verified passing financial screen")
+    score = proposal.get("score")
+    weight = score_multiplier(score)
+    if not policy.score_sizing:
+        if score < 60:
+            raise SafetyError("legacy ticket requires a score of at least 60")
+        return
+    # Never reinterpret an earlier pass or a partial collector rollout as v2.
+    if (fundamentals.get("policy") != SCREEN_VERSION
+            or type(fundamentals.get("score")) not in (int, float) or fundamentals["score"] != score
+            or type(fundamentals.get("multiplier")) not in (int, float) or fundamentals["multiplier"] != weight
+            or (row.get("financials") or {}).get("status") != "scored"
+            or row.get("metadata_error") or row.get("duplicate_of")
+            or (row.get("checks") or {}).get("timing", {}).get("state") != "pass"):
+        raise SafetyError("verified scored-repeat decision missing or inconsistent")
 
 
 async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None, automatic=False, recover_only=False):
@@ -283,8 +296,8 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
             window = require_entry_window(candidate, executor.calendar, policy, now)
             if candidate["id"] in duplicates:
                 raise SafetyError("A prior detection owns this issuer's entry window")
-            if automatic:
-                require_automatic_screen(row, candidate)
+            if automatic or policy.score_sizing:
+                require_pilot_screen(row, candidate, policy)
             require_entry_research(row, candidate, window, now)
             executor.validate_local_entry(candidate, evidence, now, live_pilot=True)
             if candidate["ticker"] in claimed:
@@ -301,7 +314,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
 
     def ticket_guard(current):
         entry_guard(current)
-        if automatic or window.kind != "regular" or candidate.get("terms_basis") == SEC_TERMS_BASIS:
+        if automatic or policy.score_sizing or window.kind != "regular" or candidate.get("terms_basis") == SEC_TERMS_BASIS:
             refreshed, receipt = read_local(operations_file)
             require_fresh_operations(refreshed, current)
             require_pilot_receipt(receipt, automatic)
@@ -316,8 +329,8 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
                         "published_at", "first_seen_at", "publication_clock"):
                 if reviewed[key] != candidate[key]:
                     raise SafetyError("Verified stock contract or terms changed before submission")
-            if automatic:
-                require_automatic_screen(row, reviewed)
+            if automatic or policy.score_sizing:
+                require_pilot_screen(row, reviewed, policy)
                 if any(reviewed[key] != candidate[key] for key in ("score", "period", "signal_count", "ordinal_min")):
                     raise SafetyError("Verified financial or prior split check changed before submission")
                 executor.validate_local_entry(reviewed, current_evidence, current, live_pilot=True)

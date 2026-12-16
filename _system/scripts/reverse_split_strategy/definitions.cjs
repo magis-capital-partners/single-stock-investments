@@ -15,6 +15,11 @@ const score_method={
   limitations:'The frozen event cache retained the aggregate score and source observations, but not all component scores, exact signal counts or flow-period starts. This dashboard does not claim a complete per-component reconstruction. The cached score applies no industry-specific underwriting adjustment; a score of 60 is not a 60% probability.',
 };
 const metric_definitions={
+  scoredRepeats:'Requires a valid point-in-time score for every repeat.',
+  scoreSizing:'Apply the four financial score bands to entry size and participation.',
+  singleAttempt:'One name and at most one opportunity to allocate shares per day.',
+  entry_days:'Distinct exchange sessions with an admitted entry.',
+  active_months:'Distinct calendar months with an admitted entry.',
   price_asof:'Last date in the cached price panel.',
   first_entry:'First admitted modeled entry.',last_entry:'Last admitted modeled entry.',
   entered:'All admitted positions, including unresolved positions.',issuers:'Distinct SEC issuers among admitted positions.',closed:'Positions with no material remaining share liability.',
@@ -60,7 +65,7 @@ const metric_definitions={
   cagr:'Compounded annual growth on the $1m reference over the common window; withheld unless the funding checks pass.',
   calmar:'Reference CAGR / absolute drawdown as a fraction of $1m; withheld unless the funding checks pass.',
   mean_raw_target:'Average intended notional before share rounding and constraints.',entry_dollars:'Sum of entry reference notionals, including reused capital.',
-  boosted_entries:'Entries with a target greater than $25,000; zero for this strategy.',score_known_entries:'Admitted entries with an available point-in-time score.',
+  boosted_entries:'Entries with a score multiplier above 1×. The admission limits can still bind.',score_known_entries:'Admitted entries with an available point-in-time score.',
   fractional_cover_assumptions:'Trades requiring at least one non-integer adjusted cover in the full-size model.',
   mean_trade_net_pnl:'Arithmetic mean net marked P&L per admitted trade.',median_trade_net_pnl:'Median net marked P&L per admitted trade.',
   average_winner:'Average P&L among positive marked trades.',average_loser:'Average P&L among negative marked trades.',breakeven_trades:'Trades with exactly zero final marked P&L.',

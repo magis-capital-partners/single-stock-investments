@@ -558,8 +558,8 @@ def test_shadow_checks_only_the_selected_ticket_and_closes(live, monkeypatch, cl
         "borrow": {"1001": broker.loan},
     }
     row = {**proposal, "result": "passes_screen", "effective_date": proposal["action_day"]}
+    row["checks"] = {name: {"state": "pass"} for name in ("announcement", "repeat", "fundamentals")}
     if premarket:
-        row["checks"] = {name: {"state": "pass"} for name in ("announcement", "repeat", "fundamentals")}
         row["opening_research"] = {"completed_at": "2026-11-18T13:03:00Z", "decision_id": "d" * 64,
                                    "source_sha256s": [proposal["source_sha256"]]}
     operations = {"generated_at": broker.now(), "candidates": [row]}

@@ -2,7 +2,8 @@ import {canonicalCik,completedSplitEvidence,reviewedPriorHistory} from './split-
 import {selectedAnnouncementTerms} from './announcement-terms.mjs';
 import {financialInputCoverage} from './financial-inputs.mjs';
 // Pure, replayable research rules. No brokerage, market-data seat, or order dependencies.
-export const POLICY = Object.freeze({id:'reverse_split_live.v1',score_method:'as_filed_annual_or_matched_fiscal_ytd.v3',minimum_ordinal:2,minimum_score:60,minimum_signals:3,max_period_age_days:200,holding_sessions:5,timing:'observed_announcement_time',research_only:true,authority:'none'});
+import {SCREEN as POLICY, scoreMultiplier, usableFinancials} from './repeat-score.mjs';
+export {POLICY};
 export const DAY=86400000;
 export const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const easternDayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -122,7 +123,14 @@ export function screen(event,financials,prior,now){
   const legalDates=new Map(history.filter(p=>p.first_adjusted_trading_date===p.effective_date&&p.legal_effective_date)
     .map(p=>[p.legal_effective_date,p.effective_date]));
   const ordinal=1+new Set(history.map(p=>legalDates.get(p.effective_date)||p.effective_date)).size;
-  const checks={announcement:{state:event.status==='scheduled'&&!event.implementation_conditions?.length?'pass':['cancelled','historical','authorization'].includes(event.status)?'fail':'unknown',reason:event.reason},repeat:{state:ordinal>=2?'pass':'unknown',reason:ordinal>=2?'At least one prior completed split is documented':'No prior completed split verified yet',ordinal_min:ordinal},fundamentals:{state:financials.score===null?'unknown':financials.score>=60?'pass':'fail',reason:financials.status,score:financials.score},timing:{state:event.effective_date&&event.effective_date<=etDay(now)?'fail':event.effective_date?'pass':'unknown',reason:'Research must precede the effective split date'}};
+  const usable = usableFinancials(financials, etDay(now));
+  const checks = {
+    announcement: {state:event.status==='scheduled'&&!event.implementation_conditions?.length?'pass':['cancelled','historical','authorization'].includes(event.status)?'fail':'unknown',reason:event.reason},
+    repeat: {state:ordinal>=POLICY.minimum_ordinal?'pass':'unknown',reason:ordinal>=POLICY.minimum_ordinal?'At least one prior completed split is documented':'No prior completed split verified yet',ordinal_min:ordinal},
+    fundamentals: {state:usable?'pass':'unknown',reason:usable || financials.status!=='scored' ? financials.status : 'invalid_or_stale_score',
+      policy:POLICY.id, score:financials.score, multiplier:usable ? scoreMultiplier(financials.score) : null},
+    timing: {state:event.effective_date&&event.effective_date<=etDay(now)?'fail':event.effective_date?'pass':'unknown',reason:'Research must precede the effective split date'},
+  };
   const states=Object.values(checks).map(r=>r.state),result=states.includes('fail')?'fails_screen':states.includes('unknown')?'needs_review':'passes_screen';
   return {result,checks,ordinal_min:ordinal,prior_splits:history,policy:POLICY,decision_at:now,execution_ready:false};
 }

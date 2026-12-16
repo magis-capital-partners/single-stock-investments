@@ -719,7 +719,10 @@ class Executor:
             min(p.max_gross_notional, nav * p.nav_gross_fraction)
             - gross - reserved - unused_reservations
         )
-        name_cap = min(p.target_notional, p.max_name_notional, nav * p.nav_name_fraction)
+        limits = p.entry_limits(signal["score"])
+        name_cap = min(limits["target"], nav * limits["nav_fraction"])
+        if p.score_sizing:
+            signal["score_sizing"] = {**limits, "name_cap": name_cap}
         notional = min(name_cap - marks[signal["id"]], remaining)
         parent_share_room = p.max_shares_per_order
         size_price = ask if pilot_guard is not None else bid
@@ -746,7 +749,7 @@ class Executor:
             notional = min(notional, p.entry_clip_notional)
         shares = min(
             math.floor(notional / size_price),
-            math.floor(quote["bid_size"] * p.depth_fraction),
+            math.floor(quote["bid_size"] * limits["depth_fraction"]),
             integer(borrow.get("available_shares"), minimum=0),
             p.max_shares_per_order,
             parent_share_room,
@@ -853,7 +856,7 @@ class Executor:
         final_bid, final_ask = self.quote(final_quote, current, signal["conid"])
         if pilot_guard is not None:
             if (final_bid < bid or final_ask > ask
-                    or final_quote["bid_size"] * p.depth_fraction < shares):
+                    or final_quote["bid_size"] * limits["depth_fraction"] < shares):
                 raise SafetyError("refreshed quote no longer supports the planned entry")
             signal["entry_evidence"]["confirming_quote"] = final_quote
         if self.killed() or self.journal.get("entry_halt"):

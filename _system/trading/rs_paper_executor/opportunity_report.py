@@ -20,7 +20,7 @@ from .operations_feed import KEY as OPERATIONS_KEY
 from .safety import LIVE_PREFIX, PREFIX, LiveEndpoint, PaperEndpoint, timestamp
 
 RESEARCH_DIRECTORY = Path(__file__).resolve().parents[3] / "dashboard/data/reverse_split_strategy"
-STUDY_CASES = ("announcement_h5_raw_target_base", "announcement_h5_constrained_base")
+STUDY_CASES = ("split_day_h5_score_base", "split_day_h5_fixed_base")
 OBSERVED_EVENTS = {"proposal_blocked", "shadow_entry", "shadow_entry_conditional"}
 TICKET_EVENTS = {"order_cancel_requested", "paper_order_submitted", "submission_uncertain",
                  "cover_trigger", "live_ticket_flat"}
@@ -46,11 +46,14 @@ def frozen_study(directory):
     summary = json.loads(data)
     if summary["dataset_version"] != manifest["dataset_version"] or summary["research_only"] is not True:
         raise ValueError("historical research version or authority mismatch")
+    if (summary.get("default_id") != STUDY_CASES[0] or summary["rules"].get("minimum_distress_score") != 0
+            or summary["rules"].get("minimum_ordinal") != 2):
+        raise ValueError("unexpected repeat-split policy")
     cases = {row["id"]: row for row in summary["models"]}
     comparison = []
     for name in STUDY_CASES:
         case = cases[name]
-        if case["h"] != 5 or case["timing"] != "announcement" or case["cost"] != "base":
+        if case["h"] != 5 or case["timing"] != "split_day" or case["cost"] != "base":
             raise ValueError("unexpected five-session reference policy")
         comparison.append({"id": name, **fields(case["summary"], (
             "entered", "issuers", "closed", "net_pnl", "borrow_cost", "commissions_and_fees",
@@ -483,7 +486,7 @@ def markdown(report, ticker=None):
              "| Modeled case | Entries | Issuers | Marked net | Open positions |",
              "|---|---:|---:|---:|---:|"]
     for case in report["historical_five_session"]["cases"]:
-        label = "Account-constrained" if case["id"] == STUDY_CASES[1] else "Raw target"
+        label = "Fixed limits" if case["id"] == STUDY_CASES[1] else "Score tiers"
         amount = case["net_pnl"]
         money = f"{'-' if amount < 0 else ''}${abs(amount):,.2f}"
         lines.append(f"| {label} | {case['entered']} | {case['issuers']} | {money} | {case['open_positions']} |")

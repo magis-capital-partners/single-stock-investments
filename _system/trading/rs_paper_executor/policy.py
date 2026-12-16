@@ -12,6 +12,15 @@ from pathlib import Path
 from .safety import SafetyError, integer, number, timestamp
 
 CANCEL_CONFIRM_SECONDS = 30
+SCORED_REPEATS = "rs_live_scored_repeats.v2"
+SCREEN_VERSION = "reverse_split_live.v2"
+SCORE_BANDS = ((0, 1), (50, 1.25), (60, 1.5), (70, 2))
+
+
+def score_multiplier(score):
+    if type(score) not in (int, float) or not 0 <= score <= 100:
+        raise SafetyError("invalid financial score")
+    return next(weight for floor, weight in reversed(SCORE_BANDS) if score >= floor)
 
 
 def entry_cutoff_time(value):
@@ -68,7 +77,24 @@ class Policy:
     entry_cutoff_et: str | None = None
     allow_overnight_entries: bool = False
 
+    @property
+    def score_sizing(self):
+        return self.version == SCORED_REPEATS
+
+    def entry_limits(self, score):
+        """Normalize tested weights to the owner's existing hard ceilings."""
+        weight = score_multiplier(score) if self.score_sizing else 1
+        fraction = weight / SCORE_BANDS[-1][1] if self.score_sizing else 1
+        return {
+            "multiplier": weight,
+            "target": min(self.target_notional, self.max_name_notional) * fraction,
+            "nav_fraction": self.nav_name_fraction * fraction,
+            "depth_fraction": self.depth_fraction * fraction,
+        }
+
     def validate(self):
+        if self.score_sizing and (self.max_financial_age_days > 200 or self.depth_fraction > 0.1):
+            raise SafetyError("score sizing requires the 200-day and 10% displayed-depth ceilings")
         for name in (
             "target_notional",
             "max_name_notional",
@@ -160,6 +186,8 @@ class Policy:
     @property
     def digest(self):
         inputs = asdict(self)
+        if self.score_sizing:
+            inputs.update(screen=SCREEN_VERSION, score_bands=SCORE_BANDS)
         if self.premarket_entry_window_seconds is None:
             del inputs["premarket_entry_window_seconds"]
         if self.entry_cutoff_et is None:
