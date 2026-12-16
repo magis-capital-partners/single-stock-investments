@@ -87,3 +87,17 @@ test('reviewed repairs follow live disclosures and precede routine rechecks',asy
   await dispatch(env);await dispatch(env);
   assert.deepEqual(sent.map(r=>r.id),['filing:live','filing:reviewed']);
 });
+
+test('active scheduled profile refreshes precede the historical rescore backlog and follow new filings',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-16T15:35:00Z')});
+  const {env,db,sent,add}=harness(t);
+  for(const [id,published] of [['older','2026-12-01T21:10:15.000Z'],['active','2026-12-15T21:10:15.000Z']]){
+    db.prepare('INSERT INTO rs_events(id,first_seen_at,published_at,payload) VALUES(?,?,?,?)')
+      .run(id,published,published,JSON.stringify({id,status:'scheduled'}));
+    add('financial-profile:'+id,{priority:14,payload:JSON.stringify({id}),
+      created_at:id==='active'?stamp(10):stamp(-20)});
+  }
+  add('filing:new',{kind:'filing',priority:14,payload:JSON.stringify({published_at:new Date().toISOString()})});
+  for(let i=0;i<3;i++)await dispatch(env);
+  assert.deepEqual(sent.map(x=>x.id),['filing:new','financial-profile:active','financial-profile:older']);
+});

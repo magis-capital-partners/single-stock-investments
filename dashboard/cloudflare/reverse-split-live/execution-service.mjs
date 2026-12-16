@@ -1,4 +1,4 @@
-import {EXECUTION_POLICIES,DEFAULT_EXECUTION_POLICIES,ALL_EXECUTION_POLICIES,EXECUTION_VERSION,availableCapacity,borrowAt,bookAvailable,spendBook,fill,accrueBorrow,executionPnl,cutoffStudy,completeCosts,marketEvidence,matchedThresholdStudy} from './execution-core.mjs';
+import {EXECUTION_POLICIES,DEFAULT_EXECUTION_POLICIES,ALL_EXECUTION_POLICIES,EXECUTION_VERSION,availableCapacity,borrowAt,bookAvailable,spendBook,fill,accrueBorrow,indexBorrowRates,executionPnl,cutoffStudy,completeCosts,marketEvidence,matchedThresholdStudy} from './execution-core.mjs';
 import {signalGate,plannedEntry,plannedExit,sessionAt,quoteGate,at,finite} from './shadow-core.mjs';
 import {digest,putState} from './shadow-service.mjs';
 import {etDay} from './core.mjs';
@@ -38,14 +38,14 @@ export async function enrollExecution(env,event,now=stamp()){
     if(!old||before!==JSON.stringify(t)){await save(env,t,now);await audit(env,t,'decision',now,{state:t.state,reason:t.reason,registered_at:registered,decision_snapshot:t.decision_snapshot});}
   }
 }
-export async function processExecution(env,t,q,peers,borrowRows,evidence,now=stamp(),actions={records:[],complete:false}){
+export async function processExecution(env,t,q,peers,borrowRows,evidence,now=stamp(),actions={records:[],complete:false},rates=indexBorrowRates(borrowRows,now)){
   const p=ALL_EXECUTION_POLICIES.find(x=>x.id===t.policy_id);if(!p)throw new Error('Unknown executable policy');
   const fractional=evidence.filter(e=>e.kind==='cost_reconciliation'&&e.broker==='IBKR'&&e.scope==='reverse_split'&&e.policy_id===t.policy_id&&at(e.observed_at)<=at(now)&&completeCosts(e.costs)&&e.fractional_settlement?.security_id===t.security_id&&finite(e.fractional_settlement.price)&&e.fractional_settlement.price>0&&Math.abs(e.fractional_settlement.shares-t.remaining_shares)<1e-8&&at(e.covers_fills_through)>=at(e.observed_at)).sort((a,b)=>at(b.observed_at)-at(a.observed_at))[0];
   if(t.state==='exit_pending'&&t.remaining_shares>0&&t.remaining_shares<1&&!t.action_unresolved&&fractional){
     const f={side:'cover',method:'fractional_cash_settlement',shares:t.remaining_shares,price:fractional.fractional_settlement.price,at:fractional.observed_at,recorded_at:now,evidence_id:fractional.id,simulated:true,broker_execution_verified:false};t.cover_cost+=f.shares*f.price;t.remaining_shares=0;t.state='closed';t.exit_at=f.at;t.reason='fractional_liability_settled_from_evidence';t.fills.push(f);t.cost_reconciliation=fractional;t.pnl=executionPnl(t);await save(env,t,now);await audit(env,t,'fractional_cash_settlement',now,{fill:f,pnl:t.pnl});return t;
   }
   if(t.state==='closed'){
-    const previousBorrow=JSON.stringify(t.borrow_ledger);accrueBorrow(t,borrowRows,now);
+    const previousBorrow=JSON.stringify(t.borrow_ledger);accrueBorrow(t,borrowRows,now,rates);
     const r=evidence.filter(e=>e.kind==='cost_reconciliation'&&e.broker==='IBKR'&&e.scope==='reverse_split'&&e.policy_id===t.policy_id&&at(e.observed_at)<=at(now)&&completeCosts(e.costs)).sort((a,b)=>at(b.observed_at)-at(a.observed_at))[0];
     if(r&&t.cost_reconciliation?.id!==r.id){t.cost_reconciliation=r;t.pnl=executionPnl(t);await save(env,t,now);await audit(env,t,'cost_reconciliation',now,{evidence_id:r.id,pnl:t.pnl});}
     else if(JSON.stringify(t.borrow_ledger)!==previousBorrow){t.pnl=executionPnl(t);await save(env,t,now);await audit(env,t,'borrow_reconciliation',now,{borrow_ledger:t.borrow_ledger,pnl:t.pnl});}return t;
@@ -92,8 +92,8 @@ export async function processExecution(env,t,q,peers,borrowRows,evidence,now=sta
   }else if(t.remaining_shares)t.mark_stale=true;
   const daily=t.daily_marks.find(m=>m.day===day);if(daily){daily.borrow_shares=Math.max(daily.borrow_shares,t.remaining_shares);daily.end_shares=t.remaining_shares;}
   const reconciliation=evidence.filter(e=>e.kind==='cost_reconciliation'&&e.broker==='IBKR'&&e.scope==='reverse_split'&&e.policy_id===t.policy_id&&at(e.observed_at)<=at(now)&&completeCosts(e.costs)).sort((a,b)=>at(b.observed_at)-at(a.observed_at))[0];if(reconciliation)t.cost_reconciliation=reconciliation;
-  const todayRate=borrowRows.filter(r=>r.kind==='indicative'&&r.status==='quoted'&&finite(r.apr)&&r.apr>=0&&etDay(r.as_of)===day&&at(r.observed_at)<=at(now)).sort((a,b)=>at(b.as_of)-at(a.as_of))[0];t.current_borrow_apr=todayRate?.apr??null;t.current_borrow_rate_id=todayRate?.id||null;
-  t.reason=reason||'marked';accrueBorrow(t,borrowRows,now);t.pnl=executionPnl(t);t.entry_deterioration_bps=t.entry_shares?10000*(1-t.entry_price/t.arrival_mid):null;
+  const todayRate=rates.byDay.get(day);t.current_borrow_apr=todayRate?.apr??null;t.current_borrow_rate_id=todayRate?.id||null;
+  t.reason=reason||'marked';accrueBorrow(t,borrowRows,now,rates);t.pnl=executionPnl(t);t.entry_deterioration_bps=t.entry_shares?10000*(1-t.entry_price/t.arrival_mid):null;
   if(JSON.stringify(t)!==before){await save(env,t,now);const old=JSON.parse(before);if(JSON.stringify(old.borrow_ledger)!==JSON.stringify(t.borrow_ledger))await audit(env,t,'borrow_accrual',now,{borrow_ledger:t.borrow_ledger});if(t.reason!==old.reason)await audit(env,t,'status',now,{state:t.state,reason:t.reason,gates:t.gates});}return t;
 }
 export async function executionTick(env,{now=stamp(),event,pricesOnly=false}={}){
@@ -102,13 +102,14 @@ export async function executionTick(env,{now=stamp(),event,pricesOnly=false}={})
   else if(!pricesOnly){
     for(const r of (await env.DB.prepare('SELECT payload FROM rs_events').all()).results){const e=parse(r),key='execution_enrolled:matched_thresholds.v1:'+e.id,value=e.analyzed_at||e.first_seen_at,old=await env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first(),waiting=await env.DB.prepare("SELECT id FROM rs_execution_tracks WHERE event_id=? AND state='waiting' LIMIT 1").bind(e.id).first();if(old?.value!==JSON.stringify(value)||waiting){await enrollExecution(env,e,now);await putState(env,key,value,now);}}
   }
-  const tracks=(await env.DB.prepare('SELECT payload FROM rs_execution_tracks'+(pricesOnly?" WHERE state IN ('armed','partial_entry','open','exit_pending')":'')).all()).results.map(parse),quotes=new Map(),borrows=new Map(),evidenceCache=new Map(),actions=new Map();
+  const tracks=(await env.DB.prepare('SELECT payload FROM rs_execution_tracks'+(pricesOnly?" WHERE state IN ('armed','partial_entry','open','exit_pending')":'')).all()).results.map(parse),quotes=new Map(),borrows=new Map(),rates=new Map(),evidenceCache=new Map(),actions=new Map();
   for(const t of tracks.filter(t=>['armed','partial_entry','open','exit_pending','closed'].includes(t.state))){
     if(!borrows.has(t.ticker))borrows.set(t.ticker,(await env.DB.prepare('SELECT payload FROM rs_borrow_observations WHERE ticker=? ORDER BY day DESC,observed_at DESC LIMIT 1500').bind(t.ticker).all()).results.map(parse));
+    if(!rates.has(t.ticker))rates.set(t.ticker,indexBorrowRates(borrows.get(t.ticker),now));
     if(!evidenceCache.has(t.event_id))evidenceCache.set(t.event_id,(await env.DB.prepare('SELECT payload FROM rs_shadow_evidence WHERE event_id=? ORDER BY observed_at DESC LIMIT 500').bind(t.event_id).all()).results.map(parse));
     if(t.state!=='closed'&&!quotes.has(t.ticker))try{quotes.set(t.ticker,await env.market.quote(t.ticker,EXECUTION_POLICIES[0]));}catch{quotes.set(t.ticker,null);}
     if(t.remaining_shares&&t.effective_date<=etDay(now)&&!actions.has(t.ticker))try{actions.set(t.ticker,await env.market.actions(t.ticker,etDay(t.entry_at)));}catch{actions.set(t.ticker,{records:[],complete:false});}
-    await processExecution(env,t,quotes.get(t.ticker),tracks,borrows.get(t.ticker),evidenceCache.get(t.event_id),now,actions.get(t.ticker));
+    await processExecution(env,t,quotes.get(t.ticker),tracks,borrows.get(t.ticker),evidenceCache.get(t.event_id),now,actions.get(t.ticker),rates.get(t.ticker));
   }
   if(pricesOnly)return;
   const policies=[];

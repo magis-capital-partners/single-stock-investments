@@ -50,6 +50,9 @@ export function selectedAnnouncementTerms(text,day){
  const unique=a=>[...new Set(a)],rs=unique(actions);actionDates=unique(actionDates);legalDates=unique(legalDates);tradingDates=unique(tradingDates);
  if(rs.length!==1||actionDates.length>1||legalDates.length>1||tradingDates.length>1)return null;
  const effective=actionDates[0]||legalDates[0]||tradingDates[0];if(!effective)return null;
- const conditions=clauses.filter(s=>/subject to.{0,150}(?:approval|merger|closing|transaction|(?:legal|nasdaq|nyse|exchange).{0,80}requirements)/i.test(s)&&/split|consolidation|trading/i.test(s)).slice(0,4);
+ const conditions=clauses.filter(s=>/split|consolidation|trading/i.test(s)&&(
+   /subject to.{0,150}(?:approval|merger|closing|transaction|(?:legal|nasdaq|nyse|exchange).{0,80}requirements)/i.test(s)||
+   /\bsubject to\b.{0,240}\b(?:nasdaq|nyse|exchange)\b.{0,50}\b(?:not (?:having )?object(?:ed|ing)?|no objection|non[- ]objection)\b/i.test(s)
+ )).slice(0,4);
  return {implementation_conditions:conditions,status:'scheduled',ratio:rs[0],effective_date:effective,legal_effective_date:legalDates[0]||actionDates[0]||null,trading_date:tradingDates[0]||null,ratio_candidates:rs,date_candidates:unique([...actionDates,...legalDates,...tradingDates]),evidence:evidence.slice(0,6),reason:conditions.length?'Selected ratio and date; implementation conditions remain open':'Selected ratio with separately bound effective and trading dates',terms_version:'clause_bound_dates.2026-11-11.v1'};
 }

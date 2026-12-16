@@ -13,7 +13,7 @@ import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
 import {historySearchURL,historySearchPage,recoverHistorySearch,queueHistorySearch,HISTORY_SEARCH_VERSION} from './history-search.mjs';
 import {archiveIndexedDocument} from './document-archive.mjs';
-import {NYSE_ACTION_URL, permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
+import {NASDAQ_ECA_URL, NYSE_ACTION_URL, permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
 import {issuerSplitDisclosure,listedSplitSymbol,reportedPressRelease,verifiedOrdinarySplitSecurity} from './split-review.mjs';
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
 import {recordDiscovery} from './discovery-clock.mjs';
@@ -47,11 +47,35 @@ export async function boundedBody(response,maximum){
   try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>maximum)throw new Error('Source exceeds document size limit');chunks.push(value);}}catch(e){await reader.cancel().catch(()=>{});throw e;}
   const bytes=new Uint8Array(size);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}return bytes;
 }
+// Feed workers can perform one bounded HTTP operation only. URL validation,
+// SEC slots, cooldown, redirects and all writes belong to the collector.
+const feedURLs=new Set([NASDAQ_ECA_URL, NYSE_ACTION_URL]);
+for(const source of SOURCES){
+  feedURLs.add(source.url);
+  if(source.kind==='sec')for(let i=1;i<=3;i++)feedURLs.add(source.url+'&start='+100*i);
+}
+export function isFeedRequest(url){return feedURLs.has(url);}
+
+export async function readSourceResponse({url,maximum,userAgent,timeoutMs}){
+  const signal=AbortSignal.timeout(timeoutMs);
+  const response=await fetch(sourceURL(url),{redirect:'manual',headers:{
+    'user-agent':userAgent,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'
+  },signal});
+  let bytes;
+  try{
+    if(response.ok)bytes=await boundedBody(response,maximum);
+  }finally{
+    if(!response.ok||!bytes)await response.body?.cancel().catch(()=>{});
+  }
+  return {ok:response.ok,status:response.status,location:response.headers.get('location'),
+    contentType:response.headers.get('content-type')||'',retryAfter:response.headers.get('retry-after'),bytes};
+}
+
 async function state(env,key,value){if(value===undefined)return env.DB.prepare('SELECT value FROM rs_state WHERE key=?').bind(key).first().then(r=>r?.value);await env.DB.prepare('INSERT INTO rs_state(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at').bind(key,String(value),stamp()).run();}
 // A denial blocks all SEC traffic. Index recovery has an additional,
 // durable delay so a blocked archive cannot repeatedly stall current filings.
 async function secDenial(env,url,response) {
-  const at=Date.now(),raw=response.headers.get('retry-after')?.trim();
+  const at=Date.now(),raw=response.retryAfter?.trim();
   const requested=/^\d+$/.test(raw||'')?at+Number(raw)*1000:Date.parse(raw||'');
   const until=Math.max(at+300_000,Number.isFinite(requested)?Math.min(requested,8.64e15):0);
   await env.DB.prepare(`INSERT INTO rs_state VALUES('sec_cooldown',?,?)
@@ -91,27 +115,28 @@ export async function limitedFetch(env,value,{maximum=24*1024*1024,redirects=0,t
   }
   const remaining=env.deadline?env.deadline-Date.now():Infinity;
   if(remaining<=0)throw new Error(SOURCE_DEADLINE);
-  const signal=AbortSignal.timeout(Math.min(timeoutMs,remaining));
-  let response,bytes;
+  const budget=Math.min(timeoutMs,remaining);
+  const request={url:url.href,userAgent:env.SEC_USER_AGENT,maximum,timeoutMs:budget};
+  let response;
   try{
-    response=await fetch(url,{redirect:'manual',headers:{'user-agent':env.SEC_USER_AGENT,'accept':'application/atom+xml, application/rss+xml, application/json, text/html, text/plain, */*'},signal});
-    if(response.ok)bytes=await boundedBody(response,maximum);
+    response=env.feedRequest&&isFeedRequest(url.href)
+      ? await env.feedRequest({...request,maximum:Math.min(maximum,8*1024*1024)})
+      : await readSourceResponse(request);
   }catch(error){
-    if(remaining<timeoutMs&&signal.aborted&&(error===signal.reason||['AbortError','TimeoutError'].includes(error.name))){
+    if(remaining<timeoutMs&&['AbortError','TimeoutError'].includes(error.name)){
       throw new Error(SOURCE_DEADLINE,{cause:error});
     }
     throw error;
   }
-  if(response.status>=300&&response.status<400){await response.body?.cancel();if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.headers.get('location'),url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1,timeoutMs});}
+  if(response.status>=300&&response.status<400){if(redirects>=3)throw new Error('Source redirect limit');const next=new URL(response.location,url);sourceURL(next);return limitedFetch(env,next.href,{maximum,redirects:redirects+1,timeoutMs});}
   if(!response.ok){
-    await response.body?.cancel();
     if(response.status===403&&url.hostname==='www.globenewswire.com'&&redirects<3){const alternate=new URL(url);alternate.hostname='rss.globenewswire.com';return limitedFetch(env,alternate.href,{maximum,redirects:redirects+1,timeoutMs});}
     if(sec&&[403,429].includes(response.status))await secDenial(env,url,response);
     throw Object.assign(new Error(`Source returned HTTP ${response.status}`),{
-      status:response.status,retryAfter:response.headers.get('retry-after'),
+      status:response.status,retryAfter:response.retryAfter,
     });
   }
-  return {bytes,content_type:response.headers.get('content-type')||'',url:url.href};
+  return {bytes:response.bytes,content_type:response.contentType,url:url.href};
 }
 async function archive(env,doc){
   const url=sourceURL(doc.url).href,hash=await sha(doc.bytes),capturedAt=stamp();
@@ -299,12 +324,16 @@ export async function dispatch(env,{minimumPriority=0,maximumPriority=10000,enri
           AND json_extract(payload,'$.published_at')>=? THEN 1
         WHEN kind='rescore' AND id LIKE 'history-rescore:%' AND json_extract(payload,'$.published_at')>=? THEN 2
         WHEN kind IN ('history','history_filing') AND json_extract(payload,'$.requested_at')>=? THEN 3
-        ELSE 4 END,
+        WHEN ?=1 AND kind='rescore' AND id GLOB 'financial-profile:*' AND json_extract(payload,'$.id') IN
+          (SELECT id FROM rs_events WHERE first_seen_at>=? AND published_at>=?
+           AND json_extract(payload,'$.status')='scheduled') THEN 4
+        ELSE 5 END,
       priority DESC,
       CASE WHEN kind IN ('filing','news') THEN created_at END ASC,
       json_extract(payload,'$.published_at') DESC,created_at LIMIT ?`)
     .bind(now,minimumPriority,maximumPriority,selectedEnrichment,selectedEnrichment,Number(historyOnly),Number(publisherOnly),Number(reconcileOnly),Number(repairOnly),Number(announcementOnly),
       floor,overnightFloor,overnightFloor,overnightFloor,
+      Number(Boolean(env.controlDB&&env.DB!==env.controlDB)),overnightFloor,overnightFloor,
       Math.min(40,Math.max(1,env.MAX_DISPATCH||40))).all()).results;
   for(const r of rows){const token=crypto.randomUUID(),claimed=await env.DB.prepare("UPDATE rs_jobs SET state='queued',token=?,lease_until=?,updated_at=? WHERE id=? AND state='pending' RETURNING id").bind(token,now+600000,stamp(),r.id).first();if(!claimed)continue;
     try{await env.JOBS.send({id:r.id,token});}catch(e){await env.DB.prepare("UPDATE rs_jobs SET state='pending',token=NULL,error=?,available_at=? WHERE id=? AND token=?").bind(e.message,now+60000,r.id,token).run();throw e;}
@@ -506,9 +535,9 @@ async function recordEventSerial(env,event,{refresh=false,preserveEventId=false,
 }
 export function filingText(raw,{includeCertificates=false}={}){const docs=[...raw.matchAll(/<DOCUMENT>([\s\S]*?)<\/DOCUMENT>/gi)];if(!docs.length)return raw;return docs.map(x=>x[1]).filter(t=>/<TYPE>\s*(?:8-K|6-K|10-[KQ]|20-F|40-F|EX-99)/i.test(t)||(includeCertificates&&/<TYPE>\s*EX-3/i.test(t))).join('\n');}
 export const ANNOUNCEMENT_TERMS_VERSION='announcement_terms.2026-12-14.v2';
-const DISCLOSURE_REPAIR='split_disclosure.2026-12-15.v2';
+const DISCLOSURE_REPAIR='split_disclosure.2026-12-16.v1';
 const needsListedClassReview=disclosure=>disclosure?.source?.complete&&
-  disclosure.security_classes?.length>1&&!Object.hasOwn(disclosure,'listed_security_class');
+  disclosure.security_classes?.length>1&&disclosure.listed_security_class==null;
 export async function replayAnnouncement(env,id){
   const row=await env.DB.prepare('SELECT payload FROM rs_events WHERE id=?').bind(id).first();if(!row)return;
   const original=JSON.parse(row.payload);let sources=(original.sources||[]).filter(s=>s.sha256&&!/-index\.html(?:$|\?)/i.test(s.url)&&!s.url.startsWith('https://data.sec.gov/'));
@@ -535,8 +564,12 @@ export async function replayAnnouncement(env,id){
   let parsed;
   if(securityReview){
     const ticker=original.ticker||listedSplitSymbol(text[0]);
+    // A newly understood condition may block old terms. Never clear a
+    // recorded condition or replace a selected ratio/date on a class replay.
+    const reviewed=classReview&&classifyAnnouncement(text[0],{published_at:original.published_at,form:sources[0].form});
+    const conditions=[...new Set([...(original.implementation_conditions||[]),...(reviewed?.implementation_conditions||[])])];
     const disclosure=issuerSplitDisclosure({
-      terms:original,text:text[0],source:existingDisclosure.source,ticker,cik:existingDisclosure.cik,
+      terms:{...original,implementation_conditions:conditions},text:text[0],source:existingDisclosure.source,ticker,cik:existingDisclosure.cik,
       publishedAt:existingDisclosure.published_at,receivedAt:existingDisclosure.received_at,publicationClock:existingDisclosure.publication_clock,
     });
     if(!ticker||(!publicationReview&&disclosure.split_adjusted_ticker!==ticker))return {changed:false};
@@ -547,7 +580,8 @@ export async function replayAnnouncement(env,id){
         !(classReview&&disclosure.listed_security_class&&disclosure.new_cusip))return {changed:false};
     // Attribution links the exchange receipt. Security eligibility still requires
     // the existing independent evidence for every listed instrument.
-    parsed={ticker,trading_date:original.trading_date??disclosure.trading_date,issuer_disclosure:disclosure};
+    parsed={ticker,trading_date:original.trading_date??disclosure.trading_date,issuer_disclosure:disclosure,
+      ...(conditions.length?{implementation_conditions:conditions,reason:'Implementation conditions remain open'}:{})};
   }else{
     parsed=classifyAnnouncement(text.join('\n'),{published_at:original.published_at,form:sources[0].form});
   }
@@ -572,7 +606,7 @@ async function queueAnnouncementRepairs(env){
     const rows=(await env.DB.prepare(`SELECT id,published_at FROM rs_events WHERE effective_date>?
       AND json_extract(payload,'$.status')='scheduled' AND json_extract(payload,'$.issuer_disclosure.source.complete')=1
       AND ((json_array_length(payload,'$.issuer_disclosure.security_classes')>1
-        AND json_type(payload,'$.issuer_disclosure.listed_security_class') IS NULL)
+        AND json_extract(payload,'$.issuer_disclosure.listed_security_class') IS NULL)
         OR (json_extract(payload,'$.issuer_disclosure.source.accession') IS NOT NULL
         AND json_type(payload,'$.issuer_disclosure.press_release_reference') IS NULL))`).bind(etDay(now)).all()).results;
     for(const row of rows)await enqueue(env,'classification_replay',row,8,'classification-replay:'+DISCLOSURE_REPAIR+':'+row.id);
@@ -722,6 +756,7 @@ async function newsJob(env,p){
           status:'needs_review',effective_date:null,trading_date:null,legal_effective_date:null,
           reason:'Matched the issuer release in EDGAR. Review the late evidence separately from the original wire.',
           issuer_release_check:{...evidence,classification:terms.status,ratio:terms.ratio??null,
+            authorization_only:filed.authorization_only&&!terms.effective_date,
             effective_date:terms.effective_date??null,trading_date:terms.trading_date??null,
             publisher_body_recovered:false,original_clock_eligible:false},sources:[evidence]},
           {preserveEventId:true});

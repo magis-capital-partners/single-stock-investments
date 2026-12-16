@@ -105,20 +105,40 @@ export function chargedRateProxy(rows,day,conid,now,accountScope){
   const total=selected.reduce((n,r)=>n+weight(r),0);
   return {apr:selected.reduce((n,r)=>n+weight(r)*r.apr,0)/total,account_scope:scope,ids:selected.map(r=>r.id).sort(),source:'reported_account_rate_proxy',observed_at:selected.map(r=>r.observed_at).sort().at(-1),new_loan_rate_guaranteed:false};
 }
-export function accrueBorrow(t,rows,now){
+// Reuse the same observations and as-of time across policies for one tick.
+// A weekend or holiday may use the last earlier indication, a session may not.
+export function indexBorrowRates(rows,now){
+  const byDay=new Map(),charges=new Map(),cutoff=at(now);
+  for(const r of rows){
+    if(r.kind==='charged'){
+      if(!charges.has(r.day))charges.set(r.day,[]);
+      charges.get(r.day).push(r);
+    }
+    if(r.kind!=='indicative'||r.status!=='quoted'||!finite(r.apr)||r.apr<0||at(r.observed_at)>cutoff)continue;
+    const day=etDay(r.as_of),existing=byDay.get(day);
+    if(!existing||at(r.as_of)>at(existing.as_of))byDay.set(day,r);
+  }
+  const days=[...byDay.keys()].sort().reverse();
+  return {byDay,charges,rate(day,carry){
+    return byDay.get(day)??(carry?byDay.get(days.find(d=>d<day)):undefined);
+  }};
+}
+
+export function accrueBorrow(t,rows,now,rates){
   if(!t.entry_at)return;
   t.borrow_ledger ||= [];
-  const through=etDay(t.exit_at||now);
+  rates??=indexBorrowRates(rows,now);
+  const today=etDay(now),through=t.exit_at?etDay(t.exit_at):today;
   for(let ms=Date.parse(etDay(t.entry_at)+'T12:00:00Z');ms<=Date.parse(through+'T12:00:00Z');ms+=DAY){
     const day=new Date(ms).toISOString().slice(0,10),oldIndex=t.borrow_ledger.findIndex(x=>x.day===day),old=t.borrow_ledger[oldIndex];
     // Freeze a day's liability from the shares actually outstanding at the last
     // supported daily mark. Future observations never change the entry decision.
-    const closedDay=day<etDay(now)||Boolean(t.exit_at);if(!closedDay)continue;
+    const closedDay=day<today||Boolean(t.exit_at);if(!closedDay)continue;
     let daily=(t.daily_marks||[]).find(m=>m.day===day),carried=false;
     if(!daily&&!sessions.some(s=>s.day===day)){daily=(t.daily_marks||[]).filter(m=>m.day<day).sort((a,b)=>a.day.localeCompare(b.day)).at(-1);carried=!!daily;}
     const chargedShares=carried?(daily?.end_shares??daily?.shares??null):(daily?.borrow_shares??null),mark=daily?.price;
-    const nonSession=!sessions.some(s=>s.day===day),rate=rows.filter(r=>r.kind==='indicative'&&r.status==='quoted'&&finite(r.apr)&&r.apr>=0&&(etDay(r.as_of)===day||(nonSession&&etDay(r.as_of)<day))&&at(r.observed_at)<=at(now)).sort((a,b)=>at(b.as_of)-at(a.as_of))[0];
-    const conid=rate?.conid||old?.conid||(!t.applied_actions?.length?t.ibkr_entry_conid:null),proxy=chargedRateProxy(rows,day,conid,now,t.borrow_account_scope);
+    const nonSession=!sessions.some(s=>s.day===day),rate=rates.rate(day,nonSession);
+    const conid=rate?.conid||old?.conid||(!t.applied_actions?.length?t.ibkr_entry_conid:null),proxy=chargedRateProxy(rates.charges.get(day)||[],day,conid,now,t.borrow_account_scope);
     if(old&&finite(old.cost)&&(!proxy||JSON.stringify(old.reported_rate_ids)===JSON.stringify(proxy.ids)))continue;
     const apr=proxy?.apr??rate?.apr??old?.apr??null,price=mark??old?.mark_price??null,shares=chargedShares??old?.shares??null;
     const item={day,shares,mark_price:price,conid:conid||null,apr,rate_id:proxy?null:rate?.id||null,rate_source:proxy?.source||'public_indicative',reported_rate_ids:proxy?.ids||[],reported_account_scope:proxy?.account_scope||null,rate_observed_at:proxy?.observed_at||rate?.observed_at||null,ex_post:!!proxy||(!!rate&&at(rate.observed_at)>at(t.entry_at)),carried_non_session_mark:carried,carried_non_session_rate:!proxy&&!!rate&&etDay(rate.as_of)<day,basis:'modeled_daily_max_shares_IBKR_102pct_rounded_USD_360_not_settled_statement',cost:shares===0?0:finite(apr)&&finite(price)&&finite(shares)?shares*Math.ceil(price*1.02)*apr/360:null,actually_charged:false,new_loan_rate_guaranteed:false};

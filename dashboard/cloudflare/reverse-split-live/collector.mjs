@@ -14,6 +14,7 @@ import {makeMarketData} from './market-data.mjs';
 import {makeDatabentoMarket} from './databento-market.mjs';
 import {initializeShadow,shadowTick,putState} from './shadow-service.mjs';
 import {watchCollector} from './watch.mjs';
+import {createFeedReader} from './feed-reader.mjs';
 import {recoverWatch} from './recovery.mjs';
 import {extractAnnouncementText} from './announcement-text.mjs';
 import {makeWarmDispatcher} from './warm-successor.mjs';
@@ -168,11 +169,15 @@ async function main(){
   env.market=process.env.DATABENTO_API_KEY?makeDatabentoMarket({key:process.env.DATABENTO_API_KEY,reference}):reference;
   env.queueWarmSuccessor=makeWarmDispatcher({token:process.env.RS_WARM_DISPATCH_TOKEN,repository:process.env.GITHUB_REPOSITORY});
   let stopRequested=false;const stop=()=>{stopRequested=true;};
-  if(values.watch){process.once('SIGINT',stop);process.once('SIGTERM',stop);}
+  const feedReader=values.watch?createFeedReader():null;
+  if(values.watch){
+    env.feedRequest=feedReader.request;
+    process.once('SIGINT',stop);process.once('SIGTERM',stop);
+  }
   try{
     if(values.watch){const maximumMs=Number(values['run-minutes'])===0?Infinity:Math.min(310,Math.max(1,Number(values['run-minutes'])||300))*60000,standbyMs=Math.max(0,Math.min(1800,Number(values['standby-seconds'])||0))*1000,result=await recoverWatch(remaining=>watchCollector(env,{interval:cadence,maximumMs:remaining,standbyMs}),{maximumMs,shouldStop:()=>stopRequested});if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'continue='+(!result.skipped)+'\n');console.log(JSON.stringify(result));}
     else console.log(JSON.stringify(await runOnce(env,{reconcile:values.reconcile})));
   }catch(e){console.error(JSON.stringify({event:'collector_failed',error:e.message}));process.exitCode=1;}
-  finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);env.market.close?.();}
+  finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);env.market.close?.();await feedReader?.close();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
