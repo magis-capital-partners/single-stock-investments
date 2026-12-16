@@ -234,7 +234,7 @@ export async function watchCollector(env,{interval=1,maximumMs=300*60000,standby
           const pending=[],scoped={...env,MAX_DISPATCH:1,JOBS:{send:async body=>pending.push(body)}};
           await dispatch(scoped,{minimumPriority:11,historyOnly:true});
           if(pending.length)await consume({messages:[{body:pending[0],ack(){}}]},
-            {...scoped,deadline:Date.now()+55_000});
+            {...scoped,ISOLATED_HISTORY:true,deadline:Date.now()+55_000});
         })().catch(error=>console.error(JSON.stringify({event:'split_history_deferred',error:error.message})))
           .finally(()=>{historyTask=null;});
       }
