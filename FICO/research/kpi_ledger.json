@@ -1,16 +1,16 @@
 {
   "ticker": "FICO",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "schema_version": "1.0",
   "scaffold_meta": {
     "generated_by": "build_fico_watch.py",
-    "generated_at": "2026-12-15",
+    "generated_at": "2026-12-16",
     "note": "FICO mortgage-toll watch. Context only. Not a base return input."
   },
   "kpis": [
     {
       "kpi_id": "mortgage_exclusivity",
-      "label": "Only Classic FICO on the mortgage price grid",
+      "label": "Shared mortgage price grid",
       "unit": "flag",
       "statement": "Classic FICO is the only score on the FHFA loan-level price grid.",
       "expected": {
@@ -19,12 +19,19 @@
       },
       "actual": {
         "value": 1,
-        "as_of": "2026-09-28"
+        "as_of": "2026-12-10"
       },
-      "status": "stale",
-      "source": "FICO/research/deep_dive_2026-09-29.md",
+      "status": "fail",
+      "source": "https://singlefamily.fanniemae.com/media/9391/display",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "policy": {
+        "as_of": "2026-12-10",
+        "source": "https://singlefamily.fanniemae.com/media/9391/display",
+        "checked_at": "2026-12-16",
+        "sha256": "4412afd5fcd720415064105f88b8571b70e63550afad023acf1c7cc12ec058ba",
+        "verified": true
+      },
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Classic FICO is the only score on the FHFA loan-level price grid."
@@ -41,13 +48,19 @@
         "value": 8
       },
       "actual": {
-        "value": 3,
-        "as_of": "2025-09-30"
+        "value": 7.34,
+        "as_of": "2026-09-30"
       },
-      "status": "stale",
-      "source": "FICO/research/deep_dive_2026-09-29.md",
+      "status": "fail",
+      "source": "https://www.sec.gov/Archives/edgar/data/814547/000081454726000042/fico-20260930.htm",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "filing": {
+        "accession": "0000814547-26-000042",
+        "filed": "2026-11-06",
+        "form": "10-K",
+        "text_sha256": "5c266f562492f0a247ff88f10b6a9c11a980bed061bd92d98749bc6355a62c64"
+      },
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Software revenue growth is high enough to offset a weaker Scores franchise. The watch line is 8% a year. That line is ours, not management's target."
@@ -70,7 +83,7 @@
       "status": "fail",
       "source": "sec:companyfacts",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Net debt stays at or under 3 times operating income stretched to a year. This is operating income, not a company EBITDA figure."
@@ -93,7 +106,7 @@
       "status": "pass",
       "source": "FICO/research/deep_dive_2026-09-29.md",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Fewer than three large originators have named VantageScore as the preferred score. One name is an anecdote. Three is a pattern."
@@ -116,7 +129,7 @@
       "status": "stale",
       "source": "FICO/research/deep_dive_2026-09-29.md",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Agreements with the three bureaus stay at or under 70% of quarterly revenue. They own VantageScore and distribute FICO. A rise through 70% is the steering gate. Margin has to be read with it."
@@ -133,13 +146,19 @@
         "value": 80
       },
       "actual": {
-        "value": 88,
-        "as_of": "2025-09-30"
+        "value": 90.17,
+        "as_of": "2026-09-30"
       },
-      "status": "stale",
-      "source": "FICO/research/deep_dive_2026-09-29.md",
+      "status": "pass",
+      "source": "https://www.sec.gov/Archives/edgar/data/814547/000081454726000042/fico-20260930.htm",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "filing": {
+        "accession": "0000814547-26-000042",
+        "filed": "2026-11-06",
+        "form": "10-K",
+        "text_sha256": "5c266f562492f0a247ff88f10b6a9c11a980bed061bd92d98749bc6355a62c64"
+      },
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "Scores operating income stays at or above 80% of Scores revenue. Fiscal 2025 was 88%. A step down is the price-cut signal. The June quarterly report does not restate this margin."
@@ -159,7 +178,7 @@
       "status": "unchecked",
       "source": "FICO/research/deep_dive_2026-09-29.md",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "open_diligence",
         "note": "The mortgage origination score unit price is disclosed."
@@ -168,9 +187,9 @@
     }
   ],
   "summary": {
-    "pass": 1,
-    "fail": 1,
-    "stale": 4,
+    "pass": 2,
+    "fail": 3,
+    "stale": 1,
     "unchecked": 1
   }
 }

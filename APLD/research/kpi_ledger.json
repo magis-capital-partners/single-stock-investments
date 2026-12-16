@@ -1,6 +1,6 @@
 {
   "ticker": "APLD",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "theme_ids": [
     "ai_power_land",
     "macro_regime"
@@ -18,12 +18,12 @@
       },
       "actual": {
         "value": 467.3,
-        "as_of": "2026-12-15"
+        "as_of": "2026-12-16"
       },
       "status": "pass",
       "source": "theme:hyperscaler_capex_ttm_usd_bn",
       "evidence_tier": "derived_filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "context_overlay.themes[0].indicators[0]",
         "on_fail": "human_review",
@@ -34,7 +34,7 @@
     },
     {
       "kpi_id": "contracted_backlog_m",
-      "label": "Contracted revenue backlog (USD m)",
+      "label": "Signed base-term lease value, excluding renewals (USD m)",
       "unit": "usd_m",
       "expected": {
         "op": "gte",
@@ -42,24 +42,40 @@
         "horizon": "disclosed"
       },
       "actual": {
-        "value": 31000.0,
-        "as_of": "2026-08-04"
+        "value": 41130.0,
+        "as_of": "2026-11-25"
       },
-      "status": "stale",
-      "source": "valuation:component_valuation.components[1].valuation.calculation_proof.inputs[0].value",
-      "evidence_tier": "primary_derived",
-      "last_checked": "2026-12-15",
+      "status": "pass",
+      "source": "https://www.sec.gov/Archives/edgar/data/1144879/000114487926000069/apldpresentation11232026.htm",
+      "evidence_tier": "filing",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "component_valuation.components[1].valuation.calculation_proof.inputs[0]",
         "on_fail": "human_review",
         "note": "contracted_expansion backlog_m"
       },
       "in_base_irr": false,
-      "prediction_role": "reinforcement"
+      "prediction_role": "reinforcement",
+      "filing": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1144879/000114487926000069/apldpresentation11232026.htm",
+        "primary_url": "https://www.sec.gov/Archives/edgar/data/1144879/000114487926000069/apld-20261125.htm",
+        "accession": "0001144879-26-000069",
+        "form": "8-K",
+        "filed": "2026-11-27",
+        "as_of": "2026-11-25",
+        "signed_mw": 1560,
+        "text_sha256": "bc679ff1c23bf1e6f21fd03bda06057bca2da06d5b9e4f415013dbe681746c68",
+        "later_financing_filings": [
+          "0001493152-26-056589",
+          "0001493152-26-055870",
+          "0001493152-26-055548"
+        ],
+        "basis": "Signed base-term lease value, excluding renewals (USD m)"
+      }
     },
     {
       "kpi_id": "uncontracted_mw",
-      "label": "Uncontracted marketed megawatts",
+      "label": "Proposed expansion in negotiation, unsigned (MW)",
       "unit": "MW",
       "expected": {
         "op": "gte",
@@ -67,20 +83,36 @@
         "horizon": "option_floor"
       },
       "actual": {
-        "value": 500.0,
-        "as_of": "2026-08-04"
+        "value": 100,
+        "as_of": "2026-11-25"
       },
-      "status": "stale",
-      "source": "valuation:component_valuation.components[2].valuation.calculation_proof.inputs[0].value",
-      "evidence_tier": "primary_derived",
-      "last_checked": "2026-12-15",
+      "status": "pass",
+      "source": "https://www.sec.gov/Archives/edgar/data/1144879/000114487926000069/apldpresentation11232026.htm",
+      "evidence_tier": "filing",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "component_valuation.components[2].valuation.calculation_proof.inputs[0]",
         "on_fail": "human_review",
         "note": "uncontracted_option option_mw"
       },
       "in_base_irr": false,
-      "prediction_role": "reinforcement"
+      "prediction_role": "reinforcement",
+      "filing": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1144879/000114487926000069/apldpresentation11232026.htm",
+        "primary_url": "https://www.sec.gov/Archives/edgar/data/1144879/000114487926000069/apld-20261125.htm",
+        "accession": "0001144879-26-000069",
+        "form": "8-K",
+        "filed": "2026-11-27",
+        "as_of": "2026-11-25",
+        "signed_mw": 1560,
+        "text_sha256": "bc679ff1c23bf1e6f21fd03bda06057bca2da06d5b9e4f415013dbe681746c68",
+        "later_financing_filings": [
+          "0001493152-26-056589",
+          "0001493152-26-055870",
+          "0001493152-26-055548"
+        ],
+        "basis": "Proposed expansion in negotiation, unsigned (MW)"
+      }
     },
     {
       "kpi_id": "henry_hub_gas",
@@ -92,13 +124,13 @@
         "horizon": "power_cost_ceiling"
       },
       "actual": {
-        "value": 3.880000114440918,
-        "as_of": "2026-12-15"
+        "value": 3.9149999618530273,
+        "as_of": "2026-12-16"
       },
       "status": "pass",
       "source": "theme:henry_hub_gas",
       "evidence_tier": "market",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "context_overlay.themes[0]",
         "on_fail": "human_review",
@@ -137,9 +169,9 @@
     }
   ],
   "summary": {
-    "pass": 2,
+    "pass": 4,
     "fail": 0,
-    "stale": 3,
+    "stale": 1,
     "unchecked": 0
   }
 }

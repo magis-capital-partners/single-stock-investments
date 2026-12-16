@@ -1,6 +1,6 @@
 {
   "ticker": "MLM",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "theme_ids": [
     "aggregates_infrastructure",
     "macro_regime"
@@ -12,19 +12,28 @@
       "label": "Aggregates gross profit per ton (USD)",
       "unit": "usd_per_ton",
       "actual": {
-        "value": null,
-        "as_of": null
+        "value": 7.62,
+        "as_of": "2026-09-30"
       },
-      "status": "stale",
-      "source": "filing:quarterly earnings release",
+      "status": "unchecked",
+      "source": "https://www.sec.gov/Archives/edgar/data/916076/000119312526446178/mlm-ex99_1.htm",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "note": "MLM reports consolidated per-ton profitability in its quarterly earnings release, not the 10-K, so the filing panel column is empty. The 10-K gives average selling price by division only (East $21.79, Central $20.13, Southwest $15.70, West $17.22 per ton). Filling this means parsing the release -- deliberately left unchecked rather than proxied from the division figures, which are prices, not unit profits.",
         "on_fail": "open_diligence"
       },
       "in_base_irr": false,
-      "prediction_role": "orientation"
+      "prediction_role": "orientation",
+      "filing": {
+        "url": "https://www.sec.gov/Archives/edgar/data/916076/000119312526446178/mlm-ex99_1.htm",
+        "accession": "0001193125-26-446178",
+        "filed": "2026-11-04",
+        "form": "8-K",
+        "end": "2026-11-04",
+        "primary_url": "https://www.sec.gov/Archives/edgar/data/916076/000119312526446178/mlm-20261104.htm",
+        "text_sha256": "1c4f50ee357e669772f6396f9b6ad972223b8b9584b45c90302edfb354423ea5"
+      }
     },
     {
       "kpi_id": "crushed_stone_ppi_yoy",
@@ -42,7 +51,7 @@
       "status": "pass",
       "source": "theme:ppi_crushed_limestone",
       "evidence_tier": "market",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "note": "Third-party read on industry pricing, independent of company-reported ASP. The thesis is that price per ton compounds; an industry PPI falling below last year's level falsifies that at the sector level, not just for one operator. The floor is the July 2025 reading (498.536), which makes this exactly a 'no year-on-year decline' test while keeping the value on the same scale as the series the theme card plots -- a YoY-labelled row would have shown 6.0 in one place and 528.2 in the other. Divergence between this and company ASP is the tell worth investigating either way.",
         "on_fail": "human_review"
@@ -66,7 +75,7 @@
       "status": "pass",
       "source": "theme:construction_spend_highway",
       "evidence_tier": "market",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "note": "The counter-cyclical leg. Public infrastructure is what is supposed to cushion a residential downturn; if this turns negative while residential is also falling, the cushion is gone and the cycle claim fails. Floor is the July 2025 level (145,020), i.e. no year-on-year decline. Federal surface-transportation reauthorisation is the swing factor behind it and has no automated source -- obligations lead outlays lead shipped tons by 2-4 years.",
         "on_fail": "human_review"
@@ -85,7 +94,7 @@
       "status": "unchecked",
       "source": "theme:housing_starts_sf",
       "evidence_tier": "market",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "note": "Tracked without a gate, and that is the point. Single-family is the right series (it consumes far more rock per unit than multi-family), and at 808 against a ~1.0M long-run normal it shows real residential stress -- but the thesis explicitly does not depend on residential, so a hard gate here would fire through every housing downturn and train everyone to ignore the ledger. It was gated at first and that was wrong: it painted the whole World Model strip 'broken' on a cyclical reading the thesis already expects. Read it against highway spend -- residential weak AND public weak is the real break.",
         "on_fail": "stance_only"
@@ -116,7 +125,7 @@
   "summary": {
     "pass": 2,
     "fail": 0,
-    "stale": 2,
-    "unchecked": 1
+    "stale": 1,
+    "unchecked": 2
   }
 }

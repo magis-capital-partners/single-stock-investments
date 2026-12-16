@@ -3626,7 +3626,7 @@
     "disclaimer": "Advisory lens blend only. Does not replace Lawrence total-synthesis stance gate without [HUMAN REVIEW]."
   },
   "world_model_context": {
-    "as_of": "2026-12-15",
+    "as_of": "2026-12-16",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
@@ -3644,22 +3644,25 @@
         "tam_magnetism": "low"
       }
     ],
-    "kpi_fails": [],
-    "kpi_stale": [
+    "kpi_fails": [
       {
         "kpi_id": "liquidation_nav_per_share",
+        "status": "fail",
         "binds_to": {
           "on_fail": "human_review",
           "note": "Company disclosed liquidation-basis net asset estimate of $11.79 per share as of 2026-03-31 (GYRO/research/thesis.md). Unchecked until that 10-Q figure is re-read. Not a water or hyperscaler proxy."
-        }
+        },
+        "label": "Disclosed liquidation-basis net assets per share (USD)",
+        "soft_floor": false
       }
     ],
+    "kpi_stale": [],
     "superorg_gaps": [],
     "horizon_convergence": {},
     "in_base_irr": false,
     "promotion": null,
     "disclaimer": "Context only. World Model fails and Superorg gaps open diligence; they do not rewrite universal contracts, IC packets, or human_decision.json. Magis claim class: P3_oriented. Promotion template: _system/reviews/pending/world_model_promote_{TICKER}_{date}.md.",
-    "human_review_required": false
+    "human_review_required": true
   },
   "schema_version": "magis.valuation.v2",
   "returns": {

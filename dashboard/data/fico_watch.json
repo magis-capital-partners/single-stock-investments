@@ -1,20 +1,20 @@
 {
   "schema": "fico_watch.v1",
-  "generated_at": "2026-12-15T22:44:41Z",
+  "generated_at": "2026-12-16T17:19:10Z",
   "ticker": "FICO",
   "banner": {
     "tone": "fail",
-    "text": "FICO · Newer filing unread · Debt is above 3× operating income",
+    "text": "FICO · Newer filing unread · Mortgage exclusivity is gone · Software is not an offset · Debt is above 3× operating income",
     "action": "Open FICO"
   },
   "verdict": {
     "tone": "fail",
     "title": "A newer SEC filing is unread",
-    "detail": "Latest 10-K filed 2026-11-06 (period 2026-09-30, accession 0000814547-26-000042) is newer than the filing these segment rows were read from (10-Q filed 2026-07-29). Do not treat the Scores split, bureau share, or margin as current."
+    "detail": "Latest 10-K filed 2026-11-06 (period 2026-09-30, accession 0000814547-26-000042) is newer than the filing these segment rows were read from (10-Q filed 2026-07-29). Check the date on each segment metric. The quarterly narrative and bureau share still require review."
   },
   "freshness": {
     "state": "unread_filing",
-    "detail": "Latest 10-K filed 2026-11-06 (period 2026-09-30, accession 0000814547-26-000042) is newer than the filing these segment rows were read from (10-Q filed 2026-07-29). Do not treat the Scores split, bureau share, or margin as current.",
+    "detail": "Latest 10-K filed 2026-11-06 (period 2026-09-30, accession 0000814547-26-000042) is newer than the filing these segment rows were read from (10-Q filed 2026-07-29). Check the date on each segment metric. The quarterly narrative and bureau share still require review.",
     "pinned": {
       "form": "10-Q",
       "accession": "0000814547-26-000030",
@@ -31,7 +31,23 @@
     "sec_error": null,
     "reused_auto": false
   },
-  "trust": "Debt, cash, revenue, operating income, buybacks, and interest refresh from the SEC companyfacts feed on the nightly dashboard build and again on Sunday. The Scores split, bureau share, margin, unit-price sentence, lenders, and the policy grid stay at the last filing a person read. None of these gates are in the base return.",
+  "policy_evidence": {
+    "single_llpa_grid": {
+      "as_of": "2026-12-10",
+      "source": "https://singlefamily.fanniemae.com/media/9391/display",
+      "checked_at": "2026-12-16",
+      "sha256": "4412afd5fcd720415064105f88b8571b70e63550afad023acf1c7cc12ec058ba",
+      "verified": true
+    },
+    "manual_underwrite": {
+      "as_of": "2026-11-04",
+      "source": "https://singlefamily.fanniemae.com/originating-underwriting/credit-score-models",
+      "checked_at": "2026-12-16",
+      "sha256": "5f13ad0f2c3269b822a48e0a0ad3220121a7031c6281eb64957b521af969fb2a",
+      "verified": true
+    }
+  },
+  "trust": "Debt, cash, revenue, operating income, buybacks, and interest refresh from the SEC companyfacts feed on the nightly dashboard build and again on Sunday. Fannie Mae publishes the pricing matrix and manual underwriting rules. Bureau mix, mortgage unit prices and lender commentary require separate review. These checks do not enter the base return.",
   "groups": [
     {
       "id": "gates",
@@ -39,23 +55,23 @@
       "rows": [
         {
           "id": "mortgage_exclusivity",
-          "label": "Only Classic FICO on the mortgage price grid",
-          "display": "One grid. Classic FICO and VantageScore are both allowed.",
-          "note": "The watch wanted Classic FICO alone. On September 28, 2026 the 20-point markdown on VantageScore came off, and both scores sit on one price grid. Classic FICO is still allowed, and still required when a loan is underwritten by hand.",
-          "as_of": "2026-09-28",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "label": "Shared mortgage price grid",
+          "display": "One grid. Classic FICO and VantageScore 4.0 are both listed.",
+          "note": "A value of 1 means the two scores share the grid for purchases and refinances.",
+          "as_of": "2026-12-10",
+          "source": "https://singlefamily.fanniemae.com/media/9391/display",
+          "status": "fail",
+          "pill": "Broken"
         },
         {
           "id": "software_growth_pct",
           "label": "Software revenue growth",
-          "display": "3% in fiscal 2025",
-          "note": "A newer SEC filing is unread. Watch line is 8% a year, set here so a low-single-digit software result cannot be read as a replacement for Scores. Fiscal 2025 operating income in Software fell $9.8 million.",
-          "as_of": "2025-09-30",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "display": "7.34% in fiscal 2026",
+          "note": "Year-over-year Software segment revenue growth.",
+          "as_of": "2026-09-30",
+          "source": "https://www.sec.gov/Archives/edgar/data/814547/000081454726000042/fico-20260930.htm",
+          "status": "fail",
+          "pill": "Broken"
         },
         {
           "id": "net_debt_to_annualized_operating_income",
@@ -90,12 +106,12 @@
         {
           "id": "scores_operating_margin_pct",
           "label": "Scores operating margin",
-          "display": "88% in fiscal 2025",
-          "note": "A newer SEC filing is unread. Last reported Scores margin. The June quarter does not restate it. Holding means it has not fallen through 80%.",
-          "as_of": "2025-09-30",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "display": "90.17% in fiscal 2026",
+          "note": "Scores operating income divided by Scores segment revenue.",
+          "as_of": "2026-09-30",
+          "source": "https://www.sec.gov/Archives/edgar/data/814547/000081454726000042/fico-20260930.htm",
+          "status": "pass",
+          "pill": "Holding"
         },
         {
           "id": "mortgage_unit_price",
@@ -294,22 +310,22 @@
         {
           "id": "single_llpa_grid",
           "label": "FHFA mortgage price grid",
-          "display": "One grid. Classic FICO and VantageScore 4.0 are both allowed.",
-          "note": "Past the recheck window. Confirm this before trusting it. On September 28, 2026 the 20-point markdown on VantageScore was removed. Classic FICO is still allowed. A borrower at 780 on either model can reach the same top band.",
-          "as_of": "2026-09-28",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "display": "Classic FICO and VantageScore 4.0 share the price grid.",
+          "note": "Fannie Mae lists both scores on its purchase and refinance pricing tables.",
+          "as_of": "2026-12-10",
+          "source": "https://singlefamily.fanniemae.com/media/9391/display",
+          "status": "context",
+          "pill": "Context"
         },
         {
           "id": "manual_underwrite",
           "label": "Loans underwritten by hand",
-          "display": "Classic FICO is still required",
-          "note": "Past the recheck window. Confirm this before trusting it. The grid change does not remove FICO from manual underwriting.",
-          "as_of": "2026-09-28",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "display": "Both scores are eligible at Fannie Mae.",
+          "note": "Fannie Mae permits either Classic FICO or VantageScore 4.0 on manually underwritten loans.",
+          "as_of": "2026-11-04",
+          "source": "https://singlefamily.fanniemae.com/originating-underwriting/credit-score-models",
+          "status": "context",
+          "pill": "Context"
         },
         {
           "id": "fha_10t",
@@ -433,18 +449,18 @@
         "note": "SEC companyfacts. Span 364 days. This is cash spent, not a statement that the price was wise."
       }
     ],
-    "checked_at": "2026-12-15T22:44:41Z"
+    "checked_at": "2026-12-16T17:19:10Z"
   },
   "gate_status": [
     {
       "kpi_id": "mortgage_exclusivity",
-      "status": "stale",
-      "display": "One grid. Classic FICO and VantageScore are both allowed."
+      "status": "fail",
+      "display": "One grid. Classic FICO and VantageScore 4.0 are both listed."
     },
     {
       "kpi_id": "software_growth_pct",
-      "status": "stale",
-      "display": "3% in fiscal 2025"
+      "status": "fail",
+      "display": "7.34% in fiscal 2026"
     },
     {
       "kpi_id": "net_debt_to_annualized_operating_income",
@@ -463,8 +479,8 @@
     },
     {
       "kpi_id": "scores_operating_margin_pct",
-      "status": "stale",
-      "display": "88% in fiscal 2025"
+      "status": "pass",
+      "display": "90.17% in fiscal 2026"
     },
     {
       "kpi_id": "mortgage_unit_price",

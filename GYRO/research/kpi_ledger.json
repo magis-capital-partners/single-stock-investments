@@ -1,6 +1,6 @@
 {
   "ticker": "GYRO",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "theme_ids": [],
   "industry_node_ids": [],
   "schema_version": "1.0",
@@ -16,25 +16,33 @@
         "horizon": "2026-03-31"
       },
       "actual": {
-        "value": 11.79,
-        "as_of": "2026-03-31"
+        "value": 10.75,
+        "as_of": "2026-09-30"
       },
-      "status": "stale",
-      "source": "manual:human",
+      "status": "fail",
+      "source": "https://www.sec.gov/Archives/edgar/data/1589061/000143774926036653/gyrllc20260930_10q.htm",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "on_fail": "human_review",
         "note": "Company disclosed liquidation-basis net asset estimate of $11.79 per share as of 2026-03-31 (GYRO/research/thesis.md). Unchecked until that 10-Q figure is re-read. Not a water or hyperscaler proxy."
       },
       "in_base_irr": false,
-      "prediction_role": "orientation"
+      "prediction_role": "orientation",
+      "filing": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1589061/000143774926036653/gyrllc20260930_10q.htm",
+        "accession": "0001437749-26-036653",
+        "filed": "2026-11-13",
+        "form": "10-Q",
+        "end": "2026-09-30",
+        "text_sha256": "2bbea87ee388f785e0fba10ceb1a448010c1116b0f90dc52cfd1db64b35a9a55"
+      }
     }
   ],
   "summary": {
     "pass": 0,
-    "fail": 0,
-    "stale": 1,
+    "fail": 1,
+    "stale": 0,
     "unchecked": 0
   }
 }

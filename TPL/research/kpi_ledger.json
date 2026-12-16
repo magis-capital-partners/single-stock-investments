@@ -1,6 +1,6 @@
 {
   "ticker": "TPL",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "theme_ids": [
     "ai_power_land",
     "macro_regime"
@@ -18,12 +18,12 @@
       },
       "actual": {
         "value": 467.3,
-        "as_of": "2026-12-15"
+        "as_of": "2026-12-16"
       },
       "status": "pass",
       "source": "theme:hyperscaler_capex_ttm_usd_bn",
       "evidence_tier": "derived_filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "growth_explanation.falsifiers[0]",
         "on_fail": "human_review",
@@ -48,7 +48,7 @@
       "status": "pass",
       "source": "theme:tpl_water_revenue_m",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "growth_explanation.falsifiers[1]",
         "on_fail": "human_review",
@@ -91,13 +91,13 @@
         "horizon": "cycle_floor"
       },
       "actual": {
-        "value": 76.12000274658203,
-        "as_of": "2026-12-15"
+        "value": 78.02999877929688,
+        "as_of": "2026-12-16"
       },
       "status": "pass",
       "source": "theme:wti_crude",
       "evidence_tier": "market",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "growth_explanation.mechanisms[0]",
         "on_fail": "human_review",
@@ -116,20 +116,28 @@
         "horizon": "FY2025"
       },
       "actual": {
-        "value": 484.5,
-        "as_of": "2026-02-18"
+        "value": 484.516,
+        "as_of": "2025-12-31"
       },
-      "status": "stale",
-      "source": "manual:fy2025_fcf",
+      "status": "pass",
+      "source": "https://www.sec.gov/Archives/edgar/data/1811074/000181107426000018/tpl-20251231.htm",
       "evidence_tier": "filing",
-      "last_checked": "2026-12-15",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "growth_explanation.falsifiers[2]",
         "on_fail": "human_review",
         "note": "FY2025 FCF $484.5M from inputs.fcf_source. FY2026 OCF <$550M falsifier still applies when next 10-K lands."
       },
       "in_base_irr": false,
-      "prediction_role": "interference"
+      "prediction_role": "interference",
+      "filing": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1811074/000181107426000018/tpl-20251231.htm",
+        "accession": "0001811074-26-000018",
+        "filed": "2026-02-18",
+        "form": "10-K",
+        "end": "2025-12-31",
+        "text_sha256": "9015b03a5fe2e07e3e52b2660c1426848651292a05e89ff7b31bd6d0eb324456"
+      }
     },
     {
       "kpi_id": "agi_years_ahead",
@@ -161,9 +169,9 @@
     }
   ],
   "summary": {
-    "pass": 3,
+    "pass": 4,
     "fail": 0,
-    "stale": 3,
+    "stale": 2,
     "unchecked": 0
   }
 }
