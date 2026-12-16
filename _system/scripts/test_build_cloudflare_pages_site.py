@@ -187,3 +187,32 @@ def test_stamping_leaves_missing_assets_alone(tmp_path: Path) -> None:
     (site / "index.html").write_text('<script src="gone.js?v=keepme"></script>', encoding="utf-8")
     assert builder.stamp_asset_versions(site) == 0
     assert "?v=keepme" in (site / "index.html").read_text(encoding="utf-8")
+
+
+def test_coverage_bundles_reproduce_every_packet_byte_and_remain_private(tmp_path):
+    from _system.scripts.validate_portfolio_private_boundary import validate
+
+    directory = tmp_path / "data/shorts_coverage_packets"
+    directory.mkdir(parents=True)
+    files = {c + "0" * 21 + ".json": ('{ "key":"\\u0061", "value": 1.00, "tag":"' + c + '"}\r\n').encode()
+             for c in ("ab1", "ab2", "de1")}
+    for name, raw in files.items():
+        (directory / name).write_bytes(raw)
+    assert builder.pack_coverage_packets(tmp_path) == {"packets": 3, "bundles": 2}
+    assert not list(directory.glob("*.json"))
+    root = tmp_path / "data/shorts_coverage_bundles"
+    for name, raw in files.items():
+        payload = json.loads((root / (name[:2] + ".json")).read_bytes())
+        assert payload[name].encode() == raw
+    assert validate(tmp_path, ("ab1",))
+
+
+def test_pack_failure_preserves_unpacked_packets(tmp_path):
+    directory = tmp_path / "data/shorts_coverage_packets"
+    directory.mkdir(parents=True)
+    paths = [directory / (c * 24 + ".json") for c in ("a", "b")]
+    paths[0].write_bytes(b"{}")
+    paths[1].write_bytes(b'{"long": "' + b"a" * 100 + b'"}')
+    with pytest.raises(ValueError, match="exceeds"):
+        builder.pack_coverage_packets(tmp_path, max_bytes=60)
+    assert all(path.exists() for path in paths)
