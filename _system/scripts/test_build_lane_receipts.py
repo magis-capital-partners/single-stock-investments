@@ -427,6 +427,27 @@ class ReceiptTests(unittest.TestCase):
         self.assertFalse((self.root / "_system/data/lane_receipts/world-model.json").exists(),
                          "no receipt is better than one judged on half a listing")
 
+    def test_only_an_explicitly_skipped_sibling_can_release_a_pipeline_lane(self):
+        workflow = "data-pipeline.yml"
+        self.configure([{"name": n, "workflow_file": workflow, "job": n, "freshness_hours": 18}
+                        for n in ("news", "activist")])
+        stamp = "2026-09-24T18:11:29Z"
+        skipped = job(22, "news", "skipped", stamp)
+        busy = {**job(23, "activist", None, None), "status": "in_progress"}
+        first = run(1, stamp, [job(11, "news", "success", stamp)])
+        for extra, held in [([skipped], False), ([], True),
+                            ([{**skipped, "status": "pending"}], True),
+                            ([{**skipped, "conclusion": "success"}], True),
+                            ([skipped, skipped], True)]:
+            with self.subTest(extra=extra):
+                pending = run(2, stamp, [busy] + extra, status="in_progress", conclusion=None)
+                self.build(FakeGh({workflow: [first, pending]}))
+                self.assertEqual(self.receipt("news")["in_flight"], held)
+                self.assertTrue(self.receipt("activist")["in_flight"])
+                self.assertEqual(self.receipt("news")["scanned_through"], 1)
+        self.build(FakeGh({workflow: [first, pending]}), api=builder.GhApi(REPO, max_job_calls=0))
+        self.assertTrue(self.receipt("news")["in_flight"])
+
     def test_an_in_flight_run_holds_the_watermark(self):
         self.configure([{"name": "memory", "workflow_file": "m.yml", "job": "triage",
                          "freshness_hours": 54}])

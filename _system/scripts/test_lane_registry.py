@@ -196,6 +196,11 @@ class RealRegistry(unittest.TestCase):
                         "deploy-oauth-proxy.yml", "filing-sentinel-gold.yml"):
             self.assertNotIn(retired, workflows)
 
+    def test_news_recovery_counts_actual_ingests_and_leaves_delivery_time(self):
+        news = next(lane for lane in self.lanes if lane["name"] == "data-pipeline-news")
+        self.assertEqual(news["work_step"], "Ingest portfolio news")
+        self.assertEqual((news["recovery_after_hours"], news["freshness_hours"]), (8, 18))
+
     def test_memory_digest_is_watched_daily_not_weekly(self):
         lane = next(l for l in self.lanes if l["name"] == "memory-digest")
         self.assertLessEqual(lane["freshness_hours"], 54)

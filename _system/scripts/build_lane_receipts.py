@@ -153,6 +153,21 @@ def lookback_hours(lane: dict) -> float:
     return 2 * float(lane.get("freshness_hours") or 96)
 
 
+def pending_lane(api, lane: dict, pending: list[int]) -> bool:
+    """Keep the scan watermark pinned even when another pipeline job owns the run."""
+    if lane.get("workflow_file") != "data-pipeline.yml" or not lane.get("job"):
+        return bool(pending)
+    for run_id in pending:
+        # The pipeline selects independent jobs. Only an explicit skip can
+        # rule out duplicate work. An unstarted or unreadable job stays busy.
+        jobs = api.run_jobs(run_id)
+        matches = lr.lane_jobs(jobs or [], lane["job"])
+        if (len(matches) != 1 or matches[0].get("status") != "completed"
+                or matches[0].get("conclusion") != "skipped"):
+            return True
+    return False
+
+
 def refresh_lane(root: Path, lane: dict, api, runs: list[dict],
                  now: datetime) -> tuple[dict, list[str]]:
     """Return (receipt, notes) for one lane given its workflow's recent runs."""
@@ -265,7 +280,7 @@ def refresh_lane(root: Path, lane: dict, api, runs: list[dict],
                   key=lambda f: int(f["run_id"]), reverse=True)[:MAX_FAILURES]
     receipt["failures"] = kept
     receipt["latest"] = latest
-    receipt["in_flight"] = bool(pending)
+    receipt["in_flight"] = pending_lane(api, lane, pending)
     receipt["workflow_state"] = api.workflow_state(lane["workflow_file"])
     return receipt, notes
 

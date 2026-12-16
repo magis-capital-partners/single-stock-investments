@@ -181,6 +181,20 @@ class OverdueFeedRecoveryTests(SupervisorFixture):
             supervisor.verified_sweep(self.root, T0, recovery_client=self.github)
         self.assertEqual(len(self.github.events), 1)
 
+    def test_news_catches_up_before_the_warning_without_refreshing_a_busy_feed(self):
+        name = "data-pipeline-news"
+        self.configure([{**lane(name, hours=18), "recovery_after_hours": 8}])
+        path = self.root / supervisor.STATE_REL
+        for minutes, busy, expected in [(479, False, []), (481, True, []),
+                                        (480, False, ["heal-portfolio-news"])]:
+            with self.subTest(age=minutes, busy=busy):
+                self.receipt(name, supervisor.iso(T0 - timedelta(minutes=minutes)), in_flight=busy)
+                path.write_text(json.dumps({"schema_version": supervisor.STATE_SCHEMA,
+                                            "validation": "pending", "verified_sweeps": 2}))
+                result = supervisor.verified_sweep(self.root, T0, recovery_client=self.github)
+                self.assertEqual(self.github.events, expected)
+                self.assertNotIn(name, result["stale_lanes"])
+
     def test_two_baselines_and_two_request_limit(self):
         names = ["stock-summaries", "market-risk", "data-pipeline-activist"]
         self.configure([lane(name) for name in names])
