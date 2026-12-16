@@ -45,6 +45,7 @@
       "label": "Gold royalty sentiment",
       "description": "Gold futures per troy ounce and miner/ETF sentiment for precious-metals royalty compounders.",
       "series": [
+        {"id": "gld_close_usd", "label": "GLD close (USD per ETF share)", "source": "yahoo_close", "yahoo_symbol": "GLD", "good_for": "gold_price_proxy", "unit": "USD", "staleness_max_days": 10},
         {"id": "gold_futures_usd_oz", "label": "Gold futures (GC, USD/troy oz)", "source": "yahoo_daily", "yahoo_symbol": "GC=F", "good_for": "gold_price", "staleness_max_days": 10, "unit": "USD/troy oz", "price_basis": "continuous_front_month_futures"},
         {"id": "gdx_etf", "label": "GDX miners ETF (USD)", "source": "yahoo_daily", "yahoo_symbol": "GDX", "good_for": "royalty_sentiment"},
         {"id": "gdx_gld_ratio", "label": "GDX / GLD ratio (miners vs bullion)", "source": "computed_ratio", "numerator": "GDX", "denominator": "GLD", "good_for": "royalty_multiple_sentiment"}
@@ -54,6 +55,7 @@
       "label": "Exchange vol tailwind",
       "description": "Home-market vol for exchange croupiers (US VIX/SPY plus regional realized vol). Map: world_model/exchange_vol_map.json.",
       "series": [
+        {"id": "ice_close_usd", "label": "ICE close (USD per share)", "source": "yahoo_close", "yahoo_symbol": "ICE", "good_for": "listing", "unit": "USD", "staleness_max_days": 10},
         {"id": "vix_level", "label": "VIX index level", "source": "fred", "fred_id": "VIXCLS", "good_for": "vol_regime", "fallback": {"source": "yahoo_daily", "yahoo_symbol": "^VIX"}},
         {"id": "spy_20d_realized_vol", "label": "SPY 20-day realized vol (annualized %)", "source": "computed_realized_vol", "ticker": "SPY", "window_days": 20, "good_for": "equity_vol"},
         {"id": "n225_20d_realized_vol", "label": "Nikkei 225 20-day realized vol (annualized %)", "source": "computed_realized_vol", "ticker": "^N225", "window_days": 20, "good_for": "equity_vol_jp"},
@@ -131,6 +133,7 @@
       "label": "Oil & gas royalties and mineral streams",
       "description": "Volume x commodity price for royalty trusts and mineral interests.",
       "series": [
+        {"id": "msb_close_usd", "label": "Mesabi Trust close (USD per unit)", "source": "yahoo_close", "yahoo_symbol": "MSB", "good_for": "listing", "unit": "USD", "staleness_max_days": 10},
         {"id": "wti_crude", "label": "WTI crude (USD/bbl)", "source": "fred", "fred_id": "DCOILWTICO", "good_for": "royalty_price", "fallback": {"source": "yahoo_daily", "yahoo_symbol": "CL=F"}},
         {"id": "henry_hub_gas", "label": "Natural gas (USD/MMBtu; spot or futures fallback)", "source": "fred", "fred_id": "DHHNGSP", "good_for": "gas_royalty_price", "fallback": {"source": "yahoo_daily", "yahoo_symbol": "NG=F"}},
         {"id": "permian_crude_production_mbbl_d", "label": "Permian crude / oil-gas activity proxy", "source": "eia", "eia_route": "petroleum/crd/crpdn", "eia_facets": {"duoarea": "RTPP", "product": "EPC0", "process": "FPF"}, "good_for": "royalty_volume", "optional": true, "staleness_max_days": 60, "fallback": {"source": "fred", "fred_id": "IPN213111S", "note": "US oil and gas extraction IP proxy"}}

@@ -99,12 +99,20 @@ def refresh_kpi(ticker: str, kpi: dict, *, mark_auto: bool) -> bool:
         # Check the release we just read. An old review date must not delay a
         # valid recovery by one run, nor may a retry renew an expired period.
         observed = wm.parse_as_of(as_of)
+        age_anchor = observed
+        if source.startswith("theme:") and series.get("period_end"):
+            from calendar import monthrange
+            end = wm.parse_as_of(series["period_end"])
+            if not observed or observed.day!=1 or end!=observed.replace(day=monthrange(observed.year,observed.month)[1]):
+                available = False
+            else:
+                age_anchor = end
         valid = observed is not None and observed <= today and value is not None
         if valid and (actual.get("value") != value or actual.get("as_of") != as_of):
             actual = kpi["actual"] = {"value": value, "as_of": as_of}
             changed = True
         fresh = (valid and available and isinstance(max_age, (int, float))
-                 and (today - observed).days <= max_age)
+                 and 0 <= (today - age_anchor).days <= max_age)
         if fresh and (changed or mark_auto) and kpi.get("last_checked") != today.isoformat():
             kpi["last_checked"] = today.isoformat()
             changed = True
