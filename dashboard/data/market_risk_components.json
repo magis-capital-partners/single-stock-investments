@@ -8,14 +8,14 @@
       "component": "letf_rebalance_close",
       "description": "Mechanical leveraged/inverse ETF rebalance estimate; separate from vol-target fund selling.",
       "entitlement_mode": "estimated",
-      "gross_dollars": 6596414241.35,
+      "gross_dollars": 6596413874.52,
       "label": "Leveraged ETF close rebalance",
       "method": "L*(L-1)*prior_close_aum*underlying_return",
       "mixed_session_rows_excluded": 0,
       "model_version": "market-risk-components-v1",
-      "net_dollars": -5980595147.15,
+      "net_dollars": -5980594760.58,
       "peak_abs_pct_auction_volume": 67.42753,
-      "published_at": "2026-12-16T06:50:22.319565Z",
+      "published_at": "2026-12-16T10:55:25.404465Z",
       "quality_state": "ready",
       "scope": "market",
       "score": 88.96,
@@ -149,7 +149,7 @@
       "underlyings": 268,
       "unit": "USD",
       "universe_hash": "9ca2e7c0b794a0a85b08",
-      "value": -5980595147.15
+      "value": -5980594760.58
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
@@ -158,12 +158,12 @@
       "description": "Sector-level mechanical close-flow estimate from leveraged and inverse ETF wrappers.",
       "entitlement_mode": "estimated",
       "funds": 2,
-      "gross_dollars": 12504065.13,
+      "gross_dollars": 12504052.7,
       "label": "XLE leveraged ETF rebalance",
       "model_version": "market-risk-components-v1",
-      "net_dollars": -12504065.13,
-      "pct_adv_20d": -0.00677312,
-      "pct_auction_volume": -0.08466398,
+      "net_dollars": -12504052.7,
+      "pct_adv_20d": -0.00677311,
+      "pct_auction_volume": -0.0846639,
       "quality_state": "ready",
       "scope": "sector",
       "score": 76.67,
@@ -172,7 +172,7 @@
       "symbol": "XLE",
       "underlying_return": -0.02264927,
       "unit": "USD",
-      "value": -12504065.13
+      "value": -12504052.7
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
@@ -181,12 +181,12 @@
       "description": "Sector-level mechanical close-flow estimate from leveraged and inverse ETF wrappers.",
       "entitlement_mode": "estimated",
       "funds": 2,
-      "gross_dollars": 19212039.11,
+      "gross_dollars": 19212028.48,
       "label": "XLF leveraged ETF rebalance",
       "model_version": "market-risk-components-v1",
-      "net_dollars": -19212039.11,
+      "net_dollars": -19212028.48,
       "pct_adv_20d": -0.00824454,
-      "pct_auction_volume": -0.10305681,
+      "pct_auction_volume": -0.10305675,
       "quality_state": "ready",
       "scope": "sector",
       "score": 86.67,
@@ -195,7 +195,7 @@
       "symbol": "XLF",
       "underlying_return": -0.01584045,
       "unit": "USD",
-      "value": -19212039.11
+      "value": -19212028.48
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
@@ -642,9 +642,9 @@
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
-      "atm_iv_30d": 0.220652,
-      "atm_iv_91d": 0.214073,
-      "bf_25d_30d": 0.000498,
+      "atm_iv_30d": 0.2147,
+      "atm_iv_91d": 0.211823,
+      "bf_25d_30d": -0.0025,
       "cadence": "daily",
       "component": "options_stress",
       "description": "EOD SPX chain marks from this dashboard's own SPX tab (CBOE delayed quotes), scored against the listed vol complex. No orders, positions, fills or P&L are involved.",
@@ -662,7 +662,7 @@
       "model_version": "market-risk-components-v1",
       "observations": 2625,
       "quality_state": "ready",
-      "rr_25d_30d": -0.0701,
+      "rr_25d_30d": -0.0636,
       "scope": "market",
       "score": 40.12,
       "session_date": "2026-12-15",
@@ -670,7 +670,7 @@
       "spx_eod_mark": 6893.46,
       "spx_rv20": 27.5971,
       "symbol": "SPX",
-      "term_ratio": 1.030733,
+      "term_ratio": 1.013582,
       "term_state": "flat",
       "unit": "z_score",
       "value": -1.6047,
@@ -705,9 +705,9 @@
     {
       "as_of": "2026-12-15T21:00:00+00:00",
       "cadence": "daily",
-      "call_gamma_notional": 156565469494.32,
+      "call_gamma_notional": 184381535420.9,
       "component": "dealer_gamma",
-      "contracts_used": 29747,
+      "contracts_used": 30234,
       "description": "Open-interest gamma proxy from the delayed CBOE chain. This is NOT licensed dealer positioning: the sign convention is an assumption and open interest is start-of-day, so intraday positioning is invisible.",
       "entitlement_mode": "derived",
       "formula": "sum(sign * gamma * open_interest * 100 * spot^2 * 0.01)",
@@ -716,22 +716,22 @@
       "label": "Dealer gamma (open-interest proxy)",
       "method": "proxy",
       "model_version": "market-risk-components-v1",
-      "net_gamma_notional": -92472467406.14,
+      "net_gamma_notional": -88060829822.46,
       "oi_caveat": "Open interest from the 15-minute-delayed CBOE feed is start-of-day and excludes today's trading, so intraday positioning changes are invisible here.",
-      "put_gamma_notional": 249037936900.45,
+      "put_gamma_notional": 272442365243.36,
       "quality_state": "ready",
       "research_only": true,
       "scope": "market",
-      "score": 22.8,
+      "score": 19.28,
       "session_basis": "Latest completed US cash-equity session; delayed chain snapshot time is separate",
       "session_date": "2026-12-15",
       "sign_convention": "ASSUMPTION, not an observation: dealers assumed long calls (+1) and short puts (-1). Dealer positioning is not published; if this convention is wrong for the current regime the sign of this value is wrong.",
-      "snapshot_timestamp": "2026-12-15 23:46:45",
+      "snapshot_timestamp": "2026-12-16 13:57:21",
       "source": "single-stock-investments:dashboard/data/spx_surface_latest.json",
       "symbol": "SPX",
       "unit": "USD",
       "unit_description": "USD delta change per 1% move in spot",
-      "value": -92472467406.14
+      "value": -88060829822.46
     },
     {
       "as_of": "2026-12-15T21:00:00+00:00",
@@ -742,17 +742,17 @@
       "entitlement_mode": "derived",
       "failed": 33,
       "fear_states": {
-        "capitulation_candidate": 22,
-        "normal": 296,
-        "panic": 161,
-        "stress_building": 486
+        "capitulation_candidate": 21,
+        "normal": 287,
+        "panic": 162,
+        "stress_building": 495
       },
       "interpretation": "Selling pressure is extreme for this stock; expect higher volatility",
       "label": "Single-stock stress breadth",
       "market_scores": {
         "confidence": 100.0,
         "exhaustion": 0.3,
-        "panic": 76.2,
+        "panic": 76.3,
         "pressure": 89.0
       },
       "market_state": "panic",
@@ -760,24 +760,24 @@
       "quality_state": "ready",
       "requested": 983,
       "scope": "market",
-      "score": 72.26,
+      "score": 72.78,
       "session_date": "2026-12-15",
       "setups": {
-        "deteriorating": 230,
-        "extended": 6,
+        "deteriorating": 232,
+        "extended": 7,
         "improving": 150,
-        "neutral": 492,
-        "washed_out": 87
+        "neutral": 490,
+        "washed_out": 86
       },
       "severe_share": 0.1896,
       "source": "single-stock-investments:dashboard/data/technical_summary.json",
-      "stress_share": 0.6933,
+      "stress_share": 0.7026,
       "symbol": "SSI_UNIVERSE",
       "unit": "share_of_universe",
-      "value": 0.693264
+      "value": 0.702591
     },
     {
-      "as_of": "2026-12-16T09:38:42.616295+00:00",
+      "as_of": "2026-12-16T20:16:34.097498+00:00",
       "cadence": "daily",
       "component": "observed_vol_target_flows",
       "description": "Observed vol-control and risk-parity holdings are not public; current vol-target output remains a scenario estimate.",
@@ -802,7 +802,7 @@
     "unavailable": 1
   },
   "expected_session": "2026-12-15",
-  "generated_at": "2026-12-16T09:38:42.616345+00:00",
+  "generated_at": "2026-12-16T20:16:34.097553+00:00",
   "model_version": "market-risk-components-v1",
   "reconciliation": {
     "basis": "Matching trading session and underlying universe only; both legs are modeled estimates.",
@@ -824,7 +824,7 @@
         "close": {
           "as_of": "2026-12-15T21:00:00+00:00",
           "source": "etf-dashboard:data/letf_rebalance_flows_latest.json",
-          "value": -5980595147.15
+          "value": -5980594760.58
         },
         "key": "2026-12-15:9ca2e7c0b794a0a85b08",
         "session_date": "2026-12-15",
