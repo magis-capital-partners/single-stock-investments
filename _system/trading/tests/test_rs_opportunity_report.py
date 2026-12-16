@@ -107,7 +107,12 @@ def test_round_trip_reports_exact_shares_without_conflating_paper_and_study(tmp_
     assert ticket["policy_hash"] == "policy-digest"
     assert "U1234" not in json.dumps(report)
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
-    assert report["historical_five_session"]["cases"][0]["entered"] == 105
+    cases = report["historical_five_session"]["cases"]
+    assert cases[0]["id"] == "split_day_h5_single_base"
+    assert (cases[0]["entered"], cases[0]["overdue_positions"]) == (62, 19)
+    assert [round(case["net_pnl"], 2) for case in cases] == [9015.29, 7045.98, -6762.55, 14336.77, 10507.26]
+    assert "One name · score tiers | 62" in markdown(report)
+    assert "Three names · score tiers | 105" in markdown(report)
     assert report["journal"]["entry"]["orders"] == 1 and report["prospective_research"][0]["simulated_entries"] == 1
     assert len(action["broker_decisions"]) == 2
 

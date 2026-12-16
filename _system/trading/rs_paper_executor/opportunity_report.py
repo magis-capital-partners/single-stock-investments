@@ -20,7 +20,14 @@ from .operations_feed import KEY as OPERATIONS_KEY
 from .safety import LIVE_PREFIX, PREFIX, LiveEndpoint, PaperEndpoint, timestamp
 
 RESEARCH_DIRECTORY = Path(__file__).resolve().parents[3] / "dashboard/data/reverse_split_strategy"
-STUDY_CASES = ("split_day_h5_score_base", "split_day_h5_fixed_base")
+DEFAULT_STUDY = "split_day_h5_single_base"
+STUDY_CASES = {
+    DEFAULT_STUDY: "One name · score tiers",
+    "split_day_h5_single_stress": "One name · stressed costs",
+    "split_day_h5_range_base": "One name · 20% daily high stop estimate",
+    "split_day_h5_score_base": "Three names · score tiers",
+    "split_day_h5_fixed_base": "Three names · fixed limits",
+}
 OBSERVED_EVENTS = {"proposal_blocked", "shadow_entry", "shadow_entry_conditional"}
 TICKET_EVENTS = {"order_cancel_requested", "paper_order_submitted", "submission_uncertain",
                  "cover_trigger", "live_ticket_flat"}
@@ -46,17 +53,21 @@ def frozen_study(directory):
     summary = json.loads(data)
     if summary["dataset_version"] != manifest["dataset_version"] or summary["research_only"] is not True:
         raise ValueError("historical research version or authority mismatch")
-    if (summary.get("default_id") != STUDY_CASES[0] or summary["rules"].get("minimum_distress_score") != 0
-            or summary["rules"].get("minimum_ordinal") != 2):
+    if (summary.get("default_id") != DEFAULT_STUDY or summary["rules"].get("minimum_distress_score") != 0
+            or summary["rules"].get("minimum_ordinal") != 2 or summary.get("authority") != "none"
+            or summary["rules"].get("default_maximum_names") != 1
+            or summary["rules"].get("default_maximum_notional") != 10000
+            or summary["rules"].get("stop") is not None):
         raise ValueError("unexpected repeat-split policy")
     cases = {row["id"]: row for row in summary["models"]}
     comparison = []
     for name in STUDY_CASES:
         case = cases[name]
-        if case["h"] != 5 or case["timing"] != "split_day" or case["cost"] != "base":
+        if (case["h"] != 5 or case["timing"] != "split_day"
+                or name != f"split_day_h5_{case['mode']}_{case['cost']}"):
             raise ValueError("unexpected five-session reference policy")
         comparison.append({"id": name, **fields(case["summary"], (
-            "entered", "issuers", "closed", "net_pnl", "borrow_cost", "commissions_and_fees",
+            "entered", "issuers", "closed", "overdue_positions", "net_pnl", "borrow_cost", "commissions_and_fees",
             "peak_margin", "max_drawdown_dollars", "open_positions", "open_liability", "price_asof",
         ))})
     return {"basis": "historical_modeled_five_sessions", "policy": summary["strategy_id"],
@@ -486,11 +497,12 @@ def markdown(report, ticker=None):
              "| Modeled case | Entries | Issuers | Marked net | Open positions |",
              "|---|---:|---:|---:|---:|"]
     for case in report["historical_five_session"]["cases"]:
-        label = "Fixed limits" if case["id"] == STUDY_CASES[1] else "Score tiers"
+        label = STUDY_CASES[case["id"]]
         amount = case["net_pnl"]
         money = f"{'-' if amount < 0 else ''}${abs(amount):,.2f}"
         lines.append(f"| {label} | {case['entered']} | {case['issuers']} | {money} | {case['open_positions']} |")
-    lines += ["", "Amounts are historical modeled results. Outstanding obligations are carried in the study."]
+    lines += ["", "The default enters at the split-adjusted open and targets the fifth session close, counting entry as session one.",
+              "Amounts are historical modeled results. Delayed covers remain open until filled. Daily highs cannot verify stop fills."]
     lines += ["", "## Observed opportunities", ""]
     catalog = report["catalog"]
     if catalog:
