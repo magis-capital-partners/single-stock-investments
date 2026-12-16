@@ -154,8 +154,8 @@ SURFACES: list[dict] = [
         "stamp_fields": ["generated_at"],
         "max_age_hours": 96,
         "healer": (
-            "darwin-covered-call.yml rebuilds the signal from Cboe delayed chains several times "
-            "each weekday (build_darwin_covered_call.py). This page does not dispatch that job."
+            "Darwin checks dated Nasdaq chains during the session and can use Polygon snapshots. "
+            "It retains the last release if fewer than 80% of names score or earnings coverage is incomplete."
         ),
     },
     {
@@ -513,10 +513,10 @@ SURFACES.extend([
      "stamp_fields":["market_through"],"max_age_hours":87600,"healer":"Frozen study. Check the market cutoff and point-in-time input coverage."},
     {"id":"biotech-quant","label":"Biotech Quant","hash":"#/strategies/biotech-quant/overview",
      "lane":"data-pipeline-intake-full","kind":"file","path":"dashboard/data/biotech_quant.json",
-     "stamp_fields":["as_of","generated_at"],"max_age_hours":240,"healer":"Rebuild dated factor evidence and the existing research/paper publication."},
+     "stamp_fields":["as_of","generated_at"],"max_age_hours":240,"healer":"Nightly intake checks issuer filings, closing prices, clinical sponsors and published short interest. Unverified companies stay unscored."},
     {"id":"context","label":"Portfolio context","hash":"#/insights/context",
      "lane":"data-pipeline-world-model","kind":"file","path":"dashboard/data/world_model.json",
-     "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Refresh dated context sources; keep forecasts separate from observations."},
+     "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Weekly refreshes check filings, Census series and market prices. Manual assumptions need a dated review. Threshold failures stay visible."},
     {"id":"irr-readiness","label":"IRR evidence readiness","hash":"#/research/valuation",
      "lane":"valuation","kind":"file","path":"dashboard/data/irr_readiness.json",
      "stamp_fields":["as_of","generated_at"],"max_age_hours":56,"healer":"Reconcile canonical price/model fields and complete source-backed valuation requirements."},
@@ -686,6 +686,31 @@ def _resolve_source(spec: dict, feeds: dict) -> dict:
     return resolved
 
 
+def evidence_detail(surface, doc, coverage):
+    """Explain which checks need evidence without changing the health gate."""
+    if surface=="context":
+        counts=(doc.get("strip") or {}).get("counts") or {}
+        if "stale" in counts and "fail" in counts:
+            return (f'{counts["stale"]} stale · {counts["fail"]} outside thresholds · '
+                    f'{counts.get("unchecked",0)} unchecked · {counts.get("pass",0)} passed')
+    if surface=="darwin" and coverage:
+        label=doc.get("quote_source") or "Source unavailable"
+        return f'{coverage["complete_rows"]}/{coverage["total_rows"]} scored · {label}'
+    if surface=="biotech-quant" and coverage:
+        count=coverage["complete_rows"]
+        active=sum(1 for f in coverage.get("factors",[]) if f.get("status")=="current")
+        return (f'{count}/{coverage["total_rows"]} scored · {active}/{len(coverage.get("factors",[]))} '
+                'factors with current data')
+    if surface=="buyback-radar" and coverage:
+        reasons=coverage.get("missing_by_field") or {}
+        overdue=reasons.get("share_observation_overdue",0)
+        excluded=coverage.get("excluded_rows",0)
+        other=max(0,coverage["incomplete_rows"]-overdue-excluded)
+        return (f'{coverage["complete_rows"]}/{coverage["total_rows"]} verified · {overdue} overdue · '
+                f'{other} need evidence or review · {excluded} excluded')
+    return None
+
+
 def build_feed_status(root: Path | None = None, now: datetime | None = None, *, dashboard: Path | None = None) -> dict:
     root = root or ROOT
     moment = now or datetime.now(timezone.utc)
@@ -815,9 +840,8 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
         if coverage and resolved["id"] in {"buyback-radar", "biotech-quant"}:
             if status == "fresh" and coverage.get("incomplete_rows"):
                 status = "degraded"
-            detail = f'{coverage["complete_rows"]}/{coverage["total_rows"]} with evidence'
-            if coverage.get("supported_rows") is not None:
-                detail += f' · {coverage["supported_rows"]} supported · {coverage["excluded_rows"]} excluded'
+        detail=evidence_detail(resolved["id"],doc,coverage) if isinstance(doc,dict) else None
+        if detail:
             review["detail"] = detail
         receipt_path = root / RECEIPTS_REL / f"{lane}.json"
         receipt = _load_json(receipt_path) if receipt_path.is_file() else None

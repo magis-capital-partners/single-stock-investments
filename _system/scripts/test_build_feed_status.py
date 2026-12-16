@@ -18,6 +18,23 @@ import build_feed_status as feeds  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class EvidenceDetailTests(unittest.TestCase):
+    def test_separate_stale_inputs_from_real_thesis_failures(self):
+        counts={"fail":3,"pass":117,"stale":11,"unchecked":2}
+        detail=feeds.evidence_detail("context",{"strip":{"counts":counts}},None)
+        self.assertEqual(detail,"11 stale · 3 outside thresholds · 2 unchecked · 117 passed")
+
+    def test_coverage_denominators_stay_intact(self):
+        coverage={"total_rows":100,"incomplete_rows":30,"complete_rows":70,
+                  "excluded_rows":10,"missing_by_field":{"share_observation_overdue":4}}
+        self.assertIn("4 overdue · 16 need evidence or review · 10 excluded",
+                      feeds.evidence_detail("buyback-radar",{},coverage))
+        coverage["factors"]=[{"status":"current"},{"status":"stale"}]
+        self.assertIn("70/100 scored · 1/2 factors",feeds.evidence_detail("biotech-quant",{},coverage))
+        self.assertEqual(feeds.evidence_detail("darwin",{"quote_source":"Actual source"},coverage),
+                         "70/100 scored · Actual source")
+
+
 class ClassifyTests(unittest.TestCase):
     NOW = datetime(2026, 10, 6, 18, 0, tzinfo=timezone.utc)
 
