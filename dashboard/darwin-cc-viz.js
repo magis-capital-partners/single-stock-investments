@@ -55,7 +55,7 @@
       <thead><tr><th>Stock</th><th>Expiry</th><th>Strike · vs spot</th><th>Delta</th><th>Premium</th>
         <th>Expected per call</th><th>Per year if rolled</th><th>Confidence</th><th>Score</th><th>Conditions</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
-        <td class="mono"><strong>${esc(r.symbol)}</strong></td>${callCells(r, esc)}
+        <td class="mono"><strong>${esc(r.symbol)}</strong>${r.quote_provider === 'Yahoo Finance monthly' ? ' <span class="badge" title="Yahoo Finance monthly options with trailing dividend yield">Monthly</span>' : ''}</td>${callCells(r, esc)}
         <td class="mono">${r.score}/4</td><td>${chips(r.conditions, esc)}</td></tr>`).join('')}</tbody>
     </table></div>`;
   }
@@ -88,7 +88,7 @@
       ${shown.length ? `<div class="dcc-scroll"><table class="darwin-table">
         <thead><tr><th>Stock</th><th>Score</th><th>Conditions</th><th>Next earnings</th><th>Best call: expiry</th><th>Strike</th><th>Delta</th><th>Premium</th><th>Expected</th><th>Per year</th><th>Confidence</th></tr></thead>
         <tbody>${shown.map(({ n, best }) => `<tr>
-          <td class="mono"><strong>${esc(n.symbol)}</strong></td>
+          <td class="mono"><strong>${esc(n.symbol)}</strong>${n.quote_provider === 'Yahoo Finance monthly' ? ' <span class="badge" title="Yahoo Finance monthly options with trailing dividend yield">Monthly</span>' : ''}</td>
           <td class="mono">${n.score}/4</td>
           <td>${chips(n.conditions, esc)}</td>
           <td class="mono">${esc(n.next_earnings || '—')}${n.earnings_estimate ? ' est.' : ''}${n.vetoed_calls ? ` <span class="badge badge-warn" title="Calls expiring after this date were removed">veto ${n.vetoed_calls}</span>` : ''}</td>

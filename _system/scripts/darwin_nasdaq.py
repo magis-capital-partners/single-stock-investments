@@ -15,7 +15,8 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from threading import Event
+from collections import Counter
+from threading import Event, Lock, local
 from urllib.parse import urlencode
 
 from market_sessions import NEW_YORK, is_session, session_close
@@ -113,6 +114,10 @@ def expiry_options(group, symbol, expiry, now, spot, rate):
     forward = statistics.median(forwards)
     if not 0.95*spot < forward < 1.04*spot or statistics.median(abs(f-forward) for f in forwards)>0.0075*spot:
         return []
+    return price_group(group,symbol,expiry,spot,years,forward,discount)
+
+
+def price_group(group,symbol,expiry,spot,years,forward,discount):
     result=[]
     for strike, pair in group.items():
         for right, prices in zip("CP",pair):
@@ -183,10 +188,9 @@ def fetch_nasdaq(symbols, workers=2, *, get=None, clock=lambda:datetime.now(time
         return {}
     if get is None:
         import requests
-        get = requests.get
     today = clock().astimezone(NEW_YORK).date()
     try:
-        rate = treasury_rate(today,get)
+        rate = treasury_rate(today,get or requests.get)
     except (OSError, ValueError, ET.ParseError):
         rate = None
     if rate is None:
@@ -198,41 +202,85 @@ def fetch_nasdaq(symbols, workers=2, *, get=None, clock=lambda:datetime.now(time
                         "excode":"oprac", "callput":"callput", "money":"all", "type":"all"})
     stop = Event()
     deadline = time.monotonic()+15*60
+    sessions = []
+    connections = local()
+    throttled = Lock()
+    next_start = 0.0
+    totals = Counter()
+    outcome = {}
+
+    def download(url):
+        if get is not None:
+            return get(url, headers=HEADERS, timeout=(5,20))
+        import requests
+        if not hasattr(connections,"session"):
+            connections.session = requests.Session()
+            sessions.append(connections.session)
+        return connections.session.get(url, headers=HEADERS, timeout=(5,20))
 
     def one(sym):
+        nonlocal next_start
         if not re.fullmatch("[A-Z]{1,6}",sym):
-            return sym,None
-        for attempt in range(2):
+            return sym,None,"ineligible"
+        # A shared launch rate limits total traffic regardless of worker count.
+        # The pool overlaps latency on cold chains. An access denial stops the queue.
+        with throttled:
+            if stop.is_set() or time.monotonic()>=deadline:
+                return sym,None,"unstarted"
+            wait = next_start-time.monotonic()
+            if wait>0:
+                pause(wait)
             if stop.is_set() or time.monotonic()>=deadline or not quote_window(clock()):
-                return sym,None
-            try:
-                response = get(CHAIN.format(symbol=sym)+params, headers=HEADERS, timeout=12)
-                if response.status_code in {401,403,429}:
-                    stop.set()
-                    print(f"::warning::Nasdaq chain HTTP {response.status_code}. Stopping requests.")
-                    return sym,None
-                if response.ok:
-                    now = clock()
-                    observed = parsedate_to_datetime(response.headers["Date"])
-                    if not timedelta(minutes=-1)<=now-observed<=MAX_QUOTE_AGE or len(response.content)>3_000_000:
-                        return sym,None
-                    chain = parse_nasdaq(sym,response.json(),now,rate)
-                    return sym,chain
-                if response.status_code<500:
-                    return sym,None
-            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
-                pass
-            finally:
-                pause(0.65)
-            if not attempt:
-                pause(2)
-        return sym,None
+                return sym,None,"unstarted"
+            next_start = time.monotonic()+0.70
+        try:
+            response = download(CHAIN.format(symbol=sym)+params)
+            if response.status_code in {401,403,429}:
+                stop.set()
+                print(f"::warning::Nasdaq chain HTTP {response.status_code}. Stopping requests.",flush=True)
+                return sym,None,"denied"
+            if not response.ok:
+                return sym,None,"unavailable" if response.status_code>=500 else "rejected"
+            now = clock()
+            observed = parsedate_to_datetime(response.headers["Date"])
+            if not timedelta(minutes=-1)<=now-observed<=MAX_QUOTE_AGE or len(response.content)>3_000_000:
+                return sym,None,"expired_or_oversize"
+            payload = response.json()
+            chain = parse_nasdaq(sym,payload,now,rate)
+            return sym,chain,"ok" if chain else "no_usable_pairs"
+        except OSError:
+            return sym,None,"transport"
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            return sym,None,"malformed"
+
+    output = {}
+    def collect(batch):
+        for s,chain,reason in pool.map(one,batch):
+            totals[reason]+=1
+            outcome[s]=reason
+            if chain:
+                output[s]=chain
+            if len(outcome)%50==0 and len(outcome)>0 and reason!="unstarted":
+                print("  Nasdaq",len(output),"usable of",len(outcome),"checked",dict(totals),flush=True)
 
     sample = [s for s in ("AAPL","MSFT","NVDA") if s in symbols]
     if len(sample)<3:
         sample = symbols[:3]
-    with ThreadPoolExecutor(max_workers=max(1,min(workers,2))) as pool:
-        output = {s:c for s,c in pool.map(one,sample) if c}
-        if output and not stop.is_set():
-            output.update((s,c) for s,c in pool.map(one,[s for s in symbols if s not in sample]) if c)
+    try:
+        with ThreadPoolExecutor(max_workers=max(1,min(workers,6))) as pool:
+            collect(sample)
+            transient = {"unavailable","transport","malformed"}
+            if not output and not stop.is_set() and any(reason in transient for reason in outcome.values()):
+                pause(3)
+                collect([s for s in sample if outcome[s] in transient])
+            if output and not stop.is_set():
+                collect([s for s in symbols if s not in sample])
+                if not stop.is_set() and time.monotonic()<deadline:
+                    # A failed request cannot block the next company. Retry
+                    # transient failures after all other first attempts.
+                    collect([s for s in symbols if s not in sample and outcome[s] in transient])
+    finally:
+        for session in sessions:
+            session.close()
+    print("  Nasdaq attempts:",dict(totals),flush=True)
     return output

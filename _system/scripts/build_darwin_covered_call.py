@@ -15,7 +15,8 @@ and an earnings report inside the call's window is a veto. A call's expected val
 historical average for its (tenor bucket, delta, score) cell in _system/data/darwin_cc/lookup_v1.json.
 
 Inputs
-  * chains: dated Nasdaq composite quotes with modeled IV and delta, or Polygon snapshots
+  * chains: dated Nasdaq composite and Yahoo Finance monthly quotes with modeled IV and delta,
+    or a separate Polygon snapshot
   * stock state: dashboard/data/technical_signals.json (beta, 52-week drawdown, vol forecast)
   * earnings: Nasdaq calendar or Yahoo Finance dated earnings windows. The latter
     excludes names without a verified event window and marks estimates. Cached
@@ -45,6 +46,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from darwin_nasdaq import fetch_nasdaq, quote_window
+from darwin_monthly import SOURCE as MONTHLY, fetch_monthly
 from market_sessions import completed_session
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,8 +88,29 @@ OCC = re.compile(r"^(?P<root>.+?)(?P<yy>\d{2})(?P<mm>\d{2})(?P<dd>\d{2})(?P<cp>[
 # fetching
 # --------------------------------------------------------------------------- #
 
-def fetch_chains(symbols: list[str], workers: int = 2) -> dict[str, dict]:
-    return fetch_nasdaq(symbols,workers)
+def fetch_chains(symbols: list[str], workers: int = 6) -> dict[str, dict]:
+    """Keep each chain and its original observation time together."""
+    chains = fetch_nasdaq(symbols,workers)
+    now = datetime.now(timezone.utc)
+    if not quote_window(now):
+        return chains
+    from market_sessions import NEW_YORK
+    today = now.astimezone(NEW_YORK).date()
+    first = next(iter(chains.values()),None)
+    rate = (date.fromisoformat(first["rate_date"]),first["treasury_1m"]) if first else None
+
+    def candidates(chain):
+        if not chain:
+            return False
+        spot, rows = parse_chain(chain, today)
+        return bool(spot and candidate_calls(rows,spot))
+
+    # Replace only unpriceable symbols. Both sources use the same midpoint
+    # solver and a common Treasury observation. Never mix legs of a spread.
+    missing = [s for s in symbols if not candidates(chains.get(s))]
+    supplement = fetch_monthly(missing,rate_point=rate)
+    chains.update({s:chain for s,chain in supplement.items() if candidates(chain)})
+    return chains
 
 
 def snapshot_rows(symbol, results, today, now):
@@ -297,18 +320,24 @@ def fetch_earnings_windows(symbols, today, *, fetch=None, clock=lambda: datetime
 
 
 def fetch_calendar_day(url: str, *, attempts: int = EARNINGS_ATTEMPTS, timeout: float = 30.0,
-                       sleep=time.sleep) -> tuple[dict | None, list[str]]:
+                       sleep=time.sleep, deadline: float | None = None) -> tuple[dict | None, list[str]]:
     """One calendar day with retries (exponential backoff plus jitter). Returns the data block
     and the outcome of every attempt, so a failing run says what Nasdaq actually answered."""
     outcomes: list[str] = []
     for attempt in range(attempts):
-        data, outcome, retry_after = _calendar_attempt(url, timeout)
+        remaining = deadline-time.monotonic() if deadline is not None else timeout
+        if remaining <= 0:
+            return None, outcomes+["deadline"]
+        data, outcome, retry_after = _calendar_attempt(url, min(timeout,remaining))
         outcomes.append(outcome)
         if data is not None:
             return data, outcomes
         if outcome in DENIED or outcome == "http_404" or attempt == attempts - 1:
             break
-        sleep(_backoff(attempt, retry_after))
+        wait = _backoff(attempt, retry_after)
+        if deadline is not None and time.monotonic()+wait >= deadline:
+            return None, outcomes+["deadline"]
+        sleep(wait)
     return None, outcomes
 
 
@@ -323,14 +352,16 @@ def fetch_earnings(start: date, days: int = 50, *, sleep=time.sleep,
     found: dict[str, str] = {}
     ok = failed = 0
     outcomes: Counter = Counter()
+    # Preserve the alternative provider's time budget after a slow quote run.
+    deadline = time.monotonic()+120
     for day in business_days:
-        data, tried = fetch_calendar_day(NASDAQ_URL.format(day=day.isoformat()), sleep=sleep)
+        data, tried = fetch_calendar_day(NASDAQ_URL.format(day=day.isoformat()), sleep=sleep, deadline=deadline)
         outcomes.update(tried)
         if data is None:
             failed += 1
             print(f"  nasdaq earnings {day}: no data after {len(tried)} attempts ({', '.join(tried)})",
                   file=sys.stderr, flush=True)
-            if tried[-1] in DENIED:
+            if tried[-1] in DENIED or tried[-1] == "deadline":
                 print("  Nasdaq calendar access deferred. Stopping daily requests.", file=sys.stderr)
                 break
             if failed > max_failed:
@@ -343,7 +374,7 @@ def fetch_earnings(start: date, days: int = 50, *, sleep=time.sleep,
                 key = _norm((row or {}).get("symbol", ""))
                 if key and key not in found:
                     found[key] = day.isoformat()
-        sleep(0.2)
+        sleep(min(0.2, max(0, deadline-time.monotonic())))
     fetched_at = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return found, {"source": "nasdaq_earnings_calendar", "days_requested": requested, "days_ok": ok,
                    "symbols": len(found), "fetched_at": fetched_at, "attempts": dict(sorted(outcomes.items()))}
@@ -589,13 +620,15 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         for r in ranked:
             if (r["ev_bp"] > 0 and r["liquid"] and r["cell_months"] >= MIN_CELL_MONTHS
                     and (r["cell_t"] or 0) >= MIN_TOP_CELL_T and r["score"] >= MIN_TOP_SCORE):
-                top.append(dict(r, symbol=n["symbol"]))
+                top.append(dict(r, symbol=n["symbol"],quote_provider=chains[n["symbol"]].get("provider")))
                 break
 
     top.sort(key=lambda r: r["ev_annual_pct"], reverse=True)
     out_names = []
     for n in names:
         row = {"symbol": n["symbol"], "status": n["status"], "next_earnings": n.get("next_earnings")}
+        if (chains.get(n["symbol"]) or {}).get("provider"):
+            row["quote_provider"] = chains[n["symbol"]]["provider"]
         if "earnings_estimate" in n:
             row["earnings_estimate"] = n["earnings_estimate"]
         if n["status"] == "ok":
@@ -603,12 +636,17 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         out_names.append(row)
     hist = {str(s): sum(1 for n in live if n.get("score") == s) for s in range(5)}
     coverage = len(live) / max(len(universe), 1)
-    modeled = [chain for chain in chains.values() if chain.get("provider")=="Nasdaq"]
+    modeled = [chain for chain in chains.values() if chain.get("provider") in ("Nasdaq",MONTHLY)]
     method = {}
     if modeled:
         label = ("Nasdaq delayed composite chains. Modeled IV and delta use a European approximation "
                  "and a forward inferred from call and put midpoints. Early exercise is excluded.")
-        method = {"method":"Nasdaq composite / forward Black model", "rate_source":"US Treasury one-month par yield",
+        providers = dict(Counter(c["provider"] for c in modeled))
+        if MONTHLY in providers:
+            base = ("Nasdaq composite uses call and put midpoints. " if "Nasdaq" in providers else "")
+            label = base + ("Yahoo Finance monthly options use trailing dividend yield. "
+                            "Modeled IV and delta use delayed quotes and exclude early exercise.")
+        method = {"method":"Forward Black model", "providers":providers, "rate_source":"US Treasury one-month par yield",
                   "rate_date":modeled[0]["rate_date"],"rate":modeled[0]["treasury_1m"],
                   "first_observed":min(c["observed_at"] for c in modeled),
                   "last_observed":max(c["observed_at"] for c in modeled),
@@ -644,7 +682,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--output", default=str(OUTPUT))
     ap.add_argument("--limit", type=int, default=0, help="score only the first N symbols (smoke test)")
-    ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--chains-cache", help="local development only: reuse/save raw chains at this path "
                                            "(never commit it -- raw vendor quotes)")
     args = ap.parse_args(argv)
