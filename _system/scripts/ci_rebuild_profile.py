@@ -109,6 +109,7 @@ PROFILES: dict[str, list[list[str]]] = {
         ["_system/scripts/enrich_cusip_ticker_map.py", "--skip-fetch"],
         ["_system/scripts/build_specialist_13f_signals.py"],
         ["_system/scripts/biotech_spend_evidence.py"],
+        ["_system/scripts/biotech_form4.py"],
         ["_system/scripts/build_biotech_spend_value.py", "--offline"],
         ["_system/scripts/build_biotech_insider_scores.py"],
         ["_system/scripts/build_biotech_short_interest.py"],

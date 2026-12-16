@@ -154,8 +154,35 @@ def issues(ticker_map):
             if by_symbol[r["ticker"]] == by_cik[int(r["cik_str"])] == 1}
 
 
+# Exact 13F issuer labels truncated by the source. Require the reviewed CIK
+# and the complete issuer name from the filing and quote provider. Do not
+# resolve reused tickers by prefix or fuzzy matching.
+ISSUER_LABELS = {
+    "ACHC": ("0001520697", "ACADIA HEALTHCARE COMPANY IN", "Acadia Healthcare Company, Inc."),
+    "ADPT": ("0001478320", "ADAPTIVE BIOTECHNOLOGIES COR", "Adaptive Biotechnologies Corp"),
+    "ALXO": ("0001810182", "ALX ONCOLOGY HLDGS INC", "ALX Oncology Holdings Inc."),
+    "AVAH": ("0001832332", "AVEANNA HEALTHCARE HLDGS INC", "Aveanna Healthcare Holdings, Inc."),
+    "BBOT": ("0001869105", "BRIDGEBIO ONCOLOGY THERAPEUT", "BridgeBio Oncology Therapeutics, Inc."),
+    "CRBP": ("0001595097", "CORBUS PHARMACEUTICALS HLDGS", "Corbus Pharmaceuticals Holdings, Inc."),
+    "FDMT": ("0001650648", "4D MOLECULAR THERAPEUTICS IN", "4D Molecular Therapeutics, Inc."),
+    "LLY": ("0000059478", "Lilly (Eli)", "Eli Lilly and Company"),
+    "MIST": ("0001408443", "MILESTONE PHARMACEUTICALS IN", "Milestone Pharmaceuticals Inc."),
+    "OBIO": ("0001814114", "ORCHESTRA BIOMED HLDGS INC", "Orchestra BioMed Holdings, Inc."),
+    "ORGO": ("0001661181", "ORGANOGENESIS HLDGS INC", "Organogenesis Holdings Inc."),
+    "PRAX": ("0001689548", "PRAXIS PRECISION MEDICINES I", "Praxis Precision Medicines, Inc."),
+    "PVLA": ("0001583648", "PALVELLA THERAPEUTICS INC NE", "Palvella Therapeutics, Inc."),
+    "RARE": ("0001515673", "ULTRAGENYX PHARMACEUTICAL IN", "Ultragenyx Pharmaceutical Inc."),
+}
+
+
+def issuer_label(ticker, cik, company):
+    reviewed = ISSUER_LABELS.get(ticker)
+    return reviewed[2] if reviewed and reviewed[:2] == (cik, company) else company
+
+
 def name_key(name):
-    cleaned = re.sub(r"\s*/[A-Z]{2,3}/?$", "", (name or "").strip().upper())
+    cleaned = re.sub(r"\s*/\s*[A-Z]{2,3}/?$", "", (name or "").strip().upper())
+    cleaned = re.sub(r"&", " AND ", cleaned)
     return re.sub(r"[^A-Z0-9]", "", re.sub(
         r"\b(?:THE|INCORPORATED|INC|CORP(?:ORATION)?|LTD|LIMITED|PLC|CO|COMPANY|NV|SA)\b", "", cleaned))
 
@@ -165,6 +192,7 @@ def evidence(ticker, signal, cik, facts, chart, session):
             or not signal.get("company") or signal["company"].upper() == ticker):
         return None
     names = {name_key(x) for x in (signal.get("company"), signal.get("issuer"))} - {""}
+    names.add(name_key(issuer_label(ticker, cik, signal["company"])))
     if name_key(facts.get("entityName")) not in names:
         return None
     flow = basis(facts, session)
