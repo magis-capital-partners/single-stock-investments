@@ -1,5 +1,16 @@
 // Narrow visual supplements: never an automatic acceptance of OCR candidates.
 export const ANNOUNCEMENT_REVIEWS=Object.freeze({
+ 'af5625bbc545e705bb234457ea6843168c0ff57ed71088c68a80c6bea65df4ae':{
+   schema:'announcement_visual_review.v1',reviewed_at:'2026-12-16T22:59:20Z',
+   reviewer:'Codex visual inspection of both rendered original cover pages',
+   source_url:'https://www.sec.gov/Archives/edgar/data/1062579/000119312526491208/d151417dex991.pdf',
+   source_sha256:'af5625bbc545e705bb234457ea6843168c0ff57ed71088c68a80c6bea65df4ae',
+   pages:139,supplements:[
+     {page:1,text:'amdocs. Annual Report 2026.',basis:'Issuer logo, title and year on a graphic cover.'},
+     {page:2,text:'[No text]',basis:'Continuation of the decorative cover graphic without lettering or figures.'}
+   ],
+   scope:'Only the two covers. No OCR, financial values or action terms were taken from them.'
+ },
  '7caff09efd4f4149c0f7842b8e8357933cc4781babb72a0dbe9568168dda9bfb':{
    schema:'announcement_visual_review.v1',reviewed_at:'2026-12-16T18:03:55Z',
    reviewer:'Codex visual inspection of rendered original page',

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryInmedSymbol, retryMissingExhibit, retryGoldExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
+import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryInmedSymbol, retryMissingExhibit, retryGoldExhibit, retryBtqExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
 import {applyAnnouncementReview,REVIEWED_SCAN} from './reverse-split-live/announcement-reviews.mjs';
 import {extractAnnouncementText} from './reverse-split-live/announcement-text.mjs';
 
@@ -205,4 +205,50 @@ test('the InMed merger binds one original release to the November 9 transition w
   assert.ok(retryInmedSymbol(job));
   assert.ok(!retryHistoricalSymbol(job));
   assert.ok(!retryInmedSymbol({...job,error:'Source returned HTTP 404'}));
+});
+
+test('Amdocs requires exactly the two reviewed covers in the original 139-page report',()=>{
+  const hash='af5625bbc545e705bb234457ea6843168c0ff57ed71088c68a80c6bea65df4ae';
+  const value={schema:'announcement_text.v1',text:'Native body',complete:false,pages:139,review_pages:[1,2]};
+  const out=applyAnnouncementReview(value,hash);
+  assert.ok(out.complete);
+  assert.match(out.text,/Native body[^]*amdocs. Annual Report 2026/);
+  assert.equal(out.OCR_admitted_to_signals,false);
+  for(const change of [{pages:138},{review_pages:[1]},{review_pages:[1,2,3]}])
+    assert.equal(applyAnnouncementReview({...value,...change},hash).complete,false);
+  assert.equal(applyAnnouncementReview(value,'different').complete,false);
+});
+
+const btq={id:'sec:0001062993-26-006528',cik:'1821866',ticker:'BTQ',company:'BTQ Technologies Corp.',
+  published_at:'2026-12-15T01:04:18.000Z',sources:[{accession:'0001062993-26-006528',form:'6-K',
+    url:'https://www.sec.gov/Archives/edgar/data/1821866/000106299326006528/0001062993-26-006528.txt',
+    sha256:'95c99e45be473794a79ab1eed2f1408df53887c3333846c3677fa43b830a6b2b',representation:'complete_submission'}]};
+
+test('BTQ uses the earlier statement date, checks cash movement and keeps nine months distinct from the quarter',async()=>{
+  const heading='BTQ TECHNOLOGIES CORP. Condensed Interim Consolidated Financial Statements Three and Nine Months Ended September 30, 2026 and 2025 (Expressed in Canadian dollars)';
+  const tables=[[['September30,2026$','December31,2025$'],['Cash','21','20'],['Totalassets','52','33'],
+    ['Totalliabilities','11','2'],["Totalshareholders'equity",'41','31'],["Totalliabilitiesandshareholders'equity",'52','33']],[],
+    [['ThreemonthsendedSeptember30,','NinemonthsendedSeptember30,'],['2026','2025','2026','2025'],
+     ['Netlossandcomprehensivelossfortheperiod','(19',')','(9',')','(56',')','(12',')']],[],[],
+    [['NinemonthsendedSeptember30,2026$','NinemonthsendedSeptember30,2025$'],
+     ['Netlossfortheperiod','(56',')','(12',')'],['Netcashusedinoperatingactivities','(25',')','(7',')'],
+     ['Netcashusedininvestingactivities','(1',')','(6',')'],['Netcashprovidedbyfinancingactivities','27','37'],
+     ['Changeincash','1','30'],['Cash,beginningofperiod','20','9'],['Cash,endofperiod','21','39']]];
+  const text=heading+tables.map(t=>'<table>'+t.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>').join('');
+  const read=url=>({url,text,captured_at:'2026-12-16T23:00:00.000Z',hash:'678d09a27c5b46f50712e56e204b8545557f03a54bb540253aaaf38f8c326386'});
+  const result=await filingFallback(btq,read);
+  assert.equal(result.score,null);
+  assert.deepEqual(result.filing_inputs.map(f=>[f.metric,f.currency,f.value]).sort(),[
+    ['cash','CAD',21],['cfo','CAD',-25],['net_income','CAD',-56],['stockholders_equity','CAD',41],['total_assets','CAD',52]]);
+  assert.ok(result.filing_inputs.every(f=>f.accession==='0001062993-26-006141'&&
+    f.published_at==='2026-11-17T02:45:15.000Z'&&f.filed==='2026-11-17'&&f.observed_at==='2026-12-16T23:00:00.000Z'));
+  for(const change of [{cik:'1'},{ticker:'ALT'},{sources:[]},{published_at:null}])
+    assert.equal(await filingFallback({...btq,...change},assert.fail),null);
+  for(const wrong of [{hash:'wrong'},{text:text.replace('Canadian','US')},{text:text.replace('(25','(24')},
+      {text:text.replace('(56','(55')},{text:text.replace('Ninemonths','Three')},{captured_at:'2026-11-10T13:22:00Z'}])
+    await assert.rejects(filingFallback(btq,url=>({...read(url),...wrong})),/BTQ/);
+  const job={kind:'enrich',payload:JSON.stringify({id:btq.id}),error:'Source returned HTTP 404'};
+  assert.equal(retryBtqExhibit(job),true);
+  for(const change of [{error:'timeout'},{payload:'{'},{payload:JSON.stringify({id:bmm.id})}])
+    assert.equal(retryBtqExhibit({...job,...change}),false);
 });
