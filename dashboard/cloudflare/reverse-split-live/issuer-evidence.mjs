@@ -69,17 +69,23 @@ function statementCells(doc,issuer){
     if(!/^(?:\d{1,3}(?:,\d{3})*|\(\d{1,3}(?:,\d{3})*\))$/.test(s))throw new Error(issuer+' amount invalid');
     return Number(s.replace(/[,()]/g,''))*(s.startsWith('(')?-1:1);
   };
-  return {row,amount};
+  // The closing parenthesis occupies a separate cell. Require every sign
+  // and both comparative periods before using the nine-month column.
+  const negative=(cells,index)=>{
+    if(cells[index+1]!==')'||!cells[index].startsWith('('))throw new Error(issuer+' amount sign missing');
+    return amount(cells[index]+')');
+  };
+  return {row,amount,negative};
 }
 
-// Both reviewed exhibits report the same nine-month CAD period. Keep the
+// The reviewed exhibits report the same nine-month CAD period. Keep the
 // filing and capture clocks separate and never fill the missing quarter.
-function interimCadProfile(event,doc,accession,inputs){
+function interimCadProfile(event,doc,accession,inputs,published=event.published_at){
   const url=doc.url;
   const facts=inputs.map(([metric,cells,value])=>({
     cik:event.cik,accession,metric,scope:'consolidated',confidence:'verified',
     value,currency:'CAD',end:'2026-09-30',...(['net_income','operating_income','cfo'].includes(metric)?{start:'2026-01-01'}:{}),
-    filed:event.published_at.slice(0,10),published_at:event.published_at,observed_at:doc.captured_at,
+    filed:published.slice(0,10),published_at:published,observed_at:doc.captured_at,
     source_url:url,source_sha256:doc.hash,locator:cells.join(' | '),kind:'html_table'
   }));
   const profile=buildFinancialProfile({cik:event.cik,ticker:event.ticker,company:event.company,
@@ -108,13 +114,7 @@ async function goldX2Filing(event,read){
   if(!(Date.parse(doc.captured_at)>=Date.parse(event.published_at))||
      !compact(doc).includes('GOLD X2 MINING INC. Condensed Consolidated Interim Financial Statements For the three and nine months ended September 30, 2026 and 2025 Expressed in Canadian Dollars'))
     throw new Error('Gold X2 statement scope changed');
-  const {row,amount}=statementCells(doc,'Gold X2');
-  // The closing parenthesis occupies a separate cell. Require every sign
-  // and both comparative periods before using the nine-month column.
-  const negative=(cells,index)=>{
-    if(cells[index+1]!==')'||!cells[index].startsWith('('))throw new Error('Gold X2 amount sign missing');
-    return amount(cells[index]+')');
-  };
+  const {row,amount,negative}=statementCells(doc,'Gold X2');
   const cash=row(0,'Cashandcashequivalents(Note10)',3),assets=row(0,'TotalAssets',3),equity=row(0,'Totalequity',3);
   const loss=row(4,'Lossfortheperiod',5),operating=row(2,'Lossfromoperatingactivities',9);
   const used=row(4,'Cashandcashequivalentsusedinoperatingactivities',5);
@@ -161,7 +161,53 @@ async function blueMoonFiling(event,read){
   return interimCadProfile(event,doc,BLUE_MOON,inputs);
 }
 
+const BTQ_EVENT='0001062993-26-006528';
+const BTQ_BASE='https://www.sec.gov/Archives/edgar/data/1821866/';
+const BTQ_FILING='0001062993-26-006141';
+const BTQ_PUBLISHED='2026-11-17T02:45:15.000Z';
+
+export function retryBtqExhibit(row){
+  if(!['rescore','enrich'].includes(row.kind)||row.error!=='Source returned HTTP 404')return false;
+  try{return JSON.parse(row.payload)?.id==='sec:'+BTQ_EVENT;}catch{return false;}
+}
+
+// The December 6-K contains offering documents. Only use September financials
+// from the earlier filing and retain its own publication clock and accession.
+async function btqFiling(event,read){
+  if(event.cik!=='1821866'||event.ticker!=='BTQ'||event.published_at!=='2026-12-15T01:04:18.000Z'||
+     !event.sources?.some(s=>s.form==='6-K'&&s.accession===BTQ_EVENT&&s.representation==='complete_submission'&&
+       s.url===BTQ_BASE+'000106299326006528/'+BTQ_EVENT+'.txt'&&
+       s.sha256==='95c99e45be473794a79ab1eed2f1408df53887c3333846c3677fa43b830a6b2b'))return null;
+  const url=BTQ_BASE+'000106299326006141/exhibit99-1.htm',doc=await read(url);
+  if(doc.url!==url||doc.hash!=='678d09a27c5b46f50712e56e204b8545557f03a54bb540253aaaf38f8c326386')
+    throw new Error('BTQ exhibit checksum mismatch');
+  if(!(Date.parse(doc.captured_at)>=Date.parse(event.published_at))||
+     !compact(doc).includes('BTQ TECHNOLOGIES CORP. Condensed Interim Consolidated Financial Statements Three and Nine Months Ended September 30, 2026 and 2025 (Expressed in Canadian dollars)'))
+    throw new Error('BTQ statement scope changed');
+  const {row,amount,negative}=statementCells(doc,'BTQ');
+  const cash=row(0,'Cash',3),assets=row(0,'Totalassets',3),equity=row(0,"Totalshareholders'equity",3);
+  const loss=row(2,'Netlossandcomprehensivelossfortheperiod',9),used=row(5,'Netcashusedinoperatingactivities',5);
+  const investing=row(5,'Netcashusedininvestingactivities',5),financing=row(5,'Netcashprovidedbyfinancingactivities',3);
+  const change=amount(row(5,'Changeincash',3)[1]);
+  if(row(0,'September30,2026$',2)[1]!=='December31,2025$'||
+     row(2,'ThreemonthsendedSeptember30,',2)[1]!=='NinemonthsendedSeptember30,'||
+     row(2,'2026',4).join('|')!=='2026|2025|2026|2025'||
+     row(5,'NinemonthsendedSeptember30,2026$',2)[1]!=='NinemonthsendedSeptember30,2025$'||
+     amount(assets[1])!==amount(row(0,'Totalliabilities',3)[1])+amount(equity[1])||
+     assets[1]!==row(0,"Totalliabilitiesandshareholders'equity",3)[1]||
+     negative(loss,5)!==negative(row(5,'Netlossfortheperiod',5),1)||
+     cash[2]!==row(5,'Cash,beginningofperiod',3)[1]||cash[1]!==row(5,'Cash,endofperiod',3)[1]||
+     amount(cash[1])!==amount(cash[2])+change||
+     change!==negative(used,1)+negative(investing,1)+amount(financing[1]))
+    throw new Error('BTQ statement reconciliation failed');
+  return interimCadProfile(event,doc,BTQ_FILING,[
+    ['cash',cash,amount(cash[1])],['total_assets',assets,amount(assets[1])],
+    ['stockholders_equity',equity,amount(equity[1])],['net_income',loss,negative(loss,5)],
+    ['cfo',used,negative(used,1)]],BTQ_PUBLISHED);
+}
+
 export async function filingFallback(event,read){
+  if(event?.id==='sec:'+BTQ_EVENT)return btqFiling(event,read);
   if(event?.id==='sec:'+GOLD_X2)return goldX2Filing(event,read);
   if(event?.id==='sec:'+BLUE_MOON)return blueMoonFiling(event,read);
   if(event?.id!==MAKO_EVENT || event.cik!=='1784930' || event.ticker!=='MAKO' ||
