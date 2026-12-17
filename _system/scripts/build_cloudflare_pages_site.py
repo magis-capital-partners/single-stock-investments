@@ -15,11 +15,12 @@ from private_dashboard_assets import overlay_manifest, private_source, restore_m
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SOURCE = ROOT / "dashboard"
 DEFAULT_OUTPUT = ROOT / "_cf_project" / "site"
-MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_FILE_BYTES = 24 * 1024 * 1024
+LETTERS_COMPACT_TARGET_BYTES = 8 * 1024 * 1024
 SKIP_DIRS = {"oauth-proxy", "functions", "cloudflare"}
 BUILD_INTERMEDIATES = {"data/dashboard_data.json", "data/insights.json"}
 SKIP_SUFFIXES = {".parquet", ".arrow"}
-ALLOWED_SUFFIXES = {".html", ".js", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".csv", ".xml"}
+ALLOWED_SUFFIXES = {".html", ".js", ".css", ".json", ".jsonl", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".csv", ".xml"}
 PRIVATE_STATIC_PATHS = {
     "data/sleeves_drew.json",
     "data/sleeves_michael.json",
@@ -204,6 +205,49 @@ def _clean_output(output: Path) -> None:
     resolved.mkdir(parents=True, exist_ok=True)
 
 
+def _slim_oversized_insights_letters(payload: dict) -> dict:
+    """Drop bulky full-text fields from static letters.json while retaining index & consensus metadata.
+
+    Full letter bodies live in FUND_LETTERS_DB (/api/fund-letters). Keeping full
+    bodies inside data/insights/letters.json pushed it past Cloudflare Pages'
+    per-file limit and caused Investors (#/insights/investors/signals) to 404.
+    """
+    heavy_fields = {"body", "full_text", "raw_text", "text", "content", "passages", "excerpts", "quotes"}
+    slimmed = dict(payload)
+    letters = slimmed.get("letter_index")
+    if isinstance(letters, list):
+        slimmed["letter_index"] = [
+            {k: v for k, v in row.items() if k not in heavy_fields} if isinstance(row, dict) else row
+            for row in letters
+        ]
+    return slimmed
+
+
+def _compact_data_asset(rel_posix: str, copy_source: Path, size: int, max_file_bytes: int) -> tuple[bytes | None, int]:
+    if rel_posix == "data/insights/letters.json" and size >= LETTERS_COMPACT_TARGET_BYTES:
+        payload = _slim_oversized_insights_letters(json.loads(copy_source.read_bytes()))
+        compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        return compact, len(compact)
+    if rel_posix.startswith("data/") and rel_posix.endswith(".json") and size >= max_file_bytes:
+        payload = json.loads(copy_source.read_bytes())
+        if rel_posix == "data/insights/letters.json" and isinstance(payload, dict):
+            payload = _slim_oversized_insights_letters(payload)
+        compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        return compact, len(compact)
+    if rel_posix.startswith("data/") and rel_posix.endswith(".jsonl") and size >= max_file_bytes:
+        lines = [ln for ln in copy_source.read_bytes().splitlines() if ln.strip()]
+        kept: list[bytes] = []
+        total = 0
+        for ln in reversed(lines):
+            if total + len(ln) + 1 >= max_file_bytes:
+                break
+            kept.append(ln)
+            total += len(ln) + 1
+        compact = b"\n".join(reversed(kept)) + (b"\n" if kept else b"")
+        return compact, len(compact)
+    return None, size
+
+
 def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> dict:
     source = source.resolve()
     output = output.resolve()
@@ -240,19 +284,15 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         copy_source = restored.get(rel_posix, path)
         size = copy_source.stat().st_size
         compact = None
-        if rel_posix == "data/kpi_trends.json" and size >= max_file_bytes:
-            # Preserve every observation. The pretty-printed file can exceed
-            # Pages' limit even though its compact representation fits.
-            payload = json.loads(copy_source.read_bytes())
-            compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            size = len(compact)
-            if size >= max_file_bytes:
-                raise RuntimeError("KPI trends need sharding before publication")
         if size > TICKER_SHARD_MAX_BYTES and rel.parts[:-1] == ("data", "tickers") and rel.suffix == ".json":
             compact = compact_ticker_shard(copy_source)
             size = len(compact)
             if size > TICKER_SHARD_MAX_BYTES:
                 raise RuntimeError(f"Ticker shard exceeds {TICKER_SHARD_MAX_BYTES / 1e6:.1f} MB after compaction: {rel_posix}")
+        if compact is None:
+            compact, size = _compact_data_asset(rel_posix, copy_source, size, max_file_bytes)
+            if rel_posix == "data/kpi_trends.json" and size >= max_file_bytes:
+                raise RuntimeError("KPI trends need sharding before publication")
         if size >= max_file_bytes:
             excluded.append({"path": rel.as_posix(), "reason": f"{size} bytes exceeds artifact limit"})
             continue
@@ -278,6 +318,11 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         raise RuntimeError("Cloudflare artifact is missing data/core.json")
     if not manifest_path.is_file():
         raise RuntimeError("Cloudflare artifact is missing data/insights/manifest.json")
+    manifest_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for shard_rel in (manifest_doc.get("shards") or {}).values():
+        if isinstance(shard_rel, str) and ((source / shard_rel).is_file() or shard_rel in restored):
+            if not (output / shard_rel).is_file():
+                raise RuntimeError(f"Cloudflare artifact dropped required insights shard: {shard_rel}")
     core = json.loads(core_path.read_text(encoding="utf-8"))
     ticker_count = len(core.get("tickers") or [])
     shard_count = len(list((output / "data" / "tickers").glob("*.json")))

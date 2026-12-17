@@ -1848,7 +1848,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="topbar-logo">SINGLE STOCK PORTFOLIO</h1>
-      <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a> · <a class="data-status-link" data-view="atlas" data-parent-view="atlas" href="#/atlas">Data Atlas</a></div>
+      <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a><a class="data-status-link" data-view="atlas" data-parent-view="atlas" href="#/atlas">Data Atlas</a></div>
     </div>
     <div class="topbar-actions">
       <button type="button" class="btn-secondary btn-sm" id="quick-jump-btn" title="Jump to any stock (Ctrl+K / Cmd+K)">Jump ⌘K</button>
@@ -3632,10 +3632,12 @@ function loadShardOnce(key, url, apply) {
 function loadInsightsShard(name) {
   if (name === 'manifest') {
     return loadShardOnce('insights:manifest', 'data/insights/manifest.json', (doc) => {
+      if (doc?.private_snapshot) throw new Error('Insights manifest placeholder');
       data.insights = Object.assign({}, doc, data.insights || {});
     });
   }
   return loadShardOnce(`insights:${name}`, `data/insights/${name}.json`, (doc) => {
+    if (doc?.private_snapshot) throw new Error(`Insights shard ${name} placeholder`);
     data.insights = Object.assign({}, data.insights || {}, doc);
   });
 }
@@ -3707,16 +3709,21 @@ function loadLazyFile(key) {
   return loaders[key] ? loaders[key]() : Promise.resolve();
 }
 
-// Insights section -> shards it needs before first render.
+// Insights section -> primary shards it needs before first render.
 const INSIGHTS_SECTION_SHARDS = {
   letters: ['letters', 'registry'],
   podcasts: ['podcasts'],
   videos: ['videos'],
   events: ['events'],
-  consensus: ['consensus', 'profiles', 'letters'],
-  funds: ['registry', 'profiles'],
+  consensus: ['consensus'],
+  funds: ['registry'],
   tickers: [],
   sources: [],
+};
+// Supplemental shards enrich a section when available without blocking render if omitted/slow.
+const INSIGHTS_SUPPLEMENTAL_SHARDS = {
+  consensus: ['profiles', 'letters'],
+  funds: ['profiles'],
 };
 // Insights section -> standalone lazy files it needs.
 const INSIGHTS_SECTION_FILES = {
@@ -3728,19 +3735,26 @@ const INSIGHTS_SECTION_FILES = {
   context: ['world_model', 'hk_snowball', 'energy', 'commodity_models'],
 };
 
+const attemptedSupplementalShards = new Set();
+
 function insightsSectionReady(section) {
   if (section === 'managers') return true;
-  const shards = ['manifest', ...(INSIGHTS_SECTION_SHARDS[section] || [])];
+  const shards = INSIGHTS_SECTION_SHARDS[section] || [];
+  const supp = ['manifest', ...(INSIGHTS_SUPPLEMENTAL_SHARDS[section] || [])];
   const files = INSIGHTS_SECTION_FILES[section] || [];
   return shards.every((s) => loadedShards.has(`insights:${s}`))
+    && supp.every((s) => loadedShards.has(`insights:${s}`) || attemptedSupplementalShards.has(`insights:${s}`))
     && files.every((f) => loadedShards.has(`file:${f}`));
 }
 
 function loadInsightsSection(section) {
-  const shards = ['manifest', ...(INSIGHTS_SECTION_SHARDS[section] || [])];
+  data.insights = data.insights || {};
+  const shards = INSIGHTS_SECTION_SHARDS[section] || [];
+  const supp = ['manifest', ...(INSIGHTS_SUPPLEMENTAL_SHARDS[section] || [])];
   const files = INSIGHTS_SECTION_FILES[section] || [];
   return Promise.all([
     ...shards.map((s) => loadInsightsShard(s)),
+    ...supp.map((s) => loadInsightsShard(s).catch(() => { attemptedSupplementalShards.add(`insights:${s}`); })),
     ...files.map((f) => loadLazyFile(f)),
   ]);
 }

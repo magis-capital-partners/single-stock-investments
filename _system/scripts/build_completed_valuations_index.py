@@ -16,10 +16,13 @@ without relaxing ``shared_valuation_forecasts.json`` or ``human_decision.json``:
    proofs whose IRR is intentionally unavailable).
 3. ``cashflow_forecast``: adapted full per-share cash-flow schedules
    (``legacy_forecast_model``) repriced on verified split-adjusted quotes.
-4. ``first_pass_screen``: deterministic first-pass operating screens in
-   ``shared_valuation_forecasts.json``.
-5. ``marvin_reference``: ``valuation.json`` / ``deep_dive_*.md`` reference
-   valuations (explicitly marked ``reference_only: True``).
+4. ``autonomous_compounder``: source-dated compounder models from
+   ``_system/data/autonomous_compounders.json`` (including ``parent_book_value``
+   for insurance/holding companies such as MKL, TOI.V, FER, and BRK.B).
+5. ``first_pass_screen``: deterministic first-pass operating screens (including
+   IFRS/international issuers reporting ``ordinary_shares``).
+6. ``marvin_reference``: ``valuation.json`` (including ``returns.base_irr_pct`` /
+   ``scenarios_pct``) and ``deep_dive_*.md`` reference valuations.
 """
 from __future__ import annotations
 
@@ -46,6 +49,7 @@ from valuation_share_basis import (
 ROOT = Path(__file__).resolve().parents[2]
 OUT_PATH = Path("dashboard/data/completed_valuations.json")
 SVF_PATH = Path("_system/data/shared_valuation_forecasts.json")
+AUTO_COMPOUNDERS_PATH = Path("_system/data/autonomous_compounders.json")
 QUOTES_DIR = Path("_system/reference/market-data/valuation_quotes")
 FUNDAMENTALS_DIR = Path("_system/reference/market-data/valuation_fundamentals")
 LISTING_RATIOS_PATH = Path("_system/reference/valuation_listing_ratios.json")
@@ -55,8 +59,9 @@ TIER_PRIORITY = {
     "stock_specific_contract": 1,
     "component_proof": 2,
     "cashflow_forecast": 3,
-    "first_pass_screen": 4,
-    "marvin_reference": 5,
+    "autonomous_compounder": 4,
+    "first_pass_screen": 5,
+    "marvin_reference": 6,
 }
 
 TIER_LABELS = {
@@ -64,6 +69,7 @@ TIER_LABELS = {
     "stock_specific_contract": "Stock-specific proof",
     "component_proof": "Component proof",
     "cashflow_forecast": "Cash-flow model",
+    "autonomous_compounder": "Compounder model",
     "first_pass_screen": "1st-pass screen",
     "marvin_reference": "Marvin deep dive (ref)",
 }
@@ -84,9 +90,10 @@ def _read_json(path: Path) -> dict:
 def _round_case_map(values: dict | None, digits: int = 4) -> dict | None:
     if not isinstance(values, dict):
         return None
+    mapping = {"low": values.get("low", values.get("bear")), "base": values.get("base"), "high": values.get("high", values.get("bull"))}
     out = {}
     for case in CASES:
-        val = number(values.get(case))
+        val = number(mapping.get(case))
         out[case] = round(val, digits) if val is not None else None
     return out if any(v is not None for v in out.values()) else None
 
@@ -112,6 +119,140 @@ def _verified_quote_bundle(root: Path, ticker: str) -> tuple[dict, dict, dict | 
     actions = copy.deepcopy(cached.get("corporate_actions") or {})
     fx = cached.get("fx") if isinstance(cached.get("fx"), dict) else None
     return quote, actions, fx
+
+
+def _with_ordinary_shares_fallback(facts_doc: dict) -> dict:
+    """Allow international/IFRS issuers with reported OrdinarySharesNumber to build a screen."""
+    facts = facts_doc.get("facts") or []
+    if not facts or any(f.get("field") == "shares" for f in facts):
+        return facts_doc
+    ord_rows = [f for f in facts if f.get("field") == "ordinary_shares" and number(f.get("value")) and f["value"] > 0]
+    if not ord_rows:
+        return facts_doc
+    patched = copy.deepcopy(facts_doc)
+    patched["facts"] = list(facts) + [{**r, "field": "shares"} for r in ord_rows]
+    return patched
+
+
+def _build_brk_book_screen(facts_doc: dict, quote: dict, as_of_default: str) -> dict | None:
+    """Book-value compounding model for BRK.B using reported equity and 1,500:1 Class B conversion."""
+    price = number(quote.get("value"))
+    if not price or price <= 0 or quote.get("identity_status") == "mismatch":
+        return None
+    facts = facts_doc.get("facts") or []
+    eq_by_yr = {f["period"]: f["value"] for f in facts if f.get("field") == "equity" and f.get("currency") == "USD" and number(f.get("value"))}
+    sh_by_yr = {f["period"]: f["value"] for f in facts if f.get("field") == "ordinary_shares" and number(f.get("value"))}
+    common_periods = sorted(set(eq_by_yr) & set(sh_by_yr))
+    if not common_periods:
+        return None
+    latest_p = common_periods[-1]
+    raw_shares = sh_by_yr[latest_p]
+    # Berkshire reports Class A-equivalent shares (~1.44M); 1 Class A = 1,500 Class B shares.
+    b_shares = raw_shares * 1500.0 if raw_shares < 5_000_000 else raw_shares
+    bvps = eq_by_yr[latest_p] / b_shares
+    if bvps <= 0:
+        return None
+    horizon = 7
+    # Conservative Bear / Base / Bull book compounding & exit P/B scenarios (10% required return).
+    cases_cfg = {
+        "low": (0.06, 1.25, 0.11),
+        "base": (0.09, 1.45, 0.10),
+        "high": (0.11, 1.65, 0.09),
+    }
+    pv_out, irr_out = {}, {}
+    base_schedule = []
+    for c, (g, exit_pb, disc) in cases_cfg.items():
+        terminal = bvps * ((1.0 + g) ** horizon) * exit_pb
+        rows = [{"year": float(horizon), "amount_per_share": terminal, "discount_rate": disc}]
+        if c == "base":
+            base_schedule = rows
+        pv_out[c] = round(_money(_npv(rows)), 4)
+        irr_val = _irr(price, rows)
+        irr_out[c] = round(irr_val, 2) if irr_val is not None else None
+    entry_12 = round(_money(_npv(base_schedule, 0.12)), 4)
+    return {
+        "tier": "autonomous_compounder",
+        "label": TIER_LABELS["autonomous_compounder"],
+        "reference_only": False,
+        "model_level": "screening_grade",
+        "as_of": as_of_default,
+        "financial_period": latest_p,
+        "method": "parent_book_value",
+        "active_status": "screening_grade",
+        "gaps": [],
+        "pv": pv_out,
+        "irr_pct": irr_out,
+        "entry_12pct": entry_12,
+        "currency": "USD",
+        "price_used": round(price, 4),
+        "price_as_of": quote.get("as_of"),
+        "output_basis": "dated_cashflows",
+        "horizon_years": horizon,
+        "source_ref": f"{FUNDAMENTALS_DIR.as_posix()}/BRK.B.json",
+    }
+
+
+def _evaluate_autonomous_compounder(ac_row: dict, quote: dict) -> dict | None:
+    if not ac_row or ac_row.get("status") != "available" or quote.get("identity_status") == "mismatch":
+        return None
+    irr_map = _round_case_map(ac_row.get("forward_irr_pct"), 2)
+    sched = ac_row.get("forward_cashflow_schedule") or {}
+    model_day = _day(ac_row.get("as_of"))
+    price = number(quote.get("value")) or number((ac_row.get("quote") or {}).get("value"))
+    price_as_of = quote.get("as_of") or (ac_row.get("quote") or {}).get("as_of")
+    pv_out = {}
+    rates = {"low": 0.12, "base": 0.10, "high": 0.09}
+    base_rows = []
+    for c in CASES:
+        c_rows = []
+        for p in sched.get(c) or []:
+            amt = number(p.get("amount_per_share"))
+            dt = _day(p.get("date"))
+            if amt is not None and dt and model_day and dt > model_day:
+                yr = (dt - model_day).days / 365.25
+                c_rows.append({"year": yr, "amount_per_share": amt, "discount_rate": rates[c]})
+        if c_rows:
+            pv_out[c] = round(_money(_npv(c_rows)), 4)
+            if c == "base":
+                base_rows = c_rows
+    if not pv_out and not irr_map:
+        return None
+    # Reprice IRR on latest verified quote if same currency.
+    ac_cur = (ac_row.get("quote") or {}).get("currency") or quote.get("currency") or "USD"
+    if price and price > 0 and quote.get("currency") == ac_cur and base_rows:
+        repriced = {}
+        for c in CASES:
+            c_rows = [
+                {"year": (_day(p["date"]) - model_day).days / 365.25, "amount_per_share": number(p["amount_per_share"]), "discount_rate": rates[c]}
+                for p in (sched.get(c) or [])
+                if number(p.get("amount_per_share")) is not None and _day(p.get("date")) and model_day and _day(p["date"]) > model_day
+            ]
+            if c_rows:
+                r_val = _irr(price, c_rows)
+                repriced[c] = round(r_val, 2) if r_val is not None else None
+        if repriced.get("base") is not None:
+            irr_map = repriced
+    entry_12 = round(_money(_npv(base_rows, 0.12)), 4) if base_rows else None
+    return {
+        "tier": "autonomous_compounder",
+        "label": TIER_LABELS["autonomous_compounder"],
+        "reference_only": False,
+        "model_level": "screening_grade",
+        "as_of": ac_row.get("as_of"),
+        "financial_period": (ac_row.get("assumptions") or {}).get("anchor_period"),
+        "method": ac_row.get("model_route") or "compounder_scenarios",
+        "active_status": "available",
+        "gaps": [],
+        "pv": pv_out or None,
+        "irr_pct": irr_map,
+        "entry_12pct": entry_12,
+        "currency": ac_cur,
+        "price_used": round(price, 4) if price else None,
+        "price_as_of": price_as_of,
+        "output_basis": "dated_cashflows",
+        "horizon_years": ac_row.get("horizon_years") or 7,
+        "source_ref": "_system/data/autonomous_compounders.json",
+    }
 
 
 def _evaluate_additive_components(
@@ -195,7 +336,7 @@ def _evaluate_additive_components(
                                 ).isoformat(),
                             }
                         )
-                except Exception:  # noqa: BLE001 -- Untimed SOTP/NAV components retain scalar PV only.
+                except Exception:  # noqa: BLE001
                     timed_ok = False
 
     if len(currencies) > 1:
@@ -214,7 +355,6 @@ def _evaluate_additive_components(
             fx_factor = conv
             out_currency = quote_currency
         else:
-            # Keep PV in reporting currency; do not compare against mismatched quote currency.
             price = None
 
     pv_out = {c: _money(scalar_pv[c] * fx_factor) for c in CASES}
@@ -256,22 +396,34 @@ def _evaluate_additive_components(
 def _extract_marvin_reference(valuation: dict, dive: dict | None) -> dict | None:
     if not valuation and not dive:
         return None
-    irr_val = number(valuation.get("implied_return"))
+    returns_obj = valuation.get("returns") if isinstance(valuation.get("returns"), dict) else {}
+    irr_map = _round_case_map(returns_obj.get("scenarios_pct"), 2)
+    irr_val = number(returns_obj.get("base_irr_pct"))
+    if irr_val is None:
+        irr_val = number(valuation.get("implied_return"))
     if irr_val is None and isinstance(valuation.get("irr"), dict):
         irr_val = number(valuation["irr"].get("base"))
     if irr_val is None and isinstance(valuation.get("outputs"), dict):
         irr_val = number(valuation["outputs"].get("implied_irr") or valuation["outputs"].get("base_irr"))
     if irr_val is not None and abs(irr_val) <= 1.5 and valuation.get("method") == "full":
-        # Convert decimal ratio to percentage points when stored as a fraction.
         irr_val = irr_val * 100.0
+    if irr_map is None and irr_val is not None:
+        irr_map = {"low": None, "base": round(irr_val, 2), "high": None}
+    elif irr_map and irr_map.get("base") is None and irr_val is not None:
+        irr_map["base"] = round(irr_val, 2)
 
     fv = number(valuation.get("fair_value") or valuation.get("base_value_per_share"))
     if fv is None and isinstance(valuation.get("nav_overlay"), dict):
         fv = number(valuation["nav_overlay"].get("nav_per_share") or valuation["nav_overlay"].get("base_per_share"))
     if fv is None and isinstance(valuation.get("segment_build"), dict):
         fv = number(valuation["segment_build"].get("equity_value_per_share"))
+    if fv is None and isinstance(valuation.get("scenarios"), dict):
+        base_scen = valuation["scenarios"].get("base") or {}
+        if number(base_scen.get("payoff")) is not None:
+            yrs = number(base_scen.get("years")) or 7.0
+            fv = number(base_scen["payoff"]) / (1.10 ** yrs)
 
-    if irr_val is None and fv is None and not dive:
+    if irr_map is None and fv is None and not dive:
         return None
     inputs = valuation.get("inputs") or {}
     return {
@@ -282,7 +434,7 @@ def _extract_marvin_reference(valuation: dict, dive: dict | None) -> dict | None
         "method": valuation.get("valuation_mode") or valuation.get("method") or "deep_dive",
         "currency": inputs.get("currency") or "USD",
         "pv": {"low": None, "base": round(fv, 4), "high": None} if fv is not None else None,
-        "irr_pct": {"low": None, "base": round(irr_val, 2), "high": None} if irr_val is not None else None,
+        "irr_pct": irr_map,
         "price_used": number(inputs.get("price")),
         "price_as_of": inputs.get("price_as_of") or valuation.get("as_of"),
         "deep_dive_date": (dive or {}).get("date"),
@@ -293,6 +445,7 @@ def _extract_marvin_reference(valuation: dict, dive: dict | None) -> dict | None
 def build_completed_valuations(root: Path = ROOT) -> dict:
     svf = _read_json(root / SVF_PATH)
     svf_companies = svf.get("companies") or {}
+    auto_comp = (_read_json(root / AUTO_COMPOUNDERS_PATH).get("companies")) or {}
     reg = _read_json(root / "_system/portfolio/registry.json").get("holdings") or {}
     listing_ratios = _read_json(root / LISTING_RATIOS_PATH).get("listings") or {}
     as_of_default = svf.get("as_of") or "2026-12-16"
@@ -300,6 +453,7 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
     tickers = sorted(
         set(reg)
         | set(svf_companies)
+        | set(auto_comp)
         | {
             p.parts[-3]
             for p in root.glob("*/research/valuation.json")
@@ -391,8 +545,8 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
                     }
                 )
 
-        # 3. Adapted full per-share cash-flow forecast (legacy_forecast_model)
-        if not has_additive and valuation:
+        # 3. Adapted full per-share cash-flow forecast (also runs when an SOTP contract lacked dated IRR)
+        if valuation and (not has_additive or not any((m.get("irr_pct") or {}).get("base") is not None for m in models)):
             adapted = build_legacy_forecast(valuation, currency=quote.get("currency") or "USD")
             if adapted:
                 eval_res = _evaluate_additive_components(adapted, quote, actions, fx)
@@ -413,7 +567,18 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
                         }
                     )
 
-        # 4. Shared Valuation Forecast & dynamic automatic_operating_first_pass screens
+        # 4. Autonomous Compounders (parent_book_value, retained_owner_cash, royalty_distribution)
+        if ticker in auto_comp:
+            ac_eval = _evaluate_autonomous_compounder(auto_comp[ticker], quote)
+            if ac_eval:
+                models.append(ac_eval)
+        if ticker == "BRK.B" and not any((m.get("pv") or {}).get("base") is not None for m in models):
+            brk_facts = _read_json(root / FUNDAMENTALS_DIR / "BRK.B.json")
+            brk_eval = _build_brk_book_screen(brk_facts, quote, as_of_default)
+            if brk_eval:
+                models.append(brk_eval)
+
+        # 5. Shared Valuation Forecast & dynamic automatic_operating_first_pass screens (with ordinary_shares support)
         svf_pv = _round_case_map(svf_row.get("present_value_today_per_share"), 4)
         svf_irr = _round_case_map(svf_row.get("forward_irr_pct"), 2)
         if svf_pv and svf_pv.get("base") is not None:
@@ -444,8 +609,8 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
                             "source_ref": svf_row.get("forecast_ref"),
                         }
                     )
-        elif not has_additive and not any(m["tier"] in ("cashflow_forecast", "first_pass_screen") for m in models):
-            facts = _read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json")
+        elif not any(m["tier"] in ("independent_underwriting", "stock_specific_contract", "component_proof", "cashflow_forecast", "autonomous_compounder", "first_pass_screen") for m in models):
+            facts = _with_ordinary_shares_fallback(_read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json"))
             if facts and quote.get("identity_status") != "mismatch":
                 norm_facts = facts
                 if actions and quote:
@@ -483,7 +648,7 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
                             }
                         )
 
-        # 5. Marvin Deep Dive / valuation.json reference
+        # 6. Marvin Deep Dive / valuation.json reference (including returns.base_irr_pct)
         marvin_ref = _extract_marvin_reference(valuation, dive)
         if marvin_ref and (marvin_ref.get("pv") or marvin_ref.get("irr_pct") or marvin_ref.get("deep_dive_date")):
             models.append(marvin_ref)
@@ -499,6 +664,29 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
             (m for m in models if (m.get("pv") or {}).get("base") is not None or (m.get("irr_pct") or {}).get("base") is not None),
             models[0],
         )
+        # Enrich an undated SOTP PV with a companion IRR ONLY when from the same valuation.json
+        # (marvin_reference / cashflow_forecast whose PV agrees within 25%), and never mix 12% entry across models.
+        if (primary.get("irr_pct") or {}).get("base") is None:
+            prim_pv = (primary.get("pv") or {}).get("base")
+            irr_donor = None
+            for m in models:
+                if m is primary or (m.get("irr_pct") or {}).get("base") is None:
+                    continue
+                if m.get("currency") and primary.get("currency") and m.get("currency") != primary.get("currency"):
+                    continue
+                m_pv = (m.get("pv") or {}).get("base")
+                same_file = bool(primary.get("source_ref") and m.get("source_ref") and primary["source_ref"].split("/")[0] == m["source_ref"].split("/")[0])
+                pv_consistent = bool(prim_pv and m_pv and 0.75 <= (m_pv / prim_pv) <= 1.25)
+                if m["tier"] == "marvin_reference" and same_file:
+                    irr_donor = m
+                    break
+                if m["tier"] == "cashflow_forecast" and pv_consistent:
+                    irr_donor = m
+                    break
+            if irr_donor:
+                primary["companion_irr_pct"] = irr_donor["irr_pct"]
+                primary["companion_irr_label"] = irr_donor["label"]
+
         tier_counter[primary["tier"]] += 1
         companies[ticker] = {
             "primary_tier": primary["tier"],
@@ -509,7 +697,7 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
 
     return {
         "schema_version": "completed_valuations.v1",
-        "as_of": svf.get("as_of") or "2026-12-16",
+        "as_of": as_of_default,
         "research_only": True,
         "capital_actionable": False,
         "summary": {
