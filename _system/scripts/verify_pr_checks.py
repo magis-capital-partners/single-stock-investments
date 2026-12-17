@@ -35,6 +35,7 @@ import json
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable
 from urllib.parse import urlencode
 
@@ -161,6 +162,20 @@ def _gh_lines(path: str, jq: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _parse_gh_ts(value: str) -> datetime:
+    text = str(value or "").strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    return datetime.fromisoformat(text).astimezone(timezone.utc)
+
+
+def _created_range(lower: datetime, upper: datetime) -> str:
+    if lower > upper:
+        lower, upper = upper, lower
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
+    return f"{lower.astimezone(timezone.utc).strftime(fmt)}..{upper.astimezone(timezone.utc).strftime(fmt)}"
+
+
 def _gh_page(path: str) -> dict[str, Any]:
     try:
         proc = subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=False, timeout=30)
@@ -174,15 +189,20 @@ def _gh_page(path: str) -> dict[str, Any]:
 def dispatch_runs(repo: str, sha: str, on_sha: list[dict[str, Any]]) -> list[dict[str, Any]]:
     # A trusted server timestamp bounds the scan. Author/committer dates are
     # caller-controlled and must never hide an earlier failed dispatch.
-    # Bound from workflow runs on this SHA first: the PR's created_at can be
-    # weeks earlier and would pull in >1,000 repository_dispatch runs (AM2).
-    times = [r['created_at'] for r in on_sha if r.get('created_at')]
-    if not times:
-        pulls = _gh_lines(f'repos/{repo}/commits/{sha}/pulls?per_page=100', '.[]')
-        times = [r['created_at'] for r in pulls if r.get('created_at')]
-    if not times:
-        return []
-    query = urlencode({'event': 'repository_dispatch', 'created': '>='+min(times), 'per_page': 100})
+    # Bound from workflow runs on this SHA when present: the PR's created_at can
+    # be weeks earlier and would pull in >1,000 repository_dispatch runs (AM2).
+    on_times = [_parse_gh_ts(r['created_at']) for r in on_sha if r.get('created_at')]
+    if on_times:
+        lower = min(on_times) - timedelta(hours=6)
+        upper = max(on_times) + timedelta(days=2)
+    else:
+        # head_sha workflow runs may not exist on the first poll after a push;
+        # conflict-resolver dispatches land within hours, not at PR open.
+        now = datetime.now(timezone.utc)
+        lower = now - timedelta(hours=12)
+        upper = now + timedelta(days=2)
+    created = _created_range(lower, upper)
+    query = urlencode({'event': 'repository_dispatch', 'created': created, 'per_page': 100})
     path = f'repos/{repo}/actions/runs?'+query
     first = _gh_page(path)
     total = int(first['total_count'])
