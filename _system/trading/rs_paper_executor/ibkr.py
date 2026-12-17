@@ -7,6 +7,7 @@ SPX live/ib_connection.py. No live endpoint or production registry ID is accepte
 from __future__ import annotations
 
 import asyncio
+import math
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -166,6 +167,9 @@ class PaperIBKR:
             1: "bid_at",
             2: "ask_at",
             3: "ask_size_at",
+            4: "last_at",
+            7: "low_at",
+            9: "close_at",
             49: "halt_at",
             67: "delayed_ask_at",
             89: "shortable_at",
@@ -183,7 +187,15 @@ class PaperIBKR:
                 self.observed_books[conid] = self._ticker_book(conid, ticker)
 
     def _ticker_book(self, conid, ticker):
+        # Optional fields on the same bounded subscription. Never open a second line.
+        extras = {}
+        for key, attr in (("min_tick", "minTick"), ("last", "last"), ("low", "low"),
+                          ("adjusted_close", "close")):
+            value = getattr(ticker, attr, None)
+            if type(value) in (int, float) and math.isfinite(value) and 0 < value < 1e100:
+                extras[key] = value
         return {
+            **extras,
             "conid": conid, "bid": getattr(ticker, "bid", None), "ask": getattr(ticker, "ask", None),
             "bid_size": getattr(ticker, "bidSize", None), "ask_size": getattr(ticker, "askSize", None),
             "market_data_type": getattr(ticker, "marketDataType", None), "size_units": "shares",
@@ -364,6 +376,11 @@ class PaperIBKR:
     @staticmethod
     def order_row(trade):
         order, status = trade.order, trade.orderStatus
+        # IB error 201 is an explicit order rejection, distinct from SEC Rule 201.
+        # Inactive or a missing order alone is never confirmation.
+        rejected = (order.action == "SELL" and status.status in ("Cancelled", "Inactive")
+                    and status.filled == 0 and not getattr(trade, "fills", ())
+                    and any(getattr(event, "errorCode", None) == 201 for event in getattr(trade, "log", ())))
         states = {
             "Filled": "filled",
             "Cancelled": "cancelled",
@@ -382,7 +399,7 @@ class PaperIBKR:
             "side": order.action,
             "shares": integer(order.totalQuantity),
             "filled": integer(status.filled),
-            "state": states.get(status.status, "uncertain"),
+            "state": "rejected" if rejected else states.get(status.status, "uncertain"),
             "order_id": order.orderId,
             "perm_id": status.permId or order.permId,
         }

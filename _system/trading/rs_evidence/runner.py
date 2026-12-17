@@ -35,6 +35,7 @@ from _system.trading.rs_paper_executor.safety import SafetyError, integer, times
 from . import sources
 from .borrow import build_borrow
 from .eligibility import build_eligibility
+from .preopen_rule201 import cached_references, read_preopen
 from .identity import TERMS_MODES, build_identities, watchlist_identity_status
 from .reviews import Reviews
 from .store import EvidenceStore, atomic_write
@@ -125,6 +126,7 @@ class State:
     refs: dict = field(default_factory=dict)
     due: dict = field(default_factory=dict)
     restriction: object = None
+    preopen_restriction: object = None
     halt_feed: object = None
     claims: dict = field(default_factory=dict)
     operations_meta: dict = field(default_factory=dict)
@@ -304,6 +306,8 @@ class Producers:
 
     def refresh_restriction(self, now):
         day = sources.eastern_day(now)
+        if self.opening_policy.split_five:
+            self.state.preopen_restriction = read_preopen(self.config, now)
         try:
             data, observed = self.fetchers.https(sources.shorthalts_url(day))
             self.state.restriction = sources.parse_shorthalts(data.decode("utf-8-sig"), day, observed)
@@ -342,18 +346,25 @@ class Producers:
     def run_eligibility(self, now):
         evidence = self.store.read()
         cfg = self.config["eligibility"]
-        restriction = self.state.restriction
-        if restriction is not None and restriction["day"] != sources.eastern_day(now):
-            restriction = None
+        day = sources.eastern_day(now)
+        # A same-day pre-open listing survives an unavailable or incomplete refresh.
+        listings = {r["source_sha256"]: r for r in (self.state.preopen_restriction, self.state.restriction)
+                    if r and r["day"] == day}
         rows, summary = build_eligibility(
             self.watch(evidence),
             now,
             max_age=cfg["max_age_seconds"],
             halt_feed=self.state.halt_feed,
             halt_feed_clears=cfg["halt_feed_clears"] is True,
-            restrictions=[restriction] if restriction else [],
+            restrictions=list(listings.values()),
             status=self.market_status(now),
+            previous=evidence.get("eligibility") if self.opening_policy.split_five else None,
         )
+        if self.opening_policy.split_five:
+            refs = cached_references(self.config, self.calendar, now, evidence.get("identities", {}))
+            for key, ref in refs.items():
+                if key in rows and rows[key]["ticker"] == ref["ticker"]:
+                    rows[key]["rule201_reference"] = ref
         meta = {
             "producer": "eligibility",
             "generated_at": now,
@@ -362,7 +373,8 @@ class Producers:
             "halt_feed_clears": cfg["halt_feed_clears"] is True,
             "halt_feed_complete": (self.state.halt_feed or {}).get("complete") is True,
             "halt_feed_as_of": (self.state.halt_feed or {}).get("as_of"),
-            "restriction_file_as_of": (restriction or {}).get("as_of"),
+            "restriction_file_as_of": max((r["as_of"] for r in listings.values()), default=None),
+            "restriction_files": list(listings),
             "intraday_ssr_clearance": bool(cfg.get("market_status_file")),
             "held_watch_ready": self._held_watch_ready(),
         }

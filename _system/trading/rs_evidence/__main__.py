@@ -23,6 +23,7 @@ from _system.trading.rs_paper_executor.policy import Calendar
 
 from . import reviews
 from .gaps import entry_gaps
+from .preopen_rule201 import preopen
 from .runner import Producers, load_config, run_forever
 from .sources import utc_now
 
@@ -87,7 +88,7 @@ def _review(config, args, now):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="rs_evidence", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("once", "run", "status", "review"):
+    for name in ("once", "run", "status", "review", "preopen-rule201"):
         p = sub.add_parser(name)
         p.add_argument("--config", required=True)
         if name == "once":
@@ -105,7 +106,9 @@ def main(argv=None):
     try:
         config = load_config(args.config)
         now = utc_now()
-        if args.command == "once":
+        if args.command == "preopen-rule201":
+            print(json.dumps(preopen(config, now)))
+        elif args.command == "once":
             only = set(args.only.split(",")) if args.only else None
             producers = Producers(config)
             print(json.dumps({"ran": producers.step(now, only=only)}))

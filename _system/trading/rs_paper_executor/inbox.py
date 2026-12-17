@@ -144,9 +144,43 @@ def require_eligibility(proof, now, conid, max_age, *, require_ssr_clear=True):
         raise SafetyError("halt/SSR unknown or restricted")
 
 
+def require_entry_eligibility(proof, now, conid, ticker, policy):
+    """Return the required SELL pricing route without ever changing the SSR decision."""
+    if not policy.price_unknown_ssr:
+        require_eligibility(proof, now, conid, policy.evidence_age_seconds)
+        return "at_bid"
+
+    sources = proof.get("deciding_sources")
+    components = proof.get("components")
+    if (proof.get("producer") != "rs_eligibility_producer.v1"
+            or proof.get("conid") != conid or not ticker or proof.get("ticker") != ticker
+            or proof.get("halt_complete") is not True or proof.get("halted") is not False
+            or not isinstance(sources, dict) or not isinstance(sources.get("halted"), list)
+            or not sources["halted"] or not all(isinstance(s, str) and s for s in sources["halted"])
+            or not isinstance(components, list)
+            or any(not isinstance(c, dict) or c.get("kind") == "ssr_listing" for c in components)
+            or "ssr" not in proof or proof["ssr"] is True):
+        raise SafetyError("verified halt clearance required and listed SSR blocks entry")
+    for clock in ("at", "observed_at", "halt_at"):
+        fresh(proof.get(clock), now, policy.evidence_age_seconds)
+    if proof["ssr"] is False:
+        require_eligibility(proof, now, conid, policy.evidence_age_seconds)
+        if (not isinstance(sources.get("ssr"), list) or not sources["ssr"] or proof.get("missing") != []
+                or not all(isinstance(s, str) and s and s != "nasdaq_rule201_file" for s in sources["ssr"])):
+            raise SafetyError("verified intraday SSR clearance required for at-bid entry")
+        return "at_bid"
+    if (proof["ssr"] is not None or sources.get("ssr") != []
+            or proof.get("complete") is not False or proof.get("source_verified") is not False
+            or proof.get("missing") not in (["intraday_ssr_clearance_source_absent"],
+                                            ["intraday_ssr_state_unknown_or_stale"])):
+        raise SafetyError("entry requires a current eligibility row with only SSR unknown")
+    return "above_bid"
+
+
 def require_local_market_evidence(proposal, evidence, now, policy):
     conid = integer(proposal.get("expected_conid"), "reviewed contract", minimum=1)
-    require_eligibility(evidence.get("eligibility", {}).get(str(conid), {}), now, conid, policy.evidence_age_seconds)
+    route = require_entry_eligibility(evidence.get("eligibility", {}).get(str(conid), {}),
+                                      now, conid, proposal.get("ticker"), policy)
     borrow = evidence.get("borrow", {}).get(str(conid), {})
     if borrow.get("conid") != conid:
         raise SafetyError("Borrow evidence for the verified contract is missing")
@@ -154,3 +188,4 @@ def require_local_market_evidence(proposal, evidence, now, policy):
     integer(borrow.get("available_shares"), "borrow quantity", minimum=1)
     if number(borrow.get("apr"), "borrow APR", minimum=0) > policy.max_borrow_apr:
         raise SafetyError("borrow APR exceeds policy")
+    return route

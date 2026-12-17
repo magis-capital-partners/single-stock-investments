@@ -14,6 +14,7 @@ from .safety import SafetyError, integer, number, timestamp
 CANCEL_CONFIRM_SECONDS = 30
 SCORED_REPEATS = "rs_live_scored_repeats.v2"
 SPLIT_FIVE = "rs_live_split_open_five.v1"
+NBB_PLUS_CENT = "nbb_plus_cent"
 FIVE_RULES = "ny4_rs_client60_split_open_five.v1"
 SCREEN_VERSION = "reverse_split_live.v2"
 SCORE_BANDS = ((0, 1), (50, 1.25), (60, 1.5), (70, 2))
@@ -78,6 +79,11 @@ class Policy:
     premarket_entry_window_seconds: int | None = None
     entry_cutoff_et: str | None = None
     allow_overnight_entries: bool = False
+    unknown_ssr_limit: str | None = None
+
+    @property
+    def price_unknown_ssr(self):
+        return self.split_five and self.unknown_ssr_limit == NBB_PLUS_CENT
 
     @property
     def score_sizing(self):
@@ -99,6 +105,8 @@ class Policy:
         }
 
     def validate(self):
+        if self.unknown_ssr_limit is not None and not self.price_unknown_ssr:
+            raise SafetyError("unknown SSR pricing requires the split-open five-session policy")
         if self.split_five and (
             self.hold_sessions != 5 or self.pre_action_exit or self.stop_fraction != 0
             or self.max_names != 1 or self.entry_clip_notional is not None
@@ -208,6 +216,8 @@ class Policy:
     @property
     def digest(self):
         inputs = asdict(self)
+        if self.unknown_ssr_limit is None:
+            del inputs["unknown_ssr_limit"]  # preserve every existing policy hash
         if self.score_sizing:
             inputs.update(screen=SCREEN_VERSION, score_bands=SCORE_BANDS)
         if self.split_five:

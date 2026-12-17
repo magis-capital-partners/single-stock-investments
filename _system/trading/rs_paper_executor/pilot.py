@@ -11,7 +11,7 @@ from _system.trading.rs_evidence.identity import duplicate_records
 from .book import et_day
 from .carry import carry_receipt, confirm_carry, cover_event, require_claim
 from .engine import TERMINAL
-from .inbox import candidate_proposal, proposals, read_json, require_fresh_operations
+from .inbox import candidate_proposal, proposals, require_fresh_operations
 from .operations_feed import read_local
 from .pilot_timing import PRETRADE_SECONDS, latest_start, require_entry_window, require_entry_research
 from .sec_split_terms import SEC_TERMS_BASIS
@@ -422,8 +422,10 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
                 require_pilot_screen(row, reviewed, policy)
                 if any(reviewed[key] != candidate[key] for key in ("score", "period", "signal_count", "ordinal_min")):
                     raise SafetyError("Verified financial or prior split check changed before submission")
-                executor.validate_local_entry(reviewed, current_evidence, current, live_pilot=True)
+                route = executor.validate_local_entry(reviewed, current_evidence, current, live_pilot=True)
             require_entry_research(row, reviewed, window, current)
+            if policy.price_unknown_ssr:
+                return route
 
     if automatic:
         try:

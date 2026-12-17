@@ -74,13 +74,23 @@ Watched conids are:
   * a licensed handler file whose source is in `approved_status_sources`.
 * Absence from Nasdaq's daily Rule 201 file is never clearance.
 * `at` is the oldest deciding input.
-* With no intraday SSR source (today's state), every row is
-  `ssr: null, complete: false`, and the executor refuses every entry with
-  "fresh eligibility source required". In shadow only, it then runs the
-  later gates and records a conditional would-be entry (owner 2026-11-19,
-  option B; see the executor README). That is why an incomplete row's `at`
-  is the write time: a row that stops being rewritten goes stale, and the
-  shadow path refuses it as well.
+* Without a current SSR decision, the row keeps `ssr: null, complete: false`.
+  The original policies require a complete row. The [five-session amendment](../rs_paper_executor/NY4_SPLIT_FIVE.md)
+  permits a short limit one cent above the national best bid only with a
+  verified halt-clear component and every other gate satisfied.
+* `python3 -B -m _system.trading.rs_evidence preopen-rule201 --config /etc/rs-feed-check/producers.json`
+  reads the current Nasdaq session file once over HTTPS. The evidence
+  process revalidates the dated cache and checks the live file again.
+  A listed symbol blocks the entry even if a later refresh fails.
+* Optionally set `eligibility.rule201_prices_file` to an existing, trusted
+  local JSON export. Use `schema=rs_rule201_prices.v1`, ISO session dates
+  `trading_day`, `prior_day`, `previous_day` in descending order and a
+  timezone-aware `observed_at` after the prior close and before the open.
+  Key `symbols` by ticker with the reviewed post-split `conid`, `ratio`,
+  `source=ibkr_rth`, `official_closes_verified=true`, raw `previous_close`,
+  raw `prior_close` and raw regular-session `prior_low`. The computed
+  thresholds are warnings only. Missing history cannot establish clearance.
+  No process in this release opens a session to acquire this history.
 * If the halt feed fails, every row is rewritten as incomplete.
 
 **Polling floors** (enforced by `load_config`):

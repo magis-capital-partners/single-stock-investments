@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 
 from .borrow_budget import project as project_borrow_budget
 from .execution_quality import quote_observation
-from .inbox import require_eligibility, require_local_market_evidence
+from .inbox import require_eligibility, require_entry_eligibility, require_local_market_evidence
+from .rule201 import entry_pricing
 from .pilot_timing import require_entry_window
 from .clipping import open_entry_plans
 from .journal import TERMINAL
@@ -177,6 +178,8 @@ class Executor:
             if state not in TERMINAL | {"working"}:
                 state = "uncertain"
             self.journal.reconcile_order(row["ref"], state, row["order_id"], row.get("perm_id", 0), now)
+            if state == "rejected" and local["state"] != state and local["side"] == "SELL":
+                self.alert(now, "entry_rejected", {"ref": row["ref"], "retry": False})
         # Absence from an open-orders response does not prove rejection or no fill.
         if any(
             o["state"] not in TERMINAL
@@ -609,7 +612,7 @@ class Executor:
         if proposal.get("synthetic_control") or str(proposal.get("id")).startswith("synthetic-control:"):
             raise SafetyError("synthetic control cannot open a broker check")
         self.validate_signal(proposal, now, live_pilot=live_pilot)
-        require_local_market_evidence(proposal, evidence, now, self.policy)
+        return require_local_market_evidence(proposal, evidence, now, self.policy)
 
     async def enter(self, proposal, snap, now, *, allow_conditional_shadow=True, pilot_guard=None):
         if (
@@ -675,8 +678,9 @@ class Executor:
         proof = await self.broker.eligibility(signal["conid"])
         eligibility_checked_at = self.broker.now()
         unknown = []
+        route = None
         try:
-            self.eligibility(proof, eligibility_checked_at, signal["conid"])
+            route = require_entry_eligibility(proof, eligibility_checked_at, signal["conid"], signal["ticker"], p)
         except SafetyError:
             # Shadow only: an armed executor refuses exactly as before.
             if not allow_conditional_shadow or self.transmit()[0]:
@@ -702,6 +706,8 @@ class Executor:
             self.quote_observed(quoted_at, signal, False, str(exc))
             raise
         self.quote_observed(quoted_at, signal, True, None)
+        pricing = entry_pricing(route, quote, proof.get("rule201_reference")) if p.price_unknown_ssr else None
+        entry_limit = pricing["limit"] if pricing else bid
         if 10000 * (ask - bid) / ((ask + bid) / 2) > self.policy.max_spread_bps:
             raise SafetyError("spread exceeds policy")
         nav = number(snap.get("nav"), "NAV", minimum=1)
@@ -766,7 +772,7 @@ class Executor:
             raise SafetyError("no supported capacity")
         # This is a broker preview for the exact proposed stock short, not an
         # options multiplier or a guessed percentage of stock notional.
-        margin = await self.broker.margin(signal["conid"], shares, bid)
+        margin = await self.broker.margin(signal["conid"], shares, entry_limit)
         fresh(margin.get("at"), self.broker.now(), p.evidence_age_seconds)
         if (
             margin.get("account") != self.endpoint.account
@@ -845,13 +851,16 @@ class Executor:
         # A margin preview may outlast the first quote. Read the existing book again.
         final_quote = quote
         if pilot_guard is not None:
+            final_quote = await self.broker.quote(signal["conid"])
             proof = await self.broker.eligibility(signal["conid"])
             signal["entry_evidence"]["eligibility"] = proof
-            final_quote = await self.broker.quote(signal["conid"])
         # Expiry is rechecked after all asynchronous data/margin work.
         current = self.broker.now()
         if pilot_guard is not None:
-            pilot_guard(current)
+            local_route = pilot_guard(current)
+            current = self.broker.now()
+            if p.price_unknown_ssr and local_route != route:
+                raise SafetyError("local SSR pricing decision changed during preview")
             require_entry_window(signal, self.calendar, p, current)
         else:
             fresh(signal["published_at"], current, p.entry_window_seconds)
@@ -862,9 +871,15 @@ class Executor:
         fresh(borrow["at"], current, p.borrow_age_seconds)
         if unknown:
             self.shadow_eligibility(proof, current, signal["conid"])
-        else:
-            self.eligibility(proof, current, signal["conid"])
+        elif require_entry_eligibility(proof, current, signal["conid"], signal["ticker"], p) != route:
+            raise SafetyError("SSR pricing decision changed during preview")
         final_bid, final_ask = self.quote(final_quote, current, signal["conid"])
+        if pricing:
+            confirmed = entry_pricing(route, final_quote, proof.get("rule201_reference"))
+            if (confirmed["limit"] != entry_limit or confirmed["pricing"] != pricing["pricing"]
+                    or final_quote.get("min_tick") != quote.get("min_tick")):
+                raise SafetyError("Rule 201 limit changed during margin preview")
+            signal["entry_evidence"]["rule201"] = {"preview": pricing, "confirmed": confirmed}
         if pilot_guard is not None:
             if (final_bid < bid or final_ask > ask
                     or final_quote["bid_size"] * limits["depth_fraction"] < shares):
@@ -908,7 +923,7 @@ class Executor:
                 self.journal.set(key, current)
                 self.alert(current, "shadow_entry", {
                     "id": signal["id"], "ticker": signal["ticker"], "shares": shares,
-                    "limit": bid, "reason": why,
+                    "limit": entry_limit, "reason": why,
                     "initial_margin": initial, "maintenance_margin": maintenance,
                     # Deduplication keys for shadow acceptance (issuer/action).
                     "cik": signal.get("cik"), "action_id": signal.get("action_id"),
@@ -927,8 +942,8 @@ class Executor:
             signal["borrow_budget_shadow"] = project_borrow_budget(
                 self.calendar, current, signal["planned_exit_at"], shares, bid, apr, borrow["at"]
             )
-        return await self.submit(signal, "SELL", shares, bid, current,
-                                 decision_quote=quote_observation(quote, current, "entry_decision"))
+        return await self.submit(signal, "SELL", shares, entry_limit, current,
+                                 decision_quote=quote_observation(final_quote, current, "entry_decision"))
 
     async def tick(self, proposals, now):
         try:

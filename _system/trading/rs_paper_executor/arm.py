@@ -36,6 +36,8 @@ def arm_mode(path, endpoint, policy, now, *, required_through=None):
         five = getattr(policy, "split_five", False)
         if five:
             policy.validate()
+            if policy.price_unknown_ssr and data.get("consolidated_nbbo") is not True:
+                return None, "owner confirmation of consolidated live US equity quotes required"
             if (schema != FIVE_SCHEMA or data.get("overnight") is not True
                     or data.get("hold_sessions") != 5 or data.get("entry") != "split_open"
                     or data.get("routine_price_stop") is not False or endpoint.client_id != 60):

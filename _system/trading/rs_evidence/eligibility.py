@@ -1,6 +1,6 @@
 """Halt/SSR producer: one row per watched conid, at most ``max_age`` seconds old.
 
-The executor admits an entry only on ``complete: true``,
+A strict at-bid entry requires ``complete: true``,
 ``source_verified: true``, ``halted: false`` and ``ssr: false``, all at most
 30 s old. This producer may only write a value that a fresh approved source
 states for that symbol:
@@ -14,9 +14,9 @@ states for that symbol:
     ``halt_feed_clears`` is set (a complete current list of every US halt and
     LULD pause; absence from it is "not halted" only while it is fresh);
   - SSR: a licensed handler only. Nasdaq's daily file lists restricted names;
-    absence from it is never clearance. No free per-symbol intraday SSR
-    source is wired today, so until the owner picks one every row is
-    ``ssr: None, complete: false`` and every entry is refused here.
+    absence from it is never clearance. Unknown SSR stays incomplete. The
+    opt-in five-session policy can price above the NBB on a separately
+    verified halt-clear component without promoting unknown to clear.
 
 Anything else is ``None``. ``at`` is the oldest source clock among the values
 that decided the row, so a row is never fresher than its weakest input.
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from _system.trading.rs_paper_executor.safety import timestamp
 
-from .sources import halt_state
+from .sources import eastern_day, halt_state
 
 VERSION = "rs_eligibility_producer.v1"
 
@@ -42,7 +42,7 @@ def _fresh(now, at, max_age):
 
 
 def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clears=False,
-                      restrictions=(), status=None):
+                      restrictions=(), status=None, previous=None):
     """``watch``: conid -> ticker. ``restrictions``: parsed dated Rule 201 files
     (restriction-only). ``status``: a parsed licensed handler file or None."""
     rows, summary = {}, {"complete": 0, "incomplete": 0}
@@ -85,6 +85,14 @@ def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clear
                 )
         if status_fresh and status["symbols"].get(ticker, {}).get("ssr") is not None:
             ssrs.append((status["symbols"][ticker]["ssr"], status["as_of"], status["source"]))
+        # Once an affirmative intraday restriction has been seen, an outage
+        # or a contradictory update cannot downgrade it to unknown or clear.
+        old = (previous or {}).get(str(conid), {})
+        if (old.get("producer") == VERSION and old.get("ticker") == ticker and old.get("conid") == conid
+                and old.get("ssr") is True and eastern_day(old["observed_at"]) == eastern_day(now)
+                and not any(value is True for value, _, _ in ssrs)):
+            ssrs.append((True, old.get("ssr_at") or old["at"], "same_session_restriction"))
+            components.extend(c for c in old.get("components", []) if c.get("kind") == "ssr_listing")
         ssr, ssr_at = _decide(ssrs)
         if ssr is None:
             missing.append(
@@ -105,9 +113,10 @@ def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clear
             "source_verified": complete,
             "halted": halted,
             "ssr": ssr,
+            "ssr_at": ssr_at,
             # Halt state alone, for a BUY cover that needs no SSR clearance.
-            # Covers can use this independently dated halt component. A short
-            # entry still needs the complete halt and SSR decision above.
+            # The five-session fallback also requires this independently
+            # dated component. It never converts the SSR value to False.
             "halt_complete": halted is not None,
             "halt_at": halt_at,
             "missing": sorted(set(missing)) if not complete else [],
