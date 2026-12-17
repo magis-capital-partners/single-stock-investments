@@ -1,7 +1,7 @@
 # Event triage — human review queue
 
-**Date:** 2026-12-14
-**Rows:** 2190
+**Date:** 2026-12-17
+**Rows:** 2161
 
 | Date | Ticker | Source | Tier | Materiality | Rules | Title |
 |------|--------|--------|------|-------------|-------|-------|
