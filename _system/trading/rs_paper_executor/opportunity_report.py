@@ -350,7 +350,8 @@ def join_journal(db, records, settlement=None):
         if basis == "broker_live":
             entry = next(o for o in orders if o["ref"] == entry_refs[0])
             attempt = checked.get(et_day(entry["intent_at"]), {})
-            ticket_basis = ("same_session_pilot" if attempt.get("id") == event_id
+            method = "split_open_five" if attempt.get("purpose") == "split_open_five" else "same_session_pilot"
+            ticket_basis = (method if attempt.get("id") == event_id
                             and timestamp(attempt["at"]) <= timestamp(entry["intent_at"])
                             else "live_policy_unclassified")
         ticket = {
@@ -367,7 +368,7 @@ def join_journal(db, records, settlement=None):
                            "net_usd": None},
         }
         if settlement and ticket["entry_ref"] == settlement[0]["entry_ref"]:
-            if ticket_basis != "same_session_pilot" or synthetic_control(signal):
+            if ticket_basis not in {"same_session_pilot", "split_open_five"} or synthetic_control(signal):
                 raise ValueError("settlement must belong to a genuine live pilot ticket")
             from .ticket_settlement import review_ticket_snapshot
             ticket["settlement"] = review_ticket_snapshot(db, ticket["entry_ref"], *settlement)

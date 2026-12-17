@@ -12,6 +12,7 @@ from _system.trading.rs_evidence.identity import duplicate_records
 from _system.trading.rs_evidence.sources import shorthalts_url
 
 from .arm import arm_mode
+from .split_open import passes_split_screen
 from .book import et_day
 from .inbox import candidate_proposal, read_json, require_fresh_operations, require_local_market_evidence
 from .operations_feed import read_local
@@ -153,7 +154,8 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         "first_analysis_at": row.get("first_analysis_at") or row.get("analyzed_at"), "analyzed_at": row.get("analyzed_at"),
         "effective_date": row.get("effective_date"), "score": financials.get("score"), "result": row.get("result"),
     }
-    if policy.score_sizing and item["result"] == "passes_screen":
+    screen_ok = passes_split_screen(row) if policy.split_five else item["result"] == "passes_screen"
+    if policy.score_sizing and screen_ok:
         try:
             require_pilot_screen(row, financials, policy)
             limits = policy.entry_limits(item["score"])
@@ -198,7 +200,7 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
     item.update(identity_check="not_run", halt_check="not_run", ssr_check="not_run", borrow_check="not_run")
     if not reason and checks.get("repeat", {}).get("state") != "pass":
         reason = "Prior split is unverified"
-    if not reason and (row.get("result") != "passes_screen" or checks.get("fundamentals", {}).get("state") != "pass"):
+    if not reason and (not screen_ok or checks.get("fundamentals", {}).get("state") != "pass"):
         reason = "Financial or timing screen did not pass"
     if not reason and policy.score_sizing and "target_ceiling" not in item:
         reason = "Missing or inconsistent scored-repeat decision"
@@ -240,7 +242,7 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
     review_due = (
         row.get("ticker") and row.get("status") == "scheduled" and not row.get("implementation_conditions")
         and (row.get("effective_date") or "") > et_day(now)
-        and row.get("result") == "passes_screen" and type(score) in (int, float) and 0 <= score <= 100
+        and screen_ok and type(score) in (int, float) and 0 <= score <= 100
         and ("target_ceiling" in item if policy.score_sizing else score >= 60)
         and all(checks.get(key, {}).get("state") == "pass" for key in ("announcement", "repeat", "fundamentals"))
         and not row.get("metadata_error") and not opening_blocker
@@ -354,7 +356,10 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
             seen = row.get("first_seen_at")
             if timestamp(seen) > timestamp(now):
                 continue
-            if et_day(seen) == day:
+            if policy.split_five:
+                if row.get("trading_date") == day:
+                    daily.append(row)
+            elif et_day(seen) == day:
                 daily.append(row)
             elif policy.allow_overnight_entries:
                 window = entry_window(row, calendar, policy)
@@ -391,6 +396,9 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
         "max_names": policy.max_names, "armed": bool(mode and approved_host), "host_approved": approved_host,
         "launch_mode": mode if approved_host else None,
         "arm_reason": arm_reason, "policy_hash": policy.digest,
+        "entry_method": "split_open" if policy.split_five else "announcement",
+        "hold_sessions": 5 if policy.split_five else 1,
+        "planned_cover_at": watchdog.get("planned_cover_at") if watch_current else None,
         "entry_window_seconds": policy.entry_window_seconds,
         "premarket_entry_window_seconds": policy.opening_window_seconds,
         "allow_overnight_entries": policy.allow_overnight_entries,

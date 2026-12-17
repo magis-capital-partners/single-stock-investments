@@ -126,7 +126,7 @@
         series === 'pnl' ? 'Cumulative marked P&L' : 'Closing drawdown') : '';
       host.innerHTML = `<section class="rss-method" aria-label="Five-session method">
           <div class="rss-method-title"><div><p class="rss-kicker">Historical strategy · one name · $10,000 maximum</p>
-          <h2>Split-day open → fifth session close</h2></div><strong>Overnight trading disabled</strong></div>
+          <h2>Split-day open → fifth session close</h2></div><strong>Historical model</strong></div>
           <ol><li><b>Before 9:25 ET</b><span>Confirm a repeat split and a valid financial score. Include all scores from 0 to 100.</span></li>
           <li><b>Session 1 · open</b><span>Short at the split-adjusted open. Scores of 50, 60 and 70 raise the 1× size to 1.25×, 1.5× and 2×.</span></li>
           <li><b>Session 5 · close</b><span>Target a full cover. Skip holidays and weekends. Partial fills keep the slot occupied. No price stop in this replay.</span></li></ol>
@@ -144,7 +144,7 @@
         ${stress&&stop&&comparisonRows.every(([,b,s])=>b&&s)?`<section class="rss-holds"><h3>How the holding period changes results</h3>
           <div class="rss-hold-grid">${comparisonRows.map(([h,b,s])=>`<div${h===5?' class="rss-chosen"':''}><b>${h} session${h>1?'s':''}</b><span>${b.entered} trades · ${b.overdue_positions} late</span><strong>${dollars(b.net_pnl)}</strong><span>${dollars(s.net_pnl)} stress</span></div>`).join('')}</div>
           <p>Each run uses one slot and can admit different trades. Four and seven sessions earned more in this sample. Five had the smallest closing drawdown of these four runs. The 20% stop estimate returned ${dollars(stop.net_pnl)} on ${stop.entered} trades. Daily highs cannot confirm stop fills.</p></section>`:''}
-        <div class="rs-bridge"><strong>Live pilot · same day</strong><span>The pilot uses verified announcements before the split, one name and a $10,000 maximum. It must cover the same day. ${sameDay ? `The one-session split-day proxy ${sameDay.net_pnl<0?'lost':'earned'} ${dollars(Math.abs(sameDay.net_pnl))} under stress, with ${sameDay.overdue_positions} late covers. It cannot reproduce live quotes or arrival times.` : ''}</span>
+        <div class="rs-bridge"><strong>NY4 operating agreement</strong><span>The five-session policy uses opening-minute and closing-minute limits. Displayed depth, borrow and margin can reduce live size. Check Live status &amp; fills for the installed method and arm. ${sameDay ? `The one-session split-day proxy ${sameDay.net_pnl<0?'lost':'earned'} ${dollars(Math.abs(sameDay.net_pnl))} under stress, with ${sameDay.overdue_positions} late covers. It cannot reproduce live quotes or arrival times.` : ''}</span>
           <button type="button" data-rss-section="backtest">Explore backtest</button></div>
         <div class="rs-inline"><h3>Live session log</h3>
           <button type="button" data-rss-section="execution">Live status &amp; fills</button></div>
@@ -155,7 +155,7 @@
         ${model ? rolling(model,sessions) : ''}
         <details class="rs-fold"><summary>How to compare the strategies</summary>
           <ol><li>Freeze each announcement with its first receipt, review time and eligibility decision. Reconcile missed notices separately.</li>
-          <li>Replay the pilot window, one-name cap and same-day cover on the same opportunities. Keep the five-session baseline fixed.</li>
+          <li>Compare each live ticket with the method authorized that day. Keep the five-session baseline fixed.</li>
           <li>Match each eligible case to orders and fills. Separate missed trades, price slippage, commissions and actual borrow. Review missing records before scoring.</li></ol></details>`;
     }
     async function earlier() {

@@ -150,7 +150,7 @@
         d.mode==='range'?'Daily high sensitivity only. The first 20% adverse move triggers a modeled cover. Timing and fills are unverified.':
         d.mode==='single'?'One open name, one attempt per date, $10,000 maximum. Entry counts as session one. No price stop. A partial cover keeps the slot occupied.':
         d.h===1?'One-name, same-session proxy. The daily model cannot observe live arrival times, displayed depth, stops or verified locates.':
-        'The historical model uses recorded trading volume and assumes borrow. The live pilot must cover the same day.';
+        'The historical model uses recorded trading volume and assumes borrow. Execution shows the installed NY4 policy and arm.';
       host.innerHTML=`${navigation(state.section)}<header class="rss-header"><div>
         <p class="rss-kicker">${legacy?'Original study':'Expanded study'} · data through ${esc(doc.as_of)}</p>
         <h2>${esc(timingLabels[d.timing])}${d.mode==='single'&&d.h===5?' → fifth session close':' · '+esc(sizingLabels[d.mode])}</h2><p>${esc(subtitle)}</p>

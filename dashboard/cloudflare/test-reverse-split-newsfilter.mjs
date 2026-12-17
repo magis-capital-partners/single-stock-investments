@@ -37,7 +37,11 @@ test('Starter pages use authenticated search, one original job and actual recept
     assert.equal(opts.headers.Authorization,cfg.apiKey);
     assert.equal(opts.redirect,'error');
     const q=JSON.parse(opts.body);assert.equal(q.size,5);
-    assert.match(q.query,/share consolidation/);assert.match(q.query,/2026-12-16T20:55:00/);
+    assert.match(q.query,/share consolidation/);
+    const bounds=q.query.match(/publishedAt:\[(\d{13}) TO (\d{13})\]$/);
+    assert.ok(bounds, 'Newsfilter rejects ISO time fields inside the search range');
+    assert.equal(Number(bounds[1]),Date.parse(now())-72*3600000);
+    assert.equal(Number(bounds[2]),Date.parse('2026-12-16T20:55:00Z'));
     seen.push(q.from);
     return q.from?page(5,[row(6,'https://other.example/article')]):page(0,[1,2,3,4,5].map(i=>row(i,link+'?id='+i)));
   }});

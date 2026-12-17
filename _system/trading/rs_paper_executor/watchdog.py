@@ -12,12 +12,15 @@ import sqlite3
 from tempfile import NamedTemporaryFile
 import time
 
+from .arm import arm_mode
 from .book import et_day
+from .claims import ClaimBook
+from .carry import carry_receipt
 from .inbox import read_json
 from .flat_receipt import matches
 from .pilot_journal import empty_ticket, ticket_view
-from .policy import CANCEL_CONFIRM_SECONDS, Policy
-from .safety import timestamp
+from .policy import CANCEL_CONFIRM_SECONDS, Calendar, Policy
+from .safety import RS_SYSTEM, endpoint_from_config, timestamp
 
 LIVE_PREFIX = "RSLIVE|"
 
@@ -122,6 +125,24 @@ def exposure(path, config, checked):
             if ticket["signal_id"] in active:
                 deadlines.append(timestamp(ticket["finish_by"]))
                 position_deadline_known = True
+        hold = None
+        if shares and not orders and policy.split_five:
+            try:
+                proof = carry_receipt(db, policy, Calendar(), checked)
+                failed = db.execute("SELECT value FROM meta WHERE key IN (?, 'entry_halt')",
+                                    ("carry_attempt:" + proof["ref"],))
+                live = config["live"]
+                owner = ClaimBook(live["claims_dir"], RS_SYSTEM, expected["account"])
+                claim = owner.load()["claims"][proof["ticker"]]
+                due = timestamp(proof["due"])
+                mode, _ = arm_mode(live["arm_file"], endpoint_from_config(pinned), policy, checked,
+                                   required_through=due + timedelta(minutes=1))
+                if (mode == "automatic" and not any(json.loads(row[0]) for row in failed)
+                        and claim.get("conid") == proof["conid"] and claim.get("release_after") is None
+                        and proof["ticker"] not in owner.foreign(checked.isoformat())):
+                    hold = due
+            except (OSError, AttributeError, KeyError, TypeError, ValueError):
+                pass  # A malformed handoff is an unresolved liability.
         missing = missing_flat_receipts(db, checked) if not orders and not shares else []
         try:
             ticket = ticket_view(db, et_day(checked.isoformat()))
@@ -129,7 +150,7 @@ def exposure(path, config, checked):
         except (sqlite3.Error, IndexError, KeyError, TypeError, ValueError):
             # A malformed display field must not interfere with containment.
             ticket = empty_ticket(True, "unavailable")
-    return len(orders), shares, min(deadlines) if deadlines else None, position_deadline_known, missing, ticket
+    return len(orders), shares, min(deadlines) if deadlines else None, position_deadline_known, missing, ticket, hold
 
 
 def observe(config, journal, stop_file, *, owner_present=journal_owner_present, now=None):
@@ -150,7 +171,7 @@ def observe(config, journal, stop_file, *, owner_present=journal_owner_present, 
     try:
         before = owner_present(journal)
         checked = timestamp(result["checked_at"])
-        orders, shares, deadline, position_deadline_known, missing, ticket = exposure(journal, config, checked)
+        orders, shares, deadline, position_deadline_known, missing, ticket, hold = exposure(journal, config, checked)
         writer = owner_present(journal) or before
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError) as error:
         return dict(result, state="needs_review", reason="Journal proof failed (" + type(error).__name__ + ")")
@@ -164,6 +185,9 @@ def observe(config, journal, stop_file, *, owner_present=journal_owner_present, 
         if missing:
             return dict(result, state="watching_ticket", reason="Awaiting the writer's final broker receipt")
         return dict(result, state="idle", reason="Journal has no open RS liability")
+    if hold and not stop_file.exists() and checked < hold + timedelta(minutes=1):
+        return dict(result, state="holding", planned_cover_at=hold.isoformat(),
+                    reason="Confirmed short awaiting the fifth-session close")
     if writer:
         if not position_deadline_known:
             return dict(result, state="needs_review", reason="Open RS position has no matching progress deadline")

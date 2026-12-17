@@ -13,6 +13,8 @@ from .safety import SafetyError, integer, number, timestamp
 
 CANCEL_CONFIRM_SECONDS = 30
 SCORED_REPEATS = "rs_live_scored_repeats.v2"
+SPLIT_FIVE = "rs_live_split_open_five.v1"
+FIVE_RULES = "ny4_rs_client60_split_open_five.v1"
 SCREEN_VERSION = "reverse_split_live.v2"
 SCORE_BANDS = ((0, 1), (50, 1.25), (60, 1.5), (70, 2))
 
@@ -79,7 +81,11 @@ class Policy:
 
     @property
     def score_sizing(self):
-        return self.version == SCORED_REPEATS
+        return self.version in (SCORED_REPEATS, SPLIT_FIVE)
+
+    @property
+    def split_five(self):
+        return self.version == SPLIT_FIVE
 
     def entry_limits(self, score):
         """Normalize tested weights to the owner's existing hard ceilings."""
@@ -93,6 +99,22 @@ class Policy:
         }
 
     def validate(self):
+        if self.split_five and (
+            self.hold_sessions != 5 or self.pre_action_exit or self.stop_fraction != 0
+            or self.max_names != 1 or self.entry_clip_notional is not None
+            or (self.target_notional, self.max_name_notional, self.max_gross_notional) != (10000,) * 3
+            or self.nav_name_fraction != 0.005 or self.depth_fraction != 0.1
+            or self.max_financial_age_days != 200 or self.entry_window_seconds != 60
+            or self.allow_overnight_entries or self.premarket_entry_window_seconds is not None
+            or self.entry_cutoff_et != "09:31" or self.entry_order_ttl_seconds > 30
+            or self.cover_order_ttl_seconds > 15 or self.max_cover_attempts > 10
+            or self.quote_age_seconds > 2 or self.evidence_age_seconds > 30
+            or self.borrow_age_seconds > 1800 or self.max_borrow_apr > 1
+            or self.max_spread_bps > 100 or (self.cushion_flatten or 0) < 0.4
+            or (self.cushion_halt or 0) < 0.5 or (self.spx_reserve or 0) < 2_000_000
+            or (self.cash_buffer or 0) < 500_000 or (self.daily_loss_limit or 0) > 1000
+        ):
+            raise SafetyError("split-open five-session policy or risk limits mismatch")
         if self.score_sizing and (self.max_financial_age_days > 200 or self.depth_fraction > 0.1):
             raise SafetyError("score sizing requires the 200-day and 10% displayed-depth ceilings")
         for name in (
@@ -109,7 +131,7 @@ class Policy:
             "stop_fraction",
         ):
             number(getattr(self, name), name, minimum=0)
-        if not 0 < self.depth_fraction <= 1 or not 0 < self.stop_fraction <= 1:
+        if not 0 < self.depth_fraction <= 1 or (not self.split_five and not 0 < self.stop_fraction <= 1):
             raise SafetyError("invalid depth/stop fraction")
         if (
             not 0 < self.nav_name_fraction <= 0.005
@@ -188,6 +210,8 @@ class Policy:
         inputs = asdict(self)
         if self.score_sizing:
             inputs.update(screen=SCREEN_VERSION, score_bands=SCORE_BANDS)
+        if self.split_five:
+            inputs.update(gateway_rules=FIVE_RULES, cutoff_seconds=300, closing_window_seconds=60)
         if self.premarket_entry_window_seconds is None:
             del inputs["premarket_entry_window_seconds"]
         if self.entry_cutoff_et is None:

@@ -28,7 +28,7 @@ import time
 
 from _system.trading.rs_paper_executor.inbox import read_https, require_fresh_operations
 from _system.trading.rs_paper_executor.operations_feed import read_local
-from _system.trading.rs_paper_executor.policy import Calendar, Policy, entry_cutoff_time
+from _system.trading.rs_paper_executor.policy import Calendar, Policy, SPLIT_FIVE, entry_cutoff_time
 from _system.trading.rs_paper_executor.sec_split_terms import SEC_TERMS_BASIS
 from _system.trading.rs_paper_executor.safety import SafetyError, integer, timestamp
 
@@ -66,6 +66,10 @@ def load_config(path):
     config = {**DEFAULTS, **loaded}
     config["cadence_seconds"] = {**DEFAULTS["cadence_seconds"], **loaded.get("cadence_seconds", {})}
     config["eligibility"] = {**DEFAULTS["eligibility"], **loaded.get("eligibility", {})}
+    if config.get("entry_policy") is not None and (
+            config["entry_policy"] != SPLIT_FIVE or config["terms_mode"] != SEC_TERMS_BASIS
+            or not config.get("operations_file") or not config.get("claims_file")):
+        raise SafetyError("split-open evidence requires source-bound SEC terms and held symbol claims")
     if config["terms_mode"] not in TERMS_MODES:
         raise SafetyError("terms_mode must be one of " + ", ".join(TERMS_MODES))
     if config.get("premarket_entry_window_seconds") is not None:
@@ -95,7 +99,8 @@ def claimed_watch(path):
     if not path or not Path(path).exists():
         return {}
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if data.get("schema") != "ib_account_symbol_claims.v1" or data.get("system") != "reverse-split":
+    if (data.get("schema") not in ("ib_account_symbol_claims.v1", "rs_held_contracts.v1")
+            or data.get("system") != "reverse-split"):
         raise SafetyError("claims file is not the reverse-split claims file")
     watch = {}
     for symbol, row in (data.get("claims") or {}).items():
@@ -148,7 +153,8 @@ class Producers:
         self.store = EvidenceStore(config["evidence"], config.get("archive_dir"))
         self.state = State()
         self.calendar = Calendar()
-        self.opening_policy = Policy(premarket_entry_window_seconds=config.get("premarket_entry_window_seconds"),
+        self.opening_policy = Policy(version=config.get("entry_policy") or Policy.version,
+                                     premarket_entry_window_seconds=config.get("premarket_entry_window_seconds"),
                                      entry_cutoff_et=config.get("entry_cutoff_et"),
                                      allow_overnight_entries=config.get("allow_overnight_entries", False))
 
@@ -232,6 +238,14 @@ class Producers:
                     mirror,
                     json.dumps(operations, sort_keys=True).encode(),
                 )
+            if self.opening_policy.split_five:
+                meta_hash = self.state.operations_meta.get("sha256")
+                receipt = self.state.operations_meta["publish_receipt"]
+                if not meta_hash or receipt.get("report_sha256") != meta_hash:
+                    raise SafetyError("Split-day publication receipt mismatch")
+                # Reference downloads earlier in this cycle can take minutes.
+                now = self.fetchers.clock()
+                require_fresh_operations(operations, now)
             reviews = Reviews.load(self.config.get("reviews"))
             rows, report = build_identities(
                 operations,
@@ -243,9 +257,21 @@ class Producers:
                 lookback_seconds=self.config["identity_lookback_seconds"],
                 opening_calendar=self.calendar,
                 opening_policy=self.opening_policy,
+                report_sha256=self.state.operations_meta.get("sha256"),
             )
             for row in rows.values():
                 self.store.archive(row["proof"])
+            if self.opening_policy.split_five:
+                finished = self.fetchers.clock()
+                for row in rows.values():
+                    decision = row.get("split_decision")
+                    if decision and decision["at"] == now:
+                        session = self.calendar.for_day(sources.eastern_day(finished))
+                        if (not session or sources.eastern_day(finished) != sources.eastern_day(now)
+                                or timestamp(finished) >= timestamp(session["open"]) - timedelta(minutes=5)):
+                            raise SafetyError("Local decision completed after cutoff")
+                        decision["at"] = finished
+                meta["generated_at"] = finished
             meta.update(status="ok", operations_generated_at=operations.get("generated_at"),
                         operations_downloaded_at=self.state.operations_meta.get("downloaded_at"),
                         report=report, watchlist=watchlist_identity_status(operations, self.state.refs))
@@ -300,6 +326,19 @@ class Producers:
         except Exception:
             return None
 
+    def _held_watch_ready(self):
+        if not self.opening_policy.split_five:
+            return False
+        try:
+            path = self.config["claims_file"]
+            watch = json.loads(Path(path).read_text(encoding="utf-8"))
+            return (watch.get("schema") == "rs_held_contracts.v1"
+                    and watch.get("system") == "reverse-split"
+                    and isinstance(watch.get("claims"), dict)
+                    and len(claimed_watch(path)) == len(watch["claims"]))
+        except (AttributeError, KeyError, OSError, ValueError, TypeError):
+            return False
+
     def run_eligibility(self, now):
         evidence = self.store.read()
         cfg = self.config["eligibility"]
@@ -325,6 +364,7 @@ class Producers:
             "halt_feed_as_of": (self.state.halt_feed or {}).get("as_of"),
             "restriction_file_as_of": (restriction or {}).get("as_of"),
             "intraday_ssr_clearance": bool(cfg.get("market_status_file")),
+            "held_watch_ready": self._held_watch_ready(),
         }
         self.store.write_section("eligibility", rows, meta)
         return rows, meta

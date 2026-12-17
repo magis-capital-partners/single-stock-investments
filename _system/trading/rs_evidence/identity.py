@@ -55,6 +55,7 @@ import re
 
 from _system.trading.rs_paper_executor.pilot_timing import entry_window
 from _system.trading.rs_paper_executor.policy import Policy
+from _system.trading.rs_paper_executor.split_open import freeze_decision
 from _system.trading.rs_paper_executor.sec_split_terms import SEC_TERMS_BASIS, verified_sec_terms
 from _system.trading.rs_paper_executor.safety import (
     PROTECTED_SYMBOLS,
@@ -212,7 +213,7 @@ def watchlist_identity_status(operations, refs):
 
 
 def build_identities(operations, refs, reviews, now, *, terms_mode, previous=None,
-                     lookback_seconds=3600, opening_calendar=None, opening_policy=None):
+                     lookback_seconds=3600, opening_calendar=None, opening_policy=None, report_sha256=None):
     """Return ``(rows, report)``: rows keyed by ticker for the evidence file."""
     if terms_mode not in TERMS_MODES:
         raise SafetyError("unknown terms mode")
@@ -233,7 +234,14 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         if ticker in rows or candidate.get("status") != "scheduled":
             continue
         try:
-            if timestamp(candidate.get("first_seen_at")) < horizon:
+            if opening_policy.split_five:
+                if (opening_calendar is None or candidate.get("trading_date")
+                        != timestamp(now).astimezone(ET_ZONE).date().isoformat()):
+                    continue
+                window = entry_window(candidate, opening_calendar, opening_policy)
+                if window.expired(now):
+                    continue
+            elif timestamp(candidate.get("first_seen_at")) < horizon:
                 if opening_calendar is None:
                     continue
                 window = entry_window(candidate, opening_calendar, opening_policy)
@@ -365,7 +373,14 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         row["content_sha256"] = digest
         row["at"] = known
         expiry = timestamp(known) + timedelta(hours=24)
-        if terms["action_day"]:
+        if opening_policy.split_five:
+            expiry = min(expiry, window.deadline)
+            try:
+                row["split_decision"] = freeze_decision(candidate, row, old, window, report_sha256, now)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                row["verified"] = row["conditions_resolved"] = verified = False
+                row["refusals"].append("split_open_decision_unverified")
+        elif terms["action_day"]:
             from datetime import datetime
 
             start = datetime.fromisoformat(terms["action_day"]).replace(tzinfo=ET_ZONE)

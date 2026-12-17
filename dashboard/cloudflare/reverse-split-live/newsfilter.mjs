@@ -44,7 +44,9 @@ async function search(options,from,to) {
     await options.reserve();
     const response=await request(ENDPOINT,{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
       headers:{'Content-Type':'application/json',Authorization:apiKey},
-      body:JSON.stringify({query:publishers+' AND (title:'+terms+' OR description:'+terms+') AND publishedAt:['+stamp(from)+' TO '+stamp(to)+']',
+      // Newsfilter treats the "T00:" in ISO bounds as an unknown field.
+      // The Search API accepts UTC epoch milliseconds. Keep ISO in receipts.
+      body:JSON.stringify({query:publishers+' AND (title:'+terms+' OR description:'+terms+') AND publishedAt:['+from+' TO '+to+']',
         from:offset,size:PAGE,sort:{publishedAt:{order:'desc'}}})});
     if(!response.ok) {
       const error=new Error('Newsfilter search unavailable');

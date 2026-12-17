@@ -55,10 +55,33 @@ def active(row, now):
     return release is None or timestamp(now) < timestamp(release)
 
 
+HELD_WATCH = Path("/var/lib/rs-live-watchlist/contracts.json")
+
+
+def publish_held_watch(path, claims):
+    """Expose only the contract identifiers needed by the isolated evidence producer."""
+    contracts = {symbol: {"conid": row["conid"]} for symbol, row in claims.items()
+                 if row.get("release_after") is None}
+    message = {"schema": "rs_held_contracts.v1", "system": "reverse-split", "claims": contracts}
+    tmp = path.with_suffix(".json.tmp")
+    with tmp.open("w", encoding="utf-8") as out:
+        json.dump(message, out, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, path)
+    if os.name == "posix":
+        fd = os.open(path.parent, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
 class ClaimBook:
     """This system's own claims file. One writer: the executor holding the journal."""
 
-    def __init__(self, directory, system, account):
+    def __init__(self, directory, system, account, *, held_watch=None):
+        self.held_watch = held_watch
         self.directory = Path(directory)
         self.path = self.directory / (system + ".json")
         self.system, self.account = system, account
@@ -92,6 +115,8 @@ class ClaimBook:
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, self.path)
+        if self.held_watch is not None:
+            publish_held_watch(self.held_watch, data["claims"])
 
     def claim(self, symbol, conid, now):
         data = self.load()

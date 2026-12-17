@@ -2,6 +2,13 @@
 
 NY4 hosts the reverse-split pilot and its read-only observers. Box R gathers research and publishes signed-off data receipts. The Portfolio Hub runs under the separate `spx` user systemd manager and consumes broker statements through IBKR Flex over HTTPS.
 
+## Choose the owner agreement
+
+The [split-day, five-session operating agreement](NY4_SPLIT_FIVE.md)
+requires a separate policy, a confirmed carry and a new v3 arm. The v1/v2
+instructions below apply only to the same-session pilot. Never install a
+same-session authorization as part of the five-session release.
+
 ## Operating state
 
 | Component | Location and authority |
