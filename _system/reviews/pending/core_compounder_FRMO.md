@@ -1,7 +1,7 @@
 # Core compounder review: FRMO
 
 Research only; pending human review.
-Proposal: `tci-4321ab7926b821860ac1`
+Proposal: `tci-7125770303a8e21d04d5`
 
 ## Evidence and underwriting gaps
 

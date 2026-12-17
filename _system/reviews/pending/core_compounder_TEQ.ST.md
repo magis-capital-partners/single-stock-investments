@@ -1,7 +1,7 @@
 # Core compounder review: TEQ.ST
 
 Research only; pending human review.
-Proposal: `tci-e5e32a488f57597614b5`
+Proposal: `tci-bccd08170d081aa3b6ba`
 
 ## Evidence and underwriting gaps
 

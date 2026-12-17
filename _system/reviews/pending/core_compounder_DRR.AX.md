@@ -1,7 +1,7 @@
 # Core compounder review: DRR.AX
 
 Research only; pending human review.
-Proposal: `tci-f1ae10ba0ae5374ed2c8`
+Proposal: `tci-076409cd9882486524b6`
 
 ## Evidence and underwriting gaps
 

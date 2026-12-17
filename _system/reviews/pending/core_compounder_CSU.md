@@ -1,7 +1,7 @@
 # Core compounder review: CSU
 
 Research only; pending human review.
-Proposal: `tci-9fbdc3494a469724bd46`
+Proposal: `tci-ed116b8aad2a857626e7`
 
 ## Evidence and underwriting gaps
 

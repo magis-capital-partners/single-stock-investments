@@ -1,7 +1,7 @@
 # Core compounder review: COST
 
 Research only; pending human review.
-Proposal: `tci-92866d700f369acfe7d3`
+Proposal: `tci-8c2779eee1c15f84f22b`
 
 ## Evidence and underwriting gaps
 

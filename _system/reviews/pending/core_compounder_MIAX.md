@@ -1,7 +1,7 @@
 # Core compounder review: MIAX
 
 Research only; pending human review.
-Proposal: `tci-cea171dcb959d714c36b`
+Proposal: `tci-62717d1e5252e10336ff`
 
 ## Evidence and underwriting gaps
 
