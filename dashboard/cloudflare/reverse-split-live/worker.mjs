@@ -9,12 +9,12 @@ import {financialAPI} from './financials-api.mjs';
 import {readSnapshotAPI} from './read-snapshot.mjs';
 import {preparedAPI} from './prepared-universe.mjs';
 import {loadFilingDocuments,MAX_CAPTURED_SEC_SUBMISSION_BYTES} from './filing-documents.mjs';
-import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryInmedSymbol,retryMissingExhibit,retryGoldExhibit,retryBtqExhibit} from './issuer-evidence.mjs';
+import {filingFallback,historicWire,verifiedTransition,verifyWireTransition,repairedAnalysis,missingCikEvidence,retryMissingIssuer,retryHistoricalSymbol,retryInmedSymbol,retryMissingExhibit,retryGoldExhibit,retryBtqExhibit,retryArchivedFiling} from './issuer-evidence.mjs';
 import {coverWaitingScores} from './score-refresh.mjs';
 import {parseDailyIndex,recoverReaderFailures} from './source-recovery.mjs';
 import {archiveRetryAt,recoverPublisherGaps,schedulePublisherRecovery} from './publisher-recovery.mjs';
 import {historySearchURL,historySearchPage,recoverHistorySearch,queueHistorySearch,HISTORY_SEARCH_VERSION} from './history-search.mjs';
-import {archiveIndexedDocument} from './document-archive.mjs';
+import {archiveIndexedDocument,reviewedDocument} from './document-archive.mjs';
 import {NASDAQ_ECA_URL, NYSE_ACTION_URL, permittedExchangeURL, observeExchangeAlerts} from './split-discovery.mjs';
 import {issuerSplitDisclosure,listedSplitSymbol,reportedPressRelease,verifiedOrdinarySplitSecurity} from './split-review.mjs';
 import {ISSUER_NEWSROOMS, observeIssuerNewsrooms} from './issuer-newsrooms.mjs';
@@ -422,7 +422,9 @@ async function issuer(env,cik,{refresh=false}={}){
   await env.DB.prepare('INSERT INTO rs_issuers(cik,ticker,company,submissions_key,refreshed_at) VALUES(?,?,?,?,?) ON CONFLICT(cik) DO UPDATE SET ticker=excluded.ticker,company=excluded.company,submissions_key=excluded.submissions_key,refreshed_at=excluded.refreshed_at').bind(cik,submissions.tickers?.length===1?submissions.tickers[0]:null,submissions.name,doc.key,stamp()).run();
   row=await env.DB.prepare('SELECT * FROM rs_issuers WHERE cik=?').bind(cik).first();return {row,submissions};
 }
-async function archivedIssuerSource(env,url){
+async function archivedIssuerSource(env,url,digests){
+  const saved=await reviewedDocument(env,url,digests,sha);
+  if(saved)return saved;
   return archive(env,await limitedFetch(env,url,{maximum:8*1024*1024}));
 }
 async function financials(env,cik,cutoff,refresh=false,event=null,identity=null){
@@ -449,7 +451,7 @@ async function financials(env,cik,cutoff,refresh=false,event=null,identity=null)
     try{doc=await archive(env,await limitedFetch(env,url));}
     catch(error){
       if(error.message==='Source returned HTTP 404'){
-        const score=await filingFallback(event,u=>archivedIssuerSource(env,u));
+        const score=await filingFallback(event,(u,digests)=>archivedIssuerSource(env,u,digests));
         if(score)return score;
       }
       throw error;
@@ -782,7 +784,7 @@ function unmappedWire(event) {
 }
 async function bindWireIssuer(env,event) {
   const mapping=historicWire(event)
-    ? await verifyWireTransition(event,t=>resolveWireIssuer(env,t),u=>archivedIssuerSource(env,u))
+    ? await verifyWireTransition(event,t=>resolveWireIssuer(env,t),(u,digests)=>archivedIssuerSource(env,u,digests))
     : await resolveWireIssuer(env,event.ticker);
   if(!mapping)throw new Error('Wire ticker has no unique SEC issuer');
   return {...event,cik:mapping.cik,issuer_mapping:mapping,
@@ -1049,6 +1051,8 @@ export async function scheduled(event,env){
     await recoverReaderFailures(env,{hash:sha,version:'amdocs_and_btq.2026-12-16.v1',retryPriority:15,
       eligible:(error,row)=>row.id==='filing:0001193125-26-491208'&&/OCR candidates require review/.test(error),
       eligibleAnalysis:retryBtqExhibit});
+    await recoverReaderFailures(env,{hash:sha,version:'archived_filings.2026-12-17.v1',retryPriority:15,
+      eligible:()=>false,eligibleAnalysis:retryArchivedFiling});
     await recoverReaderFailures(env,{hash:sha,version:'reviewed_rezolve_pdf.2026-11-20.v1',eligible:(error,row)=>row.id==='filing:0001193125-26-467904'&&/^Announcement PDF requires verified readable text/.test(error||'')});
     await recoverHistorySearch(env,{hash:sha,enqueue:(k,p,priority,id)=>enqueue(env,k,p,priority,id)});
     await recoverReaderFailures(env,{hash:sha,version:'oversized_primary.2026-11-09.v1',eligible:error=>/Source exceeds document size limit/.test(error||'')});

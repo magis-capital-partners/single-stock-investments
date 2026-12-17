@@ -1,6 +1,8 @@
+import {createHash} from 'node:crypto';
+import {reviewedDocument} from './reverse-split-live/document-archive.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryInmedSymbol, retryMissingExhibit, retryGoldExhibit, retryBtqExhibit, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
+import {missingCikEvidence,filingFallback, historicWire, repairedAnalysis, retryHistoricalSymbol, retryInmedSymbol, retryMissingExhibit, retryGoldExhibit, retryBtqExhibit, retryArchivedFiling, verifiedTransition, verifyWireTransition} from './reverse-split-live/issuer-evidence.mjs';
 import {applyAnnouncementReview,REVIEWED_SCAN} from './reverse-split-live/announcement-reviews.mjs';
 import {extractAnnouncementText} from './reverse-split-live/announcement-text.mjs';
 
@@ -251,4 +253,33 @@ test('BTQ uses the earlier statement date, checks cash movement and keeps nine m
   assert.equal(retryBtqExhibit(job),true);
   for(const change of [{error:'timeout'},{payload:'{'},{payload:JSON.stringify({id:bmm.id})}])
     assert.equal(retryBtqExhibit({...job,...change}),false);
+});
+
+test('reviewed filings reuse only the exact archived representation with the original receipt',async()=>{
+  const text='original',url='https://www.sec.gov/Archives/edgar/data/1/test.htm';
+  const sha=b=>createHash('sha256').update(b).digest('hex'),hash=sha(text);
+  const row={url,object_key:'documents/'+hash,bytes:8,captured_at:'2026-11-10T21:45:24.000Z'};
+  let data=text;
+  const env={DB:{prepare:()=>({bind:h=>({first:()=>h===hash?row:null})})},
+    EVIDENCE:{get:key=>key===row.object_key&&data!==null?{arrayBuffer:()=>new TextEncoder().encode(data).buffer}:null}};
+  const read=()=>reviewedDocument(env,url,['a'.repeat(64),hash],sha);
+  const saved=await read();
+  assert.equal(saved.captured_at,row.captured_at);
+  assert.equal(saved.text,text);
+  assert.equal(saved.hash,hash);
+  assert.equal(await reviewedDocument(env,url+'x',[hash],sha),null);
+  data=null;
+  assert.equal(await read(),null);
+  data='tampered';
+  await assert.rejects(read(),/checksum/);
+  row.object_key='documents/'+'a'.repeat(64);
+  await assert.rejects(read(),/receipt/);
+});
+
+test('only the reviewed BTQ checksum failure and InMed identity failure are replayed',()=>{
+  const job={kind:'enrich',error:'BTQ exhibit checksum mismatch',payload:JSON.stringify({id:btq.id})};
+  assert.ok(retryArchivedFiling(job));
+  assert.ok(!retryArchivedFiling({...job,payload:JSON.stringify({id:bmm.id})}));
+  assert.ok(!retryArchivedFiling({...job,error:'timeout'}));
+  assert.ok(retryArchivedFiling({...job,payload:JSON.stringify({id:inmed.id}),error:'Wire ticker disagrees with SEC submissions'}));
 });
