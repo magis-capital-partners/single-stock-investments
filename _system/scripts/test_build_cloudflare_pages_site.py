@@ -218,6 +218,66 @@ def test_oversized_letters_shard_is_slimmed_and_jsonl_histories_ship(tmp_path: P
     assert (output / "data" / "vol_metrics_history.jsonl").is_file()
 
 
+def test_oversized_profiles_and_tickers_shards_compact_under_limit(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "dashboard"
+    output = tmp_path / "site"
+    source.mkdir()
+    (source / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    _write_json(source / "data" / "core.json", {"tickers": [{"ticker": "CPRT"}]})
+    _write_json(source / "data" / "tickers" / "CPRT.json", {"ticker": "CPRT"})
+    _write_json(
+        source / "data" / "insights" / "manifest.json",
+        {
+            "schema": 1,
+            "shards": {
+                "profiles": "data/insights/profiles.json",
+                "tickers": "data/insights/tickers.json",
+            },
+        },
+    )
+    long_essay = "y" * 15_000
+    _write_json(
+        source / "data" / "insights" / "profiles.json",
+        {
+            "fund_profiles": {
+                "oakcliff": {
+                    "fund_id": "oakcliff",
+                    "fund": "Oakcliff",
+                    "letters": [
+                        {"quarter": "2026Q3", "lead_summary": "Latest summary", "positions": [{"ticker": "CPRT", "action": "added", "commentary": long_essay}]},
+                        {"quarter": "2026Q2", "lead_summary": long_essay, "risks": [long_essay], "positions": [{"ticker": "CPRT", "action": "held", "thesis": long_essay}]},
+                    ],
+                }
+            }
+        },
+    )
+    _write_json(
+        source / "data" / "insights" / "tickers.json",
+        {
+            "by_ticker": {
+                "CPRT": [
+                    {"title": "Insider buy", "claim": long_essay, "as_of": f"2026-10-{d:02d}", "materiality_components": {"raw": long_essay}}
+                    for d in range(1, 30)
+                ]
+            },
+            "ticker_discussants": {"CPRT": ["Oakcliff"]},
+        },
+    )
+
+    monkeypatch.setattr(builder, "ROOT", tmp_path)
+    monkeypatch.setattr(builder, "DEFAULT_SOURCE", source)
+    builder.build(source, output, max_file_bytes=40_000)
+
+    prof = json.loads((output / "data" / "insights" / "profiles.json").read_text(encoding="utf-8"))
+    assert prof["fund_profiles"]["oakcliff"]["letters"][0]["lead_summary"] == "Latest summary"
+    assert "risks" not in prof["fund_profiles"]["oakcliff"]["letters"][1]
+    assert len(prof["fund_profiles"]["oakcliff"]["letters"][1]["positions"][0]["commentary"]) <= 220
+    tk_doc = json.loads((output / "data" / "insights" / "tickers.json").read_text(encoding="utf-8"))
+    assert len(tk_doc["by_ticker"]["CPRT"]) <= 15
+    assert tk_doc["ticker_discussants"]["CPRT"] == ["Oakcliff"]
+
+
+
 
 def test_coverage_bundles_reproduce_every_packet_byte_and_remain_private(tmp_path):
     from _system.scripts.validate_portfolio_private_boundary import validate
