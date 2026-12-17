@@ -4819,9 +4819,8 @@
     ];
     const sectionGroups = [
       { label: 'Signals', ids: ['events', 'inflections'] },
-      { label: 'Sources', ids: ['letters', 'podcasts', 'videos', 'documents'] },
-      { label: 'Synthesis', ids: ['tickers', 'context'] },
-      { label: 'Memory', ids: ['memory'] },
+      { label: 'Library', ids: ['letters', 'podcasts', 'videos', 'documents'] },
+      { label: 'Synthesis', ids: ['tickers', 'context', 'memory'] },
     ];
 
     let body = '';

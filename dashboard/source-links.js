@@ -5,7 +5,24 @@
   const repo = 'magis-capital-partners/single-stock-investments';
   const vault = 'magis-capital-partners/research-vault';
   const prefixes = [['_system/reference/video/library/','videos/library/'],['_system/reference/podcasts/episodes/','podcasts/episodes/'],['_system/reference/superinvestor-letters/','superinvestor-letters/'],['_system/reference/investment-wisdom/','investment-wisdom/'],['_system/reference/sumzero-research/','sumzero-research/'],['_system/reference/vic-research/','vic-research/'],['_system/reference/manager-meetings/','manager-meetings/']];
-  const canonical = value => String(value).replace('github.com/GoldmanDrew/single-stock-investments/',`github.com/${repo}/`).replace('raw.githubusercontent.com/GoldmanDrew/single-stock-investments/',`raw.githubusercontent.com/${repo}/`);
+  function canonical(value) {
+    let url = String(value)
+      .replace('github.com/GoldmanDrew/single-stock-investments/', `github.com/${repo}/`)
+      .replace('raw.githubusercontent.com/GoldmanDrew/single-stock-investments/', `raw.githubusercontent.com/${repo}/`);
+    if (/^https?:\/\/(?:github\.com|raw\.githubusercontent\.com)\//i.test(url)) {
+      url = url.replace(/(\.pdf)\.pdf(?=($|[?#]))/i, '$1');
+      for (const [from, to] of prefixes) {
+        const encFrom = from.split('/').map(encodeURIComponent).join('/');
+        for (const token of [from, encFrom]) {
+          const blobPrefix = `github.com/${repo}/blob/main/${token}`;
+          const rawPrefix = `raw.githubusercontent.com/${repo}/main/${token}`;
+          if (url.includes(blobPrefix)) return url.replace(blobPrefix, `github.com/${vault}/blob/main/${to}`);
+          if (url.includes(rawPrefix)) return url.replace(rawPrefix, `raw.githubusercontent.com/${vault}/main/${to}`);
+        }
+      }
+    }
+    return url;
+  }
   function setIndex(value) {
     repairs = {...(value?.repairs || {})};
     for(const [url,record] of Object.entries({...repairs})) {
@@ -27,7 +44,7 @@
     if (!ref) return null;
     if (Object.prototype.hasOwnProperty.call(repairs, ref)) return repairs[ref].url || null;
     if (/^https?:\/\//i.test(ref)) return resolve(ref);
-    const clean = String(ref).replace(/\\/g,'/').replace(/^\/+/, '');
+    const clean = String(ref).replace(/\\/g,'/').replace(/^\/+/, '').replace(/(\.pdf)\.pdf(?=($|#))/i, '$1');
     const [before, after] = prefixes.find(([from]) => clean.startsWith(from)) || [];
     const path = before ? after + clean.slice(before.length) : clean;
     const [file, fragment] = /#[^#]*\.(pdf|txt|md)$/i.test(path) ? [path,''] : path.split('#',2);

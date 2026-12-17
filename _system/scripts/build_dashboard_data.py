@@ -9,14 +9,14 @@ import re
 import sys
 from collections import Counter
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 from dated_md import dated_md_label, dated_md_sort_key, latest_dated_md  # noqa: E402
 from document_date import catalog_sort_key, infer_document_period  # noqa: E402
 from document_store import best_document_label, best_document_url, document_id_for_ref  # noqa: E402
-from source_links import repository_url  # noqa: E402
+from source_links import SourceLinks, repository_url, tracked_files  # noqa: E402
 from market_order import sort_market_filters, sort_markets  # noqa: E402
 from insight_format import (  # noqa: E402
     OWNERSHIP_SOURCES,
@@ -78,20 +78,29 @@ def source_document_ref(ref: str | None) -> str | None:
     if not clean:
         return None
     if clean.startswith(("http://", "https://")):
-        return clean
-    base = clean.split("#", 1)[0].replace("\\", "/")
+        return SourceLinks(ROOT).resolve(clean) or clean
+    base = clean.split("#", 1)[0].replace("\\", "/").lstrip("/")
+    if base.endswith(".pdf.pdf"):
+        base = base[:-4]
     suffix = f"#{clean.split('#', 1)[1]}" if "#" in clean else ""
     path = ROOT / base
-    candidates: list[Path] = []
+    candidates: list[str] = []
     if base.endswith(".pdf.txt"):
-        candidates.append(ROOT / base[: -len(".txt")])
-    if path.suffix.lower() in {".txt", ".md"}:
-        candidates.append(path.with_suffix(".pdf"))
-    if path.suffix.lower() != ".json":
-        candidates.append(path)
+        candidates.append(base[: -len(".txt")])
+        candidates.append(base)
+    elif path.suffix.lower() == ".md":
+        # Preserve real Markdown notes instead of inventing a nonexistent PDF.
+        candidates.append(base)
+        candidates.append(str(PurePosixPath(base).with_suffix(".pdf")))
+    elif path.suffix.lower() == ".txt":
+        candidates.append(str(PurePosixPath(base).with_suffix(".pdf")))
+        candidates.append(base)
+    elif path.suffix.lower() != ".json":
+        candidates.append(base)
+    git_tracked = tracked_files(str(ROOT))
     for candidate in candidates:
-        if candidate.exists():
-            return str(candidate.relative_to(ROOT)).replace("\\", "/") + suffix
+        if candidate in git_tracked or (ROOT / candidate).is_file():
+            return candidate + suffix
     return clean
 
 

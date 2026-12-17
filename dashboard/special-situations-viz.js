@@ -8,6 +8,7 @@
     openId: '',
     showDiscovery: false,
     showHistory: false,
+    showEmptyLanes: false,
     gatesOpen: false,
   };
 
@@ -149,7 +150,7 @@
       ${exchangeTermsHtml(row.spread)}
       ${row.buyback_event && global.BuybackViz ? global.BuybackViz.renderEventDetails(row.buyback_event) : ''}
       ${whoMustSellHtml(row.flow)}
-      <p><strong>Source.</strong> ${evidenceCell(row)} · ${esc(row.evidence_kind || '')}</p>
+      <p><strong>Source.</strong> ${evidenceCell(row)} · ${esc(row.evidence_kind || '')}${row.ticker && /^[A-Z0-9._-]+$/i.test(row.ticker) ? ` · <a href="#/research/coverage/${encodeURIComponent(row.ticker)}">Open ${esc(row.ticker)} in Stock Research →</a>` : ''}</p>
     </td></tr>` : '';
     return `<tr class="${focus.trim()}" data-situation-id="${esc(row.id)}">
       <td><button type="button" class="idea-open" data-situation-open="${esc(row.id)}">${esc(row.ticker || '—')}</button></td>
@@ -208,9 +209,11 @@
       state.showDiscovery = true;
     }
     const shownDiscovery = state.showDiscovery ? discovery : discovery.slice(0, 12);
-    const chips = [{ id: 'all', label: 'All', count: activeRows.length }].concat(
+    const allChips = [{ id: 'all', label: 'All', count: activeRows.length }].concat(
       (doc.lanes || []).map((lane) => ({ id: lane.id, label: lane.id==='forced_sellers'?'Index & forced flows':lane.label, count: activeRows.filter(row=>matchesLane(row,lane.id)).length })),
     );
+    const emptyCount = allChips.filter((c) => c.id !== 'all' && c.count === 0 && state.lane !== c.id).length;
+    const chips = state.showEmptyLanes ? allChips : allChips.filter((c) => c.id === 'all' || c.count > 0 || state.lane === c.id);
     const mentionRows = state.lane === 'buyback_events' ? (doc.buyback_mentions || []).filter(row => !state.query || `${row.ticker} ${row.line}`.toLowerCase().includes(state.query.toLowerCase())) : [];
     const mentionBlock = mentionRows.length
       ? `<section class="ideas-surface"><div class="ideas-surface-head"><strong>Ordinary programs</strong><span>One line each. Not a situation row.</span></div><ul>${mentionRows.map((row) => `<li>${esc(row.ticker || '—')} · ${esc(row.filed || '')} · ${esc(row.line || '')}${row.url ? ` · <a href="${esc(row.url)}" target="_blank" rel="noopener">filing</a>` : ''}</li>`).join('')}</ul></section>`
@@ -234,7 +237,7 @@
         <p>${state.lane==='forced_sellers'?'One place for index changes, reconstitutions and forced selling. Compare the timing, estimated demand and original evidence.':esc(doc.definition || '')}</p>
         ${doc.caption && CAPTION_LANES.has(state.lane) ? `<p class="situation-caption" data-situation-caption>${esc(doc.caption)}</p>` : ''}
       </div><span class="ideas-asof">As of ${esc((doc.generated_at || '').slice(0, 10) || '—')}</span></header>
-      <div class="screen-switcher" aria-label="Special situation lanes">${chips.map((chip) => `<button type="button" class="${state.lane === chip.id ? 'active' : ''}" data-situation-lane="${esc(chip.id)}">${esc(chip.label)} · ${chip.count}</button>`).join('')}</div>
+      <div class="screen-switcher" aria-label="Special situation lanes">${chips.map((chip) => `<button type="button" class="${state.lane === chip.id ? 'active' : ''}" data-situation-lane="${esc(chip.id)}">${esc(chip.label)} · ${chip.count}</button>`).join('')}${emptyCount ? `<button type="button" class="filter-btn" data-situation-empty>${state.showEmptyLanes ? 'Hide empty lanes' : `+${emptyCount} empty`}</button>` : ''}<a class="filter-btn" href="#/ideas/warrant-contracts">Warrant contracts →</a><a class="filter-btn" href="#/ideas/spac-tracker">SPAC tracker →</a></div>
       <div class="warrant-toolbar">
         <input class="search" data-situation-search aria-label="Search special situations" placeholder="Search ticker, company, or situation…" value="${esc(state.query)}">
       </div>
@@ -278,6 +281,10 @@
     });
     container.querySelector('[data-situation-more]')?.addEventListener('click', () => {
       state.showDiscovery = !state.showDiscovery;
+      refresh();
+    });
+    container.querySelector('[data-situation-empty]')?.addEventListener('click', () => {
+      state.showEmptyLanes = !state.showEmptyLanes;
       refresh();
     });
     container.querySelector('[data-situation-history]')?.addEventListener('change', (event) => {

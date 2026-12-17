@@ -228,7 +228,7 @@
     return `
       <tr class="clickable-row${extra?.muted ? ' campaign-child' : ''}" data-select-ticker="${state.escapeHtml(r.ticker || '')}" tabindex="0" role="link" aria-label="Open ${state.escapeHtml(r.ticker || 'activist')} research"${extra?.muted ? ' style="opacity:.65"' : ''}>
         <td class="mono" title="${state.escapeHtml(dateTitle(r))}">${state.escapeHtml(formatReportDate(r))}${r.date_precision && r.date_precision !== 'day' ? ' <span class="tier-sub">~</span>' : ''}</td>
-        <td class="mono">${state.escapeHtml(r.ticker || '—')}</td>
+        <td class="mono">${r.ticker ? `<a href="#/research/coverage/${encodeURIComponent(r.ticker)}?section=sources" class="source-open-link">${state.escapeHtml(r.ticker)}</a>` : '—'}</td>
         ${materialityCell(r, state.escapeHtml)}
         <td><span class="badge ${sideBadge(r.side)}">${state.escapeHtml(r.side || '—')}</span></td>
         <td><div>${firmDisplay(r)}${reviewBadge}${fileStatusBadge(r)}</div><div class="tier-sub">Target: ${state.escapeHtml(r.target_company || r.ticker || '')} · ${state.escapeHtml(r.target_match_evidence || 'unverified')} · ${state.escapeHtml((r.report_kind || 'activist_report').replaceAll('_', ' '))}</div></td>

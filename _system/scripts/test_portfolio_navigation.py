@@ -11,7 +11,7 @@ def test_research_is_primary_and_owner_routes_remain_nested() -> None:
     assert '>LS Algo<' in html
     assert '>Stock Research<' in html
     primary=html.split('id="view-tabs"')[1].split('</nav>')[0]
-    assert primary.index('>Stock Research<') < primary.index('>Ideas<') < primary.index('>Insights<') < primary.index('>Portfolio<')
+    assert primary.index('>Stock Research<') < primary.index('>Idea Funnel<') < primary.index('>Portfolio<') < primary.index('>Strategies<') < primary.index('>Market Risk<')
     assert 'data-view="drew"' not in html
     assert 'data-view="michael"' not in html
     assert "#/portfolio/${window.PortfolioViz?.state.scope" in html

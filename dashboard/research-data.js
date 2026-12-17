@@ -88,6 +88,153 @@
       filed:d.dates?.report_filed || t.shared_forecast?.market_sync?.latest_report?.filed || null};
   }
 
+  let completedStore=null, completedPromise=null;
+  const tierOrder={independent_underwriting:0,owner_study:1,stock_specific_contract:2,component_proof:3,cashflow_forecast:4,first_pass_screen:5,marvin_reference:6,tci_bridge:7,scenario_worksheet:8};
+  function setCompletedIndex(doc) {
+    completedStore = doc && typeof doc === 'object' ? (doc.companies || doc) : null;
+  }
+  function loadCompletedIndex() {
+    if (completedStore) return Promise.resolve(completedStore);
+    if (completedPromise) return completedPromise;
+    if (typeof g.fetch !== 'function') return Promise.resolve(null);
+    completedPromise = g.fetch('data/completed_valuations.json', {credentials:'same-origin', cache:'no-cache'})
+      .then(r => r.ok ? r.json() : null)
+      .then(doc => { if (doc && !doc.private_snapshot) setCompletedIndex(doc); return completedStore; })
+      .catch(() => null)
+      .finally(() => { if (!completedStore) completedPromise = null; });
+    return completedPromise;
+  }
+  function validRange(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    const out = {low:finite(obj.low)?obj.low:null, base:finite(obj.base)?obj.base:null, high:finite(obj.high)?obj.high:null};
+    return (out.low!==null || out.base!==null || out.high!==null) ? out : null;
+  }
+  function completedModels(t) {
+    if (!t || !t.ticker) return [];
+    const rawD = t.valuation_decision || {};
+    const reasonStr = String(rawD.calculation_reason || '');
+    if (rawD.calculation_status === 'identity_gap' || /quote_issuer_mismatch|identity_conflict/.test(reasonStr)) return [];
+    const out = [], seen = new Set();
+    const push = item => {
+      if (!item) return;
+      const pv = validRange(item.pv), irr = validRange(item.irr_pct);
+      if (!pv && !irr && !item.deep_dive_date) return;
+      const sig = `${item.tier}|${item.as_of||''}`;
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      out.push({...item, pv, irr_pct:irr});
+    };
+    const indexed = completedStore?.[t.ticker];
+    for (const m of indexed?.models || []) push(m);
+
+    // Recover pre-expiry or audit-preserved shared forecast values from the row/shard itself.
+    const sf = t.shared_forecast || {};
+    const sfPv = validRange(sf.present_value_today_per_share) || validRange(sf.audit_only_present_value_today_per_share) || validRange(sf.model_present_value_per_share) || validRange(rawD.value_per_share) || validRange(rawD.present_value_today_per_share);
+    const sfIrr = validRange(sf.forward_irr_pct) || validRange(sf.audit_only_forward_irr_pct) || validRange(rawD.forward_return_at_price_pct);
+    if (sfPv || sfIrr) {
+      const basis = sf.model_basis || (rawD.model_level === 'screening_grade' ? 'automatic_operating_first_pass' : 'issuer_valuation');
+      const tier = basis === 'independent_underwriting' ? 'independent_underwriting' :
+        basis === 'automatic_operating_first_pass' ? 'first_pass_screen' :
+        basis === 'legacy_issuer_cashflow_forecast' ? 'cashflow_forecast' :
+        rawD.model_level === 'stock_specific' ? 'stock_specific_contract' : 'component_proof';
+      const labels = {independent_underwriting:'Underwritten',stock_specific_contract:'Stock-specific proof',component_proof:'Component proof',cashflow_forecast:'Cash-flow model',first_pass_screen:'1st-pass screen'};
+      if (!out.some(m => m.tier === tier)) {
+        push({
+          tier, label: labels[tier] || 'Completed model', reference_only: false,
+          as_of: sf.model_as_of || rawD.dates?.model_as_of || rawD.dates?.assumptions_as_of || null,
+          financial_period: sf.financial_period || rawD.dates?.financial_period || null,
+          method: rawD.method_profile || basis,
+          pv: sfPv, irr_pct: sfIrr,
+          entry_12pct: finite(rawD.entry_price_12pct) ? rawD.entry_price_12pct : (sf.buy_prices?.find(z=>z.hurdle_pct===12)?.prices?.base ?? null),
+          currency: rawD.quote_currency || sf.quote?.currency || t.units?.currency || 'USD',
+          price_used: finite(rawD.price_per_share) ? rawD.price_per_share : (finite(sf.quote?.value) ? sf.quote.value : null),
+          price_as_of: rawD.dates?.price_as_of || sf.quote?.as_of || null,
+          output_basis: sfIrr ? 'dated_cashflows' : 'present_value_today',
+          horizon_years: rawD.horizon_years ?? sf.horizon_years ?? null,
+          active_status: sf.status || rawD.calculation_status || 'recorded',
+          gaps: (sf.gaps || []).map(x => x.code).filter(Boolean).slice(0, 4),
+          source_ref: sf.source_model_ref || `${t.ticker}/research/valuation.json`,
+        });
+      }
+    }
+
+    // Recover historical component comparison preserved on detail shards.
+    const hist = t.valuation_evidence?.historical_component_comparison;
+    const histPv = validRange(hist?.total_equity_value_per_share);
+    if (histPv && !out.some(m => m.tier === 'stock_specific_contract' || m.tier === 'component_proof' || m.tier === 'independent_underwriting')) {
+      push({
+        tier: rawD.model_level === 'stock_specific' ? 'stock_specific_contract' : 'component_proof',
+        label: rawD.model_level === 'stock_specific' ? 'Stock-specific proof' : 'Component proof',
+        reference_only: false,
+        as_of: hist.as_of || rawD.dates?.model_as_of || null,
+        financial_period: rawD.dates?.financial_period || null,
+        method: rawD.method_profile || 'component_valuation',
+        pv: histPv, irr_pct: null, entry_12pct: null,
+        currency: rawD.quote_currency || t.units?.currency || 'USD',
+        price_used: finite(hist.market_price_per_share) ? hist.market_price_per_share : null,
+        price_as_of: hist.as_of || null,
+        output_basis: 'present_value_today',
+        active_status: rawD.calculation_status || 'recorded',
+        gaps: reasonStr ? reasonStr.split('; ').filter(Boolean) : [],
+        source_ref: t.valuation_evidence?.source_model_ref || `${t.ticker}/research/valuation_contract.json`,
+      });
+    }
+
+    // One-pager scenario worksheet when calculable and not invalidated.
+    const vm = t.one_pager?.valuation_model;
+    if (vm && !vm.invalidate_recorded_model && g.StockValuation?.calculate) {
+      try {
+        const calc = g.StockValuation.calculate(vm, {});
+        if (calc?.ready) {
+          push({
+            tier: 'scenario_worksheet', label: 'Scenario worksheet', reference_only: true,
+            as_of: vm.inputs?.entry_date || t.one_pager?.model?.as_of || null,
+            financial_period: vm.anchor?.period || null,
+            method: vm.label || vm.method,
+            pv: {low:calc.cases.bear?.value, base:calc.cases.base?.value, high:calc.cases.bull?.value},
+            irr_pct: {low:finite(calc.cases.bear?.irr)?calc.cases.bear.irr*100:null, base:finite(calc.cases.base?.irr)?calc.cases.base.irr*100:null, high:finite(calc.cases.bull?.irr)?calc.cases.bull.irr*100:null},
+            entry_12pct: null,
+            currency: vm.currency || rawD.quote_currency || 'USD',
+            price_used: vm.inputs?.entry_price ?? null,
+            price_as_of: vm.inputs?.entry_date || null,
+            output_basis: 'scenario_worksheet',
+            horizon_years: vm.inputs?.horizon ?? null,
+            active_status: 'worksheet',
+            gaps: [],
+            source_ref: t.one_pager?.model?.source_ref || null,
+          });
+        }
+      } catch (_) { /* ignore incomplete worksheet */ }
+    }
+
+    // TCI 7-year return bridge diagnostic when present on shard.
+    const tci = t.compounder_monitor?.tci_return_bridge;
+    if (tci?.scenarios && finite(tci.scenarios.base?.exact_irr_pct)) {
+      push({
+        tier: 'tci_bridge', label: '7-yr return bridge (ref)', reference_only: true,
+        as_of: tci.model_as_of || null, financial_period: null, method: 'tci_return_bridge',
+        pv: null,
+        irr_pct: {low:tci.scenarios.bear?.exact_irr_pct, base:tci.scenarios.base?.exact_irr_pct, high:tci.scenarios.bull?.exact_irr_pct},
+        currency: rawD.quote_currency || 'USD',
+        output_basis: 'diagnostic_bridge',
+        horizon_years: tci.horizon_years || 7,
+        active_status: 'diagnostic', gaps: [], source_ref: `${t.ticker}/research/valuation.json`,
+      });
+    }
+
+    out.sort((a, b) => (tierOrder[a.tier] ?? 99) - (tierOrder[b.tier] ?? 99));
+    return out;
+  }
+  function bestCompleted(t) {
+    const list = completedModels(t);
+    return list.find(m => !m.reference_only && (finite(m.pv?.base) || finite(m.irr_pct?.base)))
+      || list.find(m => finite(m.pv?.base) || finite(m.irr_pct?.base))
+      || list[0] || null;
+  }
+  function deepDiveOf(t) {
+    return completedStore?.[t?.ticker]?.deep_dive || (t?.deep_dive?.date ? t.deep_dive : null);
+  }
+
   const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
   // Apply direction only to valid, like-for-like observations. Missing always sorts last.
   function compare(a,b,dir=1,ua='',ub='') {
@@ -133,6 +280,6 @@
       return known.has(id)||changes?.rows?.[id]||changes?.missing?.[id]?id:key;
     };
   }
-  g.ResearchData={decision,describe,merge,compare,sort,missing,aliases};
+  g.ResearchData={decision,describe,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,deepDiveOf};
   if(typeof module!=='undefined')module.exports=g.ResearchData;
 })(typeof window==='undefined'?globalThis:window);

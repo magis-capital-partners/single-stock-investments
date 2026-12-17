@@ -235,7 +235,7 @@ def test_source_navigation_and_legacy_routes():
     root=Path(__file__).resolve().parents[3]
     html=(root/"dashboard/index.html").read_text(encoding="utf-8")
     nav=html.split('id="view-tabs"')[1].split('</nav>')[0]
-    assert nav.index('>Stock Research<') < nav.index('>Ideas<') < nav.index('>Insights<') < nav.index('>Portfolio<')
+    assert nav.index('>Stock Research<') < nav.index('>Idea Funnel<') < nav.index('>Portfolio<') < nav.index('>Strategies<') < nav.index('>Market Risk<')
     route=html.split('function parseRouteFromHash()')[1].split('function syncRouteHash')[0]
     assert "sessionStorage" not in route
     assert "#/research/coverage" in route

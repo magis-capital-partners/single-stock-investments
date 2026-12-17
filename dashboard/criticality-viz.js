@@ -970,6 +970,44 @@
       .filter(([key]) => counts[key]).map(([key, label]) => `${counts[key]} ${label}`).join(' · ');
   }
 
+  function dislocationsSection(options, escapeHtml) {
+    const tickers = Array.isArray(options?.tickers) ? options.tickers : [];
+    const D = typeof global !== 'undefined' ? global.ResearchData : null;
+    if (!tickers.length || !D) return '';
+    D.loadCompletedIndex?.();
+    const hits = [];
+    for (const t of tickers) {
+      const cap = t?.technicals?.capitulation;
+      const panic = Number(cap?.scores?.panic ?? 0);
+      const state = String(cap?.state || '').toLowerCase();
+      if (!(panic >= 55 || ['stress', 'panic', 'candidate', 'emerging', 'confirmed'].includes(state))) continue;
+      const active = D.describe?.(t);
+      const best = D.bestCompleted?.(t);
+      const price = active?.close ?? best?.price_used ?? t?.valuation_decision?.price_per_share;
+      const pv = active?.ready ? active.base : best?.pv?.base;
+      const entry = active?.ready ? active.entry : best?.entry_12pct;
+      if (!(typeof price === 'number' && price > 0 && typeof pv === 'number' && pv > price * 1.1)) continue;
+      const mos = ((pv - price) / pv) * 100;
+      hits.push({
+        ticker: t.ticker, company: t.company || t.ticker, state: cap?.state || 'elevated',
+        panic: Math.round(panic), price, pv, mos, entry,
+        tier: active?.ready ? active.label : (best?.label || 'Completed'),
+        owned: t?.owned?.role === 'long',
+      });
+    }
+    if (!hits.length) return '';
+    hits.sort((a, b) => Number(b.owned) - Number(a.owned) || b.mos - a.mos || b.panic - a.panic);
+    const shown = hits.slice(0, 12);
+    return `<section class="risk-card" data-risk-dislocations>
+      <h3>Actionable stock dislocations · ${hits.length}</h3>
+      <p>Covered stocks simultaneously in elevated selloff/capitulation states and trading at least 10% below completed Base PV.</p>
+      <div class="cap-track-wrap"><table class="cap-track-table">
+        <thead><tr><th scope="col">Stock</th><th scope="col">Tape state</th><th scope="col">Close</th><th scope="col">Base PV</th><th scope="col">Margin of safety</th><th scope="col">Model tier</th></tr></thead>
+        <tbody>${shown.map(r => `<tr><th scope="row"><a href="#/research/coverage/${encodeURIComponent(r.ticker)}?section=valuation"><strong>${escapeHtml(r.ticker)}</strong></a>${r.owned ? ' <small>Owned</small>' : ''} <small>${escapeHtml(r.company)}</small></th><td>${escapeHtml(r.state)} · ${r.panic}</td><td>$${r.price.toFixed(2)}</td><td>$${r.pv.toFixed(2)}</td><td>+${r.mos.toFixed(1)}%</td><td>${escapeHtml(r.tier)}</td></tr>`).join('')}</tbody>
+      </table></div>
+    </section>`;
+  }
+
   function renderRiskView(payload, details = {}, options = {}) {
     const escapeHtml = options.escapeHtml || escapeFallback;
     const health = details.health || {};
@@ -982,8 +1020,9 @@
       <p>Tracks unstable price regimes and how far into capitulation a selloff has progressed. Signals are descriptive—not automatic trade instructions.</p></div>
       <div class="risk-live-state"><span class="risk-status-dot ${status === 'operational' ? 'is-live' : ''}"></span><strong>${escapeHtml(status.replace(/_/g, ' '))}</strong><small>${escapeHtml(receivedFresh.label)}</small></div></div>
       ${capitulationSection(resolved, escapeHtml, options)}
-      ${render(payload, { ...options, open: true, expandSectors: true })}
-      <section class="risk-card risk-history"><header><h3>SPY criticality history</h3><div class="risk-legend"><span class="criticality-positive">LPPLS criticality score · 0–100</span></div></header>${historyChart(details, resolveReading(payload).spy, escapeHtml)}</section>
+      ${dislocationsSection(options, escapeHtml)}
+      ${render(payload, { ...options, open: false, expandSectors: false })}
+      <details class="risk-fold"><summary>SPY criticality history · LPPLS 0–100</summary><section class="risk-card risk-history">${historyChart(details, resolveReading(payload).spy, escapeHtml)}</section></details>
       <details class="risk-fold"><summary>Mechanical-flow inputs · ${escapeHtml(componentSummary(payload))}</summary>${componentStack(payload, escapeHtml)}</details>
       <details class="risk-method"><summary>How to read this page · feed health</summary>
         <dl class="risk-health">

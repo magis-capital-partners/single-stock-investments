@@ -44,6 +44,41 @@
       activate(active,true);
     });
   }
+  function sourceLink(ref,h,label='Model source'){
+    if(!ref)return '—';
+    const url=g.SourceLinks?g.SourceLinks.reference(ref):/^https?:\/\//i.test(ref)?ref:null;
+    return url?h.linkHtml(url,e(label)):e(label);
+  }
+  function externalPulse(t){
+    const chips=[];
+    if(t.owned?.role==='long')chips.push(`<a class="rl-pulse-chip" href="#/portfolio/all/positions">Portfolio position</a>`);
+    if((t.activist?.long_count||0)+(t.activist?.short_count||0)>0)chips.push(`<a class="rl-pulse-chip" href="#/insights/activism">Activist filings · ${(t.activist.long_count||0)+(t.activist.short_count||0)}</a>`);
+    const bb=g.BuybackViz?.metric?.(t.buyback||g.BuybackViz?.company?.(t.ticker),'net_reduction_1y')?.value;
+    if(Number.isFinite(bb)&&bb>=2)chips.push(`<a class="rl-pulse-chip" href="#/ideas/buybacks">1Y share reduction · ${e(pct(bb))}</a>`);
+    if(t.cvr?.stage||t.separation?.stage)chips.push(`<a class="rl-pulse-chip" href="#/ideas/situations">Special situation · ${e(t.cvr?.stage||t.separation?.stage)}</a>`);
+    if(t.index_membership?.status&&t.index_membership.status!=='n_a')chips.push(`<a class="rl-pulse-chip" href="#/ideas/situations/forced-sellers">Index watch · ${e(String(t.index_membership.status).replaceAll('_',' '))}</a>`);
+    if((t.letter_discussants||[]).length)chips.push(`<a class="rl-pulse-chip" href="#/insights/investors/signals">Fund letters · ${t.letter_discussants.length}</a>`);
+    const dive=D.deepDiveOf?.(t);
+    if(dive?.ref){
+      const url=g.SourceLinks?g.SourceLinks.reference(dive.ref):null;
+      if(url)chips.push(url.startsWith('#')?`<a class="rl-pulse-chip" href="${e(url)}">Deep dive · ${e(date(dive.date))}</a>`:`<a class="rl-pulse-chip" href="${e(url)}" target="_blank" rel="noopener">Deep dive · ${e(date(dive.date))}</a>`);
+    }
+    return chips.length?`<div class="rl-pulse-bar" aria-label="Cross-workspace signals">${chips.join(' ')}</div>`:'';
+  }
+  function completedLedgerHTML(t,h){
+    const models=D.completedModels?.(t)||[];
+    if(!models.length)return '';
+    const rows=models.map(m=>{
+      const units=m.currency?{currency:m.currency}:h.quoteUnitsOf(t);
+      const qVal=n=>n==null?'—':fmt.quote(n,units,{minimumFractionDigits:2});
+      const pvBase=m.pv?.base!=null?qVal(m.pv.base):'—';
+      const pvSpan=m.pv?.low!=null&&m.pv?.high!=null?`<small>${e(qVal(m.pv.low))} – ${e(qVal(m.pv.high))}</small>`:'';
+      const irrCell=m.irr_pct?.base!=null?e(pct(m.irr_pct.base))+(m.horizon_years?`<small>${e(m.horizon_years)} yr</small>`:''):(m.output_basis==='present_value_today'?'<span class="rw-meta">Unavailable · undated PV</span>':'—');
+      const statusText=m.reference_only?'Reference only · not Contract v3':m.active_status==='available'?'Active forecast':m.gaps?.length?m.gaps.map(gName=>g.ValuationViz?.forecastGapLabel?.(gName)||String(gName).replaceAll('_',' ')).join('; '):String(m.active_status||'Recorded').replaceAll('_',' ');
+      return `<tr><th scope="row">${e(m.label)}${m.method?`<small>${e(String(m.method).replaceAll('_',' '))}</small>`:''}</th><td>${date(m.as_of)}${m.financial_period?`<small>Period ${date(m.financial_period)}</small>`:''}</td><td><strong>${e(pvBase)}</strong>${pvSpan}</td><td>${irrCell}</td><td>${m.entry_12pct!=null?e(qVal(m.entry_12pct)):'—'}</td><td>${e(statusText)}<small>${sourceLink(m.source_ref,h,m.deep_dive_date?'Deep dive '+date(m.deep_dive_date):'Source')}</small></td></tr>`;
+    }).join('');
+    return `<section class="rl-block" data-completed-valuations><h3>Completed valuations on file · ${models.length}</h3><p class="rw-meta">Every completed valuation for ${e(t.ticker)} is preserved below with its model tier, dates and publication status. Reference and prior-filing models never override active ranking gates or capital authority.</p><div class="rl-scroll"><table><thead><tr><th scope="col">Model tier</th><th scope="col">Model date</th><th scope="col">Present value / share</th><th scope="col">Implied IRR</th><th scope="col">12% entry</th><th scope="col">Status &amp; source</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  }
   function brief(t,h){
     const p=t.one_pager?.profile;
     const thesis=t.one_line_thesis||t.classification?.thesis||p?.focus;
@@ -51,9 +86,12 @@
     const riskText=typeof risk==='string'?risk:risk?.falsifier||risk?.metric||risk?.description;
     const negative=p?.countercase||t.investment_committee?.strongest_dissent;
     const keys=[...new Set([thesis,p?.focus].filter(Boolean))];
-    return `${h.headerExtras||''}<div class="sp-reading-grid"><section><h3>Investment thesis</h3><p>${e(keys.join(' ')||'No thesis recorded yet.')}</p>
+    const v=D.describe(t), best=!v.ready?D.bestCompleted?.(t):null;
+    const bestUnits=best?.currency?{currency:best.currency}:h.quoteUnitsOf(t);
+    const priorBanner=best&&(best.pv?.base!=null||best.irr_pct?.base!=null)?`<div class="rl-block rl-prior-callout"><strong>${e(best.label)} on file (${date(best.as_of)})</strong> · ${best.pv?.base!=null?'PV '+e(fmt.quote(best.pv.base,bestUnits,{minimumFractionDigits:2})):'IRR '+e(pct(best.irr_pct.base))} · Active status: ${e(v.label)}. ${go('valuation','Inspect all completed valuations')}</div>`:'';
+    return `${h.headerExtras||''}${externalPulse(t)}${priorBanner}<div class="sp-reading-grid"><section><h3>Investment thesis</h3><p>${e(keys.join(' ')||'No thesis recorded yet.')}</p>
       ${negative?'<p class="sp-counter">'+e(negative)+'</p>':''}${go('financials','Business drivers and financials')}</section>
-      <section><h3>What to watch</h3><p>${e(riskText||h.watch?.title||D.describe(t).reason)}</p>
+      <section><h3>What to watch</h3><p>${e(riskText||h.watch?.title||v.reason)}</p>
       ${go('sources','Risks, events and evidence')}</section></div><section data-rl-review></section>
       ${t.one_pager?.quarantine_library?'':'<section data-company-library="summary"></section>'}
       ${fold('Research status, ownership and approvals',h.researchStatus?.())}
@@ -69,16 +107,16 @@
     const archive=t.archived_forecast?fold('Conflicting publication · historical record only','<pre>'+e(JSON.stringify(t.archived_forecast,null,2))+'</pre>'):'';
     const cases=v.ready?`<div class="rl-band"><span>Bear <b>${e(quote(d.value_per_share.low))}</b></span>
       <span>Bull <b>${e(quote(d.value_per_share.high))}</b></span><span>Margin of safety <b>${pct(d.margin_of_safety_pct?.base)}</b></span></div>`:'';
-    return `<section class="rl-block"><h3>${e(String(label).replaceAll('_',' ').replace(/^./,c=>c.toUpperCase()))}</h3>
+    return `<section class="rl-block"><h3>${e(String(label).replaceAll('_',' ').replace(/^./,c=>c.c?c:c.toUpperCase()))}</h3>
       <p>${e(v.reason)}</p>${gaps.length?'<ul>'+gaps.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul>':''}${cases}${archive}
       <div class="rl-line">Model · ${date(d.dates?.model_as_of)}<span>Financial period · ${date(d.dates?.financial_period)}</span>
       <span>Filing · ${date(v.filed)}</span>${report?.source_url?h.linkHtml(report.source_url,'Open '+e(report.form||'filing')):''}</div>
       ${go('financials','Check reported figures')} ${go('sources','See evidence and reviews')}
-      </section><section data-rl-review></section>
+      </section>${completedLedgerHTML(t,h)}<section data-rl-review></section>
       ${fold(f?'Forecast, cash flows, entry thresholds and reconciliation':'Historical calculations and research checklist',g.ResearchWorkspace.irrReadiness(t,h))}
       ${g.Compounders?.rosters?.()[0].companies.some(c=>c.ticker===t.ticker||c.aliases?.includes(t.ticker))?
         '<details class="sp-method" data-rl-owner><summary>Owner study and sensitivity cases</summary><div></div></details>':''}
-      ${fold('Company models and commodity exposures','<section data-company-models></section><section data-company-commodities></section>')}`;
+      ${fold('Company models, sector screens and commodity exposures','<section data-company-models></section><section data-connected-screens></section><section data-company-commodities></section>')}`;
   }
   function events(t,h){
     if(t.one_pager?.quarantine_library)return [];
@@ -161,7 +199,9 @@
     }catch{if(host.isConnected)host.textContent='Comparison unavailable. The financial history remains below.'}
   }
   function hydrate(panel,t,h,id){
+    D.loadCompletedIndex?.();
     panel.querySelectorAll('[data-rl-review]').forEach(el=>review(el,t,h));
+    panel.querySelectorAll('[data-connected-screens]').forEach(el=>g.CompanyModels?.mountConnectedScreens?.(el,t.ticker,h));
     const owner=panel.querySelector('[data-rl-owner]');
     if(owner)owner.ontoggle=()=>{if(owner.open&&!owner.dataset.started){
       owner.dataset.started='yes';g.Compounders.studies(owner.querySelector('div'),t.ticker);
@@ -179,7 +219,7 @@
   }
   function partial(id,t,h,r){
     if(id==='overview')return brief(t,h);
-    if(id==='financials')return comparisons+r.business();
+    if(id==='financials')return comparisons+'<section data-connected-screens></section>'+r.business();
     if(id==='valuation')return valuation(t,h)+fold('Recorded methods and calculation history',r.valuation())+'<section data-company-library="models"></section>';
     return evidence(t,h)+'<section data-company-library="sources"></section>'+fold('Research and decision history',r.evidence());
   }
