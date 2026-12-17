@@ -45,6 +45,22 @@
       <td>${confidence(c.cell_t)}</td>`;
   }
 
+  function valuationCheckCell(symbol, strike, esc) {
+    const D = typeof window !== 'undefined' ? window.ResearchData : null;
+    if (!D) return '<td class="dcc-muted">—</td>';
+    D.loadCompletedIndex?.();
+    const best = D.bestCompleted?.({ ticker: symbol });
+    const pv = best?.pv?.base;
+    if (pv == null || !Number.isFinite(pv) || pv <= 0) {
+      return `<td><a href="#/research/coverage/${encodeURIComponent(symbol)}?section=valuation" class="dcc-muted">Model →</a></td>`;
+    }
+    const s = Number(strike);
+    const gap = Number.isFinite(s) && s > 0 ? ((s / pv) - 1) * 100 : null;
+    const risk = gap != null && gap < 0;
+    const badge = gap == null ? '' : ` <span class="badge ${risk ? 'badge-bad' : 'badge-ok'}" title="${risk ? 'Strike sits below modeled Base PV (call-away risk)' : 'Strike clears modeled Base PV'}">${risk ? 'Below PV' : 'Above PV'} ${gap >= 0 ? '+' : ''}${gap.toFixed(0)}%</span>`;
+    return `<td class="mono"><a href="#/research/coverage/${encodeURIComponent(symbol)}?section=valuation">$${pv.toFixed(2)}</a>${badge}</td>`;
+  }
+
   function topTable(doc, esc) {
     const rows = doc.top || [];
     if (!rows.length) {
@@ -52,10 +68,18 @@
         <span>Every candidate was negative, illiquid, behind an earnings date, or in a cell without enough history.</span></div>`;
     }
     return `<div class="dcc-scroll"><table class="darwin-table">
-      <thead><tr><th>Stock</th><th>Expiry</th><th>Strike · vs spot</th><th>Delta</th><th>Premium</th>
+      <thead><tr><th>Stock</th><th>Expiry</th><th>Strike · vs spot</th><th>Base PV · call-away</th><th>Delta</th><th>Premium</th>
         <th>Expected per call</th><th>Per year if rolled</th><th>Confidence</th><th>Score</th><th>Conditions</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
-        <td class="mono"><strong>${esc(r.symbol)}</strong></td>${callCells(r, esc)}
+        <td class="mono"><a href="#/research/coverage/${encodeURIComponent(r.symbol)}"><strong>${esc(r.symbol)}</strong></a>${r.quote_provider === 'Yahoo Finance monthly' ? ' <span class="badge" title="Yahoo Finance monthly options with trailing dividend yield">Monthly</span>' : ''}</td>
+        <td class="mono">${esc(r.expiry)} <span class="dcc-muted">${r.dte}d</span></td>
+        <td class="mono">${esc(String(r.strike))} <span class="dcc-muted">${r.otm_pct >= 0 ? '+' : ''}${Number(r.otm_pct).toFixed(1)}%</span></td>
+        ${valuationCheckCell(r.symbol, r.strike, esc)}
+        <td class="mono" title="A call's delta is roughly its chance of finishing in the money and calling the stock away">${Math.round(r.delta * 100)}Δ <span class="dcc-muted">~${Math.round(r.delta * 100)}% called</span></td>
+        <td class="mono">${pct(r.premium_pct)}</td>
+        <td class="mono ${evClass(r.ev_bp)}">${signedPct(r.ev_bp / 100)}</td>
+        <td class="mono ${evClass(r.ev_annual_pct)}">${signedPct(r.ev_annual_pct, 1)}</td>
+        <td>${confidence(r.cell_t)}</td>
         <td class="mono">${r.score}/4</td><td>${chips(r.conditions, esc)}</td></tr>`).join('')}</tbody>
     </table></div>`;
   }
@@ -86,13 +110,13 @@
         <span class="dcc-muted">${rows.length} stock${rows.length === 1 ? '' : 's'}${rows.length > shown.length ? ` · showing ${shown.length}` : ''}</span>
       </div>
       ${shown.length ? `<div class="dcc-scroll"><table class="darwin-table">
-        <thead><tr><th>Stock</th><th>Score</th><th>Conditions</th><th>Next earnings</th><th>Best call: expiry</th><th>Strike</th><th>Delta</th><th>Premium</th><th>Expected</th><th>Per year</th><th>Confidence</th></tr></thead>
+        <thead><tr><th>Stock</th><th>Score</th><th>Conditions</th><th>Next earnings</th><th>Best call: expiry</th><th>Strike</th><th>Delta</th><th>Premium</th><th>Expected</th><th>Per year</th><th>Confidence</th><th>Base PV</th></tr></thead>
         <tbody>${shown.map(({ n, best }) => `<tr>
-          <td class="mono"><strong>${esc(n.symbol)}</strong></td>
+          <td class="mono"><a href="#/research/coverage/${encodeURIComponent(n.symbol)}"><strong>${esc(n.symbol)}</strong></a>${n.quote_provider === 'Yahoo Finance monthly' ? ' <span class="badge" title="Yahoo Finance monthly options with trailing dividend yield">Monthly</span>' : ''}</td>
           <td class="mono">${n.score}/4</td>
           <td>${chips(n.conditions, esc)}</td>
-          <td class="mono">${esc(n.next_earnings || '—')}${n.vetoed_calls ? ` <span class="badge badge-warn" title="Calls expiring after this date were removed">veto ${n.vetoed_calls}</span>` : ''}</td>
-          ${best ? callCells(best, esc) : '<td colspan="7" class="dcc-muted">No call in this tenor passes</td>'}
+          <td class="mono">${esc(n.next_earnings || '—')}${n.earnings_estimate ? ' est.' : ''}${n.vetoed_calls ? ` <span class="badge badge-warn" title="Calls expiring after this date were removed">veto ${n.vetoed_calls}</span>` : ''}</td>
+          ${best ? callCells(best, esc) + valuationCheckCell(n.symbol, best.strike, esc) : '<td colspan="8" class="dcc-muted">No call in this tenor passes</td>'}
         </tr>`).join('')}</tbody></table></div>`
         : '<div class="operator-empty"><strong>No stocks match these filters</strong><span>Lower the minimum score, widen the tenor, or untick “Positive expected value only”.</span></div>'}`;
   }
@@ -113,7 +137,7 @@
           The calls were fairly priced; the loss was upside handed away. Four conditions, each with the same sign
           in 2016–20 and 2021–26, separated the calls that paid:</p>
         <ul class="dcc-list">${Object.entries(m.conditions || {}).map(([k, text]) => `<li><strong>${esc(CONDITION_LABELS[k] || k)}</strong>: ${esc(text)}</li>`).join('')}</ul>
-        <p class="dcc-text">A call held through an earnings report is never shown: that was the largest single drag
+        <p class="dcc-text">Calls spanning a known or estimated earnings date are excluded. Earnings were the largest single drag
           (−0.44% vs −0.09% per 35-day call). The expected value is the historical average for calls with the same tenor,
           delta and score, net of a quarter of the bid-ask spread and $0.65 a contract.</p>
         <p class="dcc-text dcc-muted">${esc(v.note || '')}</p>
@@ -144,8 +168,12 @@
     const reportingSoon = (doc.names || []).filter((n) => n.next_earnings && n.next_earnings >= (doc.trading_date || '') && n.next_earnings <= horizon).length;
     return `<h2>Darwin Covered Call</h2>
       <p class="subhead">Which calls on S&amp;P 500 stocks are worth selling against shares you hold ·
-        quotes ${esc(doc.trading_date || '—')} (Cboe, about 15 minutes delayed) ·
+        quotes ${esc(doc.trading_date || '—')} · ${esc(doc.quote_source || "Source unavailable")} ·
+        ${doc.technical_inputs?.as_of ? 'technical inputs ' + esc(doc.technical_inputs.as_of) + ' · ' : ''}
+        ${u.as_of ? 'index ' + esc(u.as_of) + ' · ' : ''}
         built ${esc(doc.generated_at || '—')}${h.staleBadge(doc.generated_at)}</p>
+      ${doc.earnings?.source === 'yahoo_earnings_windows'
+        ? '<p class="dcc-text dcc-muted">Earnings from Yahoo Finance. Estimated windows use the earliest date. Stocks without a dated window are excluded.</p>' : ''}
       <div class="dcc-cards">
         <div class="summary-card"><div class="label">Stocks scored</div><div class="value">${u.scored ?? '—'}</div><div class="sub">of ${u.count ?? '—'} S&amp;P 500 members</div></div>
         <div class="summary-card"><div class="label">Pass all four conditions</div><div class="value">${hist['4'] ?? 0}</div><div class="sub">3 of 4: ${hist['3'] ?? 0} · 2: ${hist['2'] ?? 0}</div></div>
@@ -165,7 +193,7 @@
         <div id="dcc-screener">${screener(doc, esc)}</div>
       </section>
       <section class="detail-section">${evidence(doc, esc)}</section>
-      ${(u.missing || []).length ? `<p class="dcc-text dcc-muted">Not scored tonight (no chain, no technicals, or no sellable call): ${u.missing.map(esc).join(', ')}.</p>` : ''}`;
+      ${(u.missing || []).length ? `<p class="dcc-text dcc-muted">Missing a chain, current technicals, earnings evidence or a qualifying call · ${u.missing.map(esc).join(', ')}.</p>` : ''}`;
   }
 
   function bind(root, doc, h) {

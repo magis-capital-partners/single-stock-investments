@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 
+from _system.trading.portfolio_hub.allocation_policy import ReverseSplitOrderBlocked
 from _system.trading.portfolio_hub.ib_bridge import (
     DEFAULT_BRIDGE_CLIENT_ID,
     BridgeProfile,
@@ -205,6 +206,14 @@ def test_place_limit_refuses_an_order_without_a_hub_orderref():
     assert ib.placed == []
 
 
+def test_place_limit_checks_the_claims_at_the_last_transmitting_boundary(monkeypatch, tmp_path):
+    monkeypatch.setenv("IB_ACCOUNT_SYMBOL_CLAIMS_DIR", str(tmp_path))
+    ib = FakeIB()
+    with pytest.raises(ReverseSplitOrderBlocked, match="unreadable"):
+        bridge(ib).place_limit(ticket())
+    assert ib.placed == []
+
+
 def test_cancel_requires_proven_ownership():
     ref = "MAGIS|single_stock|drew|abc-123"
     ib = FakeIB(open_orders=[FakeTrade(FakeOrder(ref, client_id=91, order_id=5001))])
@@ -359,8 +368,9 @@ def test_bridge_never_binds_orders_created_by_other_clients():
     assert not re.search(r"\.reqAutoOpenOrders\s*\(", inspect.getsource(ib_bridge))
 
 
-# etf-0dte (spx-0dte's SPY / QQQ 0DTE executors, clients 50/51, and their
-# dead-executor watchdogs 130/131) stamps every order SPY0DTE| or QQQ0DTE|.
+# etf-0dte (spx-0dte's SPY / QQQ / TSLA / NVDA / AMZN 0DTE executors, clients
+# 50-54, and their dead-executor watchdogs 130-134) stamps every order SPY0DTE|,
+# QQQ0DTE|, TSLA0DTE|, NVDA0DTE| or AMZN0DTE|.
 # Rule 7: an order is the hub's only with a MAGIS| ref, client 91 and the
 # configured account. These pin that every etf-0dte order is foreign to the
 # bridge -- visible, never modified, never cancelled, never resolved as ours --
@@ -371,6 +381,15 @@ ETF_0DTE_ORDERS = [
     ("SPY0DTE|CLOSEOUT|2026-10-27|1557", 130),
     ("QQQ0DTE|WATCHDOG|2026-10-27", 131),
     ("SPY0DTE|UNWIND|2026-10-28", 50),
+    ("TSLA0DTE|ORB|2026-11-09|t1", 52),
+    ("TSLA0DTE|WATCHDOG|2026-11-09", 132),
+    ("TSLA0DTE|UNWIND|2026-11-10", 52),
+    ("NVDA0DTE|ORB|2026-11-11|t1", 53),
+    ("NVDA0DTE|WATCHDOG|2026-11-11", 133),
+    ("NVDA0DTE|UNWIND|2026-11-12", 53),
+    ("AMZN0DTE|ORB|2026-11-11|t1", 54),
+    ("AMZN0DTE|WATCHDOG|2026-11-11", 134),
+    ("AMZN0DTE|UNWIND|2026-11-12", 54),
 ]
 
 
@@ -410,6 +429,43 @@ def test_an_etf_0dte_order_is_never_resolved_or_transmitted_as_the_hubs():
     with pytest.raises(OrderOwnershipError):
         b.place_limit(ticket(order_ref="SPY0DTE|MAGIS|single_stock|drew|x"))
     assert ib.placed == []
+
+
+# reverse-split (small-cap stock shorts, client 60, watchdog 140 reserved)
+# stamps every order RSLIVE|. Same rule 7, same absence of a special case: its
+# orders are foreign to the bridge, its entries and covers never the hub's.
+RS_ORDERS = [
+    ("RSLIVE|ENTRY|ABCD|2026-11-18|1", 60),
+    ("RSLIVE|COVER|ABCD|2026-11-19|2", 60),
+    ("RSLIVE|STOP|WXYZ|2026-11-19|3", 60),
+    ("RSLIVE|WATCHDOG|FLATTEN|2026-11-19", 140),
+]
+
+
+def test_recovery_lists_every_rs_order_as_foreign():
+    trades = [FakeTrade(FakeOrder(ref, client_id=cid, order_id=7000 + i)) for i, (ref, cid) in enumerate(RS_ORDERS)]
+    trades.append(FakeTrade(FakeOrder("RSLIVE|ENTRY|odd", client_id=91, order_id=7999)))
+    result = bridge(FakeIB(open_orders=trades), recovered=False).recover()
+    assert result["hub_orders"] == []
+    assert result["foreign_orders"] == [ref for ref, _ in RS_ORDERS] + ["RSLIVE|ENTRY|odd"]
+
+
+def test_an_rs_order_is_never_cancelled_resolved_or_transmitted_as_the_hubs():
+    trades = [FakeTrade(FakeOrder(ref, client_id=cid, order_id=7000 + i), FakeStatus("Filled", filled="1", remaining="0"))
+              for i, (ref, cid) in enumerate(RS_ORDERS)]
+    ib = FakeIB(open_orders=list(trades), completed=trades)
+    b = bridge(ib)
+    for i, (ref, cid) in enumerate(RS_ORDERS):
+        for client_id in (cid, DEFAULT_BRIDGE_CLIENT_ID):
+            with pytest.raises(OrderOwnershipError):
+                b.cancel_owned_order(ref, client_id, 7000 + i)
+        with pytest.raises(OrderOwnershipError):
+            b.find_owned_order(ref)
+        with pytest.raises(OrderOwnershipError):
+            b.place_limit(ticket(order_ref=ref))
+    with pytest.raises(OrderOwnershipError):
+        b.place_limit(ticket(order_ref="RSLIVE|MAGIS|single_stock|michael|x"))
+    assert ib.cancelled == [] and ib.placed == [] and ib.global_cancels == 0
 
 
 def test_the_hub_service_only_ever_stamps_its_own_prefix():

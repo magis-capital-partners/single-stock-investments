@@ -26,6 +26,31 @@ test('economic assumptions reach the live shared-forecast view and stale prices 
  const stale=rw.irrReadiness(t,h);
  assert.doesNotMatch(stale,/Valuation change contribution/);assert.doesNotMatch(stale,/Price-implied growth/);
 });
+test('screen assumptions respect bounds and disappear when the price expires',()=>{
+ const t={valuation_decision:{research_return_available:true,calculation_status:'available',forward_return_at_price_pct:{base:12},market_sync:liveSync},
+   shared_forecast:{status:'available',screen_expectations:{status:'above_range',maximum_pct:12.25,base_pct:6,
+     exit_multiple:18,three_turns_lower_pv_change_pct:-10}}};
+ const html=()=>context.ValuationViz.renderEconomicDiagnostics(t,h);
+ assert.match(html(),/above 12\.25%/);
+ assert.match(html(),/15\.00×/);
+ t.shared_forecast.screen_expectations.status='solved';
+ assert.equal(html(),'');
+ t.shared_forecast.screen_expectations.implied_pct=0;
+ assert.match(html(),/0\.00%/);
+ t.valuation_decision.market_sync={status:'verified',valid_until:'2020-01-01'};
+ assert.equal(html(),'');
+});
+test('historical diagnostics separate post-sale cash and perpetuity, and old labels flag timing',()=>{
+ const historical=context.ValuationViz.renderEconomicDiagnostics({shared_forecast:{status:'sync_gap',
+    economic_review_status:'passed',economic_diagnostics:{realization:[{component:'<claim>',holding:2,maturity:20,
+      cases:{base:{after_holding_pct:84.6,intervening_pct:62,mature_pct:22.6}}}]}}},h);
+ assert.match(historical,/Historical review only/);
+ assert.match(historical,/22\.60% from the perpetuity beyond year 20/);
+ assert.match(historical,/&lt;claim&gt;/);
+ const timing=context.ValuationViz.renderEconomicDiagnostics({shared_forecast:{model_basis:'legacy_issuer_cashflow_forecast',
+   timing_review:{source_year:10,scheduled_year:7}}},h);
+ assert.match(timing,/year 10.*year 7/);
+});
 test('null, blank and non-finite observations never become zero',()=>{
  for(const value of [null,undefined,'',false,true,NaN,Infinity,'bad',[],{}]) assert.equal(rw.number(value),null);
  assert.equal(rw.number(0),0);

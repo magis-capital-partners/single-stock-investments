@@ -639,9 +639,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ledger-dir", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None, help=f"default {DASHBOARD_PATH}")
+    parser.add_argument("--summary-only", action="store_true",
+                        help="Regenerate just the summary from a structurally valid ledger during rebase.")
     args = parser.parse_args(argv)
     payload = build(ledger_dir=args.ledger_dir)
     target = args.out or DASHBOARD_PATH
+    if args.summary_only:
+        if not payload["ledger"].get("exported_at") or payload["health"]["structural_errors"]:
+            print("Cannot resolve split summary without a complete ledger export", file=sys.stderr)
+            return 1
+        write_json(target, payload)
+        return 0
     write_json(target, payload)
     import shutil
     profit_source = (args.ledger_dir or DATA_DIR) / "profit_program"

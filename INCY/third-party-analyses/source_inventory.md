@@ -1,7 +1,7 @@
 # INCY — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 80 total (0 approved, 0 pending, 80 context)
+**Date:** 2026-12-16
+**Sources:** 82 total (0 approved, 0 pending, 82 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -85,5 +85,7 @@
 | activist_long | acc0000879169 26 000048 | `INCY/third-party-analyses/activist_reports/long/8-K_20260706_acc0000879169_26_000048.htm` | context | activist/long — local |
 | activist_long | acc0000879169 26 000053 | `INCY/third-party-analyses/activist_reports/long/8-K_20260728_acc0000879169_26_000053.htm` | context | activist/long — local |
 | activist_long | acc0000879169 26 000058 | `INCY/third-party-analyses/activist_reports/long/8-K_20260831_acc0000879169_26_000058.htm` | context | activist/long — local |
+| activist_long | acc0000879169 26 000063 | `INCY/third-party-analyses/activist_reports/long/8-K_20261029_acc0000879169_26_000063.htm` | context | activist/long — local |
+| activist_long | acc0000879169 26 000068 | `INCY/third-party-analyses/activist_reports/long/8-K_20261113_acc0000879169_26_000068.htm` | context | activist/long — local |
 
-Cross-check required: `INCY/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `INCY/research/cross_check_third_party_2026-12-16.md`

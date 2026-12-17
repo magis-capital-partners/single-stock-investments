@@ -1,7 +1,7 @@
 # NWS — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 763 total (0 approved, 0 pending, 763 context)
+**Date:** 2026-12-16
+**Sources:** 777 total (0 approved, 0 pending, 777 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -768,5 +768,19 @@
 | activist_long | acc0001564708 26 000233 | `NWS/third-party-analyses/activist_reports/long/8-K_20261021_acc0001564708_26_000233.htm` | context | activist/long — local |
 | activist_long | acc0001564708 26 000234 | `NWS/third-party-analyses/activist_reports/long/8-K_20261022_acc0001564708_26_000234.htm` | context | activist/long — local |
 | activist_long | acc0001564708 26 000235 | `NWS/third-party-analyses/activist_reports/long/8-K_20261023_acc0001564708_26_000235.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000236 | `NWS/third-party-analyses/activist_reports/long/8-K_20261026_acc0001564708_26_000236.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000237 | `NWS/third-party-analyses/activist_reports/long/8-K_20261027_acc0001564708_26_000237.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000238 | `NWS/third-party-analyses/activist_reports/long/8-K_20261028_acc0001564708_26_000238.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000239 | `NWS/third-party-analyses/activist_reports/long/8-K_20261029_acc0001564708_26_000239.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000240 | `NWS/third-party-analyses/activist_reports/long/8-K_20261030_acc0001564708_26_000240.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000241 | `NWS/third-party-analyses/activist_reports/long/8-K_20261102_acc0001564708_26_000241.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000242 | `NWS/third-party-analyses/activist_reports/long/8-K_20261103_acc0001564708_26_000242.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000243 | `NWS/third-party-analyses/activist_reports/long/8-K_20261104_acc0001564708_26_000243.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000248 | `NWS/third-party-analyses/activist_reports/long/8-K_20261104_acc0001564708_26_000248.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000249 | `NWS/third-party-analyses/activist_reports/long/8-K_20261105_acc0001564708_26_000249.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000254 | `NWS/third-party-analyses/activist_reports/long/8-K_20261105_acc0001564708_26_000254.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000255 | `NWS/third-party-analyses/activist_reports/long/8-K_20261106_acc0001564708_26_000255.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000256 | `NWS/third-party-analyses/activist_reports/long/8-K_20261109_acc0001564708_26_000256.htm` | context | activist/long — local |
+| activist_long | acc0001564708 26 000257 | `NWS/third-party-analyses/activist_reports/long/8-K_20261110_acc0001564708_26_000257.htm` | context | activist/long — local |
 
-Cross-check required: `NWS/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `NWS/research/cross_check_third_party_2026-12-16.md`

@@ -10,6 +10,7 @@ import json
 import math
 import re
 from datetime import date, timedelta
+from html import unescape
 from html.parser import HTMLParser
 from buyback_calendar import CALENDAR_ID, SOURCES as CALENDAR_SOURCES, trading_sessions
 
@@ -46,7 +47,7 @@ def metric(value=None, *, status="verified", reason=None, unit="percent", start=
             "reason": reason, "start": start, "end": end, "sources": sources or [], "formula_version": VERSION}
 
 def source(row):
-    return {k: row.get(k) for k in ("tag", "accn", "filed", "start", "end", "unit", "scope", "url") if row.get(k) is not None}
+    return {k: row.get(k) for k in ("tag", "accn", "filed", "start", "end", "unit", "scope", "url", "economic_rights", "split_sources", "issuance_evidence", "basis_evidence") if row.get(k) is not None}
 
 def filing_url(cik, accession):
     if not cik or not accession:
@@ -102,7 +103,69 @@ def share_series(doc, cutoff):
         result[basis] = sorted(grouped.values(), key=lambda r: (r["end"], r.get("start") or ""))
     return result
 
-def apply_actions(rows, actions, cutoff, *, basis="actual"):
+def filed_splits(doc, cik, rows, cutoff, known):
+    """A filed split conversion ratio and the next issuer cover must agree."""
+    if not re.fullmatch(r"\d{10}",str(cik)) or str(doc.get("cik")).zfill(10)!=cik:
+        return []
+    raw=(((doc.get("facts") or {}).get("us-gaap") or {}).get(
+        "StockholdersEquityNoteStockSplitConversionRatio1") or {}).get("units",{}).get("pure",[])
+    groups={}
+    for item in raw:
+        end, filed=day(item.get("end")),day(item.get("filed"))
+        if (end and filed and end<=filed<=day(cutoff) and item.get("form") in {"10-K","10-Q"}
+                and not item.get("start") and finite(item.get("val"))):
+            groups.setdefault(item["end"],[]).append(item)
+    found=[]
+    for before,after in zip(rows,rows[1:]):
+        if not all(r.get("status")=="verified" and r.get("tag")=="dei:EntityCommonStockSharesOutstanding"
+                   and r.get("scope")=="entity" and finite(r.get("value")) and r["value"]>0
+                   and not r.get("start") and r.get("unit")=="shares" for r in (before,after)):
+            continue
+        if (day(after["end"])-day(before["end"])).days>150:
+            continue
+        dates=[d for d in groups if before["end"]<d<after["end"]]
+        if len(dates)!=1:
+            continue
+        effective=dates[0]
+        if not before.get("filed") or before["filed"]>=effective or any(
+                abs((day(a["effective"])-day(effective)).days)<=10 for a in known+found):
+            continue
+        matches=[r for r in groups[effective] if r.get("accn")==after.get("accn")
+                 and r["filed"]==after.get("filed") and re.fullmatch(r"\d{10}-\d{2}-\d{6}",r.get("accn") or "")]
+        if len(matches)!=1 or len({r["val"] for r in groups[effective]})!=1:
+            continue
+        factor=matches[0]["val"]
+        if not (2<=factor<=100 and int(factor)==factor and abs(after["value"]/before["value"]/factor-1)<=0.05):
+            continue
+        found.append({"type":"forward_split","effective":effective,"ratio":factor,"filed":after["filed"],
+                      "source":filing_url(cik,after["accn"]),"accn":after["accn"],
+                      "tag":"us-gaap:StockholdersEquityNoteStockSplitConversionRatio1"})
+    return found
+
+
+def reviewed_issuance(prev, cur, proof, cik):
+    """Bind an explained increase to its exact period, amounts and filing."""
+    if not proof or not re.fullmatch(r"\d{10}", str(cik)):
+        return False
+    acc=cur.get("accn")
+    if (not re.fullmatch(r"\d{10}-\d{2}-\d{6}",acc or "")
+            or not proof.get("source","").startswith(filing_url(cik,acc))
+            or prev["end"]!=proof.get("start") or cur["end"]!=proof.get("end")
+            or prev.get("reported_value")!=proof.get("before") or cur.get("reported_value")!=proof.get("after")
+            or prev["split_factor"]!=cur["split_factor"] or not proof.get("cause") or not proof.get("explanation")
+            or not all(r.get("status")=="verified" and r.get("scope")=="entity" for r in (prev,cur))):
+        return False
+    components=proof.get("issued") or {}
+    if not components or not all(finite(n) and n>0 for n in components.values()):
+        return False
+    residual=proof["after"]-proof["before"]-sum(components.values())
+    if residual!=proof.get("residual") or abs(residual)>proof["before"]*.01:
+        return False
+    cur["issuance_evidence"]=proof
+    return True
+
+
+def apply_actions(rows, actions, cutoff, *, basis="actual", issuance=None, cik=None):
     out = copy.deepcopy(rows)
     for r in out:
         r["reported_value"] = r.get("value")
@@ -125,12 +188,15 @@ def apply_actions(rows, actions, cutoff, *, basis="actual"):
             if finite(r.get("value")):
                 r["value"] *= a["ratio"]
                 r["split_factor"] *= a["ratio"]
+                r.setdefault("split_sources",[]).append(a)
         r["basis_as_of"] = cutoff
     # A ratio alone never establishes a split, merger, or cancellation.
     for prev, cur in zip(out, out[1:]) if basis != "flow_shares" else []:
         if finite(prev.get("value")) and finite(cur.get("value")) and prev["value"] > 0:
             ratio = cur["value"] / prev["value"]
             if ratio >= 1.4 or ratio <= .6:
+                if basis=="actual" and ratio>=1.4 and reviewed_issuance(prev,cur,issuance,cik):
+                    continue
                 # Known actions already normalized these observations.
                 cur.update(status="ambiguous", reason="unexplained_share_discontinuity")
     return out
@@ -245,6 +311,9 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
         cik=None
     issuer_id = "cik:" + str(int(cik)) if cik else "issuer:" + ticker
     series = share_series(doc, as_of)
+    actions=list(actions or [])
+    if not overrides.get("class_weights"):
+        actions.extend(filed_splits(doc,cik,series["actual"],as_of,actions))
     for basis, extra in (overrides.get("share_observations") or {}).items():
         if basis == "actual" and overrides.get("class_weights"):
             series[basis] = []
@@ -254,9 +323,31 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
             if r["end"] not in by_date or (r.get("filed") or "") >= (by_date[r["end"]].get("filed") or ""):
                 by_date[r["end"]]=r
         series[basis]=sorted(by_date.values(),key=lambda r:r["end"])
+        if basis=="actual" and series[basis] and any(r.get("cover_pair") for r in series[basis]):
+            # Never calculate changes across a switch in class basis.
+            latest_is_pair=bool(series[basis][-1].get("cover_pair"))
+            series[basis]=[r for r in series[basis] if bool(r.get("cover_pair"))==latest_is_pair]
+    cover=overrides.get("cover_only")
+    if (cover and re.fullmatch(r"\d{10}",str(cik)) and cover.get("source","").startswith(
+            f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/") and cover["filed"]<=as_of):
+        # Do not splice an issued-share or class-specific balance sheet count into a consolidated cover series.
+        series["actual"]=[{**r,"basis_evidence":cover} for r in series["actual"]
+                          if r.get("tag","").lower()=="dei:entitycommonstocksharesoutstanding"
+                          and r.get("scope")=="entity" and not r.get("start")]
     for basis in series:
-        series[basis] = apply_actions(series[basis], actions or [], as_of, basis=basis)
+        series[basis] = apply_actions(series[basis], actions, as_of, basis=basis,
+                                      issuance=overrides.get("reviewed_issuance"),cik=cik)
+    review = entry.get("listing_review") or {}
+    if review.get("new_share_basis"):
+        # Shell capital and predecessor periods cannot be compared to the
+        # common stock of a newly combined company.
+        for basis in series:
+            series[basis] = [r for r in series[basis] if r["end"] >= review["valid_from"]]
     current = latest_actual(series["actual"])
+    if current and current.get("issuance_evidence"):
+        review=current["issuance_evidence"]
+        overrides={**overrides,"issuance_cause":review["cause"],
+                   "explanation":review["explanation"],"source":review["source"]}
     annual_only = not any(str(r.get("form") or "").startswith("10-Q") for r in series["actual"])
     max_age = policy["annual_share_days"] if annual_only and any("20-F" in str(r.get("form")) or "40-F" in str(r.get("form")) for r in series["actual"]) else policy["quarterly_share_days"]
     age = (day(as_of) - day(current["end"])).days if current else None
@@ -363,27 +454,147 @@ def company_record(entry, doc, quote, *, as_of, actions=None, policies=None, ove
     detail = {"issuer_id":issuer_id,"ticker":ticker,"series":series,"flows":raw_flows,"cash_periods":cash,"share_bridge":bridge,"actions":actions or [],"assessment":scores,"sources":sources}
     return result, detail
 
+
+# Only affirmative declarations about both common classes qualify. Voting or
+# transfer differences alone do not imply equal economic rights.
+_CLASSES = r"class a(?: common stock)? and class b common stock"
+_EQUAL_RIGHTS = re.compile(
+    r"(?:"
+    + _CLASSES + r'(?: \(together, "common stock"\))? have identical liquidation and dividend rights'
+    r"(?: but different voting rights|, differing only in voting rights)"
+    r"|the (?:rights (?:of the holders )?of|shares of) " + _CLASSES +
+    r" are identical, except with respect to voting(?: and conversion|, conversion, and transfer rights)?"
+    r"|the rights, including the liquidation and dividend rights, of the " + _CLASSES +
+    r" are identical, other than voting rights"
+    r"|holders of our " + _CLASSES + r" have identical rights except with respect to voting, "
+    r"conversion, and transfer rights, and therefore share equally in our net income or losses"
+    r"|we have two classes of common stock outstanding, " + _CLASSES +
+    r", with equal rights to dividends and income"
+    r"|the " + _CLASSES + r" have the same rights and preferences, including rights to dividends, "
+    r"except the class b common stock is entitled to ten votes per share and the class a common stock "
+    r"is entitled to one vote per share"
+    r")(?=\s*[.;])", re.I,
+)
+
+def equivalent_cover_shares(parser, rows, cik, form, html, *, policy=None):
+    """Require one complete, same-date set of common classes on one SEC cover."""
+    if form not in {"10-Q","10-K","10-Q/A","10-K/A"} or not re.fullmatch(r"\d{1,10}",str(cik or "")):
+        return None
+    accession=parser.accession
+    if not re.fullmatch(r"\d{10}-\d{2}-\d{6}",accession or ""):
+        return None
+    base=f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-','')}/"
+    if not parser.url.startswith(base) or not re.fullmatch(r"[\w.-]+\.html?",parser.url[len(base):],re.I):
+        return None
+    name="dei:entitycommonstocksharesoutstanding"
+    pair=[r for r in rows if r["tag"].lower()==name]
+    facts=[f for f in parser.facts if f["name"].lower()==name]
+    if policy:
+        # Reuse reviewed conversion factors only for the issuer's exact qualified members.
+        mapping=policy.get("cover_members",{})
+        weights=policy.get("class_weights",{})
+        members=set(mapping)
+        single=policy.get("nonparticipating_single_share")
+        if single is not None and (
+                single not in mapping or len(members)<3 or not policy.get("cover_from")
+                or weights.get(mapping[single]) != 0):
+            return None
+        if (not members or set(mapping.values())!=set(weights) or len(mapping)!=len(weights)
+                or any(not finite(w) or (w<=0 and k!=mapping.get(single)) for k,w in weights.items())
+                or not policy.get("cover_source","").startswith(f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/")):
+            return None
+    else:
+        # An unconfigured third class is allowed only for an explicit zero.
+        members={"us-gaap:CommonClassAMember","us-gaap:CommonClassBMember"}
+        if len(pair)==3:members.add("us-gaap:CommonClassCMember")
+    if len(facts)!=len(pair) or len(pair)!=len(members) or {r["scope"] for r in pair}!=members:
+        return None
+    end=pair[0]["end"]
+    if not day(end) or not day(parser.filed) or not 0<=(day(parser.filed)-day(end)).days<=90:
+        return None
+    # Only use a reviewed economic basis from its first documented cover.
+    # The class names alone cannot establish comparability before a conversion.
+    reviewed=(policy or {}).get("cover_from")
+    if reviewed and (not day(reviewed) or end<reviewed or not re.fullmatch(
+            rf"https://www\.sec\.gov/Archives/edgar/data/0*{int(cik)}/\d{{18}}/[\w.-]+\.html?",
+            policy.get("source",""),re.I)):
+        return None
+    for fact,row in zip(facts,pair):
+        context=parser.contexts.get(fact.get("contextref"),{})
+        if (context.get("identifier")!=str(cik).zfill(10) or context.get("invalid_class_scope") or
+                context.get("instant")!=end or context.get("startdate") or context.get("enddate") or
+                parser.measures.get(row["unit"])!=["xbrli:shares"] or fact.get("xsi:nil") or
+                not row["value"].is_integer() or row["value"]>=2**52):
+            return None
+        if reviewed and (fact.get("decimals") not in ("0","INF") or fact.get("scale","0")!="0"):
+            return None
+        if policy and row["scope"] == single:
+            # One explicitly nonparticipating founder share. Recheck the
+            # count as well as the member and keep the excluded fact visible.
+            if row["value"]!=1 or "".join(fact["text"]).strip()!="1" or fact.get("sign") or fact.get("format"):
+                return None
+        elif policy and row["scope"] == policy.get("required_zero"):
+            # Only an exact numeric zero may satisfy an inactive class. A
+            # missing, rounded or newly outstanding class needs fresh review.
+            if (row["value"] != 0 or "".join(fact.get("text", ())).strip() != "0"
+                    or fact.get("scale","0") != "0" or fact.get("decimals") != "INF"
+                    or fact.get("format") or fact.get("sign")):
+                return None
+        elif not policy and row["scope"]=="us-gaap:CommonClassCMember":
+            if row["value"]!=0 or fact.get("format")!="ixt:fixed-zero":return None
+        elif row["value"]<=0:
+            return None
+    if policy:
+        components=[{**r,"class_weight":weights[mapping[r["scope"]]]} for r in pair]
+        return {**pair[0],"scope":"entity","tag":"derived:EquivalentCommonShares",
+                "source":parser.url,"form":form,"unit":"shares","status":"verified","reason":None,
+                "value":sum(r["value"]*r["class_weight"] for r in components),
+                "sources":components,"economic_rights":policy.get("source") or policy["cover_source"]}
+    # Search rendered prose only after checking the two candidate facts. Ignore
+    # headers, hidden XBRL and scripts so metadata cannot attest to rights.
+    cleaned=re.sub(r"<(ix:header|ix:hidden|script|style|head)\b[^>]*>.*?</\1\s*>|<!--.*?-->", " ", html, flags=re.I|re.S)
+    text=" ".join(unescape(re.sub(r"<[^>]+>"," ",cleaned)).translate(str.maketrans({0x201c:34,0x201d:34})).split())
+    proof=_EQUAL_RIGHTS.search(text)
+    if not proof or re.search(r"\b(?:no|not|never|if|unless|assuming|that)\s+(?:the (?:holders of (?:our )?)?)?$",text[:proof.start()][-45:],re.I):
+        return None
+    return {**pair[0],"scope":"entity","tag":"derived:EquivalentCommonShares",
+            "source":parser.url,"form":form,"unit":"shares","value":sum(r["value"] for r in pair),
+            "sources":pair,"economic_rights":proof.group(0),"cover_pair":True}
+
 class FilingFactsParser(HTMLParser):
     """Extract inline XBRL facts AND class/period contexts without a DOM dependency."""
     def __init__(self, accession, filed, url):
         super().__init__(convert_charrefs=True)
         self.accession,self.filed,self.url=accession,filed,url
+        self.measures={};self.unit=None;self.reading_measure=False
         self.contexts={};self.context=None;self.field=None;self.field_text=[];self.fact=None;self.facts=[];self.depth=0
     def handle_starttag(self, tag, attrs):
         a=dict(attrs);t=tag.lower().split(":")[-1]
         if t=="context":
             self.context={"id":a.get("id"),"members":[]}
-        if self.context is not None and t in {"instant","startdate","enddate","explicitmember"}:
+        if t=="unit" and a.get("id"):
+            self.unit=a["id"]
+            self.measures.setdefault(self.unit,[])
+        if self.unit and t=="measure":
+            self.reading_measure=True
+        if self.context is not None and (t=="typedmember" or
+                (t=="explicitmember" and a.get("dimension")!="us-gaap:StatementClassOfStockAxis") or
+                (t=="identifier" and a.get("scheme") not in ("http://www.sec.gov/CIK","https://www.sec.gov/CIK"))):
+            self.context["invalid_class_scope"]=True
+        if self.context is not None and t in {"instant","startdate","enddate","explicitmember","identifier"}:
             self.field=t;self.field_text=[]
         if t=="nonfraction" and a.get("name"):
             self.fact={**a,"text":[]};self.depth=1
         elif self.fact is not None:
             self.depth+=1
     def handle_data(self, text):
+        if self.reading_measure and self.unit:self.measures[self.unit].append(text.strip())
         if self.field:self.field_text.append(text)
         if self.fact is not None:self.fact["text"].append(text)
     def handle_endtag(self, tag):
         t=tag.lower().split(":")[-1]
+        if t=="unit":self.unit=None
+        if t=="measure":self.reading_measure=False
         if self.field==t and self.context is not None:
             val="".join(self.field_text).strip()
             if t=="explicitmember":self.context["members"].append(val)
@@ -400,6 +611,10 @@ class FilingFactsParser(HTMLParser):
         for f in self.facts:
             c=self.contexts.get(f.get("contextref"),{})
             text="".join(f["text"]).replace(",","").strip()
+            if (f["name"].lower()=="dei:entitycommonstocksharesoutstanding" and
+                    f.get("format")=="ixt:fixed-zero" and text.lower() in {"no","none","0","-"} and
+                    c.get("members")==["us-gaap:CommonClassCMember"]):
+                text="0"
             try: value=float(text)*10**int(f.get("scale","0"))*(-1 if f.get("sign")=="-" else 1)
             except (ValueError,OverflowError):continue
             if not finite(value):continue

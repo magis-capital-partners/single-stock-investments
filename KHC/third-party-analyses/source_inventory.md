@@ -1,7 +1,7 @@
 # KHC — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 137 total (0 approved, 0 pending, 137 context)
+**Date:** 2026-12-16
+**Sources:** 141 total (0 approved, 0 pending, 141 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -142,5 +142,9 @@
 | activist_long | acc0001637459 26 000057 | `KHC/third-party-analyses/activist_reports/long/8-K_20260826_acc0001637459_26_000057.htm` | context | activist/long — local |
 | activist_long | acc0001637459 26 000067 | `KHC/third-party-analyses/activist_reports/long/8-K_20261006_acc0001637459_26_000067.htm` | context | activist/long — local |
 | activist_long | acc0001637459 26 000069 | `KHC/third-party-analyses/activist_reports/long/8-K_20261007_acc0001637459_26_000069.htm` | context | activist/long — local |
+| activist_long | acc0001637459 26 000078 | `KHC/third-party-analyses/activist_reports/long/8-K_20261104_acc0001637459_26_000078.htm` | context | activist/long — local |
+| activist_long | acc0001637459 26 000079 | `KHC/third-party-analyses/activist_reports/long/8-K_20261104_acc0001637459_26_000079.htm` | context | activist/long — local |
+| activist_long | acc0001637459 26 000084 | `KHC/third-party-analyses/activist_reports/long/8-K_20261112_acc0001637459_26_000084.htm` | context | activist/long — local |
+| activist_long | acc0001637459 26 000095 | `KHC/third-party-analyses/activist_reports/long/8-K_20261215_acc0001637459_26_000095.htm` | context | activist/long — local |
 
-Cross-check required: `KHC/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `KHC/research/cross_check_third_party_2026-12-16.md`

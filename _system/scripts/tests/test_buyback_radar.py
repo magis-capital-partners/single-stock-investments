@@ -32,6 +32,99 @@ def flow(start,end,value):
 def write(p,v):
  p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v),encoding="utf-8")
 
+class ReviewedListing(unittest.TestCase):
+ def setUp(self):
+  self.policy=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  self.reviews=self.policy["listing_reviews"]
+  self.directory={"source":"https://www.sec.gov/files/company_tickers.json","checked_at":"2026-12-15",
+                  "by_ticker":{rule["symbol"]:rule["issuer"] for rule in self.reviews.values()}}
+
+ def normalize(self,ticker,cik=None,when="2026-12-16"):
+  registry={"holdings":{ticker:{"download":{"cik":cik or self.reviews[ticker]["prior"]}}}}
+  return normalize_universe(registry,reviews=self.reviews,directory=self.directory,as_of=when)[0]
+
+ def test_current_listing_and_reused_ticker(self):
+  from buyback_pipeline import quote_for
+  self.assertEqual(self.normalize("XOM")["cik"],"0002115436")
+  self.assertEqual(self.normalize("HE")["cik"],"0000354707")
+  self.assertEqual(self.normalize("XOM",when="2026-06-30")["cik"],"0000034088")
+  self.assertEqual(self.normalize("XOM",cik="42")["cik"],"0000000042")
+  for old,new in [("SATS","ECHO"),("PSKY","SKYD")]:
+   stock=self.normalize(old)
+   self.assertEqual(stock["ticker"],new)
+   self.assertIn(old,stock["aliases"])
+   quotes={old:{"price":42}}
+   self.assertFalse(quote_for(stock,{"by_ticker":quotes}))
+   quotes[new]={"price":100}
+   self.assertEqual(quote_for(stock,{"by_ticker":quotes})["price"],100)
+
+ def test_reject_stale_or_conflicting_directory_and_wrong_local_facts(self):
+  from buyback_pipeline import local_facts
+  self.assertTrue(self.normalize("XOM",when="2026-12-24")["listing_review"]["blocked"])
+  del self.directory["by_ticker"]["ECHO"]
+  self.assertTrue(self.normalize("SATS")["listing_review"]["blocked"])
+  with tempfile.TemporaryDirectory() as root:
+   path=Path(root)/"XOM/research/evidence/sec_companyfacts.json"
+   write(path,dict(doc(),cik=34088))
+   self.assertEqual(local_facts(self.normalize("XOM"),[root]),(None,None))
+   write(path,dict(doc(),cik=2115436))
+   self.assertEqual(local_facts(self.normalize("XOM"),[root])[0]["cik"],2115436)
+
+ def test_shell_or_predecessor_shares_cannot_create_a_buyback(self):
+  security=self.normalize("PBT")
+  points=[("2026-11-19",100)]
+  summary,_=company_record(security,dict(doc(points),cik=2142855),{},as_of="2026-12-16")
+  self.assertIsNone(summary["shares_end"])
+  summary,_=company_record(security,dict(doc(points+[("2026-12-02",6789000)]),cik=2142855),{},as_of="2026-12-16")
+  self.assertEqual(summary["shares_end"],"2026-12-02")
+  self.assertIsNone(summary["change_1y_pct"])
+
+
+class ShareChangeEvidence(unittest.TestCase):
+ def covers(self):
+  d=doc()
+  d["facts"]["us-gaap"].clear()
+  a="0000000001-26-000002"
+  d["facts"]["dei"]={"EntityCommonStockSharesOutstanding":{"units":{"shares":[
+    fact("2026-03-15",100,accn="0000000001-26-000001"),fact("2026-06-30",202,accn=a)]}}}
+  d["facts"]["us-gaap"]["StockholdersEquityNoteStockSplitConversionRatio1"]={"units":{"pure":[
+    fact("2026-05-05",2,accn=a,filed="2026-06-30")]}}
+  return d
+ def series(self,d,**kw):
+  return company_record(entry(),d,{},as_of=ASOF,**kw)[1]["series"]["actual"]
+ def test_same_filing_ratio_and_cover_required(self):
+  first,last=self.series(self.covers())
+  self.assertEqual((first["value"],last["status"]),(200,"verified"))
+  self.assertEqual(first["split_sources"][0]["effective"],"2026-05-05")
+  for change in [dict(val=3),dict(val=1),dict(filed="2027-03-01"),dict(accn="other"),dict(end="2026-03-01")]:
+   d=self.covers()
+   d["facts"]["us-gaap"]["StockholdersEquityNoteStockSplitConversionRatio1"]["units"]["pure"][0].update(change)
+   self.assertEqual(self.series(d)[-1]["reason"],"unexplained_share_discontinuity")
+  d=self.covers()
+  d["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"][1]["val"]=260
+  self.assertEqual(self.series(d)[-1]["status"],"ambiguous")
+ def test_existing_action_is_not_applied_twice(self):
+  first,last=self.series(self.covers(),actions=[dict(effective="2026-05-06",ratio=2,source="issuer")])
+  self.assertEqual(first["split_factor"],2)
+  self.assertEqual(last["status"],"verified")
+ def test_review_applies_only_to_exact_pair_without_altering_counts(self):
+  d=self.covers();d["facts"]["us-gaap"].clear()
+  event=dict(start="2026-03-15",end="2026-06-30",before=100,after=202,
+             cause="public_offering",explanation="Reviewed issuer disclosure",issued={"issued":101},
+             residual=1,source="https://www.sec.gov/Archives/edgar/data/1/000000000126000002/report.htm")
+  first,last=self.series(d,overrides={"reviewed_issuance":event})
+  self.assertEqual((first["value"],last["value"],last["status"]),(100,202,"verified"))
+  for change in [dict(start="2026-03-14"),dict(after=203),dict(source="wrong"),dict(issued={"small":10},residual=92)]:
+   latest=self.series(d,overrides={"reviewed_issuance":{**event,**change}})[-1]
+   self.assertEqual(latest["status"],"ambiguous")
+ def test_cover_only_requires_actual_covers(self):
+  proof={"source":"https://www.sec.gov/Archives/edgar/data/1/000000000126000002/report.htm","filed":ASOF}
+  self.assertEqual(self.series(doc(),overrides={"cover_only":proof}),[])
+  self.assertTrue(self.series(doc(),overrides={"cover_only":{**proof,"filed":"2027-01-01"}}))
+  d=self.covers()
+  d["facts"]["us-gaap"]["CommonStockSharesOutstanding"]={"units":{"shares":[fact("2026-06-01",510)]}}
+  self.assertEqual([r["value"] for r in self.series(d,overrides={"cover_only":proof})],[100,202])
+
 class FactRegressionTests(unittest.TestCase):
  def test_comparative_periods_are_not_added_as_classes(self):
   d=doc();d["facts"]["us-gaap"]["WeightedAverageNumberOfDilutedSharesOutstanding"]={"units":{"shares":[fact("2023-12-31",4041,"2023-01-01",filed="2026-02-11"),fact("2024-12-31",4021,"2024-01-01",filed="2026-02-11"),fact("2025-12-31",3979,"2025-01-01",filed="2026-02-11")]}}
@@ -176,6 +269,25 @@ class PublicationTests(unittest.TestCase):
   write(root/"TEST/research/evidence/sec_companyfacts.json",doc())
   other=doc();other["cik"]=2
   write(root/"OTHER/research/evidence/sec_companyfacts.json",other)
+ def test_merger_preserves_coverage_record_and_stops_ranking_only_after_close(self):
+  from datetime import date,timedelta
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);self.setup_root(root)
+   source="https://www.sec.gov/Archives/edgar/data/1/000000000126000001/close.htm"
+   cfg={"ended_listings":{"TEST":{"cik":"0000000001","effective":ASOF,"source":source},
+                         "OTHER":{"cik":"0000000001","effective":ASOF,"source":source}}}
+   write(root/"_system/scripts/buyback_policy.json",cfg)
+   prior=build_snapshot(root,offline=True,as_of=(date.fromisoformat(ASOF)-timedelta(days=1)).isoformat())
+   self.assertNotIn("unsupported_ended_listing",prior["manifest"]["counts"]["gap_reasons"])
+   result=build_snapshot(root,offline=True,as_of=ASOF)
+   rows={r["ticker"]:r for r in result["companies"]["companies"]}
+   self.assertFalse(rows["TEST"]["rank_eligible"])
+   self.assertIsNone(rows["TEST"]["shares_end"])
+   self.assertEqual(rows["TEST"]["data_status"],"unsupported")
+   self.assertEqual(rows["TEST"]["sources"][0]["url"],source)
+   self.assertEqual(result["manifest"]["counts"]["gap_reasons"]["unsupported_ended_listing"],1)
+   self.assertNotEqual(rows["OTHER"]["data_status"],"unsupported")
+   self.assertEqual(check_written(root),[])
  def test_aliases_share_one_issuer(self):
   r=normalize_universe({"holdings":{"BRK.B":{"download":{"cik":1067983}},"BRK-B":{"download":{"cik":1067983}}}},aliases={"BRK.B":"BRK-B"})
   self.assertEqual(len(r),1);self.assertEqual(len(r[0]["aliases"]),2)
@@ -597,5 +709,125 @@ class HistoricalContextTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    result=self.normalized(Path(d),self.context("ClassAMember",2,extra='<xbrldi:explicitMember dimension="SegmentAxis">issuer:SubsidiaryMember</xbrldi:explicitMember>')+self.context("ClassBMember",100))
   self.assertEqual(result["share_observations"]["actual"][0]["reason"],"class_scope_dimensions_unresolved")
+
+class EquivalentClassCover(unittest.TestCase):
+ def setUp(self):
+  self.text='The rights of Class A and Class B common stock are identical, except with respect to voting and conversion.'
+  self.unit='<xbrli:unit id="U_shares"><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unit>'
+  self.pair=''.join(f"""<xbrli:context id="{letter}">
+   <xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier>
+   <xbrli:segment><xbrldi:explicitMember dimension="us-gaap:StatementClassOfStockAxis">us-gaap:CommonClass{letter}Member</xbrldi:explicitMember></xbrli:segment></xbrli:entity>
+   <xbrli:period><xbrli:instant>2026-10-16</xbrli:instant></xbrli:period></xbrli:context>
+   <ix:nonfraction name="dei:EntityCommonStockSharesOutstanding" contextref="{letter}" unitref="U_shares">{count}</ix:nonfraction>"""
+   for letter,count in [('A',200),('B',30)])
+  self.html=self.text+self.unit+self.pair
+
+ def read(self,html):
+  from buyback_pipeline import inline_overrides
+  with tempfile.TemporaryDirectory() as tmp:
+   folder=Path(tmp)/"_system/data/buyback_radar/filings/0000000001"
+   folder.mkdir(parents=True)
+   filing=dict(form="10-Q",accession="0000000001-26-000001",filed="2026-10-20",html=html,
+               url="https://www.sec.gov/Archives/edgar/data/1/000000000126000001/report.htm")
+   (folder/"report.json").write_text(json.dumps(filing),encoding="utf8")
+   return inline_overrides({"ticker":"TEST","cik":"0000000001"},[tmp],{},as_of="2026-11-01",online=False)["share_observations"].get("actual",[])
+
+ def test_effective_share_basis_and_economic_rights(self):
+  from buyback_facts import FilingFactsParser,equivalent_cover_shares
+  config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  def inspect(cik, end, *, count=1, decimals="0", corrupt=False):
+   policy=config["issuers"][cik].copy()
+   if corrupt:policy["source"]="https://www.sec.gov/Archives/edgar/data/999/000000000126000001/other.htm"
+   pair=self.pair
+   if "nonparticipating_single_share" in policy:
+    founder=pair[pair.index('<xbrli:context id="B"'):].replace('"B"','"F"').replace(">30<",f">{count}<")
+    pair+=founder.replace("us-gaap:CommonClassBMember",policy["nonparticipating_single_share"])
+   body=(self.unit+pair).replace("0000000001",cik).replace("2026-10-16",end)
+   body=body.replace('unitref="U_shares"',f'unitref="U_shares" decimals="{decimals}"')
+   parser=FilingFactsParser(f"{cik}-26-000001","2026-11-15",
+     f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{cik}26000001/quarter.htm")
+   parser.feed(body)
+   return equivalent_cover_shares(parser,parser.observations(),cik,"10-Q",body,policy=policy)
+  self.assertEqual(inspect("0001518715","2026-11-02")["value"],500)
+  self.assertIsNone(inspect("0001518715","2026-11-01"))
+  self.assertIsNone(inspect("0001518715","2026-11-02",decimals="-3"))
+  self.assertIsNone(inspect("0001518715","2026-11-02",corrupt=True))
+  shop=inspect("0001594805","2026-10-30")
+  self.assertEqual(shop["value"],230)
+  self.assertEqual(shop["sources"][-1]["class_weight"],0)
+  self.assertIsNone(inspect("0001594805","2026-10-30",count=2))
+  self.assertIsNone(inspect("0001594805","2026-10-30",count=0))
+
+ def test_weighted_covers_require_complete_qualified_members_and_latest_accession(self):
+  from buyback_pipeline import inline_overrides
+  config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  for cik,count,total in [("0001067983",2,300030),("0001652044",3,260),("0000037996",2,230),("0001773751",2,230),("0001476840",3,260)]:
+   selected=config["issuers"][cik]
+   members=list(selected["cover_members"])
+   pair=self.pair
+   if count==3:
+    pair+=self.pair[self.pair.index('<xbrli:context id="B"'):].replace('"B"','"C"').replace("CommonClassB","CommonClassC")
+   for letter,member in zip("ABC",members):
+    pair=pair.replace(f"us-gaap:CommonClass{letter}Member",member)
+   pair=self.unit+pair.replace("0000000001",cik)
+   with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp);folder=root/"_system/data/buyback_radar/filings"/cik
+    def put(n,body):
+     acc=f"{cik}-26-00000{n}"
+     url=f'https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace("-","")}/report.htm'
+     write(folder/f"{n}.json",dict(form="10-Q",accession=acc,filed=f"2026-10-2{n}",url=url,html=body))
+    def result():
+     return inline_overrides({**entry(),"cik":cik},[root],selected,as_of="2026-10-30",online=False)
+    put(1,pair)
+    point,=result()["share_observations"]["actual"]
+    self.assertTrue(result()["class_resolved"])
+    self.assertEqual(point["value"],total)
+    self.assertEqual(len(point["sources"]),count)
+    for old,new in [(members[-1],"bad:ClassBMember"),(cik,"0000000001"),("xbrli:shares","iso4217:USD"),
+                    ("StatementClassOfStockAxis","OtherAxis"),("2026-10-16","2026-10-15")]:
+     put(2,pair.replace(old,new,1))
+     self.assertFalse(result()["class_resolved"])
+     self.assertEqual(result()["share_observations"]["actual"],[])
+    put(2,pair+self.pair)
+    self.assertFalse(result()["class_resolved"])
+
+ def test_inactive_share_class_must_be_reported_as_exactly_zero(self):
+  from buyback_facts import FilingFactsParser,equivalent_cover_shares
+  config=json.loads(Path(__file__).resolve().parents[1].joinpath("buyback_policy.json").read_text())
+  cik="0001821769"
+  policy=config["issuers"][cik]
+  def read(value):
+   parser=FilingFactsParser("0001821769-26-000001","2026-10-20",
+     "https://www.sec.gov/Archives/edgar/data/1821769/000182176926000001/quarter.htm")
+   body=(self.unit+self.pair).replace("0000000001",cik).replace(">30</ix:",value+"</ix:")
+   parser.feed(body)
+   return equivalent_cover_shares(parser,parser.observations(),cik,"10-Q",body,policy=policy)
+  self.assertEqual(read(' decimals="INF">0')["value"],200)
+  for value in (' decimals="INF">10',' decimals="-3">0',' decimals="INF">','>0'):
+   self.assertIsNone(read(value))
+
+ def test_economically_equal_shares_keep_both_source_contexts(self):
+  point,=self.read(self.html)
+  self.assertEqual(point["value"],230)
+  self.assertEqual(point["end"],"2026-10-16")
+  self.assertIn("identical",point["economic_rights"])
+  self.assertEqual([r["value"] for r in point["sources"]],[200,30])
+
+ def test_only_explicit_zero_for_a_third_class(self):
+  c=self.pair[self.pair.index('<xbrli:context id="B"'):].replace('"B"','"C"').replace("CommonClassB","CommonClassC")
+  self.assertEqual(self.read(self.html+c),[])
+  self.assertEqual(self.read(self.html+c.replace(">30<",">no<")),[])
+  point,=self.read(self.html+c.replace(">30<",' format="ixt:fixed-zero">no<'))
+  self.assertEqual(point["value"],230)
+  self.assertEqual(len(point["sources"]),3)
+
+ def test_never_infer_from_name_votes_other_issuer_missing_class_or_partial_cover(self):
+  for old,new in [("are identical","are not identical"),("identical, except","unequal, except"),
+                  ("conversion.","conversion and dividends."),("xbrli:shares","iso4217:USD"),
+                  ("0000000001","0000000002"),("2026-10-16","2026-10-14"),
+                  ("StatementClassOfStockAxis","SegmentAxis"),("CommonClassBMember","CommonClassCMember"),
+                  (self.text,"<ix:hidden>"+self.text+"</ix:hidden>"),("30</ix:","0</ix:")]:
+   with self.subTest(old=old):self.assertEqual(self.read(self.html.replace(old,new,1)),[])
+  self.assertEqual(self.read(self.html+self.pair),[])
 
 if __name__=="__main__":unittest.main()

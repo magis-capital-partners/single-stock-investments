@@ -15,9 +15,12 @@ and an earnings report inside the call's window is a veto. A call's expected val
 historical average for its (tenor bucket, delta, score) cell in _system/data/darwin_cc/lookup_v1.json.
 
 Inputs
-  * chains: Cboe delayed quotes (keyless, ~15 min delayed), one request per symbol
+  * chains: dated Nasdaq composite and Yahoo Finance monthly quotes with modeled IV and delta,
+    or a separate Polygon snapshot
   * stock state: dashboard/data/technical_signals.json (beta, 52-week drawdown, vol forecast)
-  * earnings: Nasdaq earnings calendar, one request per business day for the next ~7 weeks
+  * earnings: Nasdaq calendar or Yahoo Finance dated earnings windows. The latter
+    excludes names without a verified event window and marks estimates. Cached
+    Nasdaq calendars expire after 24 hours at the original retrieval clock.
   * universe: _system/reference/market-data/index/sp500_constituents.json
 
 Output: dashboard/data/darwin_cc.json -- derived values only (scores, flags, strikes, rounded premium
@@ -27,16 +30,24 @@ may not be copied to public exports (_system/trading/portfolio_hub/MARKET_DATA_S
 from __future__ import annotations
 
 import argparse
-import concurrent.futures as cf
 import json
+import math
+import random
 import re
 import statistics
 import sys
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
+import os
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+from darwin_nasdaq import fetch_nasdaq, quote_window
+from darwin_monthly import SOURCE as MONTHLY, fetch_monthly
+from market_sessions import completed_session
 
 ROOT = Path(__file__).resolve().parents[2]
 LOOKUP = ROOT / "_system/data/darwin_cc/lookup_v1.json"
@@ -44,10 +55,17 @@ TECHNICALS = ROOT / "dashboard/data/technical_signals.json"
 UNIVERSE = ROOT / "_system/reference/market-data/index/sp500_constituents.json"
 OUTPUT = ROOT / "dashboard/data/darwin_cc.json"
 
-CBOE_URL = "https://cdn-api.cboe.com/api/global/delayed_quotes/options/{symbol}.json"
 NASDAQ_URL = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126 Safari/537.36")
+NASDAQ_HEADERS = {"User-Agent": USER_AGENT, "Accept": "application/json, text/plain, */*",
+                  "Accept-Language": "en-US,en;q=0.9", "Origin": "https://www.nasdaq.com",
+                  "Referer": "https://www.nasdaq.com/"}
+EARNINGS_ATTEMPTS = 4          # per calendar day
+EARNINGS_BACKOFF_BASE = 2.0    # seconds, doubled per retry plus up to the same again in jitter
+EARNINGS_BACKOFF_CAP = 30.0
+MIN_EARNINGS_DAYS = 0.80       # refuse to publish if fewer calendar days than this loaded
+FALLBACK_MAX_AGE = timedelta(hours=24)
 
 # Research windows from lookup_v1.json. They are contiguous except 25-29 days, the hole
 # between the 21-day and 35-day buckets. tenor_for_dte fills that hole; do not widen these
@@ -70,73 +88,348 @@ OCC = re.compile(r"^(?P<root>.+?)(?P<yy>\d{2})(?P<mm>\d{2})(?P<dd>\d{2})(?P<cp>[
 # fetching
 # --------------------------------------------------------------------------- #
 
-def _get_json(url: str, *, timeout: float = 45.0, attempts: int = 3) -> dict | None:
-    last = None
-    for attempt in range(attempts):
+def fetch_chains(symbols: list[str], workers: int = 6) -> dict[str, dict]:
+    """Keep each chain and its original observation time together."""
+    chains = fetch_nasdaq(symbols,workers)
+    now = datetime.now(timezone.utc)
+    if not quote_window(now):
+        return chains
+    from market_sessions import NEW_YORK
+    today = now.astimezone(NEW_YORK).date()
+    first = next(iter(chains.values()),None)
+    rate = (date.fromisoformat(first["rate_date"]),first["treasury_1m"]) if first else None
+
+    def candidates(chain):
+        if not chain:
+            return False
+        spot, rows = parse_chain(chain, today)
+        return bool(spot and candidate_calls(rows,spot))
+
+    # Replace only unpriceable symbols. Both sources use the same midpoint
+    # solver and a common Treasury observation. Never mix legs of a spread.
+    missing = [s for s in symbols if not candidates(chains.get(s))]
+    supplement = fetch_monthly(missing,rate_point=rate)
+    chains.update({s:chain for s,chain in supplement.items() if candidates(chain)})
+    return chains
+
+
+def snapshot_rows(symbol, results, today, now):
+    """Translate dated standard contracts. Never estimate quotes or Greeks."""
+    from zoneinfo import ZoneInfo
+    options = []
+    spot = None
+    for row in results:
+        asset, details = row.get("underlying_asset") or {}, row.get("details") or {}
+        quote, greeks = row.get("last_quote") or {}, row.get("greeks") or {}
+        if asset.get("ticker") != symbol or details.get("shares_per_contract") != 100:
+            continue
+        name = str(details.get("ticker") or "").removeprefix("O:")
+        match = OCC.fullmatch(name)
+        if not match or match["root"] != symbol.replace(".", ""):
+            continue
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            if exc.code in (403, 404):
-                return None
-            last = exc
-            if exc.code == 429:             # Cboe rate limit: honour Retry-After, else back off hard
-                wait = float(exc.headers.get("Retry-After") or 0) or 10.0 * (attempt + 1)
-                time.sleep(min(wait, 60.0))
+            ts = quote["last_updated"] / 1e9
+            if not math.isfinite(ts) or ts > now + 60 or now - ts > 86400:
                 continue
-        except Exception as exc:  # network hiccup: retry with backoff
-            last = exc
-        time.sleep(1.5 * (attempt + 1))
-    print(f"  fetch failed: {url} ({last})", file=sys.stderr)
-    return None
+            if datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).date() != today:
+                continue
+            price, bid, ask = asset["price"], quote["bid"], quote["ask"]
+            delta, iv = greeks["delta"], row["implied_volatility"]
+            if not all(math.isfinite(x) for x in (price, bid, ask, delta, iv)):
+                continue
+            if price <= 0 or not 0 < bid <= ask or not -1 <= delta <= 1 or iv <= 0.01:
+                continue
+            expiry = date.fromisoformat(details["expiration_date"])
+            if match["yy"] + match["mm"] + match["dd"] != expiry.strftime("%y%m%d"):
+                continue
+        except (TypeError, KeyError, ValueError):
+            continue
+        spot = spot or price
+        options.append({"option": name, "bid": bid, "ask": ask, "delta": delta, "iv": iv,
+                        "open_interest": row.get("open_interest") or 0})
+    return spot, options
 
 
-def fetch_chains(symbols: list[str], workers: int = 3) -> dict[str, dict]:
-    """Chains for every symbol. Cboe rate-limits bursts, so a modest pool does the first pass and
-    whatever failed gets one slow serial retry."""
-    def one(sym):
-        return sym, _get_json(CBOE_URL.format(symbol=sym), attempts=4)
-    out = {}
-    with cf.ThreadPoolExecutor(workers) as ex:
-        for sym, payload in ex.map(one, symbols):
-            if payload and isinstance(payload.get("data"), dict):
-                out[sym] = payload["data"]
-    missing = [s for s in symbols if s not in out]
-    if missing:
-        print(f"  retrying {len(missing)} symbols serially", flush=True)
-        for sym in missing:
-            payload = _get_json(CBOE_URL.format(symbol=sym), attempts=4)
-            if payload and isinstance(payload.get("data"), dict):
-                out[sym] = payload["data"]
-            time.sleep(1.0)
-    return out
+def fetch_snapshot_chains(symbols, today, token, *, open_url=urllib.request.urlopen):
+    """Use the existing Polygon entitlement only when the primary source is down."""
+    host = "https://api.polygon.io"
+    query = urllib.parse.urlencode({"expiration_date.gte": (today + timedelta(days=1)).isoformat(),
+                                    "expiration_date.lte": (today + timedelta(days=50)).isoformat(),
+                                    "limit": 250, "order": "asc", "sort": "ticker"})
+    chains = {}
+    deadline = time.monotonic() + 17 * 60
+    sample = [s for s in ("MSFT", "AAPL", "NVDA") if s in symbols]
+    ordered = sample + [s for s in symbols if s not in sample]
+    calls = 0
+    for index, symbol in enumerate(ordered):
+        if index >= 3 and not chains:
+            print("::warning::No complete current Polygon chains with quotes, IV, spot and delta")
+            break
+        path = "/v3/snapshot/options/" + urllib.parse.quote(symbol, safe="")
+        url = host + path + "?" + query
+        spot, options = None, []
+        for _ in range(6):
+            if calls >= 1200 or time.monotonic() >= deadline:
+                print("::warning::Snapshot request budget reached")
+                return chains
+            request = urllib.request.Request(url, headers={"Accept": "application/json"})
+            request.add_unredirected_header("Authorization", "Bearer " + token)
+            try:
+                calls += 1
+                with open_url(request, timeout=15) as response:
+                    doc = json.load(response)
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403, 429):
+                    print(f"::warning::Options snapshot unavailable (HTTP {exc.code}). Stopping requests.")
+                    return chains
+                break
+            except (OSError, ValueError):
+                break
+            price, rows = snapshot_rows(symbol, doc.get("results") or [], today, time.time())
+            spot = spot or price
+            options.extend(rows)
+            if not doc.get("next_url"):
+                if spot and options:
+                    chains[symbol] = {"current_price": spot, "options": options, "provider": "Polygon"}
+                break
+            # Keep credentials off URLs. Only reuse the cursor for this exact chain.
+            parts = urllib.parse.urlsplit(doc["next_url"])
+            cursor = urllib.parse.parse_qs(parts.query).get("cursor")
+            if parts.path != path or not cursor or len(cursor) != 1:
+                break
+            url = host + path + "?" + urllib.parse.urlencode({"cursor": cursor[0]})
+    return chains
 
 
 def _norm(sym: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(sym).upper())
 
 
-def fetch_earnings(start: date, days: int = 50) -> tuple[dict[str, str], dict]:
-    """Next report date per symbol from the Nasdaq calendar (business days only)."""
-    found: dict[str, str] = {}
-    requested = ok = 0
-    for i in range(days):
-        day = start + timedelta(days=i)
-        if day.weekday() >= 5:
-            continue
-        requested += 1
-        payload = _get_json(NASDAQ_URL.format(day=day.isoformat()), timeout=30, attempts=2)
-        rows = (((payload or {}).get("data") or {}).get("rows")) or []
-        if payload is not None:
-            ok += 1
+def _calendar_attempt(url: str, timeout: float) -> tuple[dict | None, str, float | None]:
+    """One Nasdaq request: (data, outcome, Retry-After seconds). data is set only for a usable day,
+    which includes a day with no reports (Nasdaq answers rows: null)."""
+    try:
+        req = urllib.request.Request(url, headers=NASDAQ_HEADERS)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+    except urllib.error.HTTPError as exc:
+        retry_after = None
+        try:
+            retry_after = float(exc.headers.get("Retry-After") or 0) or None
+        except (TypeError, ValueError, AttributeError):
+            pass
+        return None, f"http_{exc.code}", retry_after
+    except TimeoutError:
+        return None, "timeout", None
+    except urllib.error.URLError as exc:
+        return None, "timeout" if isinstance(exc.reason, TimeoutError) else "network", None
+    except Exception:  # connection reset mid-body and similar
+        return None, "network", None
+    if not body or not body.strip():
+        return None, "empty_body", None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None, "bad_json", None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    r_code = ((payload.get("status") or {}).get("rCode") if isinstance(payload, dict) else None)
+    if not isinstance(data, dict) or (r_code is not None and r_code != 200):
+        return None, "no_data", None
+    return data, "ok", None
+
+
+def _backoff(attempt: int, retry_after: float | None = None) -> float:
+    delay = min(EARNINGS_BACKOFF_CAP, EARNINGS_BACKOFF_BASE * 2 ** attempt)
+    delay += random.uniform(0, delay)
+    if retry_after:
+        delay = max(delay, retry_after)
+    return min(delay, EARNINGS_BACKOFF_CAP)
+
+
+SYMBOL_CALENDAR = "yahoo_earnings_windows"
+DENIED = {"http_401", "http_403", "http_429"}
+
+
+def earnings_window(row, today, observed):
+    """Conservative window start. A prior actual report is not the next event."""
+    from market_sessions import NEW_YORK
+    if (row.get("quoteType") != "EQUITY" or row.get("exchangeTimezoneName") != "America/New_York"
+            or type(row.get("isEarningsDateEstimate")) is not bool):
+        return None
+    def ts(key):
+        value = row.get(key)
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError(key)
+        return datetime.fromtimestamp(value, NEW_YORK)
+    try:
+        checked = ts("regularMarketTime")
+        if (checked > observed + timedelta(minutes=1)
+                or checked.date().isoformat() not in {str(today), completed_session(observed)}):
+            return None
+        start, end = ts("earningsTimestampStart").date(), ts("earningsTimestampEnd").date()
+        if not today <= start <= end <= today + timedelta(days=150) or (end-start).days > 14:
+            return None
+        if row.get("earningsTimestamp") is not None:
+            event = ts("earningsTimestamp").date()
+            if event >= today and not start <= event <= end:
+                return None
+        return start.isoformat(), row["isEarningsDateEstimate"] or start != end
+    except (OSError, ValueError, OverflowError, TypeError):
+        return None
+
+
+def fetch_earnings_windows(symbols, today, *, fetch=None, clock=lambda: datetime.now(timezone.utc), sleep=time.sleep):
+    """Batch dated symbol windows separately from the daily Nasdaq calendar."""
+    if fetch is None:
+        from fetch_float_adv import _get_json
+        def fetch(batch):
+            url = "https://query1.finance.yahoo.com/v7/finance/quote?" + urllib.parse.urlencode(
+                {"symbols": ",".join(batch)})
+            return _get_json(url, auth_yahoo=True, timeout=12)
+    expected = [s.replace(".", "-") for s in symbols]
+    started, deadline = clock(), time.monotonic() + 90
+    dates, estimates = {}, []
+    for i in range(0, len(expected), 40):
+        if time.monotonic() >= deadline:
+            break
+        batch = expected[i:i+40]
+        try:
+            data = fetch(batch)
+            block = data["quoteResponse"]
+            rows = block["result"]
+            if block.get("error") or not isinstance(rows, list) or not rows:
+                break
+            counts = Counter(row.get("symbol") for row in rows)
+        except (KeyError, AttributeError, TypeError, ValueError, OSError):
+            break
+        observed = clock()
         for row in rows:
-            key = _norm(row.get("symbol", ""))
-            if key and key not in found:
-                found[key] = day.isoformat()
-        time.sleep(0.2)
+            sym = row.get("symbol")
+            if sym not in batch or counts[sym] != 1:
+                continue
+            window = earnings_window(row, today, observed)
+            if not window:
+                continue
+            key = _norm(sym)
+            dates[key] = window[0]
+            if window[1]:
+                estimates.append(key)
+        sleep(0.80)
+    return dates, {"source": SYMBOL_CALENDAR, "universe": len(expected), "symbols": len(dates),
+                   "estimated": sorted(estimates), "fetched_at": started.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+def fetch_calendar_day(url: str, *, attempts: int = EARNINGS_ATTEMPTS, timeout: float = 30.0,
+                       sleep=time.sleep, deadline: float | None = None) -> tuple[dict | None, list[str]]:
+    """One calendar day with retries (exponential backoff plus jitter). Returns the data block
+    and the outcome of every attempt, so a failing run says what Nasdaq actually answered."""
+    outcomes: list[str] = []
+    for attempt in range(attempts):
+        remaining = deadline-time.monotonic() if deadline is not None else timeout
+        if remaining <= 0:
+            return None, outcomes+["deadline"]
+        data, outcome, retry_after = _calendar_attempt(url, min(timeout,remaining))
+        outcomes.append(outcome)
+        if data is not None:
+            return data, outcomes
+        if outcome in DENIED or outcome == "http_404" or attempt == attempts - 1:
+            break
+        wait = _backoff(attempt, retry_after)
+        if deadline is not None and time.monotonic()+wait >= deadline:
+            return None, outcomes+["deadline"]
+        sleep(wait)
+    return None, outcomes
+
+
+def fetch_earnings(start: date, days: int = 50, *, sleep=time.sleep,
+                   now: datetime | None = None) -> tuple[dict[str, str], dict]:
+    """Next report date per symbol from the Nasdaq calendar (business days only)."""
+    business_days = [start + timedelta(days=i) for i in range(days) if (start + timedelta(days=i)).weekday() < 5]
+    requested = len(business_days)
+    # Past this many failed days the publish guard cannot pass, so stop instead of spending the
+    # step's time budget on a calendar that is blocked.
+    max_failed = requested - math.ceil(MIN_EARNINGS_DAYS * requested)
+    found: dict[str, str] = {}
+    ok = failed = 0
+    outcomes: Counter = Counter()
+    # Preserve the alternative provider's time budget after a slow quote run.
+    deadline = time.monotonic()+120
+    for day in business_days:
+        data, tried = fetch_calendar_day(NASDAQ_URL.format(day=day.isoformat()), sleep=sleep, deadline=deadline)
+        outcomes.update(tried)
+        if data is None:
+            failed += 1
+            print(f"  nasdaq earnings {day}: no data after {len(tried)} attempts ({', '.join(tried)})",
+                  file=sys.stderr, flush=True)
+            if tried[-1] in DENIED or tried[-1] == "deadline":
+                print("  Nasdaq calendar access deferred. Stopping daily requests.", file=sys.stderr)
+                break
+            if failed > max_failed:
+                print(f"  nasdaq earnings: {failed} days failed, the calendar cannot pass the publish guard; "
+                      "stopping early", file=sys.stderr, flush=True)
+                break
+        else:
+            ok += 1
+            for row in data.get("rows") or []:
+                key = _norm((row or {}).get("symbol", ""))
+                if key and key not in found:
+                    found[key] = day.isoformat()
+        sleep(min(0.2, max(0, deadline-time.monotonic())))
+    fetched_at = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return found, {"source": "nasdaq_earnings_calendar", "days_requested": requested, "days_ok": ok,
-                   "symbols": len(found)}
+                   "symbols": len(found), "fetched_at": fetched_at, "attempts": dict(sorted(outcomes.items()))}
+
+
+def calendar_loaded(meta: dict) -> bool:
+    """Require broad coverage, measured by requested days or verified symbols."""
+    if meta.get("source") == SYMBOL_CALENDAR:
+        return 0 < meta.get("universe", 0) and MIN_EARNINGS_DAYS * meta["universe"] <= meta.get("symbols",0) <= meta["universe"]
+    return meta.get("days_ok", 0) >= MIN_EARNINGS_DAYS * max(meta.get("days_requested", 1), 1)
+
+
+def _parse_utc(stamp) -> datetime | None:
+    try:
+        return datetime.strptime(str(stamp), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def previous_calendar(previous: dict | None, universe: list[str],
+                      now: datetime) -> tuple[dict[str, str], dict] | None:
+    """The calendar inside the last published signal, if it was a full load fetched under 24 hours
+    ago and covers every symbol in today's universe.
+
+    Age runs from the original Nasdaq fetch (earnings.fetched_at), which a fallback run carries
+    forward unchanged, so falling back twice can never stretch a calendar past 24 hours. A symbol
+    the previous signal never listed has no known date, so its veto would be blind: refuse."""
+    meta = (previous or {}).get("earnings") or {}
+    fetched = _parse_utc(meta.get("fetched_at"))
+    if fetched is None or meta.get("source") == SYMBOL_CALENDAR or not calendar_loaded(meta):
+        return None
+    age = now - fetched
+    if age < timedelta(0) or age >= FALLBACK_MAX_AGE:
+        return None
+    names = [n for n in previous.get("names") or [] if n.get("symbol")]
+    if {_norm(s) for s in universe} - {_norm(n["symbol"]) for n in names}:
+        return None
+    dates = {_norm(n["symbol"]): n["next_earnings"] for n in names if n.get("next_earnings")}
+    fallback_meta = {k: meta[k] for k in ("days_requested", "days_ok", "symbols", "fetched_at") if k in meta}
+    fallback_meta.update(source=meta.get("source", "nasdaq_earnings_calendar"),
+                         fallback="previous_publish", age_hours=round(age.total_seconds() / 3600, 1))
+    return dates, fallback_meta
+
+
+def choose_earnings(live: dict[str, str], live_meta: dict, previous: dict | None, universe: list[str],
+                    now: datetime) -> tuple[dict[str, str], dict] | None:
+    """Live calendar if it loaded, else a fresh previous one, else None (refuse to publish)."""
+    if calendar_loaded(live_meta):
+        return live, live_meta
+    cached = previous_calendar(previous, universe, now)
+    if cached is None:
+        return None
+    dates, meta = cached
+    meta["live_attempt"] = {k: live_meta.get(k) for k in ("days_requested", "days_ok", "attempts")}
+    return dates, meta
 
 
 # --------------------------------------------------------------------------- #
@@ -269,6 +562,10 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         rec["_beta"], rec["_dd"] = beta, (dd / 100 if dd is not None else None)
         rec["_vol"] = vol / 100 if vol else None
         rec["next_earnings"] = earnings.get(_norm(sym))
+        if (earnings_meta or {}).get("source") == SYMBOL_CALENDAR:
+            if rec["status"] == "ok" and (not rec["next_earnings"] or rec["next_earnings"] < today.isoformat()):
+                rec["status"] = "no_earnings_window"
+            rec["earnings_estimate"] = _norm(sym) in earnings_meta["estimated"]
         if rec["status"] == "ok":
             rec["_atm_iv"], rec["_skew"] = name_skew(rows, spot)
             rec["_calls"] = candidate_calls(rows, spot)
@@ -323,23 +620,46 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         for r in ranked:
             if (r["ev_bp"] > 0 and r["liquid"] and r["cell_months"] >= MIN_CELL_MONTHS
                     and (r["cell_t"] or 0) >= MIN_TOP_CELL_T and r["score"] >= MIN_TOP_SCORE):
-                top.append(dict(r, symbol=n["symbol"]))
+                top.append(dict(r, symbol=n["symbol"],quote_provider=chains[n["symbol"]].get("provider")))
                 break
 
     top.sort(key=lambda r: r["ev_annual_pct"], reverse=True)
     out_names = []
     for n in names:
         row = {"symbol": n["symbol"], "status": n["status"], "next_earnings": n.get("next_earnings")}
+        if (chains.get(n["symbol"]) or {}).get("provider"):
+            row["quote_provider"] = chains[n["symbol"]]["provider"]
+        if "earnings_estimate" in n:
+            row["earnings_estimate"] = n["earnings_estimate"]
         if n["status"] == "ok":
             row.update(score=n["score"], conditions=n["conditions"], calls=n["calls"], vetoed_calls=n["vetoed_calls"])
         out_names.append(row)
     hist = {str(s): sum(1 for n in live if n.get("score") == s) for s in range(5)}
     coverage = len(live) / max(len(universe), 1)
+    modeled = [chain for chain in chains.values() if chain.get("provider") in ("Nasdaq",MONTHLY)]
+    method = {}
+    if modeled:
+        label = ("Nasdaq delayed composite chains. Modeled IV and delta use a European approximation "
+                 "and a forward inferred from call and put midpoints. Early exercise is excluded.")
+        providers = dict(Counter(c["provider"] for c in modeled))
+        if MONTHLY in providers:
+            base = ("Nasdaq composite uses call and put midpoints. " if "Nasdaq" in providers else "")
+            label = base + ("Yahoo Finance monthly options use trailing dividend yield. "
+                            "Modeled IV and delta use delayed quotes and exclude early exercise.")
+        method = {"method":"Forward Black model", "providers":providers, "rate_source":"US Treasury one-month par yield",
+                  "rate_date":modeled[0]["rate_date"],"rate":modeled[0]["treasury_1m"],
+                  "first_observed":min(c["observed_at"] for c in modeled),
+                  "last_observed":max(c["observed_at"] for c in modeled),
+                  "precision":"Chain session date and receipt time. Individual quote timestamps unavailable."}
+    elif any(c.get("provider")=="Polygon" for c in chains.values()):
+        label = "Polygon snapshots with dated quotes and reported Greeks"
+    else:
+        label = "Local research sample"
     return {
         "schema": "darwin_cc.v1",
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "trading_date": today.isoformat(),
-        "quote_source": "Cboe delayed quotes (about 15 minutes delayed); only derived values are published",
+        "quote_source": label, "quote_method": method,
         "universe": {"count": len(universe), "scored": len(live), "coverage": round(coverage, 3),
                      "missing": sorted(n["symbol"] for n in names if n["status"] != "ok")},
         "earnings": earnings_meta or {},
@@ -358,11 +678,31 @@ def load_universe() -> list[str]:
     return sorted({str(t).strip().upper() for t in doc.get("tickers") or [] if t})
 
 
+def session_catchup_due(now, path=OUTPUT):
+    """Use a completed supervisor run only to catch a missed live session."""
+    from market_sessions import NEW_YORK, session_close
+    if not quote_window(now):
+        return False
+    day = now.astimezone(NEW_YORK).date()
+    # Leave the post-close quote grace period to finish an in-flight scan.
+    if now >= session_close(day):
+        return False
+    try:
+        prior = json.loads(Path(path).read_text(encoding="utf-8"))
+        u = prior["universe"]
+        at = datetime.fromisoformat(prior["generated_at"].replace("Z", "+00:00"))
+        return not (prior["trading_date"] == str(day) and at.tzinfo is not None
+                    and at <= now and at.astimezone(NEW_YORK).date() == day
+                    and u["count"] > 0 and MIN_COVERAGE * u["count"] <= u["scored"] <= u["count"])
+    except (FileNotFoundError, KeyError, AttributeError, ValueError, TypeError):
+        return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--output", default=str(OUTPUT))
     ap.add_argument("--limit", type=int, default=0, help="score only the first N symbols (smoke test)")
-    ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--chains-cache", help="local development only: reuse/save raw chains at this path "
                                            "(never commit it -- raw vendor quotes)")
     args = ap.parse_args(argv)
@@ -377,26 +717,73 @@ def main(argv=None) -> int:
     if args.limit:
         universe = universe[: args.limit]
     lookup = json.loads(LOOKUP.read_text(encoding="utf-8"))
-    technicals = json.loads(TECHNICALS.read_text(encoding="utf-8")).get("by_ticker") or {}
-    print(f"universe {len(universe)}; fetching Cboe chains ...", flush=True)
+    from darwin_technicals import prepare
+    technicals, model_source = prepare(universe, json.loads(TECHNICALS.read_text(encoding="utf-8")), now)
+    print(f"  aligned technical inputs: {len(technicals)}/{len(universe)} at {model_source['as_of']}", flush=True)
+    print(f"universe {len(universe)}; fetching dated option chains ...", flush=True)
     t0 = time.time()
     cache = Path(args.chains_cache) if args.chains_cache else None
     if cache and cache.exists():
         chains = json.loads(cache.read_text(encoding="utf-8"))
     else:
         chains = fetch_chains(universe, workers=args.workers)
+        if len(chains) < MIN_COVERAGE*len(universe) and os.getenv("POLYGON_API_KEY") and not cache:
+            # Do not blend reported deltas and modeled deltas in one cross-section.
+            alternate = fetch_snapshot_chains(universe, today, os.environ["POLYGON_API_KEY"])
+            if len(alternate)>len(chains):
+                chains = alternate
         if cache:
             cache.write_text(json.dumps(chains), encoding="utf-8")
     print(f"  {len(chains)} chains in {time.time() - t0:.0f}s", flush=True)
-    earnings, meta = fetch_earnings(today)
+    if not args.limit and len(chains) < MIN_COVERAGE * len(universe):
+        if not cache and not quote_window(now) and Path(args.output).exists():
+            prior = json.loads(Path(args.output).read_text(encoding="utf-8"))
+            if (prior.get("trading_date")==completed_session(now) and
+                    (prior.get("universe") or {}).get("coverage",0)>=MIN_COVERAGE):
+                print("Outside the quote window. Keeping the completed session with its original clock.")
+                return 0
+        print(f"refusing to publish: {len(chains)}/{len(universe)} chains available", file=sys.stderr)
+        return 1
+    earnings, meta = fetch_earnings(today, now=datetime.now(timezone.utc))
     print(f"  earnings calendar: {meta}", flush=True)
+    if not calendar_loaded(meta):
+        backup, alternative = fetch_earnings_windows(universe, today)
+        print(f"  alternative earnings windows: {len(backup)}/{len(universe)}", flush=True)
+        if calendar_loaded(alternative):
+            # A positive Nasdaq observation can tighten the window, never remove a veto.
+            for symbol in backup.keys() & earnings.keys():
+                backup[symbol] = min(earnings[symbol], backup[symbol])
+            earnings, meta = backup, alternative
+    now = datetime.now(timezone.utc)
+    previous = None
+    if Path(args.output).exists():
+        try:
+            previous = json.loads(Path(args.output).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"  previous signal unreadable, no calendar fallback: {exc}", file=sys.stderr)
+    chosen = choose_earnings(earnings, meta, previous, universe, now)
+    if chosen is not None and chosen[1].get("fallback"):
+        earnings, meta = chosen
+        print(f"::warning title=Darwin CC earnings fallback::Nasdaq calendar loaded "
+              f"{meta['live_attempt']['days_ok']}/{meta['live_attempt']['days_requested']} days "
+              f"(attempts {meta['live_attempt']['attempts']}); using the calendar published with the previous "
+              f"signal, fetched {meta['fetched_at']} ({meta['age_hours']}h old, limit "
+              f"{FALLBACK_MAX_AGE.total_seconds() / 3600:.0f}h)", flush=True)
     payload = build_payload(universe, technicals, chains, earnings, lookup, today=today, now=now, earnings_meta=meta)
+    payload["technical_inputs"] = model_source
+    listing = json.loads(UNIVERSE.read_text(encoding="utf-8"))
+    if listing.get("verification") and set(listing["tickers"]) == set(universe):
+        payload["universe"]["as_of"] = listing.get("as_of")
     cov = payload["universe"]["coverage"]
-    if cov < MIN_COVERAGE and not args.limit:
+    if payload["universe"]["scored"] < MIN_COVERAGE*len(universe) and not args.limit:
         print(f"refusing to publish: only {cov:.0%} of the universe scored (need {MIN_COVERAGE:.0%})", file=sys.stderr)
         return 1
-    if meta.get("days_ok", 0) < 0.8 * max(meta.get("days_requested", 1), 1):
-        print("refusing to publish: the earnings calendar did not load, so the earnings veto would be blind",
+    if chosen is None:
+        prev_at = ((previous or {}).get("earnings") or {}).get("fetched_at")
+        print("refusing to publish: insufficient dated earnings coverage for the veto",
+              file=sys.stderr)
+        print(f"  no fallback: the previous signal's calendar (fetched_at {prev_at}) is missing, older than "
+              f"{FALLBACK_MAX_AGE.total_seconds() / 3600:.0f}h, incomplete, or does not cover today's universe",
               file=sys.stderr)
         return 1
     Path(args.output).write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")

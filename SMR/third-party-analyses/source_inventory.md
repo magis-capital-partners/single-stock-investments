@@ -1,7 +1,7 @@
 # SMR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 127 total (0 approved, 0 pending, 127 context)
+**Date:** 2026-12-16
+**Sources:** 128 total (0 approved, 0 pending, 128 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -132,5 +132,6 @@
 | activist_long | acc0001822966 26 000058 | `SMR/third-party-analyses/activist_reports/long/8-K_20260602_acc0001822966_26_000058.htm` | context | activist/long — local |
 | activist_long | acc0001822966 26 000086 | `SMR/third-party-analyses/activist_reports/long/8-K_20260805_acc0001822966_26_000086.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 094073 | `SMR/third-party-analyses/activist_reports/long/8-K_20260811_acc0001104659_26_094073.htm` | context | activist/long — local |
+| activist_long | acc0001822966 26 000089 | `SMR/third-party-analyses/activist_reports/long/8-K_20261105_acc0001822966_26_000089.htm` | context | activist/long — local |
 
-Cross-check required: `SMR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `SMR/research/cross_check_third_party_2026-12-16.md`

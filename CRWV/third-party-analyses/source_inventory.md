@@ -1,10 +1,11 @@
 # CRWV — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 31 total (0 approved, 0 pending, 31 context)
+**Date:** 2026-12-16
+**Sources:** 35 total (0 approved, 0 pending, 35 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
+| vic | 01_CRWV_4763014948_a6ac | `CRWV/third-party-analyses/vic/01_CRWV_4763014948_a6ac.pdf` | context | Value Investors Club (licensed corpus; variant view, not base IRR) |
 | activist_long | COREWEAVE, INC. — SC 13D/A | `CRWV/third-party-analyses/activist_reports/long/SC-13D/A_20220301_acc0000900440_22_000028.htm` | context | activist/long — sec_edgar |
 | activist_long | COREWEAVE, INC. — SC 13D/A | `CRWV/third-party-analyses/activist_reports/long/SC-13D/A_20220526_acc0000900440_22_000078.htm` | context | activist/long — sec_edgar |
 | activist_long | COREWEAVE, INC. — SC 13D | `CRWV/third-party-analyses/activist_reports/long/SC-13D_20210423_acc0000900440_21_000064.htm` | context | activist/long — sec_edgar |
@@ -36,5 +37,8 @@
 | activist_long | acc0001769628 26 000362 | `CRWV/third-party-analyses/activist_reports/long/8-K_20260811_acc0001769628_26_000362.htm` | context | activist/long — local |
 | activist_long | acc0001769628 26 000429 | `CRWV/third-party-analyses/activist_reports/long/8-K_20260917_acc0001769628_26_000429.htm` | context | activist/long — local |
 | activist_long | acc0001769628 26 000432 | `CRWV/third-party-analyses/activist_reports/long/8-K_20260922_acc0001769628_26_000432.htm` | context | activist/long — local |
+| activist_long | acc0001769628 26 000461 | `CRWV/third-party-analyses/activist_reports/long/8-K_20261110_acc0001769628_26_000461.htm` | context | activist/long — local |
+| activist_long | acc0001769628 26 000490 | `CRWV/third-party-analyses/activist_reports/long/8-K_20261209_acc0001769628_26_000490.htm` | context | activist/long — local |
+| activist_long | acc0001769628 26 000496 | `CRWV/third-party-analyses/activist_reports/long/8-K_20261214_acc0001769628_26_000496.htm` | context | activist/long — local |
 
-Cross-check required: `CRWV/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `CRWV/research/cross_check_third_party_2026-12-16.md`

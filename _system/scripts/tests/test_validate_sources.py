@@ -51,8 +51,8 @@ BRIEFING_PHRASES = (
     "Review after",
     "MEMORY.md",
     "borrow-etf",
-    "diamond-creek",
     "spx-0dte",
+    "any other hub",
     r"C:\Users\drewg\.codex\worktrees\energy-btc-model\single-stock-investments",
     r"C:\Users\drewg\Projects\.agent-memory\hubs\research-equity",
     "1q0B2FkNPF2onYEv9MBh6VJoDR6rqtBxQ",
@@ -173,7 +173,7 @@ def test_optional_repo_path_may_be_absent(tmp_path: Path):
             "digest": "Weekday digests around 8:10-8:14 AM ET.",
         },
         "pending_access": ["Decide access."],
-        "do_not_write": ["MEMORY.md", "borrow-etf", "diamond-creek", "spx-0dte"],
+        "do_not_write": ["MEMORY.md", "borrow-etf", "spx-0dte", "any other hub"],
         "sources": [
             {
                 "id": "optional-file",

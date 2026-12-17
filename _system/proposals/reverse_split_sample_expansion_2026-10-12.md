@@ -26,7 +26,7 @@ Drew's existing Databento plan prices everything the study needs at **$0.00**, f
 | Security master (issue type, listing venue, symbol per day) | `definition` | 4.8 MB a day | $0 |
 | Execution realism for event windows | `trades`, `mbp-1`, `tbbo`, `ohlcv-1m` | per window | $0 to cents |
 
-Venue data is raw and unadjusted, which is what the book needs: printed prices, with no vendor adjustment to reverse. Delisted reverse splitters resolve; NKLA, GOEV, RIDE, EXPR and WE all map to instrument ids over their split windows. The key lives in `quant/DC-Execution/.env`; SSI's GitHub has no Databento secret, so this is a local workbench step, like prices today. Raw Databento data stays in the gitignored `local/` tree. It is licensed to us, and SSI is public. Only derived event facts (dates, ratios, identifiers) enter the ledger.
+Venue data is raw and unadjusted, which is what the book needs: printed prices, with no vendor adjustment to reverse. Delisted reverse splitters resolve; NKLA, GOEV, RIDE, EXPR and WE all map to instrument ids over their split windows. The key lives in a local env file outside this repo; SSI's GitHub has no Databento secret, so this is a local workbench step, like prices today. Raw Databento data stays in the gitignored `local/` tree. It is licensed to us, and SSI is public. Only derived event facts (dates, ratios, identifiers) enter the ledger.
 
 **Pilot, Q1 2025** (16.7 MB, one venue, all symbols). Reverse splits were detected from raw bars: an open at an integer multiple of the prior close, within 30%, with share volume contracting. They were then filtered with the definition snapshot to common, ordinary and ADS shares listed on Nasdaq, NYSE or NYSE American.
 
@@ -144,7 +144,7 @@ Fetch the companyfacts cache into SSI's workbench and score every verified lead,
 
 | Need | Source | History | Cost | Caveat |
 |---|---|---|---|---|
-| Prices incl. delisted, SSR, halts, quotes, security master; split detection | Databento venue datasets (existing plan) | 2018-05 | $0 (quoted) | Licensed data: raw stays in `local/`; key in `quant/DC-Execution/.env` |
+| Prices incl. delisted, SSR, halts, quotes, security master; split detection | Databento venue datasets (existing plan) | 2018-05 | $0 (quoted) | Licensed data: raw stays in `local/`; key in a local env file outside this repo |
 | Borrow, forward | IBKR public `usa.txt` | From 2026-10-12 | Free | Current file only; archive it daily |
 | Events | SEC full-text search; quarterly indexes | 2001; 1994 | Free | About 10 requests a second per IP; use the shared limiter at 4 |
 | Events, cross-check | Massive (Polygon) splits | 1978 | $29-199/mo; key exists | Delisted coverage not stated in the docs |

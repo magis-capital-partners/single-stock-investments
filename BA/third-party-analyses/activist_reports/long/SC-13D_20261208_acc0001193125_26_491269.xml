@@ -1,0 +1,429 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Archer Aviation Inc.</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Class A Common Stock, par value $0.0001 per share</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><table border="1"><tr><td><div class="information" style="text-align:center; font-weight:bold; color:blue;">03945R102</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div></td></tr><br><br></table><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">John C. Demers <br>The Boeing Company,
+								929 Long Bridge Drive,<br>Arlington,
+								VA,
+								22202<br>(703) 465-3500</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">12/01/2026</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div style="display:none">
+			schemaVersion:
+			</div>
+<div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">03945R102</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">The Boeing Company</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-checked.jpg" alt="Checkbox checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">155,306,835.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">155,306,835.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">155,306,835.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">19.8 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">CO</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">The percentage set forth in row (13) is based on 786,363,721 outstanding shares of Class A common stock, par value $0.0001 per share, of Archer Aviation Inc. as of December 1, 2026, according to Archer Aviation Inc.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Class A Common Stock, par value $0.0001 per share</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">Archer Aviation Inc.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">190 West Tasman Drive, San Jose, 
+				CALIFORNIA
+			, 95134.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The name of the person filing this report is The Boeing Company (the "Reporting Person"). The names of the executive officers and directors of the Reporting Person as of the date of this Schedule 13D are listed on Exhibit 9 hereto.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The address of the principal business office of the Reporting Person is 929 Long Bridge Drive, Arlington, VA 22202. The business address of each of the executive officers and directors of the Reporting Person as of the date of this Schedule 13D is listed in Exhibit 9 to this Schedule 13D.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is a global aerospace company that develops, manufactures and services commercial airplanes, defense products and space systems. The present principal occupation or employment and the name, principal business and address of any corporation or other organization in which such employment is conducted, of each of the executive officers and directors of the Reporting Person as of the date of this Schedule 13D is listed on Exhibit 9 hereto.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the last five years, neither the Reporting Person, nor, to its knowledge, any of its directors or executive officers, have been convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the last five years, neither the Reporting Person, nor, to its knowledge, any of its directors or executive officers, have been a party to a civil proceeding of a judicial or administrative body of competent jurisdiction where as a result of the proceeding such person was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws, except as described below. On September 22, 2022, the Reporting Person consented, without admitting or denying the findings, to the entry of an Order Instituting Cease-And-Desist Proceedings Pursuant to Section 8A of the Securities Act of 1933, as amended (the "Securities Act"), instituted by the U.S. Securities and Exchange Commission (the "SEC"), pursuant to which the Reporting Person was ordered to (i) cease and desist from committing or causing any violations and any future violations of Sections 17(a)(2) and 17(a)(3) of the Securities Act and (ii) pay a civil money penalty to the SEC in the amount of $200,000,000.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is incorporated under the laws of the State of Delaware. The citizenship of each of the executive officers and directors of the Reporting Person as of the date of this Schedule 13D is listed on Exhibit 9 hereto.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">On August 9, 2026, Archer Aviation Inc. (the "Issuer") entered into a definitive Equity Purchase Agreement, as amended by the first and second letter agreements, by and between the Issuer and the Reporting Person, dated November 4, 2026 and December 1, 2026, respectively (together, the "Purchase Agreement") with the Reporting Person to issue the Class A Common Stock, par value $0.0001 per share (the "Common Stock") reported herein as partial consideration to acquire all of the equity interests of Wisk Aero LLC, an autonomous aviation company, SkyGrid, LLC, a digital airspace integration and air traffic management platform, and Insitu, Inc., a manufacturer of unmanned aircraft systems and AI-enabled technologies, together with certain of their respective related entities, including Insitu Pacific Pty Ltd and Wisk Australia Pty Ltd (collectively, the "Target Companies" and such transaction,  the "Acquisition"). Other terms used but not defined herein shall have the meaning given to them in the Purchase Agreement. The Issuer and the Reporting Person completed the Acquisition on December 1, 2026 (the "Closing Date").</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The description of the Acquisition under Item 3 is herein incorporated by reference into this Item 4. The Reporting Person acquired the Consideration Shares (defined below) as consideration for the Acquisition and for investment purposes. In connection with the Acquisition, on the date hereof, the Reporting Person was issued:
+
+(i)    155,306,835 shares of Common Stock (the "Consideration Shares") equal to 19.75% of the shares of the Common Stock outstanding as of immediately prior to the Closing Date;
+
+(ii)    a warrant (the "First Warrant") to purchase 32,266,391 shares of Common Stock  at an exercise price of $13.00 per share, exercisable from December 1, 2027 to December 1, 2029; and
+
+(iii)   a warrant (the "Second Warrant," and together with the First Warrant, the "Warrants") to purchase 32,266,391 shares of Common Stock at an exercise price of $17.88 per share, exercisable from December 1, 2027 to December 1, 2030.
+
+The Warrants are subject to a beneficial ownership limitation pursuant to which the Reporting Person will not be entitled to exercise the Warrants to the extent such exercise would cause the Reporting Person and its affiliates to beneficially own 19.9% or more of the then-outstanding Common Stock of the Issuer (or 19.9% or more of the combined voting power of all then-outstanding voting securities of the Issuer), which limitation is waivable by the Reporting Person in its sole discretion. Each Warrant may be exercised for cash or, in lieu of a cash exercise, on a cashless "net issue" basis, in whole or in part. The Warrants are subject to certain transfer restrictions, including restrictions on transfers, and limitations on the number of permitted transfers.
+
+Under the Purchase Agreement, the Reporting Person has agreed not to directly or indirectly sell or transfer any Consideration Shares for a period of twelve (12) months following the Closing Date (the "Lock-Up"); subject to customary exceptions that allow for, among other things, the Reporting Person to engage in bona fide hedging or other similar transactions or arrangements with respect to the Consideration Shares or pledge Consideration Shares as collateral to secure any obligations under, or in connection with, any such bona fide hedging transaction, or in a margin or similar account, so long as settlement of the transaction, position or pledge does not require the sale or transfer of Consideration Shares during the Lock-Up.
+
+Under that certain governance side letter, dated December 1, 2026, between the Issuer and the Reporting Person (the "Governance Side Letter"), the Warrants will automatically be exchanged for replacement warrants (the "Replacement Warrants") that are on the same terms as the Warrants, except that they will provide for settlement in cash upon exercise, in the event that stockholder approval to permit the issuance of Common Stock upon exercise of the Warrants under applicable stock exchange rules is not obtained within twelve (12) months of the Closing Date. Upon receipt of stockholder approval, the portion of each outstanding Replacement Warrant that has not previously been exercised for a cash settlement will automatically convert into the corresponding Warrant, and the holder will thereafter be entitled to exercise such Warrant for shares of Common Stock in accordance with its original terms.
+
+In addition, under the Governance Side Letter, for so long as the Reporting Person continues to beneficially own at least the number of shares equal to 10% of the Common Stock outstanding as of immediately prior to the Closing Date (including shares issued upon the exercise of any Warrant, and as adjusted for any stock split, dividend, combination, recapitalization or similar event), the Reporting Person will have the right to designate one individual for nomination to the board of directors (the "Board") of the Issuer. Promptly following the Closing, the Issuer will cause the size of the Board to be increased by one board member and will appoint a designee of the Reporting Person to the Board, assigned to the class of directors with the longest remaining term, to serve for the remainder of such class's then-current term. The Governance Side Letter also includes certain terms and conditions with respect to the Reporting Person's designee relating to corporate governance requirements and standards, including eligibility conditions, committee assignments, indemnification and expense reimbursement.
+
+In connection with the Acquisition, the Issuer and Reporting Person entered into a registration rights agreement, dated December 1, 2026 (the "Registration Rights Agreement"). The Registration Rights Agreement provides the Reporting Person with registration rights with respect to the Consideration Shares, the Warrants and the shares of Common Stock underlying the Warrants (the "Warrant Shares", and, collectively, "Registrable Securities"). The Issuer has agreed to file with the SEC a resale registration statement registering the Consideration Shares, Warrants and the Warrant Shares within ten (10) days following the Closing Date and to use reasonable best efforts to cause such registration statement to become effective no later than the earlier of (a) the thirtieth (30th) calendar day following the Closing Date (or the sixtieth (60th) calendar day following the Closing Date if the SEC notifies the Issuer that such registration statement will be reviewed) and (b) the fifth (5th) business day after the date the Issuer is notified by the SEC that the registration statement will not be reviewed or will not be subject to further review (the "Effectiveness Deadline"). The Issuer is required to keep such registration statement effective until no Registrable Securities are outstanding.
+
+If the registration statement is not filed within thirty (30) days of the Closing Date or is not declared effective by the Effectiveness Deadline, the Issuer shall pay the Reporting Person a fee with respect to unregistered Registrable Securities until such registration statement is filed and effective, subject to certain limitations, including that if the registration statement is declared or becomes effective prior to the end of the Lock-Up period any accrued but tolled amounts shall not become due and payable.
+
+In connection with the Acquisition, the Reporting Person and Issuer entered into a Forward Equity Purchase Agreement, dated December 1, 2026, that provides that, at any time prior to the later of (i) March 31, 2027 and (ii) the date that is three (3) months following the Closing Date, the Issuer may elect, in its sole discretion and on a single occasion, to issue and sell to the Reporting Person, and the Reporting Person will be required to purchase, a number of shares of Common Stock (the "Forward Purchase Shares") having an aggregate purchase price of up to $55.0 million. Any such issuance and sale will be made in connection with an offering of Common Stock by the Issuer to third-party investors that is expected to result in gross proceeds to the Issuer of at least $400.0 million (a "Company Equity Offering"), and the per share purchase price for the Forward Purchase Shares will equal the lowest per share price paid by the investors participating in the applicable Company Equity Offering.
+
+The issuance and sale of the Forward Purchase Shares is subject to the receipt of stockholder approval and other conditions set forth in the Forward Equity Purchase Agreement. In connection with the purchase of the Forward Purchase Shares, the Issuer and the Reporting Person will enter into subscription and registration rights agreements on substantially the same terms as those entered into with the other investors participating in the applicable Company Equity Offering. The Forward Purchase Shares will be issued in a private placement exempt from registration pursuant to Section 4(a)(2) of the Securities Act.
+
+</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in rows 7, 9, 11 and 13 of the cover pages to this Schedule 13D is incorporated herein by reference. The percentage used herein is based on 786,363,721 shares of Common Stock outstanding as of the Closing Date according to the Issuer. The Reporting Person may also acquire additional shares upon Warrant exercise and pursuant to the Forward Purchase Agreement, up to an aggregate 19.9% of the combined voting power of all then-outstanding voting securities of the Issuer, unless such limitation is waived by the Reporting Person in its sole discretion. The shares of Common Stock issuable pursuant to the Warrants and Forward Purchase Agreement are subject to the contingencies described under Item 4 hereof and would not otherwise be exercisable within 60 days regardless of such potential waiver and are therefore not beneficially owned by the Reporting Person as of the date hereof and are excluded from the shares of Common Stock reported under rows 7, 9, 11 and 13 of the cover page to this Schedule 13D.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in rows 7, 8, 9 and 10 of the cover pages to this Schedule 13D is incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Except as described herein, the Reporting Person has not effected any transaction in Common Stock in the past 60 days.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">No person other than the Reporting Person disclosed in this Schedule 13D is known to have the right to receive or the power to direct the receipt of dividends from, or the proceeds from the sale of, the Common Stock subject to this Schedule 13D.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information contained in Items 3 and 4 of this Schedule 13D is incorporated by reference herein.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">1    Equity Purchase Agreement, dated as of August 9, 2026, by and among the Issuer and the Reporting Person, and the other parties thereto (Exhibit 2.1 to the Issuer's Current Report on Form 8-K dated August 10, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926093056/tm2622394d1_ex2-1.htm
+
+2    Letter Agreement, dated as of November 4, 2026, by and between the Issuer and the Reporting Person (Exhibit 2.2 to the Issuer's Current Report on Form 8-K dated December 2, 2026).
+https://www.sec.gov/Archives/edgar/data/1824502/000110465926133615/tm2630902d1_ex2-2.htm
+
+3    Letter Agreement, dated as of December 1, 2026, by and between Issuer and the Reporting Person (Exhibit 2.3 to the Issuer's Current Report on Form 8-K dated December 2, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926133615/tm2630902d1_ex2-3.htm
+
+4    Form of First Warrant (Exhibit 4.1 to the Issuer's Current Report on Form 8-K dated August 10, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926093056/tm2622394d1_ex4-1.htm
+
+5    Form of Second Warrant (Exhibit 4.2 to the Issuer's Current Report on Form 8-K dated August 10, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926093056/tm2622394d1_ex4-2.htm
+
+6    Registration Rights Agreement, dated as of December 1, 2026, by and between the Issuer and the Reporting Person (Exhibit 10.1 to the Issuer's Current Report on Form 8-K dated December 2, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926133615/tm2630902d1_ex10-1.htm
+
+7    Governance Side Letter, dated as of December 1, 2026, by and among the Issuer and the Reporting Person (Exhibit 10.2 to the Issuer's Current Report on Form 8-K dated December 2, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926133615/tm2630902d1_ex10-2.htm
+
+8    Forward Equity Purchase Agreement, dated December 1, 2026 by and among the Issuer and the Reporting Person (Exhibit 10.3 to the Issuer's Current Report on Form 8-K dated December 2, 2026). https://www.sec.gov/Archives/edgar/data/1824502/000110465926133615/tm2630902d1_ex10-3.htm
+
+9    Identity and Background Information of the Executive Officers and Directors of the Reporting Person.</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">The Boeing Company</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Brett C. Gerry</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Brett C. Gerry, Chief Legal Officer and Executive Vice President, Global Compliance</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/08/2026</td></tr></table></td></tr></table></div></div>
+
+<script type="text/javascript"  src="/M-v0/yAld/u/-C/sYTP4QA/aEOYtXr6VfrrzJ/NncmY3J3Bw/ADdUZ/35aGi0"></script></body></html>

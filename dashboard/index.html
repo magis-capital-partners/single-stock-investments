@@ -11,16 +11,22 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="insights-events.css" rel="stylesheet">
+<link href="inflections.css?v=20261110-company-overview" rel="stylesheet">
 <link href="strategy-workbench.css" rel="stylesheet">
-<link href="reverse-split-strategy.css?v=20261029-announcement-v1" rel="stylesheet">
+<link href="reverse-split-strategy.css?v=20261216-five" rel="stylesheet">
+<link href="reverse-split-fundamentals.css?v=20261105-financials-v1" rel="stylesheet">
+<link href="reverse-split-execution.css?v=20261216-five" rel="stylesheet">
 <link href="warrants.css" rel="stylesheet">
-<link href="portfolio.css?v=20261008-michael-tail" rel="stylesheet">
+<link href="portfolio.css?v=20261215-borrow" rel="stylesheet">
 <link href="sleeve-realized.css?v=20261027-realized" rel="stylesheet">
 <link href="buyback.css?v=20261022-radar" rel="stylesheet">
 <link href="workspace-tools.css?v=20261023" rel="stylesheet">
 <link href="aggregates.css?v=20261023" rel="stylesheet">
 <link href="ideas.css?v=20261011-separations" rel="stylesheet">
+<link href="spac-tracker.css?v=20261212" rel="stylesheet">
 <link href="energy-model.css?v=20261015-energy" rel="stylesheet">
+<link href="commodity-resolution.css?v=20261113" rel="stylesheet">
+<link rel="stylesheet" href="btc-model.css?v=20261111-btc2033">
 <style>
   html { color-scheme: dark; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -798,7 +804,12 @@
     border-color: var(--border); border-bottom: 1px solid var(--bg-primary); margin-bottom: -1px;
   }
   .view-tab:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: -2px; }
-  .primary-nav { padding-top: 8px; }
+  .primary-nav { padding-top: 8px; flex-wrap: wrap; }
+  @media(max-width: 760px) {
+    #view-tabs.primary-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; padding:5px; }
+    #view-tabs.primary-nav .view-tab { justify-content:center; padding:8px 1px; font-size:clamp(12px,3vw,13px); white-space:normal; text-align:center; border-radius:4px; }
+    .workspace-subnav .view-tab { white-space:normal; text-align:center; }
+  }
   .workspace-subnav { padding-top: 5px; background: var(--bg-card); }
   .workspace-subnav[hidden] { display: none; }
   .workspace-subnav .view-tab { padding: 7px 13px; font-size:var(--font-caption,12px); }
@@ -1818,10 +1829,18 @@
     }
   }
 </style>
+<link rel="stylesheet" href="financial-changes.css?v=20261122">
 <link rel="stylesheet" href="research-workspace.css?v=20261025">
+<link rel="stylesheet" href="stock-summary.css?v=20261123">
+<link rel="stylesheet" href="stock-performance.css?v=20261118">
+<link rel="stylesheet" href="stock-one-pager.css?v=20261118">
+<link rel="stylesheet" href="stock-research-explorer.css?v=20261121">
 <link rel="stylesheet" href="company-research.css?v=20261028">
-<link rel="stylesheet" href="research-desk.css?v=20261028">
+<link rel="stylesheet" href="research-desk.css?v=20261215-live">
 <link rel="stylesheet" href="display-system.css?v=20261029">
+<link rel="stylesheet" href="coverage-results.css?v=20261212">
+<link rel="stylesheet" href="atlas/atlas.css">
+<link rel="stylesheet" href="research-list.css?v=20261216">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to dashboard</a>
@@ -1829,10 +1848,11 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="topbar-logo">SINGLE STOCK PORTFOLIO</h1>
-      <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a></div>
+      <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a> · <a class="data-status-link" data-view="atlas" data-parent-view="atlas" href="#/atlas">Data Atlas</a></div>
     </div>
     <div class="topbar-actions">
-      <span class="form-hint">Universe intake is automated from LS-algo</span>
+      <button type="button" class="btn-secondary btn-sm" id="quick-jump-btn" title="Jump to any stock (Ctrl+K / Cmd+K)">Jump ⌘K</button>
+      <a class="form-hint" href="#/research/valuation">Model coverage</a>
     </div>
   </header>
 
@@ -1843,8 +1863,7 @@
 
   <nav class="view-tabs primary-nav" id="view-tabs" aria-label="Primary">
     <a class="view-tab active" data-view="holdings" data-parent-view="research" href="#/research/coverage" aria-current="page">Stock Research</a>
-    <a class="view-tab" data-view="watchlist" data-parent-view="ideas" href="#/ideas/all">Ideas</a>
-    <a class="view-tab" data-view="insights" data-parent-view="insights" href="#/insights/overview">Insights</a>
+    <a class="view-tab" data-view="watchlist" data-parent-view="ideas" href="#/ideas/all">Idea Funnel</a>
     <a class="view-tab" data-view="portfolio" data-parent-view="portfolio" href="#/portfolio/all/positions">Portfolio</a>
     <a class="view-tab" data-view="spx-0dte" data-parent-view="strategies" href="#/strategies/spx-0dte/overview">Strategies</a>
     <a class="view-tab" data-view="risk" data-parent-view="market-risk" href="#/market-risk">Market Risk</a>
@@ -1853,23 +1872,33 @@
     <a class="view-tab" data-view="spx-0dte" href="#/strategies/spx-0dte/overview">SPX 0DTE</a>
     <a class="view-tab" data-view="letf" href="#/strategies/ls-algo/overview">LS Algo</a>
     <a class="view-tab" data-view="darwin" href="#/strategies/darwin/overview">Darwin CC <span class="nav-badge">SIGNAL</span></a>
-    <a class="view-tab" data-view="reverse-split-strategy" href="#/strategies/reverse-split/overview">Reverse-split short <span class="nav-badge">RESEARCH</span></a>
+    <a class="view-tab" data-view="reverse-split-strategy" href="#/strategies/reverse-split/overview">Reverse Splits <span class="nav-badge">RESEARCH</span></a>
     <a class="view-tab" data-view="biotech-quant" href="#/strategies/biotech-quant/overview">Biotech Quant</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="research-subnav" aria-label="Research" hidden>
-    <a class="view-tab compounder-tab" data-view="holdings" data-research-scope="compounders" href="#/research/compounders">Core compounders</a>
     <a class="view-tab" data-view="holdings" data-research-scope="coverage" href="#/research/coverage">All coverage</a>
-    <a class="view-tab" data-view="valuation" href="#/research/valuation">Decision Queue</a>
+    <a class="view-tab" data-view="holdings" data-research-scope="changes" href="#/research/changes">What changed?</a>
+    <a class="view-tab" data-view="valuation" href="#/research/valuation">Valuations</a>
   </nav>
-  <nav class="view-tabs workspace-subnav" id="ideas-subnav" aria-label="Ideas" hidden>
+  <nav class="view-tabs workspace-subnav" id="ideas-subnav" aria-label="Idea Funnel" hidden>
     <a class="view-tab" data-view="watchlist" data-ideas-group="inbox" data-watchlist-route="all" href="#/ideas/all">Inbox</a>
     <a class="view-tab" data-view="watchlist" data-ideas-group="screens" data-watchlist-route="nol" href="#/ideas/nol">Screens</a>
     <a class="view-tab" data-view="situations" href="#/ideas/situations">Special Situations</a>
-  </nav>
-  <nav class="view-tabs workspace-subnav" id="insights-subnav" aria-label="Insights" hidden>
-    <a class="view-tab" data-view="insights" href="#/insights/overview">Signals &amp; Synthesis</a>
+    <a class="view-tab" data-view="warrants" href="#/ideas/warrant-contracts">Warrant contracts</a>
+    <a class="view-tab" data-view="spac-tracker" href="#/ideas/spac-tracker">SPAC tracker</a>
+    <a class="view-tab" data-view="insights" data-insights-nav="consensus" href="#/insights/investors/signals">Investors</a>
     <a class="view-tab" data-view="activist" href="#/insights/activism">Activism</a>
-    <a class="view-tab" data-view="insights" href="#/insights/investors/signals">Investors</a>
+    <a class="view-tab" data-view="insights" data-insights-nav="signals" href="#/insights/overview">Signals &amp; Library</a>
+  </nav>
+
+  <nav class="view-tabs workspace-subnav" id="atlas-subnav" aria-label="Atlas chapters" hidden>
+    <a class="view-tab" data-view="atlas" href="#/atlas">Source health</a>
+    <a class="view-tab" data-view="atlas" href="#/atlas/overview">Overview</a>
+    <a class="view-tab" data-view="atlas" href="#/atlas/trace">Trace a feed</a>
+    <a class="view-tab" data-view="atlas" href="#/atlas/clock">Update clock</a>
+    <a class="view-tab" data-view="atlas" href="#/atlas/databases">Databases</a>
+    <a class="view-tab" data-view="atlas" href="#/atlas/views">Dashboard views</a>
+    <a class="view-tab" data-view="atlas" href="#/atlas/api">API routes</a>
   </nav>
 
   <main id="main-content">
@@ -1879,27 +1908,29 @@
   <section class="portfolio-panel" id="portfolio-panel" aria-label="IBKR portfolio"><div id="portfolio-content"></div></section>
   <section class="portfolio-panel" id="spx-0dte-panel" aria-label="SPX 0DTE strategy"><div id="spx-0dte-content"></div></section>
   <section class="portfolio-panel" id="letf-panel" aria-label="Leveraged ETF strategies"><div id="letf-content"></div></section>
-  <section class="portfolio-panel" id="reverse-split-strategy-panel" aria-label="Announcement-first reverse-split strategy"><div id="reverse-split-strategy-content"></div></section>
+  <section class="portfolio-panel" id="reverse-split-strategy-panel" aria-label="Repeat reverse-split strategy"><div id="reverse-split-strategy-content"></div></section>
   <section class="strategy-panel" id="biotech-quant-panel" data-strategy-panel aria-label="Biotech Quant"><div class="strategy-workbench" id="biotech-quant-content"></div></section>
 
   <div class="holdings-view" id="holdings-view">
-  <a class="compounder-entry" id="compounder-entry" href="#/research/compounders"><div><strong>Core compounders</strong><span>Your quality-business watchlist · track valuations, entry prices and share buybacks</span></div><b aria-hidden="true">→</b></a>
-  <div id="compounders-home" hidden></div>
   <div class="toolbar">
     <label class="sr-only" for="search">Search ticker or company</label>
     <input class="search" id="search" name="portfolio_search" autocomplete="off" spellcheck="false" placeholder="Search ticker or company…" aria-label="Search ticker or company" />
     <details class="filter-drawer">
       <summary>Filters &amp; columns</summary>
       <div class="filter-drawer-body">
-        <span id="market-filter-group" class="market-filter-group"></span>
-        <span id="sleeve-filter-group" class="sleeve-filter-group"></span>
-        <span id="valuation-filter-group" class="valuation-filter-group"></span>
-        <span id="technical-filter-group" class="technical-filter-group"></span>
-        <button class="filter-btn" data-filter="needs-work">Needs work</button>
-        <span id="col-group-toggles" class="col-group-toggles" title="Optional column groups"></span>
+        <div class="coverage-filter-row"><span class="coverage-filter-label">Universe</span><span id="universe-filter-group" class="market-filter-group" role="group" aria-label="Research universe"></span></div>
+        <div class="coverage-filter-row"><span class="coverage-filter-label">Market</span><span id="market-filter-group" class="market-filter-group" role="group" aria-label="Market"></span></div>
+        <div class="coverage-filter-row"><span class="coverage-filter-label">Sleeve</span><span id="sleeve-filter-group" class="sleeve-filter-group" role="group" aria-label="Investment sleeve"></span></div>
+        <div class="coverage-filter-row"><span class="coverage-filter-label">Valuation</span><span id="valuation-filter-group" class="valuation-filter-group" role="group" aria-label="Valuation"></span></div>
+        <div class="coverage-filter-row"><span class="coverage-filter-label">Technicals</span><span id="technical-filter-group" class="technical-filter-group" role="group" aria-label="Technicals"></span></div>
+        <div class="coverage-filter-row"><span class="coverage-filter-label">Tracking</span><button type="button" class="filter-btn" data-filter="needs-work">Needs work</button><button class="filter-btn" data-filter="owned" type="button">Owned</button><button class="filter-btn" data-filter="reset" type="button">Clear all filters</button></div>
+        <div class="coverage-filter-row coverage-column-row"><span class="coverage-filter-label">Columns</span><span id="col-group-toggles" class="col-group-toggles" title="Optional column groups"></span></div>
       </div>
     </details>
+    <span id="holdings-filter-status" class="coverage-filter-status" role="status"></span>
   </div>
+  <section id="financial-changes-home" class="fc-view" hidden></section>
+  <div id="compounders-home" hidden></div>
 
   <div class="main detail-closed" id="main-grid">
     <div class="table-wrap">
@@ -1938,6 +1969,21 @@
     <div id="valuation-content" style="display:none"></div>
   </section>
 
+  <section id="atlas-panel" aria-label="Data Atlas">
+    <div class="workspace-heading">
+      <div>
+        <h2 id="atlas-title">Source health</h2>
+        <p id="atlas-intro"></p>
+      </div>
+      <div class="row">
+        <span class="sub" role="status" id="atlas-checked">Reading sources…</span>
+        <button type="button" id="atlas-reload">Check now</button>
+      </div>
+    </div>
+    <div id="atlas-error" role="alert" class="tip"></div>
+    <div id="atlas-page"></div>
+    <p class="sub">Checks run every 10 minutes while this tab is visible. Published files change on deployment. Times use New York time unless marked UTC.</p>
+  </section>
   <section class="risk-panel" id="risk-panel">
     <div class="loading" id="risk-loading">Loading market-risk monitor…</div>
     <div id="risk-content" style="display:none"></div>
@@ -1953,6 +1999,10 @@
   <section class="situations-panel" id="situations-panel">
     <div class="loading" id="situations-loading">Loading special situations…</div>
     <div id="situations-content" style="display:none"></div>
+  </section>
+
+  <section class="situations-panel" id="spac-tracker-panel" aria-labelledby="spac-heading">
+    <div class="spac-tracker" id="spac-tracker-content"><h1 id="spac-heading">SPAC tracker</h1><p role="status">Loading tracker…</p></div>
   </section>
 
   <section class="insights-panel" id="insights-panel">
@@ -2019,11 +2069,14 @@
 <script src="equity-model-viz.js"></script>
 <script src="search-match.js"></script>
 <script src="energy-model-viz.js?v=20261015-energy"></script>
-<script src="insights-viz.js?v=20261028-investors"></script>
+<script src="inflections-viz.js?v=20261110-company-overview"></script>
+<script src="btc-model-viz.js?v=20261111-btc2033"></script>
+<script src="insights-viz.js?v=20261118"></script>
 <script src="strategy-workbench.js?v=20261029"></script>
-<link rel="stylesheet" href="fund-letters/reader.css?v=5">
-<script src="fund-letters/reader.js?v=5"></script>
-<script src="valuation-viz.js?v=20261027-market-sync"></script>
+<link rel="stylesheet" href="fund-letters/reader.css?v=8">
+<script src="fund-letters/reader.js?v=8"></script>
+<script src="research-data.js?v=20261216"></script>
+<script src="valuation-viz.js?v=20261216-coverage"></script>
 <script src="market-sessions.js?v=20261023"></script>
 <script src="market-risk-data.js?v=20261023"></script>
 <script src="criticality-viz.js?v=20261022-session-comparison"></script>
@@ -2038,25 +2091,45 @@
 <script src="investor-history.js?v=20261030-global-history"></script>
 <script src="index-viz.js"></script>
 <script src="activist-viz.js?v=20260819-dashboard-rebuild"></script>
-<script src="reverse-split-live.js?v=20261029-live"></script>
+<script src="reverse-split-shadow.js?v=20261216-five"></script>
+<script src="reverse-split-live.js?v=20261216-five"></script>
+<script src="reverse-split-fundamentals.js?v=20261105-financials-v1"></script>
 <script src="reverse-split-research.js?v=20261029-research"></script>
-<script src="reverse-split-strategy.js?v=20261029-announcement-v1"></script>
-<script src="warrant-viz.js"></script>
+<script src="reverse-split-execution.js?v=20261216-five"></script>
+<script src="reverse-split-results.js?v=20261216-five"></script>
+<script src="reverse-split-strategy.js?v=20261216-five"></script>
+<script src="warrant-viz.js?v=20261212"></script>
+<script src="spac-tracker.js?v=20261212"></script>
 <script src="special-situations-viz.js?v=20261018-buyback"></script>
 <script src="buyback-viz.js?v=20261022-radar"></script>
 <script src="separations-viz.js?v=20261011-separations"></script>
 <script src="desk-briefs-viz.js?v=20261012-desk-briefs"></script>
-<script src="sleeve-realized-viz.js?v=20261027-realized"></script>
+<script src="sleeve-realized-viz.js?v=20261215-borrow"></script>
 <script src="sleeve-viz.js?v=20261027-realized"></script>
 <script src="ui-format.js?v=20261029"></script>
-<script src="display-system.js?v=20261029"></script>
-<script src="portfolio-viz.js?v=20261008-michael-tail"></script>
+<script src="display-system.js?v=20261215"></script>
+<script src="portfolio-viz.js?v=20261216-research"></script>
 <script src="oauth.js"></script>
-<script src="compounders.js?v=20261029"></script>
+<script src="compounder-study.js?v=20261216-live"></script>
+<script src="compounders.js?v=20261216-live"></script>
 <script src="company-models.js?v=20261028"></script>
-<script src="commodity-model-viz.js?v=20261028"></script>
-<script src="research-workspace.js?v=20261027-market-sync"></script>
-<script src="company-research.js?v=20261028"></script>
+<script src="commodity-resolution.js?v=20261113"></script>
+<script src="commodity-model-viz.js?v=20261113"></script>
+<script src="source-links.js?v=20261118"></script>
+<script src="stock-summary.js?v=20261216"></script>
+<script src="stock-performance.js?v=20261118"></script>
+<script src="stock-valuation.js?v=20261119"></script>
+<script src="stock-valuation-view.js?v=20261119"></script>
+<script src="stock-research-metrics.js?v=20261121"></script>
+<script src="stock-research-preferences.js?v=20261121"></script>
+<script src="financial-changes.js?v=20261216"></script>
+<script src="stock-research-explorer.js?v=20261216"></script>
+<script src="stock-one-pager.js?v=20261216"></script>
+<script src="research-workspace.js?v=20261216"></script>
+<script src="research-tables.js?v=20261216"></script>
+<script src="research-list.js?v=20261216"></script>
+<script src="research-reader.js?v=20261216"></script>
+<script src="company-research.js?v=20261216"></script>
 <script>
 const GH_REPO = 'magis-capital-partners/single-stock-investments';
 const GITHUB_REPO = GH_REPO;
@@ -2220,6 +2293,7 @@ let sleevePrefill = { drew: null, michael: null };
 let valuationFilter = 'ALL';
 let fearFilter = 'ALL';
 let needsWork = false;
+let ownedOnly = false;
 
 function restoreHoldingsQuery() {
   const params = new URLSearchParams(window.location.search);
@@ -2228,6 +2302,7 @@ function restoreHoldingsQuery() {
   valuationFilter = params.get('valuation') || 'ALL';
   fearFilter = params.get('fear') || 'ALL';
   needsWork = params.get('needs') === '1';
+  ownedOnly = params.get('owned') === '1';
   const search = document.getElementById('search');
   if (search) search.value = params.get('q') || '';
 }
@@ -2241,7 +2316,9 @@ function syncHoldingsQuery() {
     valuation: valuationFilter === 'ALL' ? '' : valuationFilter,
     fear: fearFilter === 'ALL' ? '' : fearFilter,
     needs: needsWork ? '1' : '',
+    owned: ownedOnly ? '1' : '',
   };
+  if(window.ResearchList?.enabled){values.owned='';values.q='';}
   Object.entries(values).forEach(([key, value]) => {
     if (value) url.searchParams.set(key, value);
     else url.searchParams.delete(key);
@@ -2290,7 +2367,7 @@ let insightsSection = (() => {
     return 'letters';
   }
 })();
-let insightsInflectionTier = 'displayed';
+let insightsInflectionsMount = null;
 let insightsEventTier = (() => {
   try {
     return localStorage.getItem(INSIGHTS_EVENT_TIER_KEY) || 'signal';
@@ -2415,11 +2492,33 @@ function normalizeAppHash(nextHash) {
 }
 
 let applyingHashRoute = false;
+let researchOrigin = null;
+function openStockResearch(ticker, section='overview') {
+  if (!ticker) return;
+  if (!window.ResearchList?.enabled) { setView('holdings'); selectTicker(ticker,{workspaceTab:section}); return; }
+  const symbol=ResearchList.resolve(String(ticker).toUpperCase());
+  if(!data?.tickers?.some(t=>t.ticker===symbol)&&!ResearchList.stock(symbol)) {
+    setView('holdings',{syncHash:false});
+    document.getElementById('search').value=ticker;
+    ResearchList.change();
+    return;
+  }
+  setAppHash(ResearchList.target(symbol,section));
+}
+function rememberResearchOrigin(hash) {
+  if(!window.ResearchList?.enabled||activeView==='holdings'||!hash||!hash.startsWith('#/'))return;
+  const labels={portfolio:'Portfolio',watchlist:'Ideas',insights:'Insights',activist:'Insights',situations:'Ideas'};
+  if(!labels[activeView])return;
+  const focus=document.activeElement;
+  researchOrigin={hash,label:labels[activeView],focus,top:window.scrollY,
+    container:focus?.closest('.active'),scroll:focus?.closest('.active')?.scrollTop};
+}
 /** User navigation adds history; canonical aliases replace their existing entry. */
 function setAppHash(nextHash) {
   const normalized = normalizeAppHash(nextHash);
   const url = `${window.location.pathname}${window.location.search}${normalized}`;
   if (window.location.hash !== normalized) {
+    if(!applyingHashRoute&&parseRouteFromHashString(normalized)?.ticker)rememberResearchOrigin(location.hash);
     window.history[applyingHashRoute ? 'replaceState' : 'pushState'](null, '', url);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
@@ -2440,7 +2539,7 @@ function parseRouteFromHashString(hash) {
   const researchStrategy = typeof StrategyWorkbench === 'undefined' ? null : StrategyWorkbench.parseRoute(hash);
   if (researchStrategy) return researchStrategy;
   hash = path;
-  const reverseSplitStrategyMatch = /^#\/strategies\/reverse-split(?:\/(overview|trades|research|live|metrics|assumptions|comparisons|screen|provenance))?$/i.exec(hash);
+  const reverseSplitStrategyMatch = /^#\/strategies\/reverse-split(?:\/(overview|backtest|trades|research|live|shadow|execution|metrics|assumptions|comparisons|screen|provenance))?$/i.exec(hash);
   if (reverseSplitStrategyMatch) return { view:'reverse-split-strategy', reverseSplitStrategySection:(reverseSplitStrategyMatch[1]||'overview').toLowerCase(), ticker:null, watchlistSub:null };
   const portfolioMatch = /^#\/portfolio(?:\/(all|drew|michael))?(?:\/(positions|realized|risk|margin|performance|orders|reconciliation))?$/i.exec(hash || '');
   if (portfolioMatch) {
@@ -2457,11 +2556,13 @@ function parseRouteFromHashString(hash) {
       watchlistSub: null,
     };
   }
-  const researchMatch = /^#\/research\/(coverage|valuation|compounders)(?:\/([^/?#]+))?$/i.exec(hash || '');
+  const researchMatch = /^#\/research\/(coverage|valuation|changes|compounders|serial-acquirers)(?:\/([^/?#]+))?$/i.exec(hash || '');
   if (researchMatch) return { researchScope: researchMatch[1].toLowerCase(), view: researchMatch[1].toLowerCase() === 'valuation' ? 'valuation' : 'holdings', ticker: researchMatch[2] ? decodeURIComponent(researchMatch[2]).toUpperCase() : null, watchlistSub: null };
   if (/^#\/(?:ideas\/)?warrants$/i.test(hash || '')) {
     return { view: 'situations', ticker: null, watchlistSub: null, situationLane: 'warrants', situationFocus: '', situationGatesOpen: true };
   }
+  if (hash === '#/ideas/warrant-contracts') return {view:'warrants', ticker:null, watchlistSub:null};
+  if (/^#\/ideas\/spac-tracker$/i.test(hash)) return {view: 'spac-tracker', ticker: null, watchlistSub: null};
   const situationsMatch = /^#\/ideas\/situations(?:\/(spinoffs|split-offs|mergers|warrants|restructurings|forced-sellers|buyback-events))?(?:\/([^/?#]+))?$/i.exec(hash || '');
   if (situationsMatch) {
     const slug = (situationsMatch[1] || '').toLowerCase();
@@ -2493,6 +2594,7 @@ function parseRouteFromHashString(hash) {
     return { view: section === 'activism' ? 'activist' : 'insights', insightsSection: section === 'data-health' ? 'sources' : section === 'overview' ? 'events' : section.replace('-', '_'), ticker: null, watchlistSub: null };
   }
   if (/^#\/market-risk$/i.test(hash || '')) return { view: 'risk', ticker: null, watchlistSub: null };
+  if (/^#\/atlas(?:\/(?:overview|trace|clock|databases|views|api)(?:\/[\w.-]+){0,2})?$/i.test(hash || '')) return { view: 'atlas', ticker: null };
   const strategyMatch = /^#\/(spx-0dte|letf)(?:\/(overview|positions|pnl|margin|risk|orders|reconciliation|b1|b2|b3|b4|b5))?$/i.exec(hash || '');
   if (strategyMatch) {
     return { view: strategyMatch[1].toLowerCase(), strategySection: (strategyMatch[2] || 'overview').toLowerCase(), ticker: null, watchlistSub: null };
@@ -2548,6 +2650,13 @@ function syncRouteHash() {
   } else if (activeView === 'reverse-split-strategy') {
     setAppHash(`#/strategies/reverse-split/${reverseSplitStrategySection}`);
   } else if (activeView === 'holdings') {
+    if(globalThis.ResearchList?.enabled){
+      const params=new URLSearchParams(location.hash.split('?')[1]||'');
+      const tab=selected?ResearchWorkspace.activeTab():null;
+      const focus=tab==='financials'&&(params.get('section')==='buyback'||params.get('focus')==='buyback');
+      setAppHash(ResearchList.target(selected,tab,selected?params.get('metric'):null)+(focus?'&focus=buyback':''));
+      return;
+    }
     const params = new URLSearchParams(location.hash.split('?')[1] || '');
     const requested = params.get('section');
     const section = typeof ResearchWorkspace !== 'undefined' ? ResearchWorkspace.activeTab() : ['overview','sources','models','valuation','business','evidence','buyback'].includes(requested) ? requested : 'overview';
@@ -2561,6 +2670,10 @@ function syncRouteHash() {
   } else if (activeView === 'short-alpha') {
     const focusQuery = new URLSearchParams(location.hash.split('?')[1] || '').get('buyback');
     setAppHash(`#/ideas/${activeView}${['backtest','forward','announcement'].includes(shortAlphaSection) ? '/'+shortAlphaSection : ''}${focusQuery ? '?buyback='+encodeURIComponent(focusQuery) : ''}`);
+  } else if (activeView === 'warrants') {
+    setAppHash('#/ideas/warrant-contracts');
+  } else if (activeView === 'spac-tracker') {
+    setAppHash('#/ideas/spac-tracker');
   } else if (activeView === 'situations') {
     const slug = SITUATION_LANE_SLUG[situationLane] || '';
     const focus = situationFocus ? `/${encodeURIComponent(situationFocus)}` : '';
@@ -2569,6 +2682,8 @@ function syncRouteHash() {
     setAppHash('#/insights/activism');
   } else if (activeView === 'insights') {
     setAppHash(insightsSection === 'sources' ? '#/data-status' : insightsSection === 'managers' ? '#/insights/investors/directory' : insightsSection === 'consensus' ? '#/insights/investors/signals' : `#/insights/${String(insightsSection || 'events').replace('_', '-')}${location.hash.split('?')[1] ? '?' + location.hash.split('?')[1] : ''}`);
+  } else if (activeView === 'atlas') {
+    setAppHash(parseRouteFromHashString(location.hash)?.view === 'atlas' ? location.hash : '#/atlas');
   } else if (activeView === 'risk') {
     setAppHash('#/market-risk');
   } else if ((activeView === 'drew' || activeView === 'michael') && sleevePrefill[activeView]) {
@@ -2586,9 +2701,21 @@ function applyRouteFromHash() {
 }
 
 function applyParsedRouteFromHash() {
-  if (!data) return false;
   const route = parseRouteFromHash();
   if (!route) return false;
+  if (route.view === 'reverse-split-strategy' && !location.hash.startsWith('#/strategies/reverse-split')) {
+    setAppHash(`#/strategies/reverse-split/${route.reverseSplitStrategySection}`);
+  }
+  if (!data) {
+    if (route.view === 'spac-tracker' || route.view === 'warrants' || route.view === 'atlas') {
+      setView(route.view, {syncHash: false});
+      return true;
+    }
+    if (route.view !== 'reverse-split-strategy') return false;
+    reverseSplitStrategySection = route.reverseSplitStrategySection || 'overview';
+    setView(route.view, { syncHash: false });
+    return true;
+  }
   if (['biotech-quant'].includes(route.view)) {
     researchStrategyRoutes[route.view] = StrategyWorkbench.route(route.view, route.strategySection, Object.fromEntries(new URLSearchParams(route.query || '')));
     if (route.canonical) setAppHash(researchStrategyRoutes[route.view]);
@@ -2613,7 +2740,10 @@ function applyParsedRouteFromHash() {
     if (filters.has('claim-source')) memorySourceFilter = filters.get('claim-source');
     if (filters.has('claim-state')) memoryLifecycleFilter = filters.get('claim-state');
   }
-  if (route.view === 'holdings') researchScope = route.researchScope === 'compounders' ? 'compounders' : 'coverage';
+  if(window.ResearchList?.enabled && (route.view==='holdings'||route.view==='valuation')){
+    route.view='holdings';
+    researchScope=ResearchList.route(route.researchScope||'coverage');
+  } else if (route.view === 'holdings') researchScope = ['changes', 'compounders', 'serial-acquirers'].includes(route.researchScope) ? route.researchScope : 'coverage';
   if (route.view === 'watchlist' && route.watchlistSub && WATCHLIST_VIEWS.has(route.watchlistSub)) {
     watchlistViewMode = route.watchlistSub === 'queue' ? 'all' : route.watchlistSub;
     try { localStorage.setItem(WATCHLIST_VIEW_KEY, watchlistViewMode); } catch (_) { /* ignore */ }
@@ -2635,13 +2765,16 @@ function applyParsedRouteFromHash() {
   if (route.view === 'insights' && route.insightsSection && INSIGHTS_LIVE_SECTIONS.has(route.insightsSection)) insightsSection = route.insightsSection;
   setView(route.view, { syncHash: false });
   if (route.view === 'holdings' && route.ticker) {
-    const hit = data.tickers.find(x => x.ticker === route.ticker);
-    if (hit || window.BuybackViz?.company(route.ticker) || window.Compounders?.member(route.ticker)) {
-      selectTicker(route.ticker, { syncHash: false, workspaceTab: new URLSearchParams(location.hash.split('?')[1] || '').get('section') || 'overview' });
+    const formerTicker = route.ticker;
+    const resolvedTicker = window.ResearchList?.enabled ? ResearchList.resolve(route.ticker) : data.ticker_aliases?.[route.ticker] || route.ticker;
+    const hit = data.tickers.find(x => x.ticker === resolvedTicker);
+    if (hit || window.ResearchList?.stock(resolvedTicker) || window.BuybackViz?.company(resolvedTicker) || window.Compounders?.member(resolvedTicker)) {
+      selectTicker(resolvedTicker, { syncHash: resolvedTicker !== formerTicker, workspaceTab: new URLSearchParams(location.hash.split('?')[1] || '').get('focus')==='buyback'?'buyback':new URLSearchParams(location.hash.split('?')[1] || '').get('section') || 'overview' });
       return true;
     }
   }
   if (route.view !== 'holdings' || !route.ticker) {
+    researchOrigin=null;
     clearTickerSelection({ syncHash: false });
     syncRouteHash();
     return true;
@@ -2660,7 +2793,9 @@ function stripMd(s) {
 
 function linkHtml(url, label, className = '') {
   if (!url) return label;
-  return `<a href="${url}" target="_blank" rel="noopener" class="${className}" onclick="event.stopPropagation()">${label}</a>`;
+  url = window.SourceLinks ? SourceLinks.resolve(url) : url;
+  if (!url) return `<span class="source-unavailable">${label} <small>Source unavailable</small></span>`;
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="${className}" onclick="event.stopPropagation()">${label}</a>`;
 }
 
 function escapeHtml(s) {
@@ -2913,6 +3048,8 @@ function renderReadNextCard(t) {
 
 function clearTickerSelection(opts = {}) {
   window.ResearchWorkspace?.rememberScroll();
+  window.StockOnePager?.destroy(document.getElementById('detail'));
+  window.StockPerformance?.destroy(document.getElementById('detail'));
   selected = null;
   const grid = document.getElementById('main-grid');
   document.body.classList.remove('research-focused-page');
@@ -3393,6 +3530,9 @@ function renderComponentValuation(t) {
 }
 
 function renderTotalReturnSection(t) {
+  if (window.StockOnePager?.isPilot(t)) return '';
+  const interactive = window.StockPerformance?.render(t, {linkHtml});
+  if (interactive) return interactive;
   const tr = t.total_return_panel;
   if (!tr) {
     return `
@@ -3548,8 +3688,12 @@ function loadLazyFile(key) {
     research_memory: () => loadShardOnce('file:research_memory', 'data/research_memory.json', (doc) => { data.research_memory = doc; }),
     index_membership: () => loadShardOnce('file:index_membership', 'data/index_membership.json', (doc) => { data.index_membership = doc; }),
     kpi_trends: () => loadShardOnce('file:kpi_trends', 'data/kpi_trends.json', (doc) => { data.kpi_trends = doc; }),
+    inflection_overview: () => loadShardOnce('file:inflection_overview', 'data/inflection_overview.json', (doc) => {
+      if (doc.schema_version !== 'inflections.v1' || !Array.isArray(doc.companies)) throw new Error('Invalid Inflections snapshot');
+      data.inflection_overview = doc;
+    }),
     technical_signals: () => loadShardOnce('file:technical_signals', 'data/technical_signals.json', (doc) => { data.technical_signals = doc; }),
-    commodity_models: () => loadShardOnce('file:commodity_models','data/commodity_models.json',doc=>{data.commodity_models=doc;}),
+    commodity_models: () => loadShardOnce('file:commodity_models','data/commodity_models.json',doc=>{window.CommodityResolution?.recordFetch(doc.resolution);data.commodity_models=doc;}),
     world_model: () => loadShardOnce('file:world_model', 'data/world_model.json', (doc) => { data.world_model = CommodityModelViz.cleanLegacyGold(doc); }),
     energy: loadEnergyFiles,
     hk_snowball: () => loadShardOnce('file:hk_snowball', 'data/hk_snowball_model.json', (doc) => { data.hk_snowball_model = doc; }),
@@ -3576,7 +3720,7 @@ const INSIGHTS_SECTION_SHARDS = {
 };
 // Insights section -> standalone lazy files it needs.
 const INSIGHTS_SECTION_FILES = {
-  inflections: ['kpi_trends'],
+  inflections: ['inflection_overview'],
   index_watch: ['index_membership'],
   documents: ['document_catalog'],
   memory: ['research_memory'],
@@ -3610,6 +3754,15 @@ function applyBuyback(row) {
   };
 }
 
+function applyOwnedOverlay(overlay) {
+  if (!data || !overlay || overlay.private_snapshot || !overlay.by_ticker) return;
+  data.owned_holdings = overlay;
+  for (const row of data.tickers || []) {
+    const view = overlay.by_ticker[row.ticker];
+    if (view) row.owned = view;
+  }
+}
+
 function loadTickerDetail(ticker) {
   const row = data.tickers.find((x) => x.ticker === ticker);
   if (!row || row.__detail) return Promise.resolve(row);
@@ -3619,7 +3772,7 @@ function loadTickerDetail(ticker) {
     loadShardOnce(`ticker:${ticker}`, shardPath, (full) => {
       const idx = data.tickers.findIndex((x) => x.ticker === ticker);
       if (idx >= 0) {
-        data.tickers[idx] = Object.assign({}, data.tickers[idx], full, { __detail: true });
+        data.tickers[idx] = ResearchData.merge(data.tickers[idx], full);
       }
     }),
     loadLazyFile('technical_signals').catch(() => {}),
@@ -3631,6 +3784,8 @@ function loadTickerDetail(ticker) {
       if (fullTechnical) data.tickers[idx].technicals = fullTechnical;
       const licensed = data.licensed_sources?.by_ticker?.[ticker];
       if (licensed) data.tickers[idx].licensed_sources = licensed;
+      const owned = data.owned_holdings?.by_ticker?.[ticker];
+      if (owned) data.tickers[idx].owned = owned;
       applyBuyback(data.tickers[idx]);
     }
     return data.tickers.find((x) => x.ticker === ticker);
@@ -3654,12 +3809,15 @@ async function loadOperationalData() {
   }
   if (data) {
     renderSummary();
+    if (activeView === 'holdings' && window.ResearchList?.enabled)renderTable();
     if (activeView === 'risk') renderMarketRiskView();
   }
 }
 // ---------------------------------------------------------------------------
 
 async function load() {
+  await window.SourceLinks?.load();
+    window.SourceLinks?.observe(document.getElementById('main-content'));
   void window.DashboardDisplay?.start();
   try {
     oauthConfig = await MarvinOAuth.loadConfig();
@@ -3670,6 +3828,11 @@ async function load() {
   if (authButton) MarvinOAuth.refreshAuthUi(authButton);
   try {
     data = await fetchShardJson('data/core.json');
+    document.getElementById('meta-updated').textContent =
+      `Updated ${data.generated_at.replace('T', ' ').replace('Z', ' UTC')} · ${data.summary.ticker_count} tickers`;
+    try {
+      applyOwnedOverlay(await fetchShardJson('data/owned_holdings.json'));
+    } catch (_) { /* public overlay is absent until the owned group is synced */ }
     try {
       data.feed_status = await fetchShardJson('data/feed_status.json');
       window.DashboardDisplay?.updatePublication(data.feed_status);
@@ -3791,9 +3954,8 @@ async function load() {
     data.market_risk_details = { history: { criticality: [], flow: [] }, health: { status: 'static_fallback' } };
   }
   void loadOperationalData();
-  document.getElementById('meta-updated').textContent =
-    `Updated ${data.generated_at.replace('T', ' ').replace('Z', ' UTC')} · ${data.summary.ticker_count} tickers`;
   restoreHoldingsQuery();
+  renderOwnedFilter();
   renderMarketFilters();
   renderSleeveFilters();
   renderValuationFilters();
@@ -3807,7 +3969,14 @@ async function load() {
   renderInsights();
   renderActivist();
   renderMarketRiskView();
-  await Compounders.load().catch(()=>{});
+  await Compounders.load().then(()=>{
+    Compounders.mergeCoverage(data.tickers);
+    data.summary.ticker_count = data.tickers.length;
+    document.getElementById('meta-updated').textContent =
+      `Updated ${data.generated_at.replace('T', ' ').replace('Z', ' UTC')} · ${data.summary.ticker_count} tickers`;
+    renderUniverseFilters();
+    renderSummary();
+  }).catch(()=>{});
   if (!applyRouteFromHash()) setView('holdings');
   else if (activeView === 'watchlist') renderWatchlistTab();
 }
@@ -3849,6 +4018,7 @@ function renderMarketRiskView() {
     : '';
   const riskOptions = {
     escapeHtml,
+    tickers: data.tickers || [],
     marketContext: data.technical_signals_ref?.market_context || {},
     trackRecord: data.signal_track_record || null,
     capitulation: data.capitulation || null,
@@ -3866,11 +4036,13 @@ function renderMarketRiskView() {
   const quotesLine = quoteRows.length
     ? `<p class="tier-sub" style="margin:0 0 10px">${quoteRows.map(q => `${escapeHtml(q.symbol)} ${Number(q.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}${q.change_pct != null ? ` (${q.change_pct >= 0 ? '+' : ''}${q.change_pct}%)` : ''}${q.stale ? ' · stale' : ''} · as of ${escapeHtml(String(q.as_of || '').slice(0, 16).replace('T', ' '))}`).join(' &nbsp; ')}</p>`
     : '';
+  const volElevated = Number(data.vol_metrics?.vix_zscore_1y ?? 0) >= 1.5;
+  const foldedVol = volPanel ? `<details class="risk-fold"${volElevated ? ' open' : ''}><summary>Volatility surface, term structure &amp; volume residual</summary>${volPanel}</details>` : '';
   content.innerHTML = `${riskClock}${quotesLine}${CriticalityViz.renderRegimeVerdict(riskOptions)}${CriticalityViz.renderRiskView(
     data.market_risk,
     data.market_risk_details || {},
     riskOptions,
-  )}${volPanel}`;
+  )}${foldedVol}`;
   content.querySelector('[data-risk-refresh]')?.addEventListener('click',()=>void refreshMarketRisk());
 }
 
@@ -4132,31 +4304,42 @@ function renderReverseSplitStrategy() {
   ReverseSplitStrategyViz.attach(content, {section:reverseSplitStrategySection,onSectionChange(section){reverseSplitStrategySection=section;syncRouteHash();}});
 }
 
+let dataAtlas;
 function setView(view, opts = {}) {
   if (view === 'short-alpha' || view === 'systematic-shorts') { view = 'reverse-split-strategy'; reverseSplitStrategySection = 'overview'; }
   if (view === 'drew' || view === 'michael') {
     if (window.PortfolioViz) PortfolioViz.setRoute(view, 'positions');
     view = 'portfolio';
   }
+  if(view==='valuation' && window.ResearchList?.enabled){view='holdings';researchScope=ResearchList.route('valuation');}
   activeView = view;
   if(view === 'holdings') Compounders.load().then(()=>{if(activeView==='holdings')renderTable();}).catch(()=>{});
-  const parentView = ['reverse-split-strategy', 'spx-0dte', 'letf', 'darwin', 'biotech-quant'].includes(view) ? 'strategies'
+  const parentView = ['spx-0dte', 'letf', 'darwin', 'reverse-split-strategy', 'biotech-quant'].includes(view) ? 'strategies'
     : ['holdings', 'valuation'].includes(view) ? 'research'
-      : ['watchlist', 'short-alpha', 'warrants', 'situations'].includes(view) ? 'ideas'
-        : ['insights', 'activist'].includes(view) ? 'insights'
-          : view === 'risk' ? 'market-risk' : 'portfolio';
+      : ['watchlist', 'short-alpha', 'situations', 'spac-tracker', 'warrants', 'insights', 'activist'].includes(view) ? 'ideas'
+        : view === 'atlas' ? 'atlas' : view === 'risk' ? 'market-risk' : 'portfolio';
   document.querySelectorAll('#view-tabs .view-tab').forEach(b => {
     const active = b.dataset.parentView === parentView;
     b.classList.toggle('active', active);
     if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  document.querySelectorAll('.workspace-subnav').forEach((nav) => { nav.hidden = nav.id !== `${parentView}-subnav`; });
+  document.querySelectorAll('.workspace-subnav').forEach((nav) => {
+    nav.hidden = nav.id !== `${parentView}-subnav` || (nav.id === 'research-subnav' && Boolean(window.ResearchList?.enabled));
+  });
+  const atlasChapter = view === 'atlas' && location.hash.split('?')[0].split('/').slice(0, 3).join('/').toLowerCase();
   document.querySelectorAll('.workspace-subnav .view-tab').forEach((link) => {
     const ideasGroupMatch = link.dataset.ideasGroup === 'screens' && view === 'watchlist' && ['nol', 'banks', 'rock', 'buybacks'].includes(watchlistViewMode);
-    const active = ideasGroupMatch || (link.dataset.view === view && (!link.dataset.researchScope || link.dataset.researchScope === researchScope) && (!link.dataset.watchlistRoute || link.dataset.watchlistRoute === watchlistViewMode));
+    const insightsNavMatch = view === 'insights' && link.dataset.insightsNav
+      ? (link.dataset.insightsNav === 'consensus' ? ['consensus', 'managers', 'funds'].includes(insightsSection) : !['consensus', 'managers', 'funds', 'sources'].includes(insightsSection))
+      : false;
+    const active = view === 'atlas'
+      ? link.getAttribute('href') === atlasChapter
+      : ideasGroupMatch || insightsNavMatch || (link.dataset.view === view && !link.dataset.insightsNav && (!link.dataset.researchScope || link.dataset.researchScope === researchScope) && (!link.dataset.watchlistRoute || link.dataset.watchlistRoute === watchlistViewMode));
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
+  const summaryEl = document.getElementById('summary');
+  if (summaryEl) summaryEl.hidden = view !== 'holdings' || Boolean(selected);
   document.getElementById('holdings-view').classList.toggle('hidden', view !== 'holdings');
   document.body.classList.toggle('research-focused-page', view === 'holdings' && !!selected);
   document.getElementById('portfolio-panel')?.classList.toggle('active', view === 'portfolio');
@@ -4170,12 +4353,26 @@ function setView(view, opts = {}) {
   document.getElementById('watchlist-panel').classList.toggle('active', view === 'watchlist');
   const riskPanel = document.getElementById('risk-panel');
   if (riskPanel) riskPanel.classList.toggle('active', view === 'risk');
+  const atlas = document.getElementById('atlas-panel');
+  if (atlas) {
+    atlas.classList.toggle('active', view === 'atlas');
+    if (view !== 'atlas') dataAtlas?.close();
+    else import('./atlas/atlas.js').then(module => {
+      dataAtlas = module;
+      if (activeView === 'atlas') module.open();
+    }).catch(() => {
+      document.getElementById('atlas-error').textContent = 'Data Atlas could not load. Reload the dashboard to try again.';
+      document.getElementById('atlas-checked').textContent = 'Unavailable';
+      document.getElementById('atlas-reload').onclick = () => location.reload();
+    });
+  }
   const shortAlphaPanel = document.getElementById('short-alpha-panel');
   if (shortAlphaPanel) shortAlphaPanel.classList.toggle('active', view === 'short-alpha');
   const warrantsPanel = document.getElementById('warrants-panel');
   if (warrantsPanel) warrantsPanel.classList.toggle('active', view === 'warrants');
   const situationsPanel = document.getElementById('situations-panel');
   if (situationsPanel) situationsPanel.classList.toggle('active', view === 'situations');
+  document.getElementById('spac-tracker-panel').classList.toggle('active', view === 'spac-tracker');
   const drewPanel = document.getElementById('drew-panel');
   if (drewPanel) drewPanel.classList.toggle('active', view === 'drew');
   const michaelPanel = document.getElementById('michael-panel');
@@ -4189,6 +4386,7 @@ function setView(view, opts = {}) {
   if (view === 'reverse-split-strategy') renderReverseSplitStrategy();
   if (view === 'warrants') renderWarrants();
   if (view === 'situations') renderSituations();
+  if (view === 'spac-tracker') window.SpacTracker?.open(document.getElementById('spac-tracker-content'));
   if (view === 'watchlist') renderWatchlistTab();
   // Lazy-loaded tabs fetch their shards on first open.
   if (view === 'insights') renderInsights();
@@ -4263,12 +4461,14 @@ function renderValuationQueue() {
   }
   loading.style.display = 'none';
   content.style.display = 'block';
-  content.innerHTML = `${renderOperationalEvidenceQueue()}
-    <section aria-labelledby="decision-queue-title">
+  content.innerHTML = `<section class="vc-panel" data-model-progress aria-label="Valuation coverage"></section>
+    <details class="vc-fold"><summary>Evidence tasks</summary>${renderOperationalEvidenceQueue()}</details>
+    <details class="vc-fold"><summary>Decision queue</summary><section aria-labelledby="decision-queue-title">
       <h2 id="decision-queue-title" style="font-size:16px;margin:0 0 8px">Decision Queue</h2>
       <p class="subhead">Curated names awaiting the next investable decision.</p>
       ${ValuationViz.renderQueuePanel(data.valuation_queue, valuationHelpers())}
-    </section>`;
+    </section></details>`;
+  ValuationViz.mountCoverage(content.querySelector('[data-model-progress]'), data.tickers, escapeHtml);
   content.querySelectorAll('[data-operational-ticker]').forEach((button) => {
     button.addEventListener('click', () => {
       valuationOpenEvidenceTab = true;
@@ -4406,8 +4606,7 @@ function renderActivist() {
       if (e.target.closest('a, button, input, select, textarea')) return;
       const ticker = el.dataset.selectTicker;
       if (!ticker) return;
-      setView('holdings');
-      selectTicker(ticker);
+      openStockResearch(ticker,'sources');
     };
     el.addEventListener('click', openTicker);
     if (el.matches('[role="link"]')) el.addEventListener('keydown', (e) => {
@@ -4417,6 +4616,10 @@ function renderActivist() {
 }
 
 function renderInsights(opts = {}) {
+  if (insightsInflectionsMount) {
+    insightsInflectionsMount.dispose();
+    insightsInflectionsMount = null;
+  }
   const previousReader = document.querySelector('[data-reader-root]');
   if (previousReader && window.FundLettersReader) FundLettersReader.unmount(previousReader);
   if (insightsSection === 'letters' && window.FundLettersReader) {
@@ -4427,9 +4630,8 @@ function renderInsights(opts = {}) {
       content.style.display = 'block';
       const navGroups = [
         ['Signals', [['events', 'What changed'], ['inflections', 'Inflections']]],
-        ['Sources', [['letters', 'Letters'], ['podcasts', 'Podcasts'], ['videos', 'Videos'], ['funds', 'Funds'], ['documents', 'PDF library']]],
-        ['Synthesis', [['consensus', 'Consensus'], ['managers', 'Managers'], ['tickers', 'Ticker insights']]],
-        ['Memory & health', [['memory', 'Research memory'], ['sources', 'Pipeline status']]],
+        ['Library', [['letters', 'Letters'], ['podcasts', 'Podcasts'], ['videos', 'Videos'], ['documents', 'PDF library']]],
+        ['Synthesis', [['tickers', 'Ticker insights'], ['context', 'Macro & theme context'], ['memory', 'Research memory']]],
       ];
       content.innerHTML = '<h2 style="font-size:18px;margin-bottom:6px">Insights</h2>'
         + '<nav class="insights-section-groups" id="insights-section-tabs" aria-label="Insights workbench" style="margin-bottom:12px">'
@@ -4486,7 +4688,10 @@ function renderInsights(opts = {}) {
       loadInsightsSection(insightsSection).then(
         () => renderInsights(opts),
         () => {
-          loading.textContent = 'Insights feed unavailable · open Data status for source details.';
+          if (insightsSection === 'inflections') {
+            loading.innerHTML = '<p>Company observations could not be loaded.</p><button type="button" id="inflections-load-retry">Retry Inflections</button>';
+            loading.querySelector('#inflections-load-retry').addEventListener('click', () => renderInsights(opts), { once: true });
+          } else loading.textContent = 'Insights feed unavailable · open Data status for source details.';
         },
       );
     }
@@ -4552,7 +4757,6 @@ function renderInsights(opts = {}) {
     kpiTrends: data.kpi_trends || null,
     respiratoryModel: data.respiratory_model || null,
     indexMembership: data.index_membership || null,
-    inflectionTier: insightsInflectionTier,
     eventTier: insightsEventTier,
     ...insightsEventFilters,
     eventReviewState: insightsEventWorkflow,
@@ -4563,6 +4767,17 @@ function renderInsights(opts = {}) {
     memoryLifecycleFilter,
     memoryReviewed,
   });
+  if (insightsSection === 'inflections' && window.InflectionsViz) {
+    const inflectionsRoot = content.querySelector('#inflections-workbench');
+    if (inflectionsRoot) insightsInflectionsMount = InflectionsViz.mount(inflectionsRoot, {
+      overview: data.inflection_overview,
+      tickers: data.tickers || [],
+      fetchJson: fetchShardJson,
+      onOverviewReload: doc => { data.inflection_overview = doc; },
+      renderModel: doc => InsightsViz.renderRespiratoryPanel(doc, escapeHtml),
+      onResearch: ticker => openStockResearch(ticker,'sources'),
+    });
+  }
   if (activeView === 'insights' && ['tickers','memory'].includes(insightsSection)) {
     const filters = new URLSearchParams();
     if (fundRegistrySearch) filters.set('q', fundRegistrySearch);
@@ -4651,12 +4866,6 @@ function renderInsights(opts = {}) {
         tickerInsightsSelectedTicker = null;
       }
       syncRouteHash();
-      renderInsights();
-    });
-  });
-  content.querySelectorAll('[data-inflection-tier]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      insightsInflectionTier = btn.dataset.inflectionTier;
       renderInsights();
     });
   });
@@ -5037,8 +5246,7 @@ function renderInsights(opts = {}) {
       e.stopPropagation();
       const ticker = el.dataset.selectTicker;
       if (!ticker) return;
-      setView('holdings');
-      selectTicker(ticker);
+      openStockResearch(ticker,'sources');
     });
   });
   const backBtn = content.querySelector('[data-insights-back]');
@@ -5706,7 +5914,7 @@ function renderSummary() {
     { label: 'PDF store', value: Number(catalog?.uploaded_count || 0).toLocaleString(), sub: `${Number(catalog?.pending_upload_count || 0).toLocaleString()} pending` },
   ];
   document.getElementById('summary').innerHTML = `
-    <details class="rw-coverage"><summary><strong>${Number(s.ticker_count || data.tickers.length)} stocks in coverage</strong>${tier1} priority · ${dueNow} evidence due · ${stale} stale · Coverage health</summary><div class="rw-summary-grid">
+    <details class="rw-coverage"><summary><strong>${Number(s.ticker_count || data.tickers.length)} stocks in coverage</strong>${tier1} priority · ${(data.tickers || []).filter(t => t.owned?.role === 'long').length} owned · ${dueNow} evidence due · ${stale} stale · Coverage health</summary><div class="rw-summary-grid">
     ${openNextCard}
     ${cards.map((c, index) => `
       <div class="summary-card decision-stage ${c.cls || ''}">
@@ -5732,9 +5940,9 @@ function renderSummary() {
   }
 }
 
-function filtered() {
+function filtered(candidates) {
   const q = document.getElementById('search').value.trim().toLowerCase();
-  return data.tickers.filter(t => {
+  const eligible = (candidates || data.tickers).filter(t => {
     if (marketFilter !== 'ALL' && t.market !== marketFilter) return false;
     if (sleeveFilter !== 'ALL') {
       const sid = t.classification?.investment_sleeve;
@@ -5748,6 +5956,7 @@ function filtered() {
         return false;
       }
     }
+    if (ownedOnly && t.owned?.role !== 'long') return false;
     if (needsWork) {
       const crit = Number(t.valuation_decision?.critical_gap_count || 0);
       const insightNeeds = !!t.essential_insights?.needs_work;
@@ -5769,13 +5978,16 @@ function filtered() {
         t.company,
         t.display_ticker,
         t.quote_ticker,
+        ...(t.legacy_tickers || []),
       ].join(' ').toLowerCase();
       if (!haystack.includes(q)) return false;
     }
     return true;
-  }).sort((a, b) => {
+  });
+  if (candidates) return eligible;
+  return eligible.sort((a, b) => {
     if (q) {
-      const rank = t => [t.ticker,t.display_ticker,t.quote_ticker].some(v=>String(v||'').toLowerCase()===q) ? 0 : String(t.company||'').toLowerCase()===q ? 1 : 2;
+      const rank = t => [t.ticker,t.display_ticker,t.quote_ticker,...(t.legacy_tickers||[])].some(v=>String(v||'').toLowerCase()===q) ? 0 : String(t.company||'').toLowerCase()===q ? 1 : 2;
       if (rank(a)!==rank(b)) return rank(a)-rank(b);
     }
     let av = a[sortKey], bv = b[sortKey];
@@ -5893,10 +6105,10 @@ function renderHoldingsCell(colId, t) {
   switch (colId) {
     case 'kpi_pulse': {
       const trend = t.kpi_trends;
-      return `<td>${trend?.has_trend_data ? `<span>${escapeHtml(trend.business_momentum?.label || 'Trend snapshot available')}</span><span class="irr-sub">${Number(trend.summary?.confirmed || 0)} confirmed · review dates in Business &amp; KPIs</span>` : '<span class="tier-sub">No trend snapshot</span>'}</td>`;
+      return `<td>${trend?.has_trend_data ? `<span>${escapeHtml(trend.business_momentum?.label || 'Trend snapshot available')}</span><span class="irr-sub">${Number(trend.summary?.confirmed || 0)} confirmed · review dates in Financials</span>` : '<span class="tier-sub">No trend snapshot</span>'}</td>`;
     }
     case 'ticker':
-      return `<td class="mono ticker-cell"><a data-open-research href="#/research/${researchScope}/${encodeURIComponent(t.ticker)}">${escapeHtml(t.display_ticker || t.ticker)}</a>${t.quote_ticker && t.quote_ticker !== (t.display_ticker || t.ticker) ? `<span class="irr-sub" title="Quote symbol"> ${escapeHtml(t.quote_ticker)}</span>` : ''}${t.equity_model?.ready ? ` <span class="badge badge-ok" title="Earnings model ${t.equity_model.production_spec || 'v5'} ready">M</span>` : ''}${t.onboard?.phase && t.onboard.phase !== 'complete' ? `<span class="onboard-badge">${t.onboard.phase}</span>` : ''}${window.SeparationsViz && t.separation?.odd_lot?.eligible_owners?.length ? ` ${SeparationsViz.renderOddLotBadge(t.separation, { escapeHtml })}` : ''}${window.FundHoldings ? FundHoldings.badgeHtml(t.ticker) : ''}<button type="button" class="sleeve-jump" data-sleeve-jump="drew" data-ticker="${escapeHtml(t.ticker)}" title="Note on Drew tab">D</button><button type="button" class="sleeve-jump" data-sleeve-jump="michael" data-ticker="${escapeHtml(t.ticker)}" title="Note on Michael tab">M</button><span class="rw-stock-name">${escapeHtml(t.company || t.ticker)}</span></td>`;
+      return `<td class="mono ticker-cell"><a data-open-research href="#/research/${researchScope}/${encodeURIComponent(t.ticker)}">${escapeHtml(t.display_ticker || t.ticker)}</a>${t.quote_ticker && t.quote_ticker !== (t.display_ticker || t.ticker) ? `<span class="irr-sub" title="Quote symbol"> ${escapeHtml(t.quote_ticker)}</span>` : ''}${t.equity_model?.ready ? ` <span class="badge badge-ok" title="Earnings model ${t.equity_model.production_spec || 'v5'} ready">M</span>` : ''}${t.owned?.role === 'long' ? ` <span class="badge badge-ok" title="${escapeHtml((t.owned.accounts || []).map(a => a.label).join('; '))}">Owned</span>` : ''}${t.onboard?.phase && t.onboard.phase !== 'complete' ? `<span class="onboard-badge">${t.onboard.phase}</span>` : ''}${window.SeparationsViz && t.separation?.odd_lot?.eligible_owners?.length ? ` ${SeparationsViz.renderOddLotBadge(t.separation, { escapeHtml })}` : ''}${window.FundHoldings ? FundHoldings.badgeHtml(t.ticker) : ''}<button type="button" class="sleeve-jump" data-sleeve-jump="drew" data-ticker="${escapeHtml(t.ticker)}" title="Note on Drew tab">D</button><button type="button" class="sleeve-jump" data-sleeve-jump="michael" data-ticker="${escapeHtml(t.ticker)}" title="Note on Michael tab">M</button><span class="rw-stock-name">${escapeHtml(t.company || t.ticker)}</span></td>`;
     case 'company':
       return `<td class="company-cell" title="${escapeHtml(t.company)}">${escapeHtml(t.company)}</td>`;
     case 'market':
@@ -6112,16 +6324,40 @@ function renderFundNavPanel(t) {
 }
 
 function renderTable() {
-  const compounders = researchScope === 'compounders';
+  if (window.ResearchList?.enabled && data?.tickers) {
+    return ResearchList.render({
+      data,selected,tab:ResearchWorkspace.activeTab(),active:()=>activeView==='holdings',
+      paint:renderTable,go:setAppHash,setScope:scope=>{researchScope=scope;},
+      legacy:HOLDINGS_COLUMNS,filter:filtered,cell:renderHoldingsCell,units:quoteUnitsOf,nav:fundNavDisplayDiscount,
+      note:(owner,ticker)=>{sleevePrefill[owner]=ticker;setView(owner);},
+      tasks:operationalTasks,reset:()=>onFilterClick({dataset:{filter:'reset'}}),
+      filters:()=>({market:marketFilter,sleeve:sleeveFilter,valuation:valuationFilter,fear:fearFilter,
+        needs:needsWork,owned:ownedOnly,search:document.getElementById('search').value}),
+      restore:f=>{
+        marketFilter=f.market||'ALL';sleeveFilter=f.sleeve||'ALL';valuationFilter=f.valuation||'ALL';fearFilter=f.fear||'ALL';
+        needsWork=!!f.needs;ownedOnly=!!f.owned;document.getElementById('search').value=f.search||'';
+        renderMarketFilters();renderSleeveFilters();renderValuationFilters();renderTechnicalFilters();renderOwnedFilter();
+      }
+    });
+  }
+  const compounders = ['compounders', 'serial-acquirers'].includes(researchScope);
   const host = document.getElementById('compounders-home');
   host.hidden = !compounders || !!selected;
-  document.getElementById('compounder-entry').hidden = compounders || !!selected;
-  document.querySelector('#holdings-view > .toolbar').hidden = compounders && !selected;
-  document.getElementById('main-grid').style.display = compounders && !selected ? 'none' : '';
-  document.getElementById('summary').style.display = activeView==='holdings' && !compounders ? '' : 'none';
-  document.getElementById('watchlist-wrap').style.display = activeView==='holdings' && !compounders && (data.watchlist||[]).length ? '' : 'none';
-  if(activeView==='holdings' && compounders && !selected) Compounders.mount(host,data.tickers,loadTickerDetail);
-  const rows = compounders ? Compounders.rows(data.tickers).map(r=>({...r.record,ticker:r.ticker,company:r.name})) : filtered();
+  const changes = activeView === 'holdings' && researchScope === 'changes' && !selected;
+  const changesHost = document.getElementById('financial-changes-home');
+  changesHost.hidden = !changes;
+  document.querySelector('#holdings-view > .toolbar').hidden = false;
+  document.getElementById('main-grid').style.display = changes || (compounders && !selected) ? 'none' : '';
+  document.getElementById('summary').style.display = activeView==='holdings' && !compounders && !changes ? '' : 'none';
+  document.getElementById('watchlist-wrap').style.display = activeView==='holdings' && !compounders && !changes && (data.watchlist||[]).length ? '' : 'none';
+  renderUniverseFilters();
+  const eligible = filtered();
+  if (changes) FinancialChanges.mount(changesHost, {
+    rows: eligible, query: document.getElementById('search').value,
+    restricted: ownedOnly || needsWork || [marketFilter,sleeveFilter,valuationFilter,fearFilter].some(v => v !== 'ALL')
+  });
+  if(activeView==='holdings' && compounders && !selected) Compounders.mount(host,filtered,loadTickerDetail,researchScope);
+  const rows = compounders ? Compounders.rows(eligible,researchScope,true).map(r=>({...r.record,ticker:r.ticker,company:r.name})) : eligible;
   const grid = document.getElementById('main-grid');
   const list = document.getElementById('research-stock-list');
   const tableWrap = grid.querySelector('.table-wrap');
@@ -6246,12 +6482,13 @@ function wireDetailEvents(ticker) {
 }
 
 function selectTicker(ticker, opts = {}) {
+  ticker = data.ticker_aliases?.[ticker] || ticker;
   const requestVersion = ++detailRequestVersion;
   window.ResearchWorkspace?.rememberScroll();
   selected = ticker;
   if (typeof EquityModelViz !== 'undefined') EquityModelViz.destroyCharts();
   renderTable();
-  let t = data.tickers.find(x => x.ticker === ticker);
+  let t = data.tickers.find(x => x.ticker === ticker) || window.ResearchList?.stock(ticker);
   if (!t) {
     const buyback = window.BuybackViz?.company(ticker);
     const compounder = window.Compounders?.member(ticker);
@@ -6285,6 +6522,7 @@ function selectTicker(ticker, opts = {}) {
   const grid = document.getElementById('main-grid');
   grid.classList.remove('detail-closed');
   grid.classList.toggle('model-expanded', !!hasModel || hasValuationWorkbench);
+  t = { ...t, valuation_decision: ResearchData.decision(t) };
   const developments = detailDevelopments(t);
   const iv = window.InsightsViz;
   const identityLine = iv ? iv.renderIdentityLine(t.classification, escapeHtml) : '';
@@ -6361,11 +6599,14 @@ function selectTicker(ticker, opts = {}) {
   const rw = window.ResearchWorkspace;
   const helpers = { ...valuationHelpers(), developments, headerExtras: renderTwoPhaseHeaderChip(t), watch: t.ticker === 'FICO' ? { title: data.fico_watch?.verdict?.title || 'FICO monitoring file unavailable; do not treat this name as monitored.' } : null };
   const section = rw.section;
+  helpers.originLabel=researchOrigin?'Back to '+researchOrigin.label:'';
+  helpers.researchStatus=()=>rw.status(t,helpers);
+  helpers.marketHistory = () => `
+      ${section('Historical performance', renderTotalReturnSection(t))}
+      ${section('Market setup', window.TechnicalViz ? TechnicalViz.renderPanel(t, { escapeHtml, marketContext: data.technical_signals_ref?.market_context || {}, trackRecord: data.signal_track_record || null }) : '')}
+`;
   const renderers = {
     valuation: () => `
-      ${rw.range(t, helpers)}
-      ${rw.scenarios(t, helpers)}
-      ${rw.irrReadiness(t, helpers)}
       ${section('Economic ownership & value', (window.ValuationViz ? ValuationViz.renderPropertiesPanel(t, valuationHelpers()) : '') + (t.valuation_workbench ? '' : renderComponentValuation(t)), true)}
       ${section('Cash-flow return drivers & assumptions', renderCoreCompounder(t))}
       ${section('Pricing & entry requirements', renderPricingAnalysis(t))}
@@ -6373,8 +6614,6 @@ function selectTicker(ticker, opts = {}) {
       ${section('CVR economics', renderCvrPanel(t), true)}
       ${section('Separation terms', window.SeparationsViz && t.separation ? SeparationsViz.renderTickerCard(t.separation, { escapeHtml }) : '', true)}
       ${section('Earnings model', typeof EquityModelViz !== 'undefined' && hasModel ? EquityModelViz.renderSection(modelBundle, { escapeHtml, linkHtml }) : '', true)}
-      ${section('Historical performance', renderTotalReturnSection(t))}
-      ${section('Market setup', window.TechnicalViz ? TechnicalViz.renderPanel(t, { escapeHtml, marketContext: data.technical_signals_ref?.market_context || {}, trackRecord: data.signal_track_record || null }) : '')}
       ${window.ValuationViz ? ValuationViz.renderLegacyComponentNote(t, escapeHtml) : ''}`,
     business: () => `
       <h3>Operating trends</h3>${rw.kpis(t, helpers)}
@@ -6384,7 +6623,7 @@ function selectTicker(ticker, opts = {}) {
       ${window.BuybackViz ? BuybackViz.renderDetail(t, escapeHtml) : ''}
       ${window.FicoWatch && t.ticker === 'FICO' ? FicoWatch.renderDetail(data.fico_watch, escapeHtml) : ''}
       ${renderTwoPhaseWatch(t)}
-      ${section('Activist context', window.ActivistViz ? ActivistViz.renderTickerActivistSection(t.activist, { escapeHtml }) : '')}`,
+    `,
     evidence: () => `
       ${section('Reports & essential insights', renderReadNextCard(t) + `    ${t.deep_dive ? `
     <details class="detail-section">
@@ -6408,18 +6647,9 @@ ${essentialInsights}`, true)}
       ${section('Letter classification audit', rw.classificationAudit(t, helpers))}
       ${section('Decision authority & valuation audit', renderHumanReviewBanner(t) + (window.ValuationViz ? ValuationViz.renderDecisionStrip(t, valuationHelpers()) : '') + renderValuationWorkbench(t) + icSection)}
       ${section('Frameworks & research context', lensChips + powerZoneSection + researchMemory + externalContext + consensusDetail)}
+      ${section('Activist context', window.ActivistViz ? ActivistViz.renderTickerActivistSection(t.activist, { escapeHtml }) : '')}
       ${section('Ownership context', (window.OverlapViz ? OverlapViz.renderTicker(t.display_ticker || t.ticker, escapeHtml) : '') + (window.FundHoldings ? FundHoldings.renderTicker(t.ticker, escapeHtml) : ''))}
-      ${section('History, source coverage & files', `    <details class="detail-section">
-      <summary>Recent developments</summary>
-      <ul class="dev-list" style="margin-top:8px">
-        ${(developments.length ? developments : [{ date: '—', label: 'No developments tracked yet', source: '' }]).map(d => `
-          <li>
-            <div class="dev-date">${d.date || ''} · ${d.type || ''}</div>
-            <div class="dev-label">${d.url ? linkHtml(d.url, d.label) : escapeHtml(d.label)}</div>
-            ${d.source ? `<span class="dev-src">${d.source}${d.url && d.type === '8-K' ? ' · SEC' : ''}</span>` : ''}
-          </li>`).join('')}
-      </ul>
-    </details>
+      ${section('History, source coverage & files', `
     ${renderLicensedSources(t, escapeHtml, linkHtml)}
 
     <details class="detail-section tier-4">
@@ -6452,12 +6682,12 @@ ${essentialInsights}`, true)}
   rw.mount(document.getElementById('detail'), t, helpers, renderers, {
     tab: initialTab,
     onTab: (tab) => {
-      const hash = `#/research/${researchScope}/${encodeURIComponent(ticker)}?section=${tab}`;
+      const hash = window.ResearchList?.enabled ? ResearchList.target(ticker,tab,tab==='financials'?new URLSearchParams(location.hash.split('?')[1]).get('metric'):null) : `#/research/${researchScope}/${encodeURIComponent(ticker)}?section=${tab}`;
       history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
       try { sessionStorage.setItem(ROUTE_STORAGE_KEY, hash); } catch (_) { /* ignore quota */ }
     },
     afterRender: (tab) => {
-      if (tab === 'models') {
+      if (tab === 'models' || tab === 'valuation') {
         CompanyModels.mount(document.querySelector('#detail [data-company-models]'),ticker,loadLazyFile,data,{escapeHtml,linkHtml});
         CommodityModelViz.mountCompany(document.querySelector('#detail [data-company-commodities]'),ticker);
         const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -6466,22 +6696,34 @@ ${essentialInsights}`, true)}
           if (target) { target.open = true; rw.scrollToTarget(document.getElementById('detail'), target); }
         });
       }
-      if (tab === 'models') {
+      if(tab==='financials' && (opts.workspaceTab==='buyback'||new URLSearchParams(location.hash.split('?')[1]).get('focus')==='buyback'))queueMicrotask(()=>{const target=document.querySelector('#detail [data-buyback-detail]');if(target){for(let el=target;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;rw.scrollToTarget(document.getElementById('detail'),target);}});
+      if (tab === 'models'||tab==='sources') {
         if (window.OverlapViz) OverlapViz.fillTicker(t.display_ticker || t.ticker);
         if (window.FundHoldings) FundHoldings.fillTicker(t.ticker);
       }
-      if (tab === 'models' && hasModel && typeof EquityModelViz !== 'undefined') EquityModelViz.afterRender(modelBundle);
+      if ((tab === 'models'||tab==='valuation') && hasModel && typeof EquityModelViz !== 'undefined') EquityModelViz.afterRender(modelBundle);
       wireDetailEvents(ticker);
     },
   });
-  if (opts.workspaceTab === 'buyback') {
+  if (opts.workspaceTab === 'buyback' && !window.ResearchList?.enabled) {
     const hash = `#/research/coverage/${encodeURIComponent(ticker)}?section=models&focus=buyback`;
     history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
   }
   const closeBtn = document.querySelector('#detail [data-detail-close]');
   closeBtn?.addEventListener('click', () => {
+    if(researchOrigin){
+      const origin=researchOrigin;
+      researchOrigin=null;
+      setAppHash(origin.hash);
+      requestAnimationFrame(()=>{
+        if(origin.container?.isConnected)origin.container.scrollTop=origin.scroll||0;
+        window.scrollTo(0,origin.top);
+        if(origin.focus?.isConnected)origin.focus.focus({preventScroll:true});
+      });
+      return;
+    }
     clearTickerSelection();
-    document.querySelector(`#tbody tr[data-ticker="${CSS.escape(ticker)}"] [data-open-research]`)?.focus({ preventScroll: true });
+    if (!window.ResearchList?.enabled) document.querySelector(`#tbody tr[data-ticker="${CSS.escape(ticker)}"] [data-open-research]`)?.focus({ preventScroll: true });
   });
   if (opts.syncHash !== false) syncRouteHash();
 }
@@ -6491,8 +6733,8 @@ function renderMarketFilters() {
   if (!group || !data) return;
   const filters = data.summary.market_filters || DEFAULT_MARKET_FILTERS;
   group.innerHTML = filters.map(m => {
-    const active = marketFilter === m && !needsWork && sleeveFilter === 'ALL' && valuationFilter === 'ALL' && fearFilter === 'ALL' ? ' active' : '';
-    return `<button type="button" class="filter-btn${active}" data-market="${m}">${m === 'ALL' ? 'All' : m}</button>`;
+    const active = marketFilter === m ? ' active' : '';
+    return `<button type="button" class="filter-btn${active}" aria-pressed="${!!active}" data-market="${m}">${m === 'ALL' ? 'All' : m}</button>`;
   }).join('');
 }
 
@@ -6505,9 +6747,9 @@ function renderSleeveFilters() {
     return;
   }
   group.innerHTML = filters.map(s => {
-    const active = sleeveFilter === s.id && !needsWork && valuationFilter === 'ALL' && fearFilter === 'ALL' ? ' active' : '';
+    const active = sleeveFilter === s.id ? ' active' : '';
     const count = s.count != null ? ` (${s.count})` : '';
-    return `<button type="button" class="filter-btn${active}" data-sleeve="${s.id}">${escapeHtml(s.label)}${count}</button>`;
+    return `<button type="button" class="filter-btn${active}" aria-pressed="${!!active}" data-sleeve="${s.id}">${escapeHtml(s.label)}${count}</button>`;
   }).join('');
 }
 
@@ -6528,8 +6770,8 @@ function renderValuationFilters() {
     { id: 'decision-grade', label: 'Decision-grade' },
   ];
   group.innerHTML = filters.map((f) => {
-    const active = valuationFilter === f.id && !needsWork && fearFilter === 'ALL' ? ' active' : '';
-    return `<button type="button" class="filter-btn${active}" data-valuation-filter="${f.id}">${escapeHtml(f.label)}</button>`;
+    const active = valuationFilter === f.id ? ' active' : '';
+    return `<button type="button" class="filter-btn${active}" aria-pressed="${!!active}" data-valuation-filter="${f.id}">${escapeHtml(f.label)}</button>`;
   }).join('');
 }
 
@@ -6543,59 +6785,72 @@ function renderTechnicalFilters() {
     { id: 'confirmed', label: 'Exhaustion confirmed' },
   ];
   group.innerHTML = filters.map((f) => {
-    const active = fearFilter === f.id && !needsWork ? ' active' : '';
-    return `<button type="button" class="filter-btn${active}" data-fear-filter="${f.id}">${escapeHtml(f.label)}</button>`;
+    const active = fearFilter === f.id ? ' active' : '';
+    return `<button type="button" class="filter-btn${active}" aria-pressed="${!!active}" data-fear-filter="${f.id}">${escapeHtml(f.label)}</button>`;
   }).join('');
 }
 
+function renderUniverseFilters() {
+  const group = document.getElementById('universe-filter-group');
+  if (!group || !data) return;
+  const filters = [
+    {id:'coverage', label:'All coverage'},
+    {id:'changes', label:'What changed?'},
+    {id:'compounders', label:'Quality compounders', count:window.Compounders?.count('compounders')},
+    {id:'serial-acquirers', label:'Serial acquirers', count:window.Compounders?.count('serial-acquirers')},
+  ];
+  group.innerHTML = filters.map(f=>`<button type="button" class="filter-btn${researchScope===f.id?' active':''}" data-universe="${f.id}" aria-pressed="${researchScope===f.id}">${f.label}${f.count?' ('+f.count+')':''}</button>`).join('');
+  const labels = [filters.find(f=>f.id===researchScope)?.label || 'All coverage'];
+  if (marketFilter!=='ALL') labels.push(marketFilter);
+  if (sleeveFilter!=='ALL') labels.push((data.summary.sleeve_filters || []).find(f=>f.id===sleeveFilter)?.label || sleeveFilter);
+  if (valuationFilter!=='ALL') labels.push(valuationFilter.replace(/-/g,' '));
+  if (fearFilter!=='ALL') labels.push(fearFilter.replace(/-/g,' '));
+  if (needsWork) labels.push('Needs work');
+  if (ownedOnly) labels.push('Owned');
+  document.getElementById('holdings-filter-status').textContent = labels.join(' · ');
+  const needs = document.querySelector('#holdings-view [data-filter="needs-work"]');
+  needs.classList.toggle('active', needsWork);
+  needs.setAttribute('aria-pressed', String(needsWork));
+}
+
 function onFilterClick(btn) {
-  document.querySelectorAll('#holdings-view .toolbar .filter-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  if (btn.dataset.market) {
-    marketFilter = btn.dataset.market;
-    sleeveFilter = 'ALL';
-    valuationFilter = 'ALL';
-    fearFilter = 'ALL';
-    needsWork = false;
-  }
-  if (btn.dataset.sleeve) {
-    sleeveFilter = btn.dataset.sleeve;
-    marketFilter = 'ALL';
-    valuationFilter = 'ALL';
-    fearFilter = 'ALL';
-    needsWork = false;
-  }
-  if (btn.dataset.valuationFilter) {
-    valuationFilter = btn.dataset.valuationFilter;
-    marketFilter = 'ALL';
-    sleeveFilter = 'ALL';
-    fearFilter = 'ALL';
-    needsWork = false;
-  }
-  if (btn.dataset.fearFilter) {
-    fearFilter = btn.dataset.fearFilter;
-    marketFilter = 'ALL';
-    sleeveFilter = 'ALL';
-    valuationFilter = 'ALL';
-    needsWork = false;
-  }
-  if (btn.dataset.filter === 'needs-work') {
-    needsWork = true;
-    marketFilter = 'ALL';
-    sleeveFilter = 'ALL';
-    valuationFilter = 'ALL';
-    fearFilter = 'ALL';
+  if (btn.dataset.universe) researchScope = btn.dataset.universe;
+  if (btn.dataset.market) marketFilter = btn.dataset.market;
+  if (btn.dataset.sleeve) sleeveFilter = btn.dataset.sleeve;
+  if (btn.dataset.valuationFilter) valuationFilter = btn.dataset.valuationFilter;
+  if (btn.dataset.fearFilter) fearFilter = btn.dataset.fearFilter;
+  if (btn.dataset.filter === 'needs-work') needsWork = !needsWork;
+  if (btn.dataset.filter === 'owned') ownedOnly = !ownedOnly;
+  if (btn.dataset.filter === 'reset') {
+    researchScope = 'coverage';
+    marketFilter = sleeveFilter = valuationFilter = fearFilter = 'ALL';
+    needsWork = ownedOnly = false;
+    document.getElementById('search').value = '';
+    window.Compounders?.reset();
+    window.ResearchList?.reset();
   }
   renderMarketFilters();
   renderSleeveFilters();
   renderValuationFilters();
   renderTechnicalFilters();
-  renderTable();
+  renderOwnedFilter();
+  clearTickerSelection({syncHash:false});
   syncHoldingsQuery();
+  // Applying a filter starts at the first page and preserves the chosen universe.
+  setAppHash(`#/research/${researchScope}`);
+}
+
+function renderOwnedFilter() {
+  const btn = document.querySelector('#holdings-view [data-filter="owned"]');
+  if (!btn || !data) return;
+  const count = (data.tickers || []).filter(t => t.owned?.role === 'long').length;
+  btn.textContent = `Owned (${count})`;
+  btn.classList.toggle('active', ownedOnly);
+  btn.setAttribute('aria-pressed', String(ownedOnly));
 }
 
 document.getElementById('search').addEventListener('input', () => {
-  renderTable();
+  if(window.ResearchList?.enabled)ResearchList.change();else renderTable();
   syncHoldingsQuery();
 });
 document.querySelector('#holdings-view .toolbar').addEventListener('click', (e) => {
@@ -6620,7 +6875,7 @@ document.getElementById('holdings-thead').addEventListener('click', (e) => {
   renderTable();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && selected && activeView === 'holdings') {
+  if (e.key === 'Escape' && selected && activeView === 'holdings' && !document.querySelector('dialog[open]')) {
     const close = document.querySelector('#detail [data-detail-close]');
     if (close) close.click(); else clearTickerSelection();
   }
@@ -6631,11 +6886,15 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('hashchange', () => {
-  if (data) applyRouteFromHash();
+window.addEventListener('hashchange',event=>{
+  if(event.oldURL&&parseRouteFromHash()?.ticker)rememberResearchOrigin(new URL(event.oldURL).hash);
+  applyRouteFromHash();
 });
 
+const startupRoute = parseRouteFromHash();
+if (['reverse-split-strategy','spac-tracker','warrants','atlas'].includes(startupRoute?.view)) applyRouteFromHash();
 load().catch(err => {
+  if (!data?.generated_at) document.getElementById('meta-updated').textContent = 'Stock coverage unavailable';
   const msg = err && err.message ? err.message : String(err);
   document.getElementById('detail').innerHTML = `<div class="loading">Failed to load data/core.json<br><br>${escapeHtml(msg)}</div>`;
 });
@@ -6731,6 +6990,7 @@ document.getElementById('device-cancel').addEventListener('click', closeDeviceMo
 
 document.querySelectorAll('#view-tabs .view-tab, .workspace-subnav .view-tab').forEach(link => {
   link.addEventListener('click', (event) => {
+    if (link.dataset.view === 'atlas') return; // Native hashes preserve the chapter and browser history.
     event.preventDefault();
     if(link.dataset.view==='holdings') researchScope=link.dataset.researchScope || 'coverage';
     if (link.dataset.watchlistRoute) watchlistViewMode = link.dataset.watchlistRoute;
@@ -6748,6 +7008,71 @@ document.querySelectorAll('#view-tabs .view-tab, .workspace-subnav .view-tab').f
     setView(link.dataset.view);
   });
 });
+
+(function initQuickJumpPalette() {
+  const openBtn = document.getElementById('quick-jump-btn');
+  if (!openBtn) return;
+  let dialog = null;
+  function ensureDialog() {
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.className = 'rl-dialog qj-dialog';
+    dialog.setAttribute('aria-label', 'Jump to stock');
+    dialog.innerHTML = `<form method="dialog"><button type="submit">Esc</button></form>
+      <h3>Jump to stock</h3>
+      <input type="search" class="search qj-input" placeholder="Type ticker or company name…" aria-label="Search ticker or company" autocomplete="off" spellcheck="false" />
+      <ul class="qj-results" role="listbox" aria-label="Matching stocks"></ul>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector('.qj-input');
+    const list = dialog.querySelector('.qj-results');
+    function renderMatches() {
+      const q = input.value.trim().toLowerCase();
+      const rows = Array.isArray(data?.tickers) ? data.tickers : [];
+      window.ResearchData?.loadCompletedIndex?.();
+      const matches = rows.filter(t => !q || String(t.ticker || '').toLowerCase().includes(q) || String(t.company || '').toLowerCase().includes(q))
+        .sort((a, b) => {
+          const aExact = String(a.ticker || '').toLowerCase() === q ? 0 : String(a.ticker || '').toLowerCase().startsWith(q) ? 1 : 2;
+          const bExact = String(b.ticker || '').toLowerCase() === q ? 0 : String(b.ticker || '').toLowerCase().startsWith(q) ? 1 : 2;
+          return aExact - bExact || String(a.ticker).localeCompare(String(b.ticker));
+        })
+        .slice(0, 20);
+      list.innerHTML = matches.map(t => {
+        const best = window.ResearchData?.bestCompleted?.(t);
+        const badge = best?.pv?.base != null ? `${best.label} · $${Number(best.pv.base).toFixed(2)}` : (best?.label || '');
+        return `<li><a href="#/research/coverage/${encodeURIComponent(t.ticker)}" data-qj-ticker="${escapeHtml(t.ticker)}"><strong>${escapeHtml(t.display_ticker || t.ticker)}</strong> <span>${escapeHtml(t.company || '')}</span>${badge ? `<small>${escapeHtml(badge)}</small>` : ''}</a></li>`;
+      }).join('') || '<li class="qj-empty">No matching stocks</li>';
+    }
+    input.addEventListener('input', renderMatches);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const first = list.querySelector('a[data-qj-ticker]');
+        if (first) { e.preventDefault(); first.click(); }
+      }
+    });
+    list.addEventListener('click', e => {
+      const a = e.target.closest('a[data-qj-ticker]');
+      if (!a) return;
+      dialog.close();
+    });
+    dialog._render = renderMatches;
+    return dialog;
+  }
+  function openPalette() {
+    const dlg = ensureDialog();
+    const input = dlg.querySelector('.qj-input');
+    input.value = '';
+    dlg._render();
+    if (!dlg.open) dlg.showModal();
+    input.focus();
+  }
+  openBtn.addEventListener('click', openPalette);
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openPalette();
+    }
+  });
+})();
 </script>
 </body>
 </html>

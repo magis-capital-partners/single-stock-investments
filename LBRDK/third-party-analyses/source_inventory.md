@@ -1,6 +1,6 @@
 # LBRDK — Third-party source inventory
 
-**Date:** 2026-10-27
+**Date:** 2026-12-16
 **Sources:** 202 total (0 approved, 0 pending, 202 context)
 
 | ID | Title | Path | Status | Use |
@@ -208,4 +208,4 @@
 | activist_long | acc0001611983 26 000014 | `LBRDK/third-party-analyses/activist_reports/long/8-K_20260715_acc0001611983_26_000014.htm` | context | activist/long — local |
 | activist_long | acc0001140361 26 033932 | `LBRDK/third-party-analyses/activist_reports/long/8-K_20260821_acc0001140361_26_033932.htm` | context | activist/long — local |
 
-Cross-check required: `LBRDK/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `LBRDK/research/cross_check_third_party_2026-12-16.md`

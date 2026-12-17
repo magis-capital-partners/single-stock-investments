@@ -1,7 +1,7 @@
 # DJT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 196 total (0 approved, 0 pending, 196 context)
+**Date:** 2026-12-17
+**Sources:** 203 total (0 approved, 0 pending, 203 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -201,5 +201,12 @@
 | activist_long | acc0001437749 26 026797 | `DJT/third-party-analyses/activist_reports/long/8-K_20260810_acc0001437749_26_026797.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 029174 | `DJT/third-party-analyses/activist_reports/long/8-K_20260828_acc0001437749_26_029174.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 031535 | `DJT/third-party-analyses/activist_reports/long/8-K_20260930_acc0001437749_26_031535.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 035886 | `DJT/third-party-analyses/activist_reports/long/8-K_20261109_acc0001437749_26_035886.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 037406 | `DJT/third-party-analyses/activist_reports/long/8-K_20261117_acc0001437749_26_037406.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 038459 | `DJT/third-party-analyses/activist_reports/long/8-K_20261130_acc0001437749_26_038459.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 038576 | `DJT/third-party-analyses/activist_reports/long/8-K_20261201_acc0001437749_26_038576.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 038691 | `DJT/third-party-analyses/activist_reports/long/8-K_20261202_acc0001437749_26_038691.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 039730 | `DJT/third-party-analyses/activist_reports/long/8-K_20261214_acc0001437749_26_039730.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 040069 | `DJT/third-party-analyses/activist_reports/long/8-K_20261217_acc0001437749_26_040069.htm` | context | activist/long — local |
 
-Cross-check required: `DJT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `DJT/research/cross_check_third_party_2026-12-17.md`

@@ -1,7 +1,7 @@
 # PL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 63 total (5 approved, 0 pending, 58 context)
+**Date:** 2026-12-16
+**Sources:** 64 total (5 approved, 0 pending, 59 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -68,5 +68,6 @@
 | activist_long | acc0001140361 26 024109 | `PL/third-party-analyses/activist_reports/long/8-K_20260605_acc0001140361_26_024109.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 300286 | `PL/third-party-analyses/activist_reports/long/8-K_20260710_acc0001193125_26_300286.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 381874 | `PL/third-party-analyses/activist_reports/long/8-K_20260903_acc0001193125_26_381874.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 493171 | `PL/third-party-analyses/activist_reports/long/8-K_20261210_acc0001193125_26_493171.htm` | context | activist/long — local |
 
-Cross-check required: `PL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `PL/research/cross_check_third_party_2026-12-16.md`

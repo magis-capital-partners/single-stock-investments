@@ -45,7 +45,7 @@
 | AES | no_hit | — | — | No activist index hits |
 | AFL | no_hit | — | — | No activist index hits |
 | AFRM | no_hit | — | — | No activist index hits |
-| AI | indexed | L0/S1 | 2023-02-17 | 0 long, 1 short indexed; 0 short feed-eligible |
+| AI | no_hit | — | — | No activist index hits |
 | AIG | no_hit | — | — | No activist index hits |
 | AIR.PA | no_hit | — | — | No activist index hits |
 | AIZ | indexed | L6/S0 | 2019-03-25 | 6 long, 0 short indexed; 0 short feed-eligible |
@@ -96,7 +96,7 @@
 | AWK | no_hit | — | — | No activist index hits |
 | AXON | indexed | L1/S2 | 2023-05-04 | 1 long, 2 short indexed; 2 short feed-eligible |
 | AXP | indexed | L5/S0 | 2026-10-01 | 5 long, 0 short indexed; 0 short feed-eligible |
-| AXR | no_hit | — | — | No activist index hits |
+| AXR | indexed | L15/S0 | 2026-06-24 | 15 long, 0 short indexed; 0 short feed-eligible |
 | AXTI | no_hit | — | — | No activist index hits |
 | AZLCZ | no_hit | — | — | No activist index hits |
 | AZO | no_hit | — | — | No activist index hits |
@@ -149,7 +149,7 @@
 | CAH | no_hit | — | — | No activist index hits |
 | CAMT | indexed | L4/S0 | 2021-01-06 | 4 long, 0 short indexed; 0 short feed-eligible |
 | CARR | indexed | L8/S0 | 2026-05-20 | 8 long, 0 short indexed; 0 short feed-eligible |
-| CART | indexed | L16/S0 | 2026-08-17 | 16 long, 0 short indexed; 0 short feed-eligible |
+| CART | indexed | L17/S0 | 2026-10-30 | 17 long, 0 short indexed; 0 short feed-eligible |
 | CASY | indexed | L1/S0 | 2025-09-02 | 1 long, 0 short indexed; 0 short feed-eligible |
 | CAT | no_hit | — | — | No activist index hits |
 | CB | no_hit | — | — | No activist index hits |
@@ -171,7 +171,7 @@
 | CHTR | indexed | L39/S0 | 2026-09-30 | 39 long, 0 short indexed; 0 short feed-eligible |
 | CI | no_hit | — | — | No activist index hits |
 | CIEN | no_hit | — | — | No activist index hits |
-| CIFR | indexed | L27/S0 | 2026-10-07 | 27 long, 0 short indexed; 0 short feed-eligible |
+| CIFR | indexed | L28/S0 | 2026-11-04 | 28 long, 0 short indexed; 0 short feed-eligible |
 | CINF | no_hit | — | — | No activist index hits |
 | CKX | indexed | L3/S0 | 2022-09-13 | 3 long, 0 short indexed; 0 short feed-eligible |
 | CL | indexed | L1/S0 | 2025-04-24 | 1 long, 0 short indexed; 0 short feed-eligible |
@@ -222,7 +222,7 @@
 | CTAS | indexed | L4/S1 | 2026-03-16 | 4 long, 1 short indexed; 1 short feed-eligible |
 | CTSH | no_hit | — | — | No activist index hits |
 | CTVA | indexed | L2/S0 | 2021-01-21 | 2 long, 0 short indexed; 0 short feed-eligible |
-| CVNA | indexed | L17/S2 | 2026-05-01 | 17 long, 2 short indexed; 2 short feed-eligible |
+| CVNA | indexed | L18/S2 | 2026-11-03 | 18 long, 2 short indexed; 2 short feed-eligible |
 | CVS | indexed | L3/S0 | 2023-03-07 | 3 long, 0 short indexed; 0 short feed-eligible |
 | CVX | indexed | L6/S0 | 2023-04-21 | 6 long, 0 short indexed; 0 short feed-eligible |
 | D | indexed | L5/S0 | 2025-04-16 | 5 long, 0 short indexed; 0 short feed-eligible |
@@ -242,7 +242,7 @@
 | DIA | no_hit | — | — | No activist index hits |
 | DIS | indexed | L207/S0 | 2026-03-20 | 207 long, 0 short indexed; 0 short feed-eligible |
 | DJT | indexed | L9/S0 | 2025-12-22 | 9 long, 0 short indexed; 0 short feed-eligible |
-| DKNG | indexed | L0/S1 | 2025-10-03 | 0 long, 1 short indexed; 0 short feed-eligible |
+| DKNG | no_hit | — | — | No activist index hits |
 | DLR | no_hit | — | — | No activist index hits |
 | DLTR | indexed | L15/S0 | 2026-06-25 | 15 long, 0 short indexed; 0 short feed-eligible |
 | DMLP | indexed | L3/S0 | 2024-12-23 | 3 long, 0 short indexed; 0 short feed-eligible |
@@ -272,7 +272,7 @@
 | EG | no_hit | — | — | No activist index hits |
 | EIX | no_hit | — | — | No activist index hits |
 | EL | indexed | L17/S0 | 2026-09-18 | 17 long, 0 short indexed; 0 short feed-eligible |
-| ELE | no_hit | — | — | No activist index hits |
+| ELE | indexed | L2/S0 | 2026-07-02 | 2 long, 0 short indexed; 0 short feed-eligible |
 | ELV | no_hit | — | — | No activist index hits |
 | EME | no_hit | — | — | No activist index hits |
 | EMR | indexed | L15/S0 | 2025-03-12 | 15 long, 0 short indexed; 0 short feed-eligible |
@@ -394,7 +394,7 @@
 | HD | indexed | L1/S0 | 2024-04-16 | 1 long, 0 short indexed; 0 short feed-eligible |
 | HE | indexed | L2/S0 | 2025-10-16 | 2 long, 0 short indexed; 0 short feed-eligible |
 | HEE | no_hit | — | — | No activist index hits |
-| HEI | no_hit | — | — | No activist index hits |
+| HEI | indexed | L1/S0 | 2020-01-31 | 1 long, 0 short indexed; 0 short feed-eligible |
 | HEI.A | indexed | L1/S0 | 2020-01-31 | 1 long, 0 short indexed; 0 short feed-eligible |
 | HGBL | indexed | L5/S0 | 2026-09-29 | 5 long, 0 short indexed; 0 short feed-eligible |
 | HIG | indexed | L1/S0 | 2018-08-31 | 1 long, 0 short indexed; 0 short feed-eligible |
@@ -432,7 +432,7 @@
 | INTU | indexed | L1/S1 | 2024-09-20 | 1 long, 1 short indexed; 1 short feed-eligible |
 | INV | indexed | L15/S0 | 2026-10-20 | 15 long, 0 short indexed; 0 short feed-eligible |
 | INVH | indexed | L4/S0 | 2020-02-14 | 4 long, 0 short indexed; 0 short feed-eligible |
-| IONQ | indexed | L4/S1 | 2026-04-01 | 4 long, 1 short indexed; 0 short feed-eligible |
+| IONQ | indexed | L4/S0 | 2026-04-01 | 4 long, 0 short indexed; 0 short feed-eligible |
 | IP | indexed | L2/S0 | 2021-05-21 | 2 long, 0 short indexed; 0 short feed-eligible |
 | IPCXR | no_hit | — | — | No activist index hits |
 | IQV | indexed | L6/S0 | 2019-08-13 | 6 long, 0 short indexed; 0 short feed-eligible |
@@ -469,7 +469,7 @@
 | KO | indexed | L8/S0 | 2025-11-10 | 8 long, 0 short indexed; 0 short feed-eligible |
 | KR | indexed | L10/S0 | 2022-06-06 | 10 long, 0 short indexed; 0 short feed-eligible |
 | KRP | indexed | L22/S0 | 2026-08-27 | 22 long, 0 short indexed; 0 short feed-eligible |
-| KTOS | indexed | L0/S1 | 2018-05-15 | 0 long, 1 short indexed; 0 short feed-eligible |
+| KTOS | no_hit | — | — | No activist index hits |
 | KVUE | indexed | L1/S0 | 2025-02-05 | 1 long, 0 short indexed; 0 short feed-eligible |
 | KWEB | no_hit | — | — | No activist index hits |
 | L | indexed | L13/S0 | 2026-08-07 | 13 long, 0 short indexed; 0 short feed-eligible |
@@ -504,7 +504,7 @@
 | LUNR | indexed | L27/S0 | 2026-07-07 | 27 long, 0 short indexed; 0 short feed-eligible |
 | LUV | indexed | L42/S0 | 2026-04-03 | 42 long, 0 short indexed; 0 short feed-eligible |
 | LVS | indexed | L10/S0 | 2026-08-11 | 10 long, 0 short indexed; 0 short feed-eligible |
-| LYB | indexed | L16/S0 | 2025-06-13 | 16 long, 0 short indexed; 0 short feed-eligible |
+| LYB | indexed | L17/S0 | 2026-11-05 | 17 long, 0 short indexed; 0 short feed-eligible |
 | LYV | indexed | L4/S0 | 2025-12-17 | 4 long, 0 short indexed; 0 short feed-eligible |
 | MA | no_hit | — | — | No activist index hits |
 | MAA | no_hit | — | — | No activist index hits |
@@ -519,10 +519,10 @@
 | MDB | indexed | L1/S0 | 2020-02-13 | 1 long, 0 short indexed; 0 short feed-eligible |
 | MDLZ | indexed | L18/S0 | 2025-05-02 | 18 long, 0 short indexed; 0 short feed-eligible |
 | MDT | indexed | L4/S0 | 2026-01-29 | 4 long, 0 short indexed; 0 short feed-eligible |
-| MET | indexed | L23/S0 | 2026-08-06 | 23 long, 0 short indexed; 0 short feed-eligible |
+| MET | indexed | L24/S0 | 2026-11-05 | 24 long, 0 short indexed; 0 short feed-eligible |
 | META | indexed | L1/S0 | 2025-05-07 | 1 long, 0 short indexed; 0 short feed-eligible |
 | MFBP | no_hit | — | — | No activist index hits |
-| MGM | indexed | L11/S0 | 2026-09-24 | 11 long, 0 short indexed; 0 short feed-eligible |
+| MGM | indexed | L12/S0 | 2026-10-28 | 12 long, 0 short indexed; 0 short feed-eligible |
 | MIAX | indexed | L7/S0 | 2026-05-21 | 7 long, 0 short indexed; 0 short feed-eligible |
 | MKC | indexed | L9/S0 | 2026-08-12 | 9 long, 0 short indexed; 0 short feed-eligible |
 | MKL | indexed | L10/S0 | 2026-09-14 | 10 long, 0 short indexed; 0 short feed-eligible |
@@ -542,10 +542,10 @@
 | MS | indexed | L7/S0 | 2026-07-15 | 7 long, 0 short indexed; 0 short feed-eligible |
 | MSB | no_hit | — | — | No activist index hits |
 | MSCI | indexed | L0/S1 | 2024-01-17 | 0 long, 1 short indexed; 1 short feed-eligible |
-| MSFT | indexed | L10/S0 | 2025-11-12 | 10 long, 0 short indexed; 0 short feed-eligible |
+| MSFT | indexed | L11/S0 | 2026-10-28 | 11 long, 0 short indexed; 0 short feed-eligible |
 | MSI | no_hit | — | — | No activist index hits |
 | MSTR | no_hit | — | — | No activist index hits |
-| MTA | indexed | L10/S0 | 2026-07-15 | 10 long, 0 short indexed; 0 short feed-eligible |
+| MTA | indexed | L11/S0 | 2026-11-04 | 11 long, 0 short indexed; 0 short feed-eligible |
 | MTB | no_hit | — | — | No activist index hits |
 | MTD | indexed | L0/S1 | 2019-07-24 | 0 long, 1 short indexed; 1 short feed-eligible |
 | MTSI | no_hit | — | — | No activist index hits |
@@ -639,7 +639,7 @@
 | PRVL.CVR | no_hit | — | — | No activist index hits |
 | PSA | indexed | L8/S0 | 2022-07-21 | 8 long, 0 short indexed; 0 short feed-eligible |
 | PSE | no_hit | — | — | No activist index hits |
-| PSH | indexed | L11/S0 | 2026-02-18 | 11 long, 0 short indexed; 0 short feed-eligible |
+| PSH | indexed | L10/S0 | 2026-01-01 | 10 long, 0 short indexed; 0 short feed-eligible |
 | PSK.TO | no_hit | — | — | No activist index hits |
 | PSKY | indexed | L40/S0 | 2026-10-08 | 40 long, 0 short indexed; 0 short feed-eligible |
 | PSX | indexed | L79/S0 | 2026-04-03 | 79 long, 0 short indexed; 0 short feed-eligible |
@@ -718,7 +718,7 @@
 | SOC | indexed | L21/S0 | 2026-08-14 | 21 long, 0 short indexed; 0 short feed-eligible |
 | SOEZ | no_hit | — | — | No activist index hits |
 | SOFI | indexed | L10/S0 | 2022-08-17 | 10 long, 0 short indexed; 0 short feed-eligible |
-| SOLV | indexed | L2/S0 | 2025-02-01 | 2 long, 0 short indexed; 0 short feed-eligible |
+| SOLV | no_hit | — | — | No activist index hits |
 | SOUN | indexed | L8/S0 | 2023-07-25 | 8 long, 0 short indexed; 0 short feed-eligible |
 | SOXX | no_hit | — | — | No activist index hits |
 | SPCX | no_hit | — | — | No activist index hits |
@@ -756,7 +756,7 @@
 | TDY | no_hit | — | — | No activist index hits |
 | TECH | no_hit | — | — | No activist index hits |
 | TEL | no_hit | — | — | No activist index hits |
-| TEM | indexed | L4/S1 | 2026-07-21 | 4 long, 1 short indexed; 0 short feed-eligible |
+| TEM | indexed | L4/S0 | 2026-07-21 | 4 long, 0 short indexed; 0 short feed-eligible |
 | TEQ.ST | no_hit | — | — | No activist index hits |
 | TER | no_hit | — | — | No activist index hits |
 | TFC | indexed | L1/S0 | 2024-04-05 | 1 long, 0 short indexed; 0 short feed-eligible |
@@ -768,7 +768,7 @@
 | TKO | indexed | L26/S0 | 2026-01-02 | 26 long, 0 short indexed; 0 short feed-eligible |
 | TLT | no_hit | — | — | No activist index hits |
 | TMO | indexed | L2/S0 | 2024-03-14 | 2 long, 0 short indexed; 0 short feed-eligible |
-| TMUS | indexed | L50/S0 | 2026-03-23 | 50 long, 0 short indexed; 0 short feed-eligible |
+| TMUS | indexed | L51/S0 | 2026-10-29 | 51 long, 0 short indexed; 0 short feed-eligible |
 | TOI | indexed | L18/S0 | 2026-05-15 | 18 long, 0 short indexed; 0 short feed-eligible |
 | TOI.V | no_hit | — | — | No activist index hits |
 | TOP | indexed | L1/S0 | 2026-07-30 | 1 long, 0 short indexed; 0 short feed-eligible |
@@ -828,7 +828,7 @@
 | VLO | indexed | L2/S0 | 2019-01-10 | 2 long, 0 short indexed; 0 short feed-eligible |
 | VLTO | no_hit | — | — | No activist index hits |
 | VMC | indexed | L2/S0 | 2021-08-05 | 2 long, 0 short indexed; 0 short feed-eligible |
-| VMET | no_hit | — | — | No activist index hits |
+| VMET | indexed | L2/S0 | 2026-06-29 | 2 long, 0 short indexed; 0 short feed-eligible |
 | VNOM | indexed | L7/S0 | 2026-09-03 | 7 long, 0 short indexed; 0 short feed-eligible |
 | VOXR | no_hit | — | — | No activist index hits |
 | VRSK | indexed | L2/S0 | 2022-03-21 | 2 long, 0 short indexed; 0 short feed-eligible |

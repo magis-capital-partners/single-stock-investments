@@ -4,7 +4,7 @@
 **Agent:** Marvin (`build_filing_evidence.py`)  
 **Inventory:** `INV/research/evidence/document_inventory.json`  
 
-Documents in folder: **45** (all listed below; Tier 1–3 extracted or keyword-scanned).
+Documents in folder: **44** (all listed below; Tier 1–3 extracted or keyword-scanned).
 
 ## Document inventory
 
@@ -46,7 +46,6 @@ Documents in folder: **45** (all listed below; Tier 1–3 extracted or keyword-s
 | scan | 8-K | 2026-05-20 | `investor-documents/sec-edgar/8-K_20260520_rpt20260515_acc0002001557_26_000118.htm` | 3914 |
 | scan | 8-K | 2026-06-18 | `investor-documents/sec-edgar/8-K_20260618_rpt20260617_acc0002001557_26_000122.htm` | 4918 |
 | partial | 8-K | 2026-06-30 | `investor-documents/sec-edgar/8-K_20260630_rpt20260626_acc0002001557_26_000144.htm` | 8829 |
-| inventory | other | 2026-04-17 | `investor-documents/research-notes/2026-04-17_Accelsius.pdf` | 0 |
 | inventory | other | 2025-04-29 | `investor-documents/sec-edgar/PRE 14A_20250429_rpt20250429_acc0001628280_25_020657.htm` | 0 |
 | inventory | other | 2025-10-08 | `investor-documents/sec-edgar/PRE 14A_20251008_rpt20251202_acc0001140361_25_037708.htm` | 0 |
 | inventory | other | 2025-12-23 | `investor-documents/sec-edgar/S-3_20251223_rpt_acc0001140361_25_046582.htm` | 0 |

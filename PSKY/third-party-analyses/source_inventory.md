@@ -1,7 +1,7 @@
 # PSKY — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 74 total (0 approved, 0 pending, 74 context)
+**Date:** 2026-12-16
+**Sources:** 76 total (0 approved, 0 pending, 76 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -79,5 +79,7 @@
 | activist_long | acc0001104659 26 114113 | `PSKY/third-party-analyses/activist_reports/long/8-K_20261006_acc0001104659_26_114113.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 115294 | `PSKY/third-party-analyses/activist_reports/long/8-K_20261013_acc0001104659_26_115294.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 116333 | `PSKY/third-party-analyses/activist_reports/long/8-K_20261016_acc0001104659_26_116333.htm` | context | activist/long — local |
+| activist_long | acc0002041610 26 000062 | `PSKY/third-party-analyses/activist_reports/long/8-K_20261109_acc0002041610_26_000062.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 132332 | `PSKY/third-party-analyses/activist_reports/long/8-K_20261127_acc0001104659_26_132332.htm` | context | activist/long — local |
 
-Cross-check required: `PSKY/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `PSKY/research/cross_check_third_party_2026-12-16.md`

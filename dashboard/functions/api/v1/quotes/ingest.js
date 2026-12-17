@@ -1,5 +1,5 @@
 import { failure, json, requestId, requireDatabase } from "../../../_lib/http.js";
-import { parseSymbols } from "../../../_lib/quotes.js";
+import { parseSymbols, quoteStatement } from "../../../_lib/quotes.js";
 
 // Ingest for the cron worker (dashboard/cloudflare/quotes-ingest-worker.js).
 // Bearer-token gated with QUOTES_INGEST_TOKEN; quotes are public market data,
@@ -52,18 +52,11 @@ export async function onRequestPost(context) {
       const [symbol] = parseSymbols(String(row.symbol || ""));
       const price = finite(row.price);
       const asOf = row.as_of && Number.isFinite(Date.parse(row.as_of)) ? row.as_of : null;
-      if (!symbol || price == null || !asOf) {
+      if (!symbol || price == null || price <= 0 || !asOf || Date.parse(asOf) > Date.now() + 60_000) {
         return json({ error: "Invalid quote row.", request_id: id }, 400, { "cache-control": "no-store" });
       }
-      statements.push(
-        db.prepare(`
-          INSERT INTO quotes (symbol, price, previous_close, as_of, source, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT (symbol) DO UPDATE SET
-            price=excluded.price, previous_close=excluded.previous_close,
-            as_of=excluded.as_of, source=excluded.source, updated_at=excluded.updated_at
-        `).bind(symbol, price, finite(row.previous_close), asOf, String(row.source || "stooq"), receivedAt),
-      );
+      statements.push(quoteStatement(db, {symbol, price, previous_close: finite(row.previous_close),
+        as_of: new Date(asOf).toISOString(), source: String(row.source || "stooq")}, receivedAt));
     }
     await db.batch(statements);
     return json({ accepted: statements.length, request_id: id }, 202, { "cache-control": "no-store" });

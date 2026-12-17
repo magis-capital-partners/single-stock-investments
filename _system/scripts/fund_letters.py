@@ -28,10 +28,13 @@ from letter_date_parser import parse_letter_date_with_confidence  # noqa: E402
 VERSION = "fund-reader.1"
 DEFAULT_DB = ROOT / "_private/fund_letters/archive.sqlite"
 SCHEMA = ROOT / "dashboard/cloudflare/migrations/0023_fund_letters.sql"
+ENTITY_SCHEMA = ROOT / "dashboard/cloudflare/migrations/0026_fund_letter_entities.sql"
 IDEA_TYPES = {"long", "short", "update", "postmortem", "special_situation", "credit", "private", "unnamed", "sector", "macro", "portfolio", "factual_note"}
 EDITORIAL_CHECKS = ("complete_document", "idea_coverage", "claim_accuracy", "numerical_accuracy", "original_writing", "historical_dates")
 NUMBER_RE = re.compile(r"\d+(?:[,.]\d+)*(?:%|[xX])?")
 LABEL_RE = re.compile(r"\b[A-Za-z]+[0-9]+\b")
+# A minus sign as letters print it, directly before a figure: "-3.8%", "‐ 3.8%", "-$40".
+MINUS_BEFORE = "[-\u2010\u2011\u2012\u2013\u2212]\\s?[$€£¥]?"
 YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
 DRIVE_VIEW = "https://drive.google.com/file/d/{}/view"
 DRIVE_ID_RE = re.compile(r"[A-Za-z0-9_-]{10,}")
@@ -107,6 +110,7 @@ def connect(path: Path = DEFAULT_DB) -> sqlite3.Connection:
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
+    db.executescript(ENTITY_SCHEMA.read_text(encoding="utf-8"))
     return db
 
 
@@ -154,6 +158,49 @@ def printed_header_date(text: str) -> str | None:
             if supported:
                 candidates.add(supported)
     return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+_ORDINARY_TOKEN = re.compile(
+    r"(?:[A-Za-z]+(?:['’\-/&.][A-Za-z]+)*\.?"
+    r"|[$€£¥(+\-‐–−]*\d[\d.,:/\-]*(?:%|x|bps|bn|mm|m|k|st|nd|rd|th|s)?\)?)$"
+)
+# A watermark can stamp an address on every line; it says nothing about the letter either way.
+_ADDRESS_TOKEN = re.compile(r"@|^(?:https?:|www\.)|\.(?:com|net|org|info)\b", re.I)
+LONGEST_WORD = 25
+# Below this share a letter is not summarized until its original is extracted again.
+MIN_READABLE_SHARE = 0.6
+# Below this one, nothing published from the extract can be trusted and it comes down.
+UNREADABLE_SHARE = 0.3
+UNREADABLE_EXTRACT = ("The extracted text is not readable: the PDF's font did not carry its characters, "
+                      "or the words run together without spaces. OCR the original before synthesis.")
+
+
+def readable_share(text: str) -> float:
+    """The share of a text's characters that sit in ordinary words and numbers.
+
+    Some PDFs embed a font whose characters do not map back to letters, and
+    their extract is glyph numbers ("/i255/45/43") or a substitution cipher.
+    Others lose their spaces, so that a line is one long word no sentence
+    can be cited from. Addresses and links are left out of the count."""
+    total = good = 0
+    for token in (text or "").split():
+        core = token.strip("\"'“”‘’()[]{}<>,.;:!?*•·…—–-")
+        if not core or _ADDRESS_TOKEN.search(core):
+            continue
+        total += len(core)
+        if len(core) <= LONGEST_WORD and _ORDINARY_TOKEN.match(core):
+            good += len(core)
+    return good / total if total else 0.0
+
+
+def unreadable(text: str) -> bool:
+    """Almost none of the extract is ordinary text."""
+    return readable_share(text) < UNREADABLE_SHARE
+
+
+def needs_new_extract(text: str) -> bool:
+    """Too much of the extract is unreadable for a summary to cover the letter."""
+    return readable_share(text) < MIN_READABLE_SHARE
 
 
 def queue(db, letter_id: str, kind: str, detail: str) -> None:
@@ -287,17 +334,67 @@ def quality_errors(draft: dict, parts: list[dict]) -> list[str]:
         for number in checkable_numbers(body):
             if number not in " ".join(quotes):
                 errors.append(f"{label}: numerical claim {number} lacks cited evidence.")
+        # Optional per-statement citations: one source section for each line of
+        # the summary, and the idea must hold private evidence in that section.
+        cites = idea.get("cites")
+        if cites is not None:
+            lines = [line for line in body.split("\n") if line.strip()]
+            held = {claim.get("section_id") for claim in evidence if isinstance(claim, dict)}
+            if not isinstance(cites, list) or len(cites) != len(lines) or any(cite not in by_section or cite not in held for cite in cites):
+                errors.append(f"{label}: statement citations and evidence must match the summary line by line.")
     stance = draft.get("stance") if isinstance(draft.get("stance"), dict) else {}
     leans = [lean for key in ("leaning_in", "leaning_out") for lean in (stance.get(key) or []) if isinstance(lean, dict)]
-    rendered = " ".join([str(draft.get("overview") or "")] + [" ".join(str(i.get(k) or "") for k in ("title", "summary", "evolution", "activity")) for i in ideas if isinstance(i, dict)] + [" ".join(str(lean.get(k) or "") for k in ("subject", "why")) for lean in leans])
-    all_quotes = " ".join([str(e.get("quote") or "") for i in ideas if isinstance(i, dict) for e in (i.get("evidence") or []) if isinstance(e, dict)] + [str(q) for lean in leans for q in [lean.get("quote"), *(lean.get("quotes") or [])] if q])
+    # Optional tables transcribed from the letter. Readers see each row label
+    # with every value under its column heading; the quoted table text stays
+    # private. Every figure shown must be printed in that quote, and a value
+    # shown with a minus must be printed with one.
+    tables = draft.get("tables") or []
+    if not isinstance(tables, list):
+        errors.append("Table evidence must match: tables is not a list.")
+        tables = []
+    figure_text, figure_quotes = [], []
+    for table in tables:
+        table = table if isinstance(table, dict) else {}
+        quote = re.sub(r"\s+", " ", str(table.get("quote") or "")).strip()
+        passage = re.sub(r"\s+", " ", by_section.get(table.get("section_id"), "")).strip()
+        title = table.get("title") if isinstance(table.get("title"), str) else ""
+        columns, rows = table.get("columns"), table.get("rows")
+        shaped = (
+            isinstance(columns, list) and len(columns) >= 2 and all(isinstance(c, str) and c.strip() for c in columns)
+            and isinstance(rows, list) and bool(rows) and all(
+                isinstance(row, dict) and isinstance(row.get("label"), str) and row["label"].strip()
+                and isinstance(row.get("values"), list) and len(row["values"]) == len(columns)
+                and all(isinstance(value, str) and NUMBER_RE.search(value) for value in row["values"])
+                for row in rows)
+        )
+        if not shaped or not quote or quote not in passage or (table.get("idea_id") is not None and table.get("idea_id") not in ids):
+            errors.append("Table evidence must match its source passage exactly, with one value under every heading.")
+            continue
+        for row in rows:
+            for value in row["values"]:
+                for number in NUMBER_RE.findall(value):
+                    if number not in quote:
+                        errors.append(f"Table numerical claim {number} lacks cited evidence.")
+                    elif value.strip().startswith("-") and not re.search(MINUS_BEFORE + re.escape(number), quote):
+                        errors.append(f"Table numerical claim {number} is shown as negative but is not printed so.")
+        for number in checkable_numbers(" ".join([title, *columns, *(row["label"] for row in rows)])):
+            if number not in quote:
+                errors.append(f"Table numerical claim {number} lacks cited evidence.")
+        figure_text.append(" ".join([title] + [
+            " ".join([row["label"]] + [f"{column} {value}" for column, value in zip(columns, row["values"])]) for row in rows]))
+        figure_quotes.append(quote)
+    coverage = draft.get("coverage")
+    if coverage is not None and (not isinstance(coverage, dict) or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in coverage.values())):
+        errors.append("Coverage counts must be whole numbers.")
+    rendered = " ".join([str(draft.get("overview") or "")] + [" ".join(str(i.get(k) or "") for k in ("title", "summary", "evolution", "activity")) for i in ideas if isinstance(i, dict)] + [" ".join(str(lean.get(k) or "") for k in ("subject", "why")) for lean in leans] + figure_text)
+    all_quotes = " ".join([str(e.get("quote") or "") for i in ideas if isinstance(i, dict) for e in (i.get("evidence") or []) if isinstance(e, dict)] + [str(q) for lean in leans for q in [lean.get("quote"), *(lean.get("quotes") or [])] if q] + figure_quotes)
     for number in checkable_numbers(rendered):
         if number not in all_quotes:
             errors.append(f"Published numerical claim {number} lacks cited evidence.")
     tokens = words(rendered)
     if any(tuple(tokens[i:i+12]) in source_grams for i in range(max(0, len(tokens)-11))):
         errors.append("Excessive source overlap: at least twelve consecutive words copied.")
-    if re.search(r"https?://|drive\.google|_system/|[A-Za-z]:[\\/]", rendered, re.I):
+    if re.search(r"https?://|drive\.google|_system/|[A-Za-z]:[\\/]", rendered + " " + str(draft.get("headline") or ""), re.I):
         errors.append("Reader prose contains a source link or private reference.")
     checklist = draft.get("checklist") or []
     visited = []
@@ -371,7 +468,7 @@ def auto_resolve_reviews(db, letter_id: str) -> list[str]:
     if "extraction" in open_kinds:
         text = letter["source_text"] or ""
         joined = "".join(row[0] for row in db.execute("SELECT text FROM fl_sections WHERE letter_id=? ORDER BY ordinal", (letter_id,)))
-        if len(text.strip()) > 100 and joined == text:
+        if len(text.strip()) > 100 and joined == text and not unreadable(text):
             db.execute("UPDATE fl_reviews SET status='resolved',detail=detail||' [auto: full text present, sections reconcile]' WHERE letter_id=? AND kind='extraction'", (letter_id,))
             resolved.append("extraction")
     if "duplicate_sources" in open_kinds:
@@ -458,6 +555,11 @@ def publish_automated(db, revision_id: str, author: str = AUTO_AUTHOR) -> dict:
     row = db.execute("SELECT letter_id FROM fl_revisions WHERE id=?", (revision_id,)).fetchone()
     if not row:
         raise ValueError("Unknown revision")
+    source = db.execute("SELECT source_text FROM fl_letters WHERE id=?", (row["letter_id"],)).fetchone()
+    if source and unreadable(source["source_text"] or ""):
+        queue(db, row["letter_id"], "extraction", UNREADABLE_EXTRACT)
+        db.commit()
+        raise ValueError("Automated publication blocked: " + UNREADABLE_EXTRACT)
     resolved = auto_resolve_reviews(db, row["letter_id"])
     attestations, record = machine_attestations(db, revision_id)
     record["auto_resolved_reviews"] = resolved
@@ -465,6 +567,27 @@ def publish_automated(db, revision_id: str, author: str = AUTO_AUTHOR) -> dict:
         raise ValueError("Automated publication blocked: " + "; ".join(record["errors"] or ["a machine check failed"]))
     publish(db, revision_id, author, {**attestations, "_machine_record": record})
     return {"published": revision_id, "letter_id": row["letter_id"], "auto_resolved": resolved, "checks": record["checks"]}
+
+
+def withdraw_unreadable(db, author: str = AUTO_AUTHOR) -> list[str]:
+    """Take down published letters whose extract is not readable text.
+
+    A summary of such a letter covers only the fragments that happened to
+    survive extraction, and reads as if they were the whole letter. The
+    revision is kept; the letter returns to pending behind an open
+    extraction review until its original is read again."""
+    withdrawn = []
+    for letter in db.execute("SELECT id,published_revision,source_text FROM fl_letters WHERE published_revision IS NOT NULL").fetchall():
+        if not unreadable(letter["source_text"] or ""):
+            continue
+        queue(db, letter["id"], "extraction", UNREADABLE_EXTRACT)
+        db.execute("UPDATE fl_letters SET published_revision=NULL,status='pending' WHERE id=?", (letter["id"],))
+        db.execute("INSERT INTO fl_publication_events VALUES(?,?,?,?,?,?,?)",
+                   ("event-" + uuid.uuid4().hex, letter["id"], letter["published_revision"], letter["published_revision"], author, now(), "withdraw"))
+        withdrawn.append(letter["id"])
+    if withdrawn:
+        db.commit()
+    return withdrawn
 
 
 def local_completion(messages: list[dict], model: str, maximum: int, transport: str) -> str:
@@ -599,6 +722,13 @@ def export_release(db, output: Path) -> dict:
                     + " AND kind=" + quote(data.get("kind"))
                     + " AND status='open';"
                 )
+    import fund_letter_entities
+
+    literal = lambda x: "NULL" if x is None else str(x) if isinstance(x, (int, float)) else "'" + str(x).replace("'", "''") + "'"
+    identity = fund_letter_entities.release_statements(db, literal)
+    counts["fl_idea_entities"] = sum(1 for line in identity if line.startswith("INSERT OR IGNORE INTO fl_idea_entities"))
+    counts["fl_idea_themes"] = sum(1 for line in identity if line.startswith("INSERT OR IGNORE INTO fl_idea_themes"))
+    sql.extend(identity)
     payload = "\n".join(sql) + "\n"
     release_id = hashlib.sha256(payload.encode()).hexdigest()[:24]
     (output / "archive.sql").write_text(payload, encoding="utf-8")
@@ -617,6 +747,20 @@ def export_release(db, output: Path) -> dict:
         activation.append(f"UPDATE fl_letters SET published_revision={rid},status='published' WHERE id={lid} AND {prior_guard} AND EXISTS(SELECT 1 FROM fl_revisions WHERE id={rid} AND status='published') AND NOT EXISTS(SELECT 1 FROM fl_reviews WHERE letter_id={lid} AND status='open' AND kind IN ('identity','extraction','duplicate_sources'));")
         prior_status = "'published'" if previous else "'pending'"
         rollback.append(f"UPDATE fl_letters SET published_revision={prior},status={prior_status} WHERE id={lid} AND published_revision IS {rid};")
+    # Letters taken down locally. The pointer is cleared online only when it still
+    # points at a revision this archive published, so an owner's later edit stays.
+    withdrawn = {}
+    for event in db.execute("SELECT letter_id,revision_id FROM fl_publication_events WHERE action='withdraw' ORDER BY created_at"):
+        if event["letter_id"] not in published:
+            withdrawn[event["letter_id"]] = event["revision_id"]
+    for letter_id, revision_id in withdrawn.items():
+        quote = lambda value: "'" + value.replace("'", "''") + "'"
+        lid, rid = quote(letter_id), quote(revision_id)
+        review = db.execute("SELECT detail FROM fl_reviews WHERE letter_id=? AND kind='extraction' AND status='open'", (letter_id,)).fetchone()
+        if review:
+            activation.append(f"UPDATE fl_reviews SET status='open',detail={quote(review['detail'])} WHERE letter_id={lid} AND kind='extraction';")
+        activation.append(f"UPDATE fl_letters SET published_revision=NULL,status='pending' WHERE id={lid} AND published_revision IS {rid};")
+        rollback.append(f"UPDATE fl_letters SET published_revision={rid},status='published' WHERE id={lid} AND published_revision IS NULL;")
     (output / "activate.sql").write_text("\n".join(activation) + "\n", encoding="utf-8")
     (output / "rollback.sql").write_text("\n".join(rollback) + "\n", encoding="utf-8")
     manifest = {"id": release_id, "created_at": now(), "pipeline_version": VERSION, "counts": counts, "published": published, "source_objects": sorted(source_objects), "rollback": "Apply rollback.sql to restore prior published pointers. Compare-and-set guards preserve intervening online edits; revisions and evidence remain immutable."}

@@ -1,21 +1,92 @@
 {
-  "ticker": "1211.HK",
-  "schema_version": "3.0",
-  "as_of": "2026-10-28",
-  "currency": "HKD",
-  "financials_currency": "CNY",
+  "base_irr_pct": 7.7,
   "base_irr_unit": "percent_per_year",
-  "company": "BYD Company Limited",
-  "one_line": "Hong Kong H-shares of BYD. Base seven-year annual return 7.7% at HKD 70.45. Stance watch. Wait for HKD 32 to 48.",
+  "classification": {
+    "archetype": "compounder",
+    "cycle": "mid",
+    "dhando": "none",
+    "lawrence_bucket": "low_cost",
+    "moat": "eroding",
+    "payoff_lens": "operating"
+  },
+  "evidence_citations": [],
+  "filing_digest": null,
+  "generated_at": "2026-12-15T20:31:38+00:00",
+  "irr_label": "7yr owner-cash base case",
+  "key_assumptions": [
+    {
+      "input": "Price today",
+      "source": "28 October 2026 snapshot for Yahoo symbol 1211.HK. Currency HKD. Previous close on that snapshot HKD 70.05. Not re-fetched here. Not Boyd Gaming.",
+      "value": "HKD 70.45"
+    },
+    {
+      "input": "Trailing earnings per share",
+      "source": "FY2025 CNY 3.58 minus first-half 2025 CNY 1.71 plus first-half 2026 CNY 1.35. [inference from those three figures in the research note]",
+      "value": "CNY 3.22"
+    },
+    {
+      "input": "Exchange rate",
+      "source": "28 October 2026. [fact, research note]",
+      "value": "1.176 Hong Kong dollars per yuan"
+    },
+    {
+      "input": "Starting owner cash per share",
+      "source": "Row 2 times row 3, rounded to the cent (3.22 times 1.176 is 3.78672). Currency HKD.",
+      "value": "HKD 3.79"
+    },
+    {
+      "input": "What that starting figure assumes",
+      "source": "**[Assumption].** Owner earnings are taken as net income. Spending above depreciation is treated as growth spending. The research note calls this generous. [inference]",
+      "value": "Maintenance spending about equal to depreciation"
+    },
+    {
+      "input": "Why free cash flow is not used",
+      "source": "[inference, research note] Supplier payables distort the cash flow statement. First-half 2026 free cash flow was also negative.",
+      "value": "FY2025 free cash flow negative CNY 97.7 billion"
+    },
+    {
+      "input": "Share count",
+      "source": "Supplied with the onboard. The per-share earnings above are already on about this share count, so the model does not divide again.",
+      "value": "9,117,197,565"
+    },
+    {
+      "input": "Growth in years 1 through 5",
+      "source": "**[Assumption].** Roughly the path that gets earnings back near the FY2024 peak (about HKD 5.42 a share) around year 5. Not company guidance.",
+      "value": "8% a year"
+    }
+  ],
+  "last_verified": {
+    "deep_dive": "2026-10-28",
+    "human_approved": null,
+    "valuation_as_of": "2026-10-28"
+  },
+  "open_questions": [
+    "Official HKEX PDF bytes are not in `1211.HK/`. The earnings, cash flow, and policy citations are from the 28 October 2026 research note. Re-tie each figure to the PDF when the files are harvested.",
+    "Third-quarter 2026 results are due on 29 October 2026. They were not out when this case was built. Refresh trailing earnings (CNY 3.22, HKD 3.79) after the release and rerun the valuation tool.",
+    "ISIN was not in the materials used.",
+    "The 8% then 5% growth path and the 12 times selling multiple are judgments.",
+    "Two debt charges disagree if they are mixed. HKD 16.10 a share (excess trade and bills) is the charge that produces 4.0% a year and a 15% price of HKD 32.19. HKD 18.50 a share (that excess plus perpetual bonds) produces 3.5% a year and a 15% price of HKD 29.79. The buy zone HKD 32 to HKD 48 uses the first charge.",
+    "Some policy items in the source note are marked unconfirmed there (a February 2024 price campaign, and a European hybrid import cap). They are not used as facts here."
+  ],
   "returns": {
     "base_irr_pct": 7.7,
-    "unit": "percent_per_year",
-    "label": "7yr owner-cash base case",
     "display": "7.7% per year",
+    "label": "7yr owner-cash base case",
     "scenarios_pct": {
-      "bear": -5.2,
       "base": 7.7,
+      "bear": -5.2,
       "bull": 16.5
-    }
-  }
+    },
+    "unit": "percent_per_year"
+  },
+  "scenarios": {
+    "base": 7.7,
+    "bear": -5.2,
+    "bull": 16.5
+  },
+  "schema_version": "2.0",
+  "stance": null,
+  "thesis": "BYD Company Limited makes battery electric and plug-in hybrid cars, and it makes the batteries, motors, and power electronics that go into them. [fact, 28 October 2026 research note, citing the annual reports] The note treats it as the world's largest maker of those vehicles: 4.60 million units in the year ended 2025, and 1.34 million exported in the first nine months of 2026. [fact, same note, citing the FY2025 annual report and HKEX monthly volume announcements] The shares valued here are the Hong Kong H-shares, symbol 1211.HK, priced in Hong Kong dollars. The Shenzhen A-shares (002594.SZ, priced in yuan) and the U.S. depositary receipt (BYDDY, priced in U.S. dollars) are the same issuer and are not a second holding. The New York symbol BYD is Boyd Gaming and is a different company. [fact, security master name for BYD is BOYD GAMING CORP]",
+  "ticker": "1211.HK",
+  "why_market_wrong": "At HKD 70.45 the base case does not show a clear miss. The annual return is under the 15% hurdle, and the cost advantage has been given back to buyers in a price war. [inference] A miss would require a price inside the HKD 32 to HKD 48 zone, or earnings back at the 2024 peak and held there. Third-quarter 2026 results, due on 29 October 2026, can move the starting cash figure either way. They are not in this note. [fact, board-meeting notice of 14 October 2026, as cited in the research note]"
 }

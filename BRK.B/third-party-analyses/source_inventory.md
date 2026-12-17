@@ -1,7 +1,7 @@
 # BRK.B — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 102 total (0 approved, 0 pending, 102 context)
+**Date:** 2026-12-16
+**Sources:** 105 total (0 approved, 0 pending, 105 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -38,6 +38,7 @@
 | activist_long | Warren E. Buffett — SC 13D/A | `BRK.B/third-party-analyses/activist_reports/long/SC-13D/A_20250630_acc0000950170_25_091802.xml` | context | activist/long — sec_edgar |
 | activist_long | Berkshire Hathaway Inc — SC 13D/A | `BRK.B/third-party-analyses/activist_reports/long/SC-13D/A_20250213_acc0000950170_25_020183.xml` | context | activist/long — sec_edgar |
 | activist_long | PX14A6G · BRK.B · 2023-04-21 | `BRK.B/third-party-analyses/activist_reports/long/PX14A6G_20230421_acc0001096906_23_000885.htm` | context | activist/long — sec_edgar |
+| activist_long | Warren E. Buffett — SC 13D/A | `BRK.B/third-party-analyses/activist_reports/long/SC-13D/A_20261117_acc0001193125_26_465884.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 18 008311 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20180110_acc0001193125_18_008311.htm` | context | activist/long — local |
 | activist_long | acc0001193125 18 061006 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20180227_acc0001193125_18_061006.htm` | context | activist/long — local |
 | activist_long | acc0001193125 18 156189 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20180508_acc0001193125_18_156189.htm` | context | activist/long — local |
@@ -107,5 +108,7 @@
 | activist_long | acc0001193125 26 159326 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20260416_acc0001193125_26_159326.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 212148 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20260507_acc0001193125_26_212148.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 344495 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20260811_acc0001193125_26_344495.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 452530 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20261109_acc0001193125_26_452530.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 468549 | `BRK.B/third-party-analyses/activist_reports/long/8-K_20261119_acc0001193125_26_468549.htm` | context | activist/long — local |
 
-Cross-check required: `BRK.B/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `BRK.B/research/cross_check_third_party_2026-12-16.md`

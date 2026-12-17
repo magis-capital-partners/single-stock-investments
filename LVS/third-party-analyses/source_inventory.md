@@ -1,10 +1,11 @@
 # LVS — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 144 total (0 approved, 0 pending, 144 context)
+**Date:** 2026-12-16
+**Sources:** 148 total (0 approved, 0 pending, 148 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
+| vic | 01_LVS_0110124719_f8e5 | `LVS/third-party-analyses/vic/01_LVS_0110124719_f8e5.pdf` | context | Value Investors Club (licensed corpus; variant view, not base IRR) |
 | activist_long | ESBT S-II Trust — SC 13D/A | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20260811_acc0001193125_26_345232.xml` | context | activist/long — sec_edgar |
 | activist_long | General Trust under the Sheldon G. Adelson 20... — SC 13D/A | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20260618_acc0001193125_26_276271.xml` | context | activist/long — sec_edgar |
 | activist_long | THE GENERAL TRUST UNDER THE SHELDON G. ADELSO... — SC 13D/A | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20251218_acc0001193125_25_323759.xml` | context | activist/long — sec_edgar |
@@ -149,5 +150,8 @@
 | activist_long | acc0001300514 26 000073 | `LVS/third-party-analyses/activist_reports/long/8-K_20260518_acc0001300514_26_000073.htm` | context | activist/long — local |
 | activist_long | acc0001300514 26 000078 | `LVS/third-party-analyses/activist_reports/long/8-K_20260722_acc0001300514_26_000078.htm` | context | activist/long — local |
 | activist_long | acc0001300514 26 000099 | `LVS/third-party-analyses/activist_reports/long/8-K_20261021_acc0001300514_26_000099.htm` | context | activist/long — local |
+| activist_long | acc0001300514 26 000112 | `LVS/third-party-analyses/activist_reports/long/8-K_20261027_acc0001300514_26_000112.htm` | context | activist/long — local |
+| activist_long | acc0001300514 26 000114 | `LVS/third-party-analyses/activist_reports/long/8-K_20261028_acc0001300514_26_000114.htm` | context | activist/long — local |
+| activist_long | acc0001300514 26 000122 | `LVS/third-party-analyses/activist_reports/long/8-K_20261103_acc0001300514_26_000122.htm` | context | activist/long — local |
 
-Cross-check required: `LVS/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `LVS/research/cross_check_third_party_2026-12-16.md`

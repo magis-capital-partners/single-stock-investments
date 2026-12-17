@@ -1,10 +1,11 @@
-# Hershey Company (The) (HSY)
+# HERSHEY CO  (HSY)  (CIK 0000047111) contingent / CVR candidate (HSY)
 
-**Ticker:** HSY | **Market:** US
-**Last updated:** 2026-07-10
+**Ticker:** HSY | **Market:** US  
+**Last updated:** 2026-12-08  
+**Stage:** pre-close stub (discovery)
 
-## Download
+## Next actions
 
-```powershell
-python HSY/investor-documents/download_hsy_investor_docs.py
-```
+1. Pull merger 8-K / DEFM14A / CVR agreement into `investor-documents/sec/`.
+2. Fill `research/cvr_terms.json` (set `stub=false`, `terms_complete=true`).
+3. Nightly sync will sleeve onto the CVRs filter.

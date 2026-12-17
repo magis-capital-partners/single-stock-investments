@@ -71,6 +71,7 @@ def collect_kpi_state() -> dict:
                 "label": kpi.get("label"),
                 "status": kpi.get("status"),
                 "actual": (kpi.get("actual") or {}).get("value"),
+                "observed_at": (kpi.get("actual") or {}).get("as_of"),
                 "expected": kpi.get("expected"),
                 "binds_to": kpi.get("binds_to"),
                 "last_checked": kpi.get("last_checked"),

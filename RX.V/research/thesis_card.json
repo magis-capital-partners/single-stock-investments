@@ -1,19 +1,98 @@
 {
-  "ticker": "RX.V",
-  "schema_version": "3.0",
-  "as_of": "2026-10-27",
-  "currency": "CAD",
-  "company": "BioSyent Inc.",
-  "one_line": "TSX Venture specialty pharma. Base seven-year annual return 9.4% at CAD 16.61. Stance watch.",
+  "base_irr_pct": 9.4,
+  "base_irr_unit": "percent_per_year",
+  "classification": {
+    "archetype": "compounder",
+    "cycle": "mid",
+    "dhando": "partial",
+    "lawrence_bucket": "pricing_power",
+    "moat": "unproven",
+    "payoff_lens": "operating"
+  },
+  "evidence_citations": [
+    "RX.V/investor-documents/annual-reports/2025-annual-report.pdf",
+    "RX.V/investor-documents/annual-reports/2025-financial-statements.pdf",
+    "RX.V/investor-documents/annual-reports/2025-mda.pdf",
+    "RX.V/investor-documents/interim/2026-Q2-financials.pdf",
+    "RX.V/investor-documents/interim/2026-Q2-mda.pdf"
+  ],
+  "filing_digest": null,
+  "generated_at": "2026-12-15T20:31:39+00:00",
+  "irr_label": "7yr owner-cash base case",
+  "key_assumptions": [
+    {
+      "input": "Price today",
+      "source": "Yahoo chart for RX.V. Last completed daily close on 2026-10-26, volume 40,100. On 2026-10-27 the session was still open at 11:06 a.m. Toronto time (print CAD 16.69, volume 625). That print is not a close. Currency CAD.",
+      "value": "CAD 16.61"
+    },
+    {
+      "input": "Cash from operations, twelve months ended 30 June 2026",
+      "source": "2025 cash from operations CAD 9,009,146, minus first-half 2025 cash from operations CAD 2,752,722, plus first-half 2026 cash from operations CAD 5,247,905. Annual cash flow statement and interim cash flow statement.",
+      "value": "CAD 11,504,329"
+    },
+    {
+      "input": "Property and intangible spending in that same twelve months",
+      "source": "2025 property additions CAD 54,044 and intangible additions CAD 335,764, minus first-half 2025 property CAD 38,629 and intangibles CAD 93,497, plus first-half 2026 property CAD 44,602 and intangibles CAD 166,909.",
+      "value": "CAD 469,193"
+    },
+    {
+      "input": "Starting owner cash",
+      "source": "Row 2 minus row 3. Acquisition cash of CAD 22,157,872 is not treated as maintenance spending.",
+      "value": "CAD 11,035,136"
+    },
+    {
+      "input": "Share count used as the denominator",
+      "source": "Diluted weighted average for the three months ended 30 June 2026. Not the 11,340,335 shares outstanding that day.",
+      "value": "11,629,144"
+    },
+    {
+      "input": "Starting owner cash per share",
+      "source": "Row 4 divided by row 5. The tool input is this rounded figure (full quotient 0.9489207).",
+      "value": "CAD 0.948921"
+    },
+    {
+      "input": "Growth in years 1 through 5",
+      "source": "**[Assumption].** Between 2024 and 2025 cash from operations rose about 4% (CAD 8,663,484 to CAD 9,009,146). Canadian pharmaceutical sales rose 11% in 2024 and 13% in 2025. The model pays out owner cash, so growth is not funded by retaining it. Gross profit has compressed. No numeric long-term guide was found.",
+      "value": "6% a year"
+    },
+    {
+      "input": "Growth in years 6 and 7",
+      "source": "**[Assumption].** Fade from the first five years.",
+      "value": "3% a year"
+    }
+  ],
+  "last_verified": {
+    "deep_dive": "2026-10-27",
+    "human_approved": null,
+    "valuation_as_of": "2026-10-27"
+  },
+  "open_questions": [
+    "SEDAR+ issuer number was not retrieved. The exchange site and the financial statements identify TSX Venture symbol RX as BioSyent Inc.",
+    "CUSIP and ISIN were not printed in the 2025 financial statements, the 2025 annual report, the 6 April 2026 circular, the second-quarter 2026 package, or the Oral Science releases. They stay missing.",
+    "Dollar sales by brand are not disclosed. The 2026 Canadian and international pharmaceutical dollar split is printed only as a percent of pharmaceutical sales. It is not backed into a dollar figure here.",
+    "The 2025 endocrinology filing cost of CAD 250,469 is not named as Thyconvi in that note.",
+    "Oral Science cash from operations is not its own line. The signing release uses \"in excess of\" for pre-deal revenue and earnings. Those figures are not in the base case.",
+    "The earn-out formula and any cap on that 2027 payment are not printed. The CAD 3,845,837 estimate is not split between the earn-out and the royalty."
+  ],
   "returns": {
     "base_irr_pct": 9.4,
-    "unit": "percent_per_year",
-    "label": "7yr owner-cash base case",
     "display": "9.4% per year",
+    "label": "7yr owner-cash base case",
     "scenarios_pct": {
-      "bear": 1.4,
       "base": 9.4,
+      "bear": 1.4,
       "bull": 13.5
-    }
-  }
+    },
+    "unit": "percent_per_year"
+  },
+  "scenarios": {
+    "base": 9.4,
+    "bear": 1.4,
+    "bull": 13.5
+  },
+  "schema_version": "2.0",
+  "stance": null,
+  "thesis": "BioSyent Inc. is a Canadian specialty company whose common shares trade on the TSX Venture Exchange under the symbol RX. It commercializes medicines and related products, mostly in Canada, under licenses or after buying rights. The 2025 annual report describes three lines that the second-quarter 2026 management discussion later reports as Pharmaceutical, Oral Health, and a legacy insecticide business (Protect-It, through Hedley). Oral Health is Oral Science Inc., bought on 1 March 2026. The company says its model does not need heavy ongoing capital spending, and it returns cash through a normal course issuer bid and a quarterly dividend.",
+  "ticker": "RX.V",
+  "why_market_wrong": "The cash yield at today's price does not show a clear miss by the market. Trailing owner cash includes Oral Science only from 1 March 2026, so a full year of that business is not in the starting figure, and the statements do not split oral-health cash from operations on their own line. A neglected TSX Venture listing is possible. The cash the business has produced does not pay for that neglect at CAD 16.61."
 }

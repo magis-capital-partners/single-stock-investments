@@ -1,7 +1,7 @@
 # BEN — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 166 total (0 approved, 0 pending, 166 context)
+**Date:** 2026-12-16
+**Sources:** 167 total (0 approved, 0 pending, 167 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -171,5 +171,6 @@
 | activist_long | acc0001552781 26 000398 | `BEN/third-party-analyses/activist_reports/long/8-K_20260730_acc0001552781_26_000398.htm` | context | activist/long — local |
 | activist_long | acc0000038777 26 000215 | `BEN/third-party-analyses/activist_reports/long/8-K_20260731_acc0000038777_26_000215.htm` | context | activist/long — local |
 | activist_long | acc0001552781 26 000423 | `BEN/third-party-analyses/activist_reports/long/8-K_20260810_acc0001552781_26_000423.htm` | context | activist/long — local |
+| activist_long | acc0000038777 26 000287 | `BEN/third-party-analyses/activist_reports/long/8-K_20261106_acc0000038777_26_000287.htm` | context | activist/long — local |
 
-Cross-check required: `BEN/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `BEN/research/cross_check_third_party_2026-12-16.md`

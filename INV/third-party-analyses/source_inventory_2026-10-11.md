@@ -1,11 +1,10 @@
 # INV — Third-party source inventory
 
 **Date:** 2026-10-11
-**Sources:** 70 total (0 approved, 1 pending, 69 context)
+**Sources:** 69 total (0 approved, 0 pending, 69 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
-| research_note | 2026-04-17_Accelsius.pdf | `INV/investor-documents/research-notes/2026-04-17_Accelsius.pdf` | pending | investor-documents/research-notes |
 | activist_long | WE-INN LLC — SC 13D | `INV/third-party-analyses/activist_reports/long/SC-13D_20241007_acc0001140361_24_042991.htm` | context | activist/long — sec_edgar |
 | activist_long | Ascent Capital Partners LLC — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20260505_acc0002041777_26_000004.xml` | context | activist/long — sec_edgar |
 | activist_long | WE-INN LLC — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20260423_acc0001140361_26_016478.xml` | context | activist/long — sec_edgar |

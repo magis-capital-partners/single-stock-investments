@@ -12,6 +12,42 @@ from itertools import pairwise
 from autonomous_compounders import HOLDINGS, economics, observed_rows
 
 
+def implied_growth(forecast):
+    """Solve within the screen's declared bounds, keeping every other input fixed."""
+    if forecast.get('status') != 'available' or forecast.get('model_basis') != 'automatic_operating_first_pass':
+        return None
+    flows = forecast['forward_cashflow_schedule']['base']
+    target = forecast['quote']['value']
+    assumptions = {p['id']: p for p in forecast['model_assumptions']}
+    growth = assumptions['growth']
+    base = growth['values']['base']
+    lo, hi = (growth['allowed_range'][k] for k in ('min', 'max'))
+    if not flows or any(r['amount_per_share'] < 0 or r['model_year'] <= 0 for r in flows):
+        return None
+    # Model years control compounding. The smaller time since the valuation
+    # date controls discounting. Flows already use the quoted listing and FX.
+    def value(g, multiple):
+        factor = (1 + g) / (1 + base)
+        return sum(r['amount_per_share'] * factor ** r['model_year']
+                   * (multiple / normal if r['proof_node'] == 'terminal_pv' else 1)
+                   / (1 + r['discount_rate']) ** r['year'] for r in flows)
+    normal = assumptions['terminal_multiple']['values']['base']
+    price = value(base, normal)
+    if price <= 0 or abs(price - forecast['present_value_today_per_share']['base']) > max(price * 1e-6, 1e-7):
+        return {'status': 'schedule_mismatch'}
+    result = {'base_pct': round(base * 100, 6), 'minimum_pct': lo * 100, 'maximum_pct': hi * 100,
+              'exit_multiple': normal, 'three_turns_lower_pv_change_pct': round(100 * (value(base, normal - 3) / price - 1), 4)}
+    if target < value(lo, normal) or target > value(hi, normal):
+        return {**result, 'status': 'below_range' if target < value(lo, normal) else 'above_range'}
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if value(mid, normal) < target:
+            lo = mid
+        else:
+            hi = mid
+    return {**result, 'status': 'solved', 'implied_pct': round(100 * (lo + hi) / 2, 6)}
+
+
 def missing_inputs(ticker, data, row, as_of):
     """Explain why a first-pass forecast cannot be constructed; never use zero."""
     profile = (row.get('valuation_decision') or {}).get('method_profile')

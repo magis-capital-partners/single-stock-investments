@@ -5,7 +5,9 @@ import pytest
 from _system.trading.sleeves.strategy_ownership import OwnershipRegistry, reference_owner, annotate_lots
 from _system.trading.sleeves.realized import normalize_event, build_history
 from _system.trading.sleeves.tests.test_realized import trade, sibling_report, history
+from _system.trading.portfolio_hub.flex import parse_flex_file
 from _system.trading.portfolio_hub.flex_ingest import build_account_snapshot
+from _system.trading.portfolio_hub.ledger import PortfolioLedger
 from _system.trading.sleeves.flex_positions import parse_flex_positions
 from _system.trading.sleeves.classify_positions import classify_positions
 
@@ -129,6 +131,71 @@ def test_position_lots_conserve_costs_fx_and_shares_across_both_paths(tmp_path, 
     assert sum(Decimal(p["position"]["market_value_base_decimal"]) for p in parts) == 110
     legacy = classify_positions(annotate_lots(parse_flex_positions(path), reg, account="TEST"), blacklist_family=set(), etf_ls_symbols=set())
     assert [r["classification"]["bucket"] for r in legacy] == ["etf_ls", "michael"]
+
+
+@pytest.fixture
+def protected_root_flex(tmp_path, monkeypatch):
+    # Same contract, different opening fills. Flex may identify a lot only by its opening time.
+    reg = registry(
+        event("manual", "ETF_LS|MANUAL|SELLPUT|NVDA", sec_type="OPT", trade_time="20261001;100000"),
+        event("system", "NVDA0DTE|ENTRY|test", sec_type="OPT", trade_time="20261026;100000"),
+    )
+    registry_path = tmp_path / "registry.json"
+    reg.save(registry_path)
+    monkeypatch.setenv("SLEEVE_OWNERSHIP_REGISTRY", str(registry_path))
+    path = tmp_path / "positions.xml"
+    path.write_text('''<FlexQueryResponse><FlexStatements><FlexStatement accountId="TEST" toDate="20261026">
+      <OpenPositions>
+        <OpenPosition accountId="TEST" conid="101" symbol="NVDA  261026P00130000" assetCategory="OPT" currency="USD"
+          position="-3" positionValue="-60" costBasisMoney="-90" fifoPnlUnrealized="30" openDateTime="20261001;100000"/>
+        <OpenPosition accountId="TEST" conid="101" symbol="NVDA  261026P00130000" assetCategory="OPT" currency="USD"
+          position="-2" positionValue="-40" costBasisMoney="-46" fifoPnlUnrealized="6" originatingTransactionID="system"/>
+        <OpenPosition accountId="TEST" conid="101" symbol="NVDA  261026P00130000" assetCategory="OPT" currency="USD"
+          position="-1" positionValue="-20" costBasisMoney="-22" fifoPnlUnrealized="2"/>
+      </OpenPositions><EquitySummaryByReportDateInBase reportDate="20261026" currency="USD" total="500"/>
+    </FlexStatement></FlexStatements></FlexQueryResponse>''')
+    return path, reg
+
+
+def test_protected_root_splits_matched_overlay_from_0dte_and_unknown_lots(protected_root_flex):
+    path, reg = protected_root_flex
+    snapshot = build_account_snapshot(path, account_alias="TEST")
+    parts = snapshot["completeness"]["ownership"]["allocations"]
+    assert [(p["owner"], p["strategy"], p["quantity_decimal"], p["position"]["market_value_base_decimal"],
+             p["position"]["unrealized_pnl_base_decimal"]) for p in parts] == [
+        ("drew", "letf_option_overlay", "-3", "-60", "30"),
+        ("unallocated", "etf_0dte", "-3", "-60", "8"),
+    ]
+    assert [(p["quantity"], p["market_value_base"], p["unrealized_pnl_base"]) for p in snapshot["positions"]] == [
+        ("-6", "-120", "38"),
+    ]
+    lots = annotate_lots(parse_flex_positions(path), reg, account="TEST")
+    classified = classify_positions(lots, blacklist_family=set(), etf_ls_symbols={"NVDA"})
+    assert [r["classification"]["bucket"] for r in classified] == ["drew", "etf_0dte", "etf_0dte"]
+    # The original publisher already used this ID for the unsplit allocation.
+    xml_id = parse_flex_file(path, account_alias="TEST")["source_run_id"]
+    assert snapshot["source_run_id"] != f"{xml_id}-{reg.version[:20]}"
+    assert build_account_snapshot(path, account_alias="TEST") == snapshot
+
+
+def test_retrying_old_projection_preserves_the_correction(protected_root_flex, tmp_path, monkeypatch):
+    path, _ = protected_root_flex
+    with monkeypatch.context() as missing_match:
+        missing_match.setattr(OwnershipRegistry, "resolve", lambda self, **kwargs: None)
+        original = build_account_snapshot(path, account_alias="TEST")
+    corrected = build_account_snapshot(path, account_alias="TEST")
+    assert original["source_run_id"] != corrected["source_run_id"]
+    ledger = PortfolioLedger(tmp_path / "ledger.db")
+    try:
+        ledger.migrate()
+        for payload in (original, corrected, original):
+            ledger.ingest_account_snapshot(payload)
+        positions = ledger.latest_portfolio("TEST", "drew")["positions"]
+        assert [(p["conid"], p["quantity_decimal"], p["market_value_base_decimal"]) for p in positions] == [
+            (101, "-3", "-60"),
+        ]
+    finally:
+        ledger.close()
 
 
 def test_missing_required_registry_never_uses_residual(monkeypatch):

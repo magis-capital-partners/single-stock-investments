@@ -1,7 +1,7 @@
 # CVNA — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 52 total (0 approved, 0 pending, 52 context)
+**Date:** 2026-12-16
+**Sources:** 54 total (0 approved, 0 pending, 54 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -23,6 +23,7 @@
 | activist_long | ECG II SPE, LLC — SC 13D/A | `CVNA/third-party-analyses/activist_reports/long/SC-13D/A_20250801_acc0000950170_25_101571.xml` | context | activist/long — sec_edgar |
 | activist_long | ECG II SPE, LLC — SC 13D/A | `CVNA/third-party-analyses/activist_reports/long/SC-13D/A_20250513_acc0000950170_25_070726.xml` | context | activist/long — sec_edgar |
 | activist_long | Carvana Group, LLC — SC 13D/A | `CVNA/third-party-analyses/activist_reports/long/SC-13D/A_20250228_acc0001104659_25_019162.xml` | context | activist/long — sec_edgar |
+| activist_long | ECG II SPE, LLC — SC 13D/A | `CVNA/third-party-analyses/activist_reports/long/SC-13D/A_20261103_acc0001193125_26_445725.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001690820 23 000136 | `CVNA/third-party-analyses/activist_reports/long/8-K_20230503_acc0001690820_23_000136.htm` | context | activist/long — local |
 | activist_long | acc0001690820 23 000139 | `CVNA/third-party-analyses/activist_reports/long/8-K_20230503_acc0001690820_23_000139.htm` | context | activist/long — local |
 | activist_long | acc0001690820 23 000162 | `CVNA/third-party-analyses/activist_reports/long/8-K_20230504_acc0001690820_23_000162.htm` | context | activist/long — local |
@@ -57,5 +58,6 @@
 | activist_long | acc0001690820 26 000039 | `CVNA/third-party-analyses/activist_reports/long/8-K_20260506_acc0001690820_26_000039.htm` | context | activist/long — local |
 | activist_long | acc0001690820 26 000054 | `CVNA/third-party-analyses/activist_reports/long/8-K_20260729_acc0001690820_26_000054.htm` | context | activist/long — local |
 | activist_long | acc0001690820 26 000059 | `CVNA/third-party-analyses/activist_reports/long/8-K_20260814_acc0001690820_26_000059.htm` | context | activist/long — local |
+| activist_long | acc0001690820 26 000066 | `CVNA/third-party-analyses/activist_reports/long/8-K_20261028_acc0001690820_26_000066.htm` | context | activist/long — local |
 
-Cross-check required: `CVNA/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `CVNA/research/cross_check_third_party_2026-12-16.md`

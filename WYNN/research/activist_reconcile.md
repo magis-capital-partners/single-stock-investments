@@ -1,8 +1,8 @@
 # WYNN — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-10
-**Reports processed:** 23
-**Human review:** 23
+**Date:** 2026-12-16
+**Reports processed:** 21
+**Human review:** 21
 
 ## Summary
 
@@ -18,8 +18,6 @@
 | Unresolved SEC filer | long | 2018-05-04 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180504_acc0001213900_18_005514.htm` |
 | Unresolved SEC filer | long | 2018-05-07 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180507_acc0001213900_18_005558.htm` |
 | Unresolved SEC filer | long | 2018-05-07 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180507_acc0001213900_18_005560.htm` |
-| Unresolved SEC filer | long | 2018-05-07 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180507_acc0001213900_18_005624.htm` |
-| Unresolved SEC filer | long | 2018-05-08 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180508_acc0001213900_18_005644.htm` |
 | Unresolved SEC filer | long | 2018-05-09 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180509_acc0001213900_18_005712.htm` |
 | Unresolved SEC filer | long | 2018-05-09 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180509_acc0001213900_18_005774.htm` |
 | Unresolved SEC filer | long | 2018-05-10 | activist_proxy | human_review | needs_human | `WYNN/third-party-analyses/activist_reports/long/DFAN14A_20180510_acc0001213900_18_005793.htm` |
@@ -190,34 +188,6 @@
 <P STYLE="margin: 0"></P>
 
 <!-- Field: Rule-Page -…
-
-**Unresolved SEC filer** (2018-05-07): <DOCUMENT>
-<TYPE>DFAN14A
-<SEQUENCE>1
-<FILENAME>dfan14a050718b_elainewynn.htm
-<DESCRIPTION>DEFINITIVE ADDITIONAL PROXY SOLICITING MATERIALS FILED BY NON-MANAGEMENT
-<TEXT>
-<HTML>
-<HEAD>
-     <TITLE></TITLE>
-</HEAD>
-<BODY STYLE="font: 10pt Times New Roman, Times, Serif">
-
-<P STYLE="…
-
-**Unresolved SEC filer** (2018-05-08): <DOCUMENT>
-<TYPE>DFAN14A
-<SEQUENCE>1
-<FILENAME>dfan14a050718_elainewynn.htm
-<DESCRIPTION>DEFINITIVE ADDITIONAL PROXY MATERIALS SOLICITING MATERIALS FILED BY NON-MANAGEMENT
-<TEXT>
-<HTML>
-<HEAD>
-     <TITLE></TITLE>
-</HEAD>
-<BODY STYLE="font: 10pt Times New Roman, Times, Serif">
-
-<…
 
 **Unresolved SEC filer** (2018-05-09): <DOCUMENT>
 <TYPE>DFAN14A

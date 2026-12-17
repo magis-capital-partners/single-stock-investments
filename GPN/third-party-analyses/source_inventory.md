@@ -1,11 +1,12 @@
 # GPN — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 108 total (0 approved, 0 pending, 108 context)
+**Date:** 2026-12-16
+**Sources:** 111 total (0 approved, 0 pending, 111 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
 | activist_long | GTCR W Aggregator LP — SC 13G | `GPN/third-party-analyses/activist_reports/long/SC-13G_20260112_acc0001193125_26_010788.xml` | context | activist/long — sec_edgar |
+| activist_long | GTCR W Aggregator LP — SC 13D | `GPN/third-party-analyses/activist_reports/long/SC-13D_20261120_acc0001193125_26_470458.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001123360 18 000003 | `GPN/third-party-analyses/activist_reports/long/8-K_20180215_acc0001123360_18_000003.htm` | context | activist/long — local |
 | activist_long | acc0001123360 18 000009 | `GPN/third-party-analyses/activist_reports/long/8-K_20180320_acc0001123360_18_000009.htm` | context | activist/long — local |
 | activist_long | acc0001123360 18 000013 | `GPN/third-party-analyses/activist_reports/long/8-K_20180503_acc0001123360_18_000013.htm` | context | activist/long — local |
@@ -113,5 +114,7 @@
 | activist_long | acc0001123360 26 000070 | `GPN/third-party-analyses/activist_reports/long/8-K_20260506_acc0001123360_26_000070.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 056781 | `GPN/third-party-analyses/activist_reports/long/8-K_20260507_acc0001104659_26_056781.htm` | context | activist/long — local |
 | activist_long | acc0001123360 26 000082 | `GPN/third-party-analyses/activist_reports/long/8-K_20260805_acc0001123360_26_000082.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 121506 | `GPN/third-party-analyses/activist_reports/long/8-K_20261103_acc0001104659_26_121506.htm` | context | activist/long — local |
+| activist_long | acc0001123360 26 000091 | `GPN/third-party-analyses/activist_reports/long/8-K_20261105_acc0001123360_26_000091.htm` | context | activist/long — local |
 
-Cross-check required: `GPN/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `GPN/research/cross_check_third_party_2026-12-16.md`

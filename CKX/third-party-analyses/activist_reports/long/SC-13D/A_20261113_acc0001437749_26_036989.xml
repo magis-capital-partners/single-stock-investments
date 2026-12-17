@@ -1,0 +1,456 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br><div class="information" style="text-align:center; font-weight:bold;">
+									(Amendment No. <span style="color:blue;">3</span>)
+								</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">CKX LANDS, INC.</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Common Stock, no par value</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><table border="1"><tr><td><div class="information" style="text-align:center; font-weight:bold; color:blue;">12562N104</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div></td></tr><br><br></table><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">William Gray Stream<br>2417 Shell Beach Drive,
+								<br>Lake Charles,
+								LA,
+								70601<br>(337) 433-1055</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">11/08/2026</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div style="display:none">
+			schemaVersion:
+			</div>
+<div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">12562N104</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Stream William Gray</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">PF, AF</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				UNITED STATES
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">134,307.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">77,488.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">134,307.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">77,488.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">211,795.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">10.3 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">IN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Calculated based on 2,053,129 shares outstanding as of November 8, 2026.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Common Stock, no par value</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">CKX LANDS, INC.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">2417 SHELL BEACH DRIVE, LAKE CHARLES, 
+				LOUISIANA
+			, 70601.</div></td></tr><tr><td colspan="3"><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+									Item 1 Comment:
+								</div><div class="largetext" style="text-align:justify">This filing relates to the equity securities of CKX Lands, Inc., a Louisiana corporation ("CKX") and is filed by William Gray Stream, the President and a director of CKX.  As a director and officer of CKX, Mr. Stream has an active role in the corporate strategy and business decisions of CKX. Mr. Stream beneficially owns (or may be deemed to beneficially own) shares of CKX's common stock as an investment.  As a precautionary measure, however, Mr. Stream has elected to file this Statement on Schedule 13D rather than Schedule 13G given Mr. Stream's role as a director and officer of CKX.  The election to file on Schedule 13D shall not be deemed an acknowledgment or admission by Mr. Stream that such a statement is required to be filed pursuant to Section 240.13d-1(e) or otherwise, or that Mr. Stream holds securities of CKX with a purpose or effect of changing or influencing the control of CKX, or in connection with or as a participant in any transaction having that purpose or effect. The election to file on Schedule 13D shall not be deemed an acknowledgment or admission by Mr. Stream that he does not continue to be eligible to file a statement on Schedule 13G, pursuant to Section 240.13d-1(c), as a person who, among other things, has not acquired such securities with any purpose of, or with the effect of, changing or influencing the control of CKX, or in connection with or as a participant in any transaction having that purpose or effect.  This Amendment No. 3 to Schedule 13D ("Amendment") amends the original Schedule 13D filed on December 3, 2020, as amended by Amendment No. 1 filed on June 24, 2022, and Amendment No. 2 filed on September 13, 2022 (as so amended, "Schedule 13D").
+
+This Amendment affirms Item 1 of Schedule 13D as set forth below:
+
+The class of equity securities to which this statement relates is the common stock, no par value (the "Common Stock"), of CKX Lands, Inc., whose principal executive offices are located at 2417 Shell Beach Drive, Lake Charles, LA 70601.
+</div></div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Amendment affirms Item 2 of Schedule 13D as set forth below:
+
+This statement is filed on behalf William Gray Stream (the "Reporting Person").
+</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person's business address is 2417 Shell Beach Drive, Lake Charles, LA 70601.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is principally employed as President of Matilda Stream Management, Inc. ("MSM"), whose address is 2417 Shell Beach Drive, Lake Charles, LA 70601. MSM is the management company for all of the Stream family's business and investing activities, which include interests in land and natural resources, primarily in Louisiana, and primarily comprised of oil and gas interests, timber, agricultural properties, and ranch land.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the last five years, the Reporting Person has not been (a) convicted in a criminal proceeding (excluding traffic violations and similar misdemeanors) or (b) a party to a civil proceeding of a judicial or administrative body of competent jurisdiction as a result of which he was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws. </div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the last five years, the Reporting Person has not been (a) convicted in a criminal proceeding (excluding traffic violations and similar misdemeanors) or (b) a party to a civil proceeding of a judicial or administrative body of competent jurisdiction as a result of which he was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws. </div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The Reporting Person is a citizen of the United States. </div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Amendment affirms Item 3 of Schedule 13D as set forth below:
+
+See Item 5.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Amendment amends and supplements Item 4 of Schedule 13D as set forth below:
+
+Investment Agreement
+
+On November 8, 2026, CKX entered into an Investment Agreement (the "Investment Agreement") with Jacobs Private Equity II, LLC, a Delaware limited liability company ("JPE"), and the other investors party thereto (collectively with JPE, the "Investors"), providing for an aggregate investment by the Investors of $1,000,000,000 in cash in CKX (collectively, the "Equity Investment").
+
+Following the closing of the Equity Investment, JPE will be the controlling stockholder of CKX and Bradley S. Jacobs, who controls JPE, will become Chairman and Chief Executive Officer of CKX.
+
+Prior to the closing of the Equity Investment, CKX will convert from a Louisiana corporation into a Delaware corporation pursuant to a plan of domestication (the "conversion") and, following the conversion, will effect a holding company reorganization pursuant to which a newly formed Delaware corporation ("NewCo") will become the parent company of CKX and the publicly traded company, and each outstanding share of Common Stock will be converted into one equivalent share of NewCo common stock (the "holding company reorganization"). NewCo will be the issuer of the Securities (as defined below), and references below to CKX with respect to periods following the holding company reorganization refer to NewCo.
+
+In connection with the conversion, CKX will adopt a certificate of incorporation to, among other things, effect a 4.1744380:1 reverse stock split with respect to the Common Stock. Upon the closing of the Equity Investment and giving effect to the reverse stock split, CKX will issue to the Investors, in the aggregate: (a) 1,000,000 shares of Convertible Perpetual Preferred Stock of CKX (the "Preferred Stock") that, in aggregate, will be convertible into approximately 219 million shares of Common Stock at an initial conversion price of $4.57 per share (equivalent to $1.09 per share pre-split), subject to customary anti-dilution adjustments; and (b) warrants to purchase an additional approximately 219 million shares of Common Stock (the "Warrants" and, together with the Preferred Stock, the "Securities") at initial exercise prices of $4.57 per share (equivalent to $1.09 per share pre-split) with respect to 50% of the Warrants, $6.85 per share (equivalent to $1.64 per share pre-split) with respect to 25% of the Warrants, and $13.70 per share (equivalent to $3.28 per share pre-split) with respect to the remaining 25% of the Warrants, in each case subject to customary anti-dilution adjustments. Following the closing of the Equity Investment, the Investors will own approximately 99.78% of the Common Stock on an as-converted basis (before giving effect to the exercise of the Warrants).
+
+Also pursuant to the Investment Agreement, CKX's stockholders as of the date on which the holding company reorganization becomes effective will be entitled to receive an aggregate cash dividend of $20,800,660, to be paid seven days after such date. The dividend will not be paid unless the Equity Investment is consummated.
+
+The Investment Agreement and the transactions contemplated by the Investment Agreement have been unanimously approved by CKX's board of directors. The Equity Investment, the certificate of incorporation (including the 4.1744380:1 reverse stock split contemplated therein), the plan of domestication (including the conversion and the holding company reorganization) and any equity incentive plan proposed by JPE prior to the mailing of the definitive proxy statement are subject to approval by CKX's stockholders at a stockholders' meeting. The transactions are also subject to the receipt of necessary antitrust approvals and the satisfaction of other customary closing conditions.
+
+Following the closing of the Equity Investment, the board of directors of CKX will be reconstituted such that (a) the number of seats on the board of directors will be as directed by JPE, (b) each of such directors (including Mr. Jacobs) will be individuals designated by JPE, (c) each standing committee of the board of directors of CKX will be reconstituted in a manner designated by JPE and (d) Mr. Jacobs will be appointed as the Chairman of the board of directors of CKX and Chief Executive Officer of CKX.
+
+The foregoing description of the Investment Agreement does not purport to be complete and is subject to, and qualified by, the full text of the Investment Agreement and the Exhibits thereto, a copy of which is filed as Exhibit 99.1 hereto and incorporated herein by reference.
+
+Voting and Support Agreement
+
+On November 8, 2026, concurrently with the execution and delivery of the Investment Agreement, the Reporting Person entered into a Voting and Support Agreement (the "Voting and Support Agreement") with JPE with respect to the shares of Common Stock beneficially owned by the Reporting Person, pursuant to which the Reporting Person has agreed, among other things, to vote in favor of the approval of the Equity Investment and the other transactions contemplated by the Investment Agreement, the certificate of incorporation and the plan of domestication contemplated by the Investment Agreement, and any equity incentive plan proposed by JPE prior to the mailing of the definitive proxy statement pursuant to the Investment Agreement, and to take, and refrain from taking, certain other actions in connection with the transactions, including not to transfer his shares of Common Stock, subject to certain exceptions, in each case, on the terms set forth in the Voting and Support Agreement. The Voting and Support Agreement will terminate upon the earliest of the receipt of the required stockholder approvals, the termination of the Investment Agreement and certain other specified events.
+
+The foregoing description of the Voting and Support Agreement does not purport to be complete and is subject to, and qualified by, the full text thereof, a copy of which is filed as Exhibit 99.2 hereto and incorporated herein by reference.
+
+Except as set forth in this Item 4 and in the Investment Agreement (including the exhibits thereto) and the Voting and Support Agreement, the Reporting Person does not have any present plans or proposals that relate to or would result in any of the actions specified in clauses (a) through (j) of Item 4 of Schedule 13D.
+</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Amendment amends and restates Item 5 of Schedule 13D in its entirety as set forth below:
+
+The Reporting Person may be deemed to be the beneficial owner of 211,795 shares of Common Stock, representing approximately 10.3% of the shares of Common Stock outstanding.
+</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The 211,795 shares of Common Stock that the Reporting Person may be deemed to beneficially own are held as follows:
+
+-     The Reporting Person directly beneficially owns 64,940 shares of Common Stock that he holds in his name.  He has the sole power to vote or direct the vote and to dispose or direct the disposition of these 64,940 shares.
+
+-     67,317 shares are beneficially owned by Sierra Pelican, L.L.C., a Louisiana limited liability company ("SP"), of which the Reporting Person is the sole manager and a member.  The Reporting Person has the sole power to vote or direct the vote and to dispose or direct the disposition of SP's shares of Common Stock.  The Reporting Person disclaims beneficial ownership of the 67,317 shares held by SP, except to the extent of his pecuniary interest therein.
+
+-     2,050 shares are beneficially owned by the estate of Matilda Gray Stream.  The Reporting Person has the power to vote or direct the vote and to dispose or direct the disposition of the estate's 2,050 shares.  The Reporting Person disclaims beneficial ownership of the estate's 2,050 shares, except to the extent of his pecuniary interest therein, if any.
+
+-     34,000 shares are beneficially owned by Stream Family Limited Partnership, a Texas limited partnership ("SFLP"), of which the Reporting Person is a limited partner.  MSM is the general partner of SFLP.  The Reporting Person is the President and a shareholder of MSM and shares the power to vote or direct the vote and to dispose or direct the disposition of SFLP's shares of Common Stock with Harold H. Stream, III, MSM's Chief Executive Officer, and Bruce Kirkpatrick, MSM's Chief Financial Officer.  The Reporting Person disclaims beneficial ownership of the 34,000 shares held by SFLP, except to the extent of his pecuniary interest therein.
+
+-     35,644 shares are beneficially owned by Stream Family Trust, L.L.C., a Louisiana limited liability company ("SFT").  Harold H. Stream, III is the sole manager of SFT, and shares the power to vote or direct the vote and to dispose or direct the disposition of SFT's shares of Common Stock with the Reporting Person and Bruce Kirkpatrick, each of whom are authorized officers of SFT.  The Reporting Person disclaims beneficial ownership of the 35,644 shares held by SFT.
+
+-     7,844 shares are beneficially owned by Stream Investment Holdings II, L.L.C., a Louisiana limited liability company ("SIH II").  SFLP owns 99.95% of SIH II.  Harold H. Stream, III is the sole manager SIH II, and shares the power to vote or direct the vote and to dispose or direct the disposition of SIH II's shares of Common Stock with the Reporting Person, who is authorized to make voting and dispositive decisions over the shares.  The Reporting Person disclaims beneficial ownership of the 7,844 shares held by SIH II, except to the extent of his pecuniary interest therein.
+
+All of the shares of Common Stock described above are held for investment purposes. The Reporting Person purchased the shares held in his name with personal funds, and SP, SFLP, SFT and SIH II purchased their shares with their respective working capital. The Reporting Person is not aware of the circumstances surrounding Mrs. Stream's acquisition of the shares held by her estate, all of which she originally acquired in 1930 and 1931 when she was a minor child.
+
+The business address of each of Harold H. Stream, III and Bruce Kirkpatrick is 2417 Shell Beach Drive, Lake Charles, LA 70601, and each of them is a citizen of the United States. Harold H. Stream, III is principally employed as Chief Executive Officer of MSM, and Bruce Kirkpatrick is principally employed as Chief Financial Officer of MSM. During the last five years, neither Harold H. Stream, III nor Bruce Kirkpatrick has been (a) convicted in a criminal proceeding (excluding traffic violations and similar misdemeanors) or (b) a party to a civil proceeding of a judicial or administrative body of competent jurisdiction as a result of which he was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws.
+</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Except for the execution and delivery of the Voting and Support Agreement, the Reporting Person has not effected any transaction in the Common Stock during the past 60 days. </div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The estate of Matilda Gray Stream has the right to receive, and the Reporting Person has the power to direct the receipt of dividends from, or proceeds from the sale of, the estate's 2,050 shares of Common Stock.  SP, SFLP, SFT and SIH II have the right to receive dividends and proceeds from the sale of the shares of Common Stock beneficially held by each of them.  The Reporting Person, Harold H. Stream, III and Bruce Kirkpatrick have the power to direct the receipt of dividends or proceeds from the sale of the shares of Common Stock beneficially owned by SFLP and SFT, and the Reporting Person and Harold H. Stream, III have the power to direct the receipt of dividends or proceeds from the sale of shares of Common Stock beneficially owned by SIH II.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Amendment amends and supplements Item 6 of Schedule 13D as set forth below:
+
+Reference is made to the Voting and Support Agreement defined and described in Item 4, which description is incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Amendment amends Item 7 of Schedule 13D to add the following exhibits:
+
+99.1	Investment Agreement, dated November 8, 2026, by and among CKX Lands, Inc., Jacobs Private Equity II, LLC and the other investors party thereto (incorporated by reference to Exhibit 2.1 to CKX's Current Report on Form 8-K filed with the SEC on November 10, 2026).
+https://www.sec.gov/Archives/edgar/data/352955/000143774926035972/ex_1040939.htm
+
+99.2	Voting and Support Agreement, dated November 8, 2026, by and between Jacobs Private Equity II, LLC and William Gray Stream (incorporated by reference to Exhibit 10.1 to CKX's Current Report on Form 8-K filed with the SEC on November 10, 2026).
+https://www.sec.gov/Archives/edgar/data/352955/000143774926035972/ex_1040940.htm</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Stream William Gray</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ William Gray Stream</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">William Gray Stream</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">11/13/2026</td></tr></table></td></tr></table></div></div>
+<script type="text/javascript"  src="/M-v0/yAld/u/-C/sYTP4QA/aEOYtXr6VfrrzJ/NncmY3J3Bw/ADdUZ/35aGi0"></script></body></html>

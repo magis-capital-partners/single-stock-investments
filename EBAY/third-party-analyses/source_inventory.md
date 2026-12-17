@@ -1,7 +1,7 @@
 # EBAY — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 82 total (0 approved, 0 pending, 82 context)
+**Date:** 2026-12-16
+**Sources:** 83 total (0 approved, 0 pending, 83 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -87,5 +87,6 @@
 | activist_long | acc0001065088 26 000135 | `EBAY/third-party-analyses/activist_reports/long/8-K_20260618_acc0001065088_26_000135.htm` | context | activist/long — local |
 | activist_long | acc0001065088 26 000174 | `EBAY/third-party-analyses/activist_reports/long/8-K_20260805_acc0001065088_26_000174.htm` | context | activist/long — local |
 | activist_long | acc0001065088 26 000205 | `EBAY/third-party-analyses/activist_reports/long/8-K_20261022_acc0001065088_26_000205.htm` | context | activist/long — local |
+| activist_long | acc0001065088 26 000209 | `EBAY/third-party-analyses/activist_reports/long/8-K_20261028_acc0001065088_26_000209.htm` | context | activist/long — local |
 
-Cross-check required: `EBAY/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `EBAY/research/cross_check_third_party_2026-12-16.md`

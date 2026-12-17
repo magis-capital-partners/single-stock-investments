@@ -1,6 +1,6 @@
 import { requireDatabase } from "./http.js";
 import { normalizeMatches, rememberContracts } from "./contracts.js";
-import { drewSymbolsFromSleeveRows, lsUniverseSymbols, michaelResidualPositions } from "./owner_residual.js";
+import { RS_SYSTEM, drewSymbolsFromSleeveRows, lsUniverseSymbols, michaelResidualPositions } from "./owner_residual.js";
 
 const DECIMAL = /^-?[0-9]+(?:\.[0-9]+)?$/;
 const OWNERS = new Set(["all", "drew", "michael", "unallocated"]);
@@ -168,7 +168,7 @@ export async function storeAccountSnapshot(env, payload, bytes) {
   const digest = await sha256Hex(bytes);
   const ownership = validateSnapshotOwnership(payload);
   if (!ownership && payload.complete && payload.completeness?.feed === 'flex_eod') {
-    const current = await db.prepare("SELECT completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1").bind(payload.account_alias).first();
+    const current = await db.prepare("SELECT completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1").bind(payload.account_alias).first();
     if (parseCompleteness(current?.completeness_json).ownership_required) throw new TypeError("Verified lot ownership cannot be replaced by a legacy snapshot");
   }
   const objectKey = `portfolio/account/${payload.account_alias}/${payload.as_of.slice(0, 10)}/${payload.source_run_id}.json`;
@@ -219,19 +219,28 @@ export async function storeAccountSnapshot(env, payload, bytes) {
       row.parent_id ?? null, row.oca_group || null, row.as_of || payload.as_of,
     ));
   }
+  const latestAccountRun = `SELECT source_run_id FROM portfolio_source_runs
+    WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1`;
   if (ownership) {
-    // The snapshot and its ownership projection become visible in ONE D1
-    // transaction. A failed publish leaves the previous complete book intact.
+    // Record every verified projection. Refresh active allocations in the
+    // same transaction only if this snapshot became the latest complete run.
+    // Match loadPortfolio's receipt ordering when a correction shares its as_of.
     const projectionId = `${payload.source_run_id}:ownership`;
     statements.push(
-      db.prepare("DELETE FROM portfolio_allocations WHERE account_alias=?").bind(payload.account_alias),
+      db.prepare(`DELETE FROM portfolio_allocations WHERE account_alias=? AND (${latestAccountRun})=?`)
+        .bind(payload.account_alias, payload.account_alias, payload.source_run_id),
       db.prepare("INSERT INTO portfolio_allocation_projections VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)")
         .bind(projectionId, payload.source_run_id, payload.account_alias, payload.as_of, digest, objectKey),
     );
-    for (const [index, row] of ownership.allocations.entries()) statements.push(db.prepare(`INSERT INTO portfolio_allocations
+    const rows = ownership.allocations.map(row => [row.conid, row.model_code || "", row.owner,
+      row.strategy, row.quantity_decimal, row.confidence]);
+    statements.push(db.prepare(`INSERT INTO portfolio_allocations
       (allocation_id,account_alias,conid,model_code,owner,strategy,bucket,quantity_decimal,confidence,effective_at,ended_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(`${projectionId}:${index}`, payload.account_alias, row.conid, row.model_code || "",
-        row.owner, row.strategy, null, row.quantity_decimal, row.confidence, payload.as_of, null));
+      SELECT ? || ':' || key, ?, json_extract(value,'$[0]'), json_extract(value,'$[1]'),
+        json_extract(value,'$[2]'), json_extract(value,'$[3]'), NULL, json_extract(value,'$[4]'),
+        json_extract(value,'$[5]'), ?, NULL
+      FROM json_each(?) WHERE (${latestAccountRun})=?`).bind(
+      projectionId, payload.account_alias, payload.as_of, JSON.stringify(rows), payload.account_alias, payload.source_run_id));
   }
   await db.batch(statements);
   // Every position seeds the contract cache. This is what makes the order
@@ -251,6 +260,12 @@ export async function storeAccountSnapshot(env, payload, bytes) {
   let contractsCached = 0;
   let contractCacheError = null;
   try {
+    if (ownership) {
+      const latest = await db.prepare(latestAccountRun).bind(payload.account_alias).first();
+      if (latest?.source_run_id !== payload.source_run_id) {
+        return { duplicate: false, object_key: objectKey, contracts_cached: 0 };
+      }
+    }
     contractsCached = await rememberContracts(db, normalizeMatches(payload.positions.map((row) => ({
       conid: row.conid, symbol: row.symbol, local_symbol: row.local_symbol,
       sec_type: row.sec_type, currency: row.currency, exchange: row.exchange,
@@ -303,7 +318,7 @@ export async function storeAllocationProjection(env, payload, bytes) {
   }
   const source = await db.prepare("SELECT account_alias,completeness_json FROM portfolio_source_runs WHERE source_run_id=? AND source='ibkr' AND complete=1").bind(payload.source_run_id).first();
   if (!source || source.account_alias !== payload.account_alias) throw new TypeError("projection does not reference a matching complete broker snapshot");
-  const current = await db.prepare("SELECT source_run_id,completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC LIMIT 1").bind(payload.account_alias).first();
+  const current = await db.prepare("SELECT source_run_id,completeness_json FROM portfolio_source_runs WHERE source='ibkr' AND complete=1 AND account_alias=? ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1").bind(payload.account_alias).first();
   if (parseCompleteness(current?.completeness_json).ownership_required && current.source_run_id !== payload.source_run_id) {
     throw new TypeError("Older allocation projection cannot replace verified lot ownership");
   }
@@ -378,7 +393,7 @@ export function ownerScope(url) {
 export async function loadPortfolio(env, owner = "all", { now = Date.now() } = {}) {
   const db = requireDatabase(env);
   const run = await db.prepare(`SELECT * FROM portfolio_source_runs
-    WHERE source='ibkr' AND complete=1 ORDER BY as_of DESC LIMIT 1`).first();
+    WHERE source='ibkr' AND complete=1 ORDER BY as_of DESC, received_at DESC, rowid DESC LIMIT 1`).first();
   if (!run) return { schema_version: "portfolio_read_model.v1", status: "unknown", reason: "no complete broker snapshot", scope: owner, account_values: [], positions: [], reconciliation_breaks: [] };
   const completeness = parseCompleteness(run.completeness_json);
   const [values, rows, breaks, cash, openOrders, brokerPositions, allocationStatus] = await db.batch([
@@ -447,6 +462,9 @@ export async function loadPortfolio(env, owner = "all", { now = Date.now() } = {
     const drewSymbols = drewSymbolsFromSleeveRows(await sleeveOwnerRows(db));
     positions = michaelResidualPositions(brokerRows?.results || [], {
       lsSymbols: lsUniverseSymbols(), drewSymbols,
+      // The claims the hub attributed this snapshot against; the edge cannot
+      // read reverse-split's file on NY4.
+      rsClaims: completeness.symbol_claims?.[RS_SYSTEM] || null,
     });
     allocationState = "residual_fallback";
   }
@@ -527,7 +545,7 @@ export function scopeOwnedPosition(position, owner, ownership) {
   const parts = (ownership?.allocations || []).filter(a => a.conid === position.conid
     && (a.model_code || "") === (position.model_code || "") && a.owner === owner);
   if (!parts.length) throw new TypeError("Missing scoped ownership economics");
-  const scoped = { ...position };
+  const scoped = { ...position, broker_quantity_decimal: position.quantity_decimal };
   for (const field of ["quantity_decimal", "market_value_decimal", "market_value_native_decimal", "market_value_base_decimal",
     "unrealized_pnl_decimal", "unrealized_pnl_base_decimal"]) {
     scoped[field] = parts.some(a => a.position[field] == null) ? null : sumDecimals(parts.map(a => a.position[field]));

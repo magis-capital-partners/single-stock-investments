@@ -1,7 +1,7 @@
 # SBUX — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 158 total (0 approved, 0 pending, 158 context)
+**Date:** 2026-12-16
+**Sources:** 159 total (0 approved, 0 pending, 159 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -163,5 +163,6 @@
 | activist_long | acc0000829224 26 000106 | `SBUX/third-party-analyses/activist_reports/long/8-K_20260612_acc0000829224_26_000106.htm` | context | activist/long — local |
 | activist_long | acc0000829224 26 000129 | `SBUX/third-party-analyses/activist_reports/long/8-K_20260729_acc0000829224_26_000129.htm` | context | activist/long — local |
 | activist_long | acc0000829224 26 000145 | `SBUX/third-party-analyses/activist_reports/long/8-K_20260924_acc0000829224_26_000145.htm` | context | activist/long — local |
+| activist_long | acc0000829224 26 000154 | `SBUX/third-party-analyses/activist_reports/long/8-K_20261029_acc0000829224_26_000154.htm` | context | activist/long — local |
 
-Cross-check required: `SBUX/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `SBUX/research/cross_check_third_party_2026-12-16.md`

@@ -17,13 +17,17 @@ on:
       - '_system/scripts/valuation_market_sync.py'
       - '_system/scripts/valuation_share_basis.py'
       - '_system/scripts/valuation_share_evidence.py'
+      - '_system/scripts/valuation_disclosures.*'
+      - '_system/scripts/valuation_issuer_*'
+      - '_system/scripts/valuation_earnings.py'
+      - '_system/scripts/underwriting_research.py'
       - '_system/scripts/underwriting_economics.py'
       - '_system/scripts/underwriting_related_evidence.py'
       - '_system/config/underwriting_policy.json'
+  # One full post-close collection. Market Close also requests a quote-only
+  # recovery, including Saturday when the Friday schedule was delayed.
   schedule:
-    - cron: '23 8,18 * * 1-5'
-      timezone: America/New_York
-    - cron: '37 16,20 * * 1-5'
+    - cron: '37 16 * * 1-5'
       timezone: America/New_York
   workflow_run:
     workflows: [Market Close]
@@ -41,10 +45,16 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || contains(fromJSON('["success","failure","timed_out"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
+    # Shares the same immutable core and ticker receipts as nightly intake.
+    concurrency:
+      group: data-commit-main-dashboard-snapshots
+      cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
     steps:
@@ -68,9 +78,20 @@ jobs:
             /_system/reference/market-data/valuation_fundamentals/
             /_system/reference/market-data/valuation_related_evidence/
             /_system/data/shared_valuation_forecasts.json
+            /_system/data/compounder_cash_vintages.json
+            /_system/data/compounder_quarterly_benchmarks.json
+            /_system/config/compounder_research.json
             /_system/data/underwriting_queue.json
             _system/portfolio/registry.json
             _system/portfolio/classification.json
+            _system/portfolio/valuation_universe_policy.json
+            _system/portfolio/paper/
+            _system/portfolio/*_target_weights.json
+            _system/reference/valuation_followups.json
+            /*/research/valuation_workbench.json
+            /*/research/committee_work/*/manifest.json
+            /*/research/committee_trigger.json
+            /*/research/human_decision.json
             _system/reference/listing_units_overrides.json
             _system/reference/letter_classification_*.json
             _system/reference/core_compounders.json
@@ -83,6 +104,7 @@ jobs:
             dashboard/data/core.json
             dashboard/data/tickers
             dashboard/private-assets.json
+            /dashboard/research-data.js
             .gitattributes
             .github/actions/checkout-vault
             .github/actions/preserve-private-dashboard
@@ -90,23 +112,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Avoid repricing a session already covered by the full collection
+        id: prices
+        if: github.event_name == 'workflow_run'
+        run: python _system/scripts/dashboard_close.py --valuation
       - name: Install parser and regression dependencies
-        run: pip install pytest pypdf exchange_calendars==4.13.2
+        if: steps.prices.outputs.current != 'true'
+        run: pip install pytest pypdf==7.3.1 exchange_calendars==4.13.2
       - name: Restore authorized private research inputs
+        if: steps.prices.outputs.current != 'true'
         uses: ./.github/actions/checkout-vault
         with:
           include-source-archive: 'false'
+          # Both paths read the same coverage shards and immutable evidence.
+          # Do not restore author workspaces, letters or the extraction archive.
+          publication-only: "true"
+          publication-scope: workspace
+          extra-paths: |
+            /valuation-underwriting/packets/
       - name: Verify automatic publication checks
-        run: python -m pytest -q _system/scripts/tests/test_autonomous_compounders.py _system/scripts/tests/test_shared_valuation_forecast.py _system/scripts/tests/test_valuation_market_sync.py
+        if: steps.prices.outputs.current != 'true'
+        run: python -m pytest -q _system/scripts/tests/test_autonomous_compounders.py _system/scripts/tests/test_shared_valuation_forecast.py _system/scripts/tests/test_valuation_market_sync.py _system/scripts/tests/test_compounder_research.py
       - name: Collect, validate and publish every core compounder
-        if: github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '23 8,18 * * 1-5') || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
+        if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
         run: python _system/scripts/autonomous_compounders.py --collect
       - name: Validate source-bound replay and complete universe
-        if: github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '23 8,18 * * 1-5') || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
+        if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
         run: python _system/scripts/autonomous_compounders.py --check
       - name: Refresh shared forecasts for the complete coverage universe
+        if: steps.prices.outputs.current != 'true'
         env:
-          FULL: ${{ github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '23 8,18 * * 1-5') || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true) }}
+          FULL: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true) }}
         run: |
           if [ "$FULL" = "true" ]; then
             python _system/scripts/refresh_shared_forecasts.py --collect
@@ -114,12 +150,15 @@ jobs:
             python _system/scripts/refresh_shared_forecasts.py --prices-only
           fi
       - name: Verify every served PV and IRR against the same model
+        if: steps.prices.outputs.current != 'true'
         id: verified_forecasts
         run: python _system/scripts/refresh_shared_forecasts.py --check
       - name: Publish dated research estimates
+        if: steps.prices.outputs.current != 'true'
         id: publish
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: 'false'
           message: 'chore(research): refresh autonomous compounder IRRs'
           git_add: >-
             _system/data/autonomous_compounders.json
@@ -135,5 +174,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLICATION_RETRY_COUNT: ${{ github.event.client_payload.publication_retry_count || '0' }}
-          REFRESH_PRICES_ONLY: ${{ github.event_name == 'workflow_run' || (github.event_name == 'schedule' && github.event.schedule != '23 8,18 * * 1-5') || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only == true) }}
+          REFRESH_PRICES_ONLY: ${{ github.event_name == 'workflow_run' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only == true) }}
         run: python _system/scripts/retry_validated_refresh.py

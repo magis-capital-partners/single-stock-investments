@@ -1,7 +1,7 @@
 # TGT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 93 total (0 approved, 0 pending, 93 context)
+**Date:** 2026-12-16
+**Sources:** 95 total (0 approved, 0 pending, 95 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -98,5 +98,7 @@
 | activist_long | acc0000027419 26 000028 | `TGT/third-party-analyses/activist_reports/long/8-K_20260722_acc0000027419_26_000028.htm` | context | activist/long — local |
 | activist_long | acc0000027419 26 000032 | `TGT/third-party-analyses/activist_reports/long/8-K_20260814_acc0000027419_26_000032.htm` | context | activist/long — local |
 | activist_long | acc0000027419 26 000034 | `TGT/third-party-analyses/activist_reports/long/8-K_20260819_acc0000027419_26_000034.htm` | context | activist/long — local |
+| activist_long | acc0000027419 26 000049 | `TGT/third-party-analyses/activist_reports/long/8-K_20261112_acc0000027419_26_000049.htm` | context | activist/long — local |
+| activist_long | acc0000027419 26 000051 | `TGT/third-party-analyses/activist_reports/long/8-K_20261118_acc0000027419_26_000051.htm` | context | activist/long — local |
 
-Cross-check required: `TGT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `TGT/research/cross_check_third_party_2026-12-16.md`

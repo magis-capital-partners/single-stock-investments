@@ -57,8 +57,23 @@ def test_embedded_registry_version_hash_and_host_facts_are_pinned():
     assert etf_spy.system == "etf-0dte"
     assert etf_spy.access == "transmit"
     assert allocation_index(raw)[51].system == "etf-0dte"
+    assert allocation_index(raw)[52].system == "etf-0dte"
     assert allocation_index(raw)[130].system == "etf-0dte"
     assert allocation_index(raw)[131].system == "etf-0dte"
+    assert allocation_index(raw)[132].system == "etf-0dte"
+    for client_id, product in ((53, "NVDA"), (54, "AMZN"), (133, "NVDA"), (134, "AMZN")):
+        allocation = allocation_index(raw)[client_id]
+        assert (allocation.system, allocation.access) == ("etf-0dte", "transmit"), client_id
+        assert raw["systems"]["etf-0dte"]["clients"][str(client_id)]["role"].startswith(f"{product} ")
+    assert raw["systems"]["etf-0dte"]["order_ref_prefixes"] == [
+        "SPY0DTE|", "QQQ0DTE|", "TSLA0DTE|", "NVDA0DTE|", "AMZN0DTE|",
+    ]
+    rs_executor, rs_watchdog = allocation_index(raw)[60], allocation_index(raw)[140]
+    assert (rs_executor.system, rs_executor.access, rs_executor.status) == (
+        "reverse-split", "transmit", "active")
+    assert (rs_watchdog.system, rs_watchdog.status) == ("reverse-split", "reserved")
+    assert not rs_watchdog.connectable
+    assert raw["systems"]["reverse-split"]["order_ref_prefixes"] == ["RSLIVE|"]
 
 
 def test_duplicate_allocation_fails_even_with_a_recomputed_hash(tmp_path):
@@ -89,7 +104,7 @@ def test_embedded_hash_pin_rejects_a_self_consistent_local_fork(tmp_path):
         load_registry(path, expected_hash=EXPECTED_REGISTRY_HASH)
 
 
-@pytest.mark.parametrize("client_id", [0, 17, 50, 51, 77, 90, 130, 198, 100])
+@pytest.mark.parametrize("client_id", [0, 17, 50, 51, 52, 53, 54, 77, 90, 130, 132, 133, 134, 198, 100])
 def test_foreign_ids_fail_ssi_validation(client_id):
     with pytest.raises(RegistryError, match="belongs to"):
         assert_ssi_client_id(client_id, SSI_HUB_BRIDGE_ROLE, readonly=False)
@@ -146,3 +161,30 @@ def test_socket_validators_return_frozen_ids_and_reject_cross_role_use():
         validated_legacy_sleeve_client_id(
             72, role=SSI_LEGACY_DREW_ROLE, readonly=False
         )
+
+
+def test_2026_11_30_etf_morning_unwind_ids_belong_to_etf_0dte():
+    """150-154: one transmit id per deliverable product's morning share unwind."""
+    raw, _ = load_registry()
+    index = allocation_index(raw)
+    for client_id, product in ((150, "SPY"), (151, "QQQ"), (152, "TSLA"), (153, "NVDA"), (154, "AMZN")):
+        allocation = index[client_id]
+        assert (allocation.system, allocation.access, allocation.status) == (
+            "etf-0dte", "transmit", "active"), client_id
+        role = raw["systems"]["etf-0dte"]["clients"][str(client_id)]["role"]
+        assert role.startswith(f"{product} ") and "unwind" in role, role
+        with pytest.raises(RegistryError, match="belongs to"):
+            assert_ssi_client_id(client_id, SSI_HUB_BRIDGE_ROLE, readonly=False)
+
+
+def test_2026_11_30_ls_algo_pool_shrinks_to_100_123_and_frees_124_129():
+    """ls-algo's leased pool fits MAX_TWS_CLIENTS=16; 124-129 are free, not retired."""
+    raw, _ = load_registry()
+    pools = raw["systems"]["ls-algo"]["pools"]
+    assert [(p["start"], p["end"]) for p in pools] == [(100, 123)]
+    index = allocation_index(raw)
+    assert index[100].system == index[123].system == "ls-algo"
+    for client_id in range(124, 130):
+        assert client_id not in index, client_id
+        with pytest.raises(RegistryError, match="unregistered"):
+            assert_ssi_client_id(client_id, SSI_HUB_BRIDGE_ROLE, readonly=False)

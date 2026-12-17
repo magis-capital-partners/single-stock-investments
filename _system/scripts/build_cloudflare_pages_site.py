@@ -9,6 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
+from build_dashboard_shards import TICKER_SHARD_MAX_BYTES, compact_ticker_shard
 from private_dashboard_assets import overlay_manifest, private_source, restore_managed_input
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +17,7 @@ DEFAULT_SOURCE = ROOT / "dashboard"
 DEFAULT_OUTPUT = ROOT / "_cf_project" / "site"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 SKIP_DIRS = {"oauth-proxy", "functions", "cloudflare"}
+BUILD_INTERMEDIATES = {"data/dashboard_data.json", "data/insights.json"}
 SKIP_SUFFIXES = {".parquet", ".arrow"}
 ALLOWED_SUFFIXES = {".html", ".js", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".csv", ".xml"}
 PRIVATE_STATIC_PATHS = {
@@ -38,6 +40,43 @@ ASSET_QUERY_RE = re.compile(
 
 _SNAPSHOT_ID = re.compile(r"[a-f0-9]{20}")
 _DETAIL_NAME = re.compile(r"[A-Za-z0-9_-]+\.json")
+
+
+def pack_coverage_packets(output: Path, *, max_bytes: int = 2 * 1024 * 1024) -> dict:
+    """Bound the physical file count while preserving every audited packet byte.
+
+    The browser verifies the original SHA-256, including whitespace and line
+    endings. The owner-only Pages route returns that exact UTF-8 text.
+    """
+    directory = output / "data/shorts_coverage_packets"
+    destination = output / "data/shorts_coverage_bundles"
+    groups: dict[str, list[Path]] = {}
+    for path in sorted(directory.glob("*.json")):
+        if not re.fullmatch(r"[0-9a-f]{24}\.json", path.name):
+            raise ValueError(f"Invalid coverage packet name: {path.name}")
+        groups.setdefault(path.name[:2], []).append(path)
+    if not groups:
+        return {"packets": 0, "bundles": 0}
+    destination.mkdir(parents=True, exist_ok=False)
+    for group, paths in groups.items():
+        entries = {}
+        for path in paths:
+            original = path.read_bytes().decode("utf-8")
+            if not isinstance(json.loads(original), dict):
+                raise ValueError(f"Invalid coverage packet: {path.name}")
+            entries[path.name] = original
+        payload = json.dumps(entries, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(payload) > max_bytes:
+            raise ValueError(f"Coverage bundle {group} exceeds {max_bytes} bytes")
+        target = destination / f"{group}.json"
+        target.write_bytes(payload)
+        if json.loads(target.read_bytes()) != entries:
+            raise ValueError(f"Coverage bundle {group} failed read-back")
+    # Only discard staged copies after every replacement passes read-back.
+    for paths in groups.values():
+        for path in paths:
+            path.unlink()
+    return {"packets": sum(map(len, groups.values())), "bundles": len(groups)}
 
 
 def pack_published_buyback_details(output: Path, *, max_bytes: int = 8 * 1024 * 1024) -> dict:
@@ -183,6 +222,9 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
             continue
         rel = path.relative_to(source)
         rel_posix = rel.as_posix()
+        if rel_posix in BUILD_INTERMEDIATES:
+            excluded.append({"path": rel_posix, "reason": "dashboard build intermediate"})
+            continue
         if any(part in SKIP_DIRS for part in rel.parts):
             excluded.append({"path": rel_posix, "reason": "deployment-control directory"})
             continue
@@ -197,18 +239,37 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
             continue
         copy_source = restored.get(rel_posix, path)
         size = copy_source.stat().st_size
+        compact = None
+        if rel_posix == "data/kpi_trends.json" and size >= max_file_bytes:
+            # Preserve every observation. The pretty-printed file can exceed
+            # Pages' limit even though its compact representation fits.
+            payload = json.loads(copy_source.read_bytes())
+            compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            size = len(compact)
+            if size >= max_file_bytes:
+                raise RuntimeError("KPI trends need sharding before publication")
+        if size > TICKER_SHARD_MAX_BYTES and rel.parts[:-1] == ("data", "tickers") and rel.suffix == ".json":
+            compact = compact_ticker_shard(copy_source)
+            size = len(compact)
+            if size > TICKER_SHARD_MAX_BYTES:
+                raise RuntimeError(f"Ticker shard exceeds {TICKER_SHARD_MAX_BYTES / 1e6:.1f} MB after compaction: {rel_posix}")
         if size >= max_file_bytes:
             excluded.append({"path": rel.as_posix(), "reason": f"{size} bytes exceeds artifact limit"})
             continue
         target = output / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(copy_source, target)
+        if compact is None:
+            shutil.copy2(copy_source, target)
+        else:
+            target.write_bytes(compact)
         included.append(rel_posix)
 
     # Build status from the actual restored/shipped files, after every source
     # has been copied. A podcast-only publication must not ship an old clock.
     from build_feed_status import write_feed_status
+    from build_valuation_review import add_review
     write_feed_status(ROOT, dashboard=output)
+    add_review(ROOT, output, max_file_bytes)
     stamped = stamp_asset_versions(output)
 
     core_path = output / "data" / "core.json"
@@ -239,6 +300,7 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
     # Static data, JS bundles, guessed paths and preview hosts MUST all invoke middleware.
     (output / "_routes.json").write_text(json.dumps({"version": 1, "include": ["/*"], "exclude": []}) + "\n", encoding="utf-8")
     buyback = pack_published_buyback_details(output)
+    coverage = pack_coverage_packets(output)
 
     report = {
         "source": source.as_posix(),
@@ -250,6 +312,7 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         "asset_versions_stamped": stamped,
         "restored_private_assets": len(restored),
         "private_static_paths": sorted(PRIVATE_STATIC_PATHS),
+        "coverage_packets": coverage,
         "packed_buyback_details": buyback["packed_details"],
         "buyback_detail_bundles": buyback["detail_bundles"],
         "omitted_buyback_snapshots": buyback["omitted_snapshots"],
@@ -265,6 +328,7 @@ def build(source: Path, output: Path, max_file_bytes: int = MAX_FILE_BYTES) -> d
         f"{ticker_count} tickers, {len(excluded)} oversized/control files omitted, "
         f"{buyback['packed_details']} buyback histories in {buyback['detail_bundles']} bundles, "
         f"{len(buyback['omitted_snapshots'])} unpublished buyback snapshots omitted, "
+        f"{coverage['packets']} coverage packets in {coverage['bundles']} bundles, "
         f"{stamped} asset versions content-stamped"
     )
     return report

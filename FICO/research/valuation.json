@@ -406,7 +406,7 @@
     "validation_errors": []
   },
   "context_overlay": {
-    "as_of": "2026-10-29",
+    "as_of": "2026-12-17",
     "disclaimer": "Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].",
     "themes": [
       {
@@ -416,9 +416,9 @@
           {
             "id": "hy_oas",
             "label": "High-yield OAS credit spread (%)",
-            "latest": -1.55,
-            "as_of": "2026-10-29",
-            "yoy_pct": -52.0,
+            "latest": -1.18,
+            "as_of": "2026-12-17",
+            "yoy_pct": -340.8,
             "direction": "down",
             "good_for": "risk_regime",
             "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
@@ -428,9 +428,9 @@
           {
             "id": "ust_10y",
             "label": "US Treasury 10Y yield (%)",
-            "latest": 4.991000175476074,
-            "as_of": "2026-10-29",
-            "yoy_pct": 23.0,
+            "latest": 4.979000091552734,
+            "as_of": "2026-12-17",
+            "yoy_pct": 19.9,
             "direction": "up",
             "good_for": "rates_regime",
             "source": "yahoo:^TNX",
@@ -440,9 +440,9 @@
           {
             "id": "ust_2y",
             "label": "US Treasury 2Y yield (%)",
-            "latest": 4.804999828338623,
-            "as_of": "2026-10-29",
-            "yoy_pct": 30.0,
+            "latest": 4.815999984741211,
+            "as_of": "2026-12-17",
+            "yoy_pct": 30.3,
             "direction": "up",
             "good_for": "rates_regime",
             "source": "yahoo:^FVX",
@@ -452,9 +452,9 @@
           {
             "id": "dxy_broad",
             "label": "Trade-weighted USD index (broad)",
-            "latest": 102.0250015258789,
-            "as_of": "2026-10-29",
-            "yoy_pct": 2.8,
+            "latest": 106.18399810791016,
+            "as_of": "2026-12-17",
+            "yoy_pct": 7.9,
             "direction": "up",
             "good_for": "dollar_regime",
             "source": "yahoo:DX-Y.NYB",
@@ -464,10 +464,10 @@
           {
             "id": "vix_level",
             "label": "VIX index level",
-            "latest": 17.059999465942383,
-            "as_of": "2026-10-29",
-            "yoy_pct": 0.8,
-            "direction": "flat",
+            "latest": 20.600000381469727,
+            "as_of": "2026-12-17",
+            "yoy_pct": 16.9,
+            "direction": "up",
             "good_for": "vol_regime",
             "source": "yahoo:^VIX",
             "stale": false,
@@ -476,9 +476,9 @@
           {
             "id": "credit_impulse_1m",
             "label": "HYG vs TLT 1-month return spread (%)",
-            "latest": -4.27,
-            "as_of": "2026-10-29",
-            "yoy_pct": -92.3,
+            "latest": -1.91,
+            "as_of": "2026-12-17",
+            "yoy_pct": -194.1,
             "direction": "down",
             "good_for": "credit_impulse",
             "source": "spread:HYG-TLT:21d",
@@ -488,10 +488,10 @@
           {
             "id": "spy_20d_realized_vol",
             "label": "SPY 20-day realized vol (annualized %)",
-            "latest": 10.02,
-            "as_of": "2026-10-29",
-            "yoy_pct": -27.9,
-            "direction": "down",
+            "latest": 29.31,
+            "as_of": "2026-12-17",
+            "yoy_pct": 151.8,
+            "direction": "up",
             "good_for": "equity_vol",
             "source": "realized_vol:SPY:20d",
             "stale": false,
@@ -506,7 +506,7 @@
             "direction": "flat",
             "good_for": "horizon_orientation",
             "source": "expert_horizon:agi",
-            "stale": false,
+            "stale": true,
             "in_base_irr": false
           },
           {
@@ -518,7 +518,7 @@
             "direction": "flat",
             "good_for": "horizon_orientation",
             "source": "expert_horizon:robotaxi",
-            "stale": false,
+            "stale": true,
             "in_base_irr": false
           }
         ]
@@ -674,7 +674,7 @@
     "disclaimer": "Advisory lens blend only. Does not replace Lawrence total-synthesis stance gate without [HUMAN REVIEW]."
   },
   "world_model_context": {
-    "as_of": "2026-10-11",
+    "as_of": "2026-12-16",
     "strip_label": "broken",
     "predictability_class": "P3_oriented",
     "claim_ceiling": "P3_oriented",
@@ -700,7 +700,7 @@
           "on_fail": "open_diligence",
           "note": "Classic FICO is the only score on the FHFA loan-level price grid."
         },
-        "label": "Only Classic FICO on the mortgage price grid",
+        "label": "Shared mortgage price grid",
         "soft_floor": false
       },
       {
@@ -724,7 +724,15 @@
         "soft_floor": false
       }
     ],
-    "kpi_stale": [],
+    "kpi_stale": [
+      {
+        "kpi_id": "bureau_revenue_share_pct",
+        "binds_to": {
+          "on_fail": "open_diligence",
+          "note": "Agreements with the three bureaus stay at or under 70% of quarterly revenue. They own VantageScore and distribute FICO. A rise through 70% is the steering gate. Margin has to be read with it."
+        }
+      }
+    ],
     "superorg_gaps": [],
     "horizon_convergence": {},
     "in_base_irr": false,

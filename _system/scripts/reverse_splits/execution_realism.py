@@ -88,7 +88,7 @@ PRICE_BANDS = ((0.0, 1.0, "under_1"), (1.0, 2.0, "1_to_2"), (2.0, 5.0, "2_to_5")
 FREE_ONLY = True                     # the standing rule: nothing priced above $0.00 is ever fetched
 METADATA_INTERVAL = 1 / 6            # stay well below the provider's metadata rate limit
 KEY_ENV = "DATABENTO_API_KEY"
-KEY_FILE = Path(r"C:\Users\drewg\Projects\quant\DC-Execution\.env")
+KEY_FILE_ENV = "DATABENTO_ENV_FILE"   # optional: path to a local dotenv file that holds DATABENTO_API_KEY
 
 # Commission schedules (declared variants, A4). Dollar amounts per order leg.
 COMMISSIONS = {
@@ -136,17 +136,21 @@ def commission_leg(schedule: str, shares: int, price: float, *, passive: bool, s
 
 
 def _load_key() -> None:
-    """Put the Databento key into the process environment from the DC-Execution env file. Never printed."""
+    """Put the Databento key into the process environment from the env file named by DATABENTO_ENV_FILE. Never printed."""
     if os.environ.get(KEY_ENV):
         return
-    if not KEY_FILE.exists():
-        raise SystemExit(f"{KEY_ENV} is not set and {KEY_FILE} does not exist")
-    for line in KEY_FILE.read_text(encoding="utf-8").splitlines():
+    raw = os.environ.get(KEY_FILE_ENV, "").strip()
+    if not raw:
+        raise SystemExit(f"{KEY_ENV} is not set; set it, or set {KEY_FILE_ENV} to a local env file that holds it")
+    key_file = Path(raw)
+    if not key_file.exists():
+        raise SystemExit(f"{KEY_ENV} is not set and {key_file} does not exist")
+    for line in key_file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line.startswith(KEY_ENV + "="):
             os.environ[KEY_ENV] = line.split("=", 1)[1].strip().strip('"').strip("'")
             return
-    raise SystemExit(f"{KEY_ENV} not found in {KEY_FILE}")
+    raise SystemExit(f"{KEY_ENV} not found in {key_file}")
 
 
 def _client():

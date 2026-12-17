@@ -2,6 +2,10 @@
 (function (global) {
   'use strict';
   const observed = new Map();
+  const clocks = new Map();
+  function recordClock(id, {stamp,status,stale,checked_at,error}) {
+    clocks.set(id,{stamp,status:error?'failed':status,stale,checked_at,exists:!error});
+  }
   let registry = null, publication = null, activeHash = '', request = null;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pathOf = value => { try { const u=new URL(value,global.location.href); return u.pathname.replace(/^\//,'')+(u.pathname.startsWith('/api/')&&u.searchParams.has('producer')?'?producer='+u.searchParams.get('producer'):''); } catch { return String(value).split('?')[0].replace(/^\//,''); } };
@@ -11,6 +15,19 @@
     if (row.private_snapshot) return 'unauthorized';
     if (row.exists===false) return ['unauthorized','failed'].includes(row.status)?row.status:'missing';
     if (['failed','unauthorized','processing'].includes(row.status)) return row.status;
+    if (row.id==='paper' && row.status==='empty') return 'empty';
+    if (row.stale===true || row.status==='stale') return 'stale';
+    if (row.clock==='roster') {
+      const review=global.DashboardFormat.feedState(row.reviewed_at,row.max_age_hours,{now});
+      return review==='fresh' && row.status!=='fresh'?'partial':review;
+    }
+    if (row.clock==='us_close' && row.stamp && global.MarketSessions) {
+      const expected=global.MarketSessions.completed(new Date(now-600000));
+      const day=row.stamp.slice(0,10);
+      if (!expected || day>expected || !global.MarketSessions.session(day)) return 'unknown';
+      if (day<expected) return 'stale';
+      return ['partial','degraded'].includes(row.status)?'partial':'fresh';
+    }
     if (row.kind==='api' && !row.stamp) return 'unknown';
     const state=global.DashboardFormat.feedState(row.stamp,row.max_age_hours,{exists:row.exists!==false,empty:row.status==='empty',now});
     if (state==='fresh' && (['degraded','partial','unknown'].includes(row.status) || row.coverage?.incomplete_rows>0)) return 'partial';
@@ -25,8 +42,15 @@
   function sourceRow(id) {
     const base=(publication?.surfaces||[]).find(row=>row.id===id);
     if (!base) return {id,label:id,status:'unknown',exists:true,kind:'file'};
+    if (base.kind==='api' && clocks.has(id)) return {...base,...clocks.get(id)};
     const live=observed.get(pathOf(base.artifact?.replace(/^dashboard\//,'') || base.api || ''));
     if (!live) return base;
+    // These views use a calculation or exchange session inside the payload.
+    // Rebuilding its container cannot advance that observation.
+    if (live.exists && !live.private_snapshot &&
+        (base.clock==='us_close' || base.clock==='roster' || ['calculation_as_of','quote_date','health.prices.session','market_through'].includes(base.stamp_field))) {
+      return {...base,...live,stamp:base.stamp,status:live.status || base.status};
+    }
     // An explicitly absent observation clock must not inherit an old artifact clock.
     return {...base,...live,status:live.status || base.status,coverage:base.coverage};
   }
@@ -43,9 +67,11 @@
     const problems=rows.filter(row=>!['fresh','empty'].includes(stateFor(row)));
     const unchecked=rows.filter(row=>stateFor(row)==='unknown');
     const status=problems.length?(unchecked.length===rows.length?'unknown':'partial'):'fresh';
-    const label=page.frozen?'Frozen historical study':!rows.length?'Source details in this view':unchecked.length===rows.length?'Observation dates not yet verified':problems.length?`${problems.length} of ${rows.length} sources need review`:'Sources current';
+    const atlas=page.path==='#/atlas';
+    const label=atlas ? (status==='fresh'?'Registry current':'Check registry') :
+      page.frozen?'Frozen historical study':!rows.length?'Source details in this view':unchecked.length===rows.length?'Observation dates not yet verified':problems.length?`${problems.length} of ${rows.length} sources need review`:'Sources current';
     const dates=rows.map(row=>row.stamp).filter(Boolean).map(Date.parse).filter(Number.isFinite);
-    const date=dates.length?`Oldest source ${global.DashboardFormat.date(new Date(Math.min(...dates)).toISOString(),{timeZone:'UTC'})}`:'';
+    const date=dates.length?`${atlas?'Registry published':'Oldest source'} ${global.DashboardFormat.date(new Date(Math.min(...dates)).toISOString(),{timeZone:'UTC'})}`:'';
     host.hidden=false;
     const content=host.querySelector('[data-display-context-main]');
     content.innerHTML=`<strong>${esc(page.title)}</strong><span class="display-context-meta">${esc(page.purpose)}</span><a class="display-state" data-state="${status}" href="#/data-status" title="Inspect each source, observation date and missing input">${esc(label)}</a>${date?`<span class="display-context-meta">${esc(date)}</span>`:''}`;
@@ -100,5 +126,5 @@
     global.addEventListener('hashchange',()=>{activeHash=global.location.hash;refresh();});
     return request;
   }
-  global.DashboardDisplay={start,activate,record,updatePublication,stateFor,sourceRow,pageFor,findStamp,setDensity,setTheme,registry:()=>registry};
+  global.DashboardDisplay={start,activate,record,recordClock,updatePublication,stateFor,sourceRow,pageFor,findStamp,setDensity,setTheme,registry:()=>registry};
 })(window);

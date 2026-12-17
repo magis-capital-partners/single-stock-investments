@@ -1,7 +1,7 @@
 # MP — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 91 total (0 approved, 0 pending, 91 context)
+**Date:** 2026-12-16
+**Sources:** 93 total (0 approved, 0 pending, 93 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -26,6 +26,7 @@
 | activist_long | QVT (+4) — SC 13D | `MP/third-party-analyses/activist_reports/long/SC-13D_20201127_acc0001193125_20_304569.htm` | context | activist/long — sec_edgar |
 | activist_long | James H. Litinsky — SC 13D/A | `MP/third-party-analyses/activist_reports/long/SC-13D/A_20260113_acc0001831746_26_000009.xml` | context | activist/long — sec_edgar |
 | activist_long | James H. Litinsky — SC 13D/A | `MP/third-party-analyses/activist_reports/long/SC-13D/A_20250319_acc0001628280_25_013949.xml` | context | activist/long — sec_edgar |
+| activist_long | D.E. (+1) — SC 13G | `MP/third-party-analyses/activist_reports/long/SC-13G_20261123_acc0001104659_26_131054.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 20 132562 | `MP/third-party-analyses/activist_reports/long/8-K_20200504_acc0001193125_20_132562.htm` | context | activist/long — local |
 | activist_long | acc0001193125 20 137733 | `MP/third-party-analyses/activist_reports/long/8-K_20200508_acc0001193125_20_137733.htm` | context | activist/long — local |
 | activist_long | acc0001193125 20 170909 | `MP/third-party-analyses/activist_reports/long/8-K_20200617_acc0001193125_20_170909.htm` | context | activist/long — local |
@@ -96,5 +97,6 @@
 | activist_long | acc0001801368 26 000027 | `MP/third-party-analyses/activist_reports/long/8-K_20260507_acc0001801368_26_000027.htm` | context | activist/long — local |
 | activist_long | acc0001801368 26 000035 | `MP/third-party-analyses/activist_reports/long/8-K_20260610_acc0001801368_26_000035.htm` | context | activist/long — local |
 | activist_long | acc0001801368 26 000047 | `MP/third-party-analyses/activist_reports/long/8-K_20260806_acc0001801368_26_000047.htm` | context | activist/long — local |
+| activist_long | acc0001801368 26 000056 | `MP/third-party-analyses/activist_reports/long/8-K_20261105_acc0001801368_26_000056.htm` | context | activist/long — local |
 
-Cross-check required: `MP/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `MP/research/cross_check_third_party_2026-12-16.md`

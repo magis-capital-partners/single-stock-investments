@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -15,6 +16,14 @@ from resolve_vault_manifest_conflict import merge_journal, reconcile, resolve
 
 COMPANIES = {"CME": {"company": "CME Group Inc.", "market": "US"}}
 ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture(autouse=True)
+def legacy_archive_transport_fixture(monkeypatch):
+    # Retain explicit coverage for the read-only legacy transport protocol.
+    # The activated object-store path is covered by the owned-view suite.
+    import private_storage
+    monkeypatch.setattr(private_storage, 'enabled', lambda *a, **k: False)
 
 
 def snapshot(tmp_path):
@@ -52,6 +61,41 @@ def test_snapshot_refuses_missing_bodies_and_changed_identity_rules(tmp_path):
     next((old.cache / "published-text").glob("*.json")).unlink()
     with pytest.raises(RuntimeError, match="missing a recovered text"):
         b.publish_cached()
+
+
+def test_stale_snapshot_names_the_identity_inputs_that_changed(tmp_path):
+    old = snapshot(tmp_path)
+    grown = {**COMPANIES, "MBGL": {"company": "Mercedes-Benz Group AG", "market": "DE"}}
+    b = Builder(tmp_path, None, tmp_path / "second", old.cache, companies=grown)
+    with pytest.raises(RuntimeError, match="refresh the source snapshot first") as error:
+        b.publish_cached()
+    assert "snapshot generated 2026-10-28T00:00:00+00:00" in str(error.value)
+    assert "companies added: MBGL" in str(error.value)
+    assert "matching rules" not in str(error.value).split("(", 1)[1]
+
+
+def test_stale_snapshot_without_recorded_inputs_still_refuses(tmp_path):
+    old = snapshot(tmp_path)
+    matches = old.cache / "matches.json"
+    legacy = json.loads(matches.read_text())
+    legacy.pop("identities")
+    legacy.pop("inputs")
+    legacy["version"] = "older-identities"
+    matches.write_text(json.dumps(legacy))
+    b = Builder(tmp_path, None, tmp_path / "second", old.cache, companies=COMPANIES)
+    with pytest.raises(RuntimeError, match="predates recorded identity inputs"):
+        b.publish_cached()
+
+
+def test_match_version_formula_is_unchanged_for_existing_snapshots(tmp_path):
+    # Existing private snapshots store this exact digest; changing the formula
+    # would invalidate every one of them.
+    b = Builder(tmp_path, None, tmp_path / "out", tmp_path / "cache", companies=COMPANIES)
+    sources = Path(__file__).resolve().parents[1] / "company_sources.py"
+    rules = hashlib.sha256(sources.read_bytes()).hexdigest()
+    identities = {"CME": {"company": "CME Group Inc.", "market": "US", "exchange": None}}
+    expected = hashlib.sha256((json.dumps(identities, sort_keys=True) + json.dumps({}, sort_keys=True) + rules).encode()).hexdigest()
+    assert b.match_version == expected
 
 
 def test_snapshot_refuses_a_missing_record_partition(tmp_path):
@@ -205,6 +249,49 @@ def test_archive_staging_failure_reports_captured_git_diagnostic(tmp_path, monke
     with pytest.raises(subprocess.CalledProcessError):
         publish(tmp_path)
     assert 'fatal: fixture object write failed' in capsys.readouterr().err
+
+
+def test_worker_pack_leaves_room_for_archive_git_objects(tmp_path, monkeypatch):
+    """Replay the worker's pack -> upload boundary with a bounded disk budget."""
+    worker = tmp_path / 'worker'
+    cache = worker / '_private/company-research/cache'
+    (cache / 'git').mkdir(parents=True)
+    original = b'Complete primary research evidence.\n' * 5000
+    (cache / 'git/aa.json').write_bytes(original)
+    (cache / 'matches.json').write_text('{"version":"verified-current-identities"}')
+    (cache / 'work.sqlite').write_bytes(b'Keep unpacked worker bookkeeping')
+    vault = worker / '_external/research-vault'
+    archive = vault / 'dashboard-private/company-source-backfill-v2'
+    sentinel = worker / 'outside-cache.txt'
+    sentinel.write_text('Never delete unrelated worker or vault files')
+    workflow = yaml.safe_load((ROOT / '.github/workflows/company-source-backfill.yml').read_text())
+    command = shlex.split(next(s['run'] for s in workflow['jobs']['backfill']['steps'] if s.get('id') == 'archive'))
+    args = [sys.executable, str(ROOT / command[1]),
+            *(arg.replace('$RESEARCH_VAULT_ROOT', str(vault)) for arg in command[2:])]
+    subprocess.run(args, cwd=worker, check=True, capture_output=True)
+    capacity = len(original) // 2
+    staged = []
+
+    def bounded_git(argv, **kwargs):
+        if 'add' in argv and '--sparse' in argv:
+            extracted = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file())
+            compressed = sum(p.stat().st_size for p in archive.glob('*.zip'))
+            if extracted + 2 * compressed > capacity:
+                raise subprocess.CalledProcessError(128, argv,
+                    output=b'fatal: unable to write loose object file: No space left on device\n')
+            staged[:] = argv[argv.index('--') + 1:]
+        if 'diff' in argv and '--cached' in argv:
+            return '\n'.join(staged).encode()
+        return b''
+
+    monkeypatch.setattr(subprocess, 'check_output', bounded_git)
+    assert publish(vault)['parts_uploaded'] > 0
+    restored = tmp_path / 'restored'
+    restore(archive, restored)
+    assert (restored / 'git/aa.json').read_bytes() == original
+    assert json.loads((restored / 'matches.json').read_text())['version'] == 'verified-current-identities'
+    assert (cache / 'work.sqlite').read_bytes() == b'Keep unpacked worker bookkeeping'
+    assert sentinel.read_text() == 'Never delete unrelated worker or vault files'
 
 
 def test_deployment_uses_snapshot_and_backfill_refreshes_before_batched_publication():

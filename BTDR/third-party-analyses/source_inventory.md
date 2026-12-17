@@ -1,7 +1,7 @@
 # BTDR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 18 total (0 approved, 0 pending, 18 context)
+**Date:** 2026-12-16
+**Sources:** 19 total (0 approved, 0 pending, 19 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -23,5 +23,6 @@
 | activist_long | Tether Holdings, S.A. de C.V — SC 13D/A | `BTDR/third-party-analyses/activist_reports/long/SC-13D/A_20250408_acc0001104659_25_033112.xml` | context | activist/long — sec_edgar |
 | activist_long | Tether Holdings, S.A. de C.V — SC 13D/A | `BTDR/third-party-analyses/activist_reports/long/SC-13D/A_20250317_acc0001104659_25_024436.xml` | context | activist/long — sec_edgar |
 | activist_long | Tether Holdings Limited — SC 13D/A | `BTDR/third-party-analyses/activist_reports/long/SC-13D/A_20250122_acc0001104659_25_005344.xml` | context | activist/long — sec_edgar |
+| activist_long | Tether Global Investments Fund, S.I.C.A.F., S.A — SC 13D/A | `BTDR/third-party-analyses/activist_reports/long/SC-13D/A_20261127_acc0001104659_26_132244.xml` | context | activist/long — sec_edgar |
 
-Cross-check required: `BTDR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `BTDR/research/cross_check_third_party_2026-12-16.md`

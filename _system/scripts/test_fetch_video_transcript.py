@@ -141,7 +141,7 @@ class GateProgressionTests(unittest.TestCase):
 
 
 class CorpusShapeTests(unittest.TestCase):
-    """Read whatever this lane has actually written, if anything."""
+    """Both the caption fetcher and video_whisper_backfill write this library."""
 
     def setUp(self) -> None:
         from vault_paths import videos_root
@@ -160,11 +160,20 @@ class CorpusShapeTests(unittest.TestCase):
         for txt in self.lib.rglob("*.txt"):
             self.assertIn(txt.with_suffix(""), metas, "orphan transcript: " + txt.name)
 
-    def test_no_meta_records_an_audio_source(self):
+    def test_shared_library_has_known_text_provenance_and_no_audio_urls(self):
         for m in self.metas:
             doc = json.loads(m.read_text(encoding="utf-8"))
-            self.assertEqual(doc.get("transcript_source"), "youtube_captions")
-            self.assertNotIn("audio_url", doc)
+            self.assertNotIn("audio_url", doc, m.name)
+            if doc.get("transcript_source") == "local_whisper":
+                # finalize_transcript stores the text and segment count.
+                # A caption-track record must never be relabeled as a backfill.
+                self.assertTrue(doc.get("video_id"), m.name)
+                self.assertTrue((doc.get("transcript_path") or "").endswith(".txt"), m.name)
+                self.assertIs(type(doc.get("segment_count")), int, m.name)
+                self.assertGreaterEqual(doc["segment_count"], 0, m.name)
+                self.assertNotIn("caption_track_count", doc, m.name)
+            else:
+                self.assertEqual(doc.get("transcript_source"), "youtube_captions", m.name)
 
     def test_transcript_paths_are_portable(self):
         for m in self.metas:
@@ -344,6 +353,19 @@ class CaptionLaneHarness(unittest.TestCase):
     def assert_never_slept(self) -> None:
         naps = [c.args for c in self.clock.sleep.call_args_list if c.args != (0,)]
         self.assertEqual(naps, [], "the stage waited on the pacing budget")
+
+
+class CaptionProvenanceTests(CaptionLaneHarness):
+    def test_fetcher_writes_only_caption_provenance(self):
+        self.discover(_row("goodvid01"))
+        self.durations["goodvid01"] = 600
+        self.run_pass()
+        self.assertEqual(self.fetched, ["goodvid01"])
+        meta, = (self.root / "library").rglob("*.meta.json")
+        doc = json.loads(meta.read_text(encoding="utf-8"))
+        self.assertEqual(doc.get("transcript_source"), "youtube_captions")
+        self.assertIn("caption_track_count", doc)
+        self.assertNotIn("audio_url", doc)
 
 
 class SettledVerdictTests(CaptionLaneHarness):

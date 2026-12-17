@@ -42,11 +42,13 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import Any, Callable
 
 from contextlib import contextmanager
 
-from .allocation_policy import etf_0dte_ticket_refusal
+from _system.trading.sleeves.symbol_claims import SymbolClaims
+
+from .allocation_policy import etf_0dte_ticket_refusal, load_rs_symbol_claims, reverse_split_ticket_refusal
 from .orders import GuardedOrderService, OrderIntent
 from .publisher import signed_headers
 
@@ -199,7 +201,12 @@ class OrderCommandChannel:
 class OrderCommandLoop:
     def __init__(self, service: GuardedOrderService, channel: OrderCommandChannel, *,
                  account_alias: str, live_enabled: bool = False, options_enabled: bool = False,
-                 sessions: Any = None, clock=time.monotonic):
+                 sessions: Any = None, clock=time.monotonic,
+                 symbol_claims: Callable[[], SymbolClaims] | None = None):
+        # reverse-split's claims, re-read for every ticket at draft and again
+        # before submit: RS can claim a name inside the approval window. A file
+        # read, never a socket. Default: IB_ACCOUNT_SYMBOL_CLAIMS_DIR.
+        self.symbol_claims = symbol_claims or load_rs_symbol_claims
         # `sessions` is a GatewaySessionFactory. When present the loop holds NO
         # standing IB connection: it polls D1 over HTTPS, and opens a Gateway
         # session only around the broker work a claimed ticket actually needs
@@ -380,9 +387,16 @@ class OrderCommandLoop:
         # disagreement between the two shows up in the fingerprint the human is
         # asked to confirm.
         identity = self._identity(row, broker)
-        # Judged on what IBKR says the conId is, never on the form. A SPY / QQQ
-        # contract is etf-0dte's, and nothing is drafted for it.
+        # Judged on what IBKR says the conId is, never on the form. A SPY / QQQ /
+        # TSLA / NVDA / AMZN contract is etf-0dte's, and nothing is drafted for it.
         refusal = etf_0dte_ticket_refusal(identity)
+        if refusal:
+            self.channel.publish(row["request_id"], {"state": "rejected", "reject_reason": refusal})
+            return
+        # A reverse-split claimed name, any side -- a short_framework cover is
+        # reduce-only against the account-wide position, which RS's short
+        # satisfies -- and every ticket while the claims cannot be read.
+        refusal = reverse_split_ticket_refusal(identity, self.symbol_claims())
         if refusal:
             self.channel.publish(row["request_id"], {"state": "rejected", "reject_reason": refusal})
             return
@@ -444,6 +458,17 @@ class OrderCommandLoop:
         if not intent_uuid:
             raise ValueError("approved request has no hub intent")
         order = self.service.get(intent_uuid)
+        # A stock claim can also block an option with a different conId. Use
+        # the broker's identity, including the underlying, when claims exist.
+        claims = self.symbol_claims()
+        identity = {"conid": order["conid"]}
+        if claims.active() and not claims.unreadable:
+            identity = self._identity({**row, "conid": order["conid"]}, broker)
+        refusal = reverse_split_ticket_refusal(identity, claims)
+        if refusal:
+            self.service.refuse(intent_uuid, "reverse_split_symbol_claim", {"detail": refusal})
+            self.channel.publish(row["request_id"], {"state": "rejected", "reject_reason": refusal})
+            return
         # The edge's approval is a human signal. Authority comes from the token
         # this process issued and still holds.
         self.service.approve(

@@ -1,0 +1,24 @@
+[Unit]
+Description=Record the Nasdaq daily Rule 201 restriction file for NY4
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rs-feed-check
+Group=rs-feed-check
+WorkingDirectory=/srv/rs-feed-check/repo
+ExecStart=/usr/bin/python3 -B -m _system.trading.rs_evidence preopen-rule201 --config /etc/rs-feed-check/producers.json
+TimeoutStartSec=30
+Nice=18
+CPUQuota=10%
+IOSchedulingClass=idle
+MemoryMax=128M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rs-feed-check
+InaccessiblePaths=-/etc/rs-live -/var/lib/ib-account-claims
+IPAddressDeny=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0027

@@ -10,7 +10,7 @@ import argparse
 import hashlib
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,6 +69,21 @@ def consumer_policy(policy_doc: dict, consumer: str) -> dict:
     return {**(policy_doc.get("default") or {}), **((policy_doc.get("consumers") or {}).get(consumer) or {})}
 
 
+def valuation_daily_limits_retired(policy_doc: dict, consumer: str, at: datetime) -> bool:
+    """One effective date for the combined, role and issuer call limits.
+
+    Keep historical policy and dated grants replayable. A missing or
+    malformed date never retires a limit.
+    """
+    if consumer not in ('valuation_underwriter', 'valuation_challenger'):
+        return False
+    try:
+        start = date.fromisoformat(policy_doc.get('valuation_unlimited_daily_calls_from_utc'))
+    except (TypeError, ValueError):
+        return False
+    return at.astimezone(timezone.utc).date() >= start
+
+
 def resolve_model(policy_doc: dict, consumer: str, *, reason: str = "", task_id: str = "") -> str:
     """Pick the model per the ladder: cheap default, frontier on escalation keys.
 
@@ -108,6 +123,7 @@ def evaluate(
     state: dict | None = None,
     at: datetime | None = None,
     force: bool = False,
+    owner_completion: dict | None = None,
 ) -> dict:
     at = at or now_utc()
     config = consumer_policy(policy_doc, consumer)
@@ -135,6 +151,14 @@ def evaluate(
         return {**base, "decision": "suppressed", "gate_reason": "missing_evidence_hash"}
     if (state or {}).get("evidence_hash") == evidence_hash and not force:
         return {**base, "decision": "suppressed", "gate_reason": "evidence_already_processed"}
+    completion = None
+    if owner_completion is not None:
+        from underwriting_completion_authority import completion_limit_authority
+        completion = completion_limit_authority(policy_doc, consumer, subject, reason, owner_completion)
+        if completion is None:
+            return {**base, "decision": "suppressed", "gate_reason": "invalid_owner_completion_authority"}
+    if completion:
+        base["owner_completion_grant"] = completion['id']
 
     # A reservation is a concurrency/budget lock, not a permanent charge when
     # the same run later records a failed startup. Catch-up workflows may retry
@@ -159,10 +183,29 @@ def evaluate(
 
     day_start = at.replace(hour=0, minute=0, second=0, microsecond=0)
     today = [row for row in relevant if (parse_time(row.get("timestamp")) or datetime.min.replace(tzinfo=timezone.utc)) >= day_start and row.get("status") in BUDGET_STATUSES]
-    if len(today) >= int(config.get("daily_repo_limit") or 999999) and not force:
+    limited = not valuation_daily_limits_retired(policy_doc, consumer, at)
+    if not limited:
+        base["daily_limits_retired"] = True
+    if limited and len(today) >= int(config.get("daily_repo_limit") or 999999) and not force and not completion:
         return {**base, "decision": "suppressed", "gate_reason": "daily_repo_limit"}
     today_subject = [row for row in today if row.get("subject") == subject]
-    if len(today_subject) >= int(config.get("per_subject_daily_limit") or 999999) and not force:
+    subject_limit = int(config.get("per_subject_daily_limit") or 999999)
+    dated_limits = config.get("dated_subject_daily_limits", {})
+    if not isinstance(dated_limits, dict):
+        return {**base, "decision": "suppressed", "gate_reason": "invalid_dated_subject_daily_limit"}
+    utc_day = at.astimezone(timezone.utc).date().isoformat()
+    dated_subjects = dated_limits.get(utc_day, {})
+    if not isinstance(dated_subjects, dict):
+        return {**base, "decision": "suppressed", "gate_reason": "invalid_dated_subject_daily_limit"}
+    if subject in dated_subjects:
+        renewed = dated_subjects[subject]
+        if (type(renewed) is not int or renewed < 1
+                or renewed > int(config.get("daily_repo_limit") or 999999)):
+            return {**base, "decision": "suppressed", "gate_reason": "invalid_dated_subject_daily_limit"}
+        subject_limit = renewed
+        base["effective_per_subject_daily_limit"] = subject_limit
+        base["dated_subject_limit_scope"] = {"UTC_day": utc_day, "subject": subject}
+    if limited and len(today_subject) >= subject_limit and not force and not completion:
         return {**base, "decision": "suppressed", "gate_reason": "per_subject_daily_limit"}
 
     cooldown = timedelta(hours=float(config.get("cooldown_hours") or 0))

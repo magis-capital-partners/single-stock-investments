@@ -1,8 +1,13 @@
+import {canonicalCik,completedSplitEvidence,reviewedPriorHistory} from './split-history.mjs';
+import {selectedAnnouncementTerms} from './announcement-terms.mjs';
+import {financialInputCoverage} from './financial-inputs.mjs';
 // Pure, replayable research rules. No brokerage, market-data seat, or order dependencies.
-export const POLICY = Object.freeze({id:'reverse_split_live.v1',score_method:'as_filed_annual_or_matched_fiscal_ytd.v3',minimum_ordinal:2,minimum_score:60,minimum_signals:3,max_period_age_days:200,holding_sessions:5,timing:'observed_announcement_time',research_only:true,authority:'none'});
+import {SCREEN as POLICY, scoreMultiplier, usableFinancials} from './repeat-score.mjs';
+export {POLICY};
 export const DAY=86400000;
 export const finite=x=>typeof x==='number'&&Number.isFinite(x);
-export const etDay=x=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x));
+const easternDayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+export const etDay=x=>easternDayFormatter.format(new Date(x));
 export const days=(a,b)=>(Date.parse(b)-Date.parse(a))/DAY;
 export function iso(value){const t=Date.parse(value);return Number.isFinite(t)?new Date(t).toISOString():null;}
 export function easternTime(day,time='00:00:00') {const guess=new Date(day+'T'+time+'Z'),zone=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'shortOffset'}).formatToParts(guess).find(p=>p.type==='timeZoneName').value,match=/GMT([+-])(\d+)(?::(\d+))?/.exec(zone),offset=match?(match[1]==='-'?-1:1)*(Number(match[2])*60+Number(match[3]||0))*60000:0;return new Date(guess.getTime()-offset).toISOString();}
@@ -16,8 +21,10 @@ export function parseFeed(xml,source){
     const url=/<link\b[^>]*href=["']([^"']+)["']/i.exec(body)?.[1]||field(body,'link');
     const cik=/\bCIK=(\d+)/i.exec(url)?.[1]||/\/edgar\/data\/(\d+)\//i.exec(url)?.[1]||/CIK[:= ]+(\d+)/i.exec(body)?.[1];
     const accession=/\b(\d{10}-\d{2}-\d{6})\b/.exec(body)?.[1];
-    const title=plain(field(body,'title'));
-    return {source,url:decode(url),title,published_at:iso(field(body,'published')||field(body,'updated')||field(body,'pubDate')),cik:cik?String(Number(cik)):null,accession,form:/^(8-K(?:\/A)?|6-K(?:\/A)?|10-[KQ](?:\/A)?|20-F(?:\/A)?|40-F(?:\/A)?|DEF\s?14[AC]|PRE\s?14[AC])\s*-/i.exec(title)?.[1]?.replace(/\s/g,'')||null};
+    const title=plain(field(body,'title'));let link=decode(url);
+    if(source==='businesswire'&&/^http:\/\/(?:www\.)?businesswire\.com\//i.test(link))link=link.replace(/^http:/i,'https:');
+    if(source==='businesswire')try{const canonical=new URL(link);canonical.searchParams.delete('feedref');link=canonical.href;}catch{}
+    return {source,url:link,title,excerpt:plain(field(body,'description')||field(body,'summary')||field(body,'content')).slice(0,64000),published_at:iso(field(body,'published')||field(body,'updated')||field(body,'pubDate')),cik:cik?String(Number(cik)):null,accession,form:/^(8-K(?:\/A)?|6-K(?:\/A)?|10-[KQ](?:\/A)?|20-F(?:\/A)?|40-F(?:\/A)?|DEF\s?14[AC]|PRE\s?14[AC])\s*-/i.exec(title)?.[1]?.replace(/\s/g,'')||null};
   }).filter(x=>/^https:\/\//.test(x.url));
 }
 const SPLIT=/reverse[\s-]+(?:stock[\s-]+|share[\s-]+)?split|share consolidation|consolidation of.{0,30}shares/i;
@@ -27,17 +34,36 @@ export function classifyAnnouncement(raw,{published_at,form}={}){
   const text=plain(raw),all=text.split(/\n/).filter(p=>SPLIT.test(p));
   const passages=all.length?all:[...text.matchAll(new RegExp(SPLIT.source,'gi'))].map(m=>text.slice(Math.max(0,m.index-220),m.index+1800));
   if(!passages.length)return null;
-  const action=passages.filter(p=>/will (?:effect|implement|become|begin)|announces?.{0,140}(?:reverse|consolidation)|has (?:determined|approved)|effective|begin trading/i.test(p));
+  const selected=selectedAnnouncementTerms(text,published_at?etDay(published_at):null);
+  if(selected&&!/14[AC]/i.test(form||''))return selected;
+  const action=passages.filter(p=>/will (?:effect|implement|become|begin)|(?:shall|will) take effect|announces?.{0,140}(?:reverse|consolidation)|has (?:determined|approved)|effective|begin trading/i.test(p));
   const candidates=action.length?action:passages,ratios=new Set(),effective=new Set();
   const words={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,hundred:100};
   for(const p of candidates){
     for(const m of p.matchAll(/(?:\b1|\bone)[\s-]*(?:for|to|:)[\s-]*(\d[\d,]*(?:\.\d+)?|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|hundred)\b/gi)){const n=words[m[1].toLowerCase()]||Number(m[1].replaceAll(',',''));if(n>1)ratios.add(n);}
-    for(const m of p.matchAll(/(?:effective|begin(?:s)? trading|commence(?:s)? trading|trading.{0,35}(?:begin|commence))[^\n]{0,230}/gi))for(const d of dates(m[0]))effective.add(d);
+    const numbered=p.replace(/\bone hundred\s*\(\s*100\s*\)/gi,'100').replace(/\bone\s*\(\s*1\s*\)/gi,'1');
+    for(const m of numbered.matchAll(/\b(\d[\d,]*(?:\.\d+)?)[\s-]*(?:for|to|:)[\s-]*(?:1\b|one\b)/gi)){const n=Number(m[1].replaceAll(',',''));if(n>1)ratios.add(n);}
+    for(const m of p.matchAll(/(?:effective|(?:shall|will) take effect|takes? effect|begin(?:s)? trading|commence(?:s)? trading|trading.{0,35}(?:begin|commence))[^\n]{0,230}/gi))for(const d of dates(m[0]))effective.add(d);
   }
   const day=published_at?etDay(published_at):null;
   const future=[...effective].filter(d=>!day||d>=day),past=effective.size&&future.length===0;
   const cancelled=candidates.some(p=>/(?:cancel(?:led|ed)?|abandon\w*|will not proceed|not to proceed).{0,140}(?:reverse|consolidation)|(?:reverse|consolidation).{0,140}(?:cancel(?:led|ed)?|abandon\w*)/i.test(p));
-  const proposal=/14[AC]/i.test(form||'')||candidates.every(p=>/propos|seek.{0,35}approval|range of|between.{0,60}and|authorize/i.test(p)&&!/will (?:effect|implement|become)|has (?:selected|determined)/i.test(p));
+  const implemented=p=>/(?:will (?:effect|implement|become)|has (?:selected|determined)|approved (?:a )?(?:stock )?split ratio|(?:shall|will) take effect|filed.{0,140}(?:certificate|amendment).{0,140}to effect)/i.test(p)&&!/(?:subject to.{0,100}(?:approval|closing)|if.{0,40}approved|may.{0,30}(?:effect|implement))/i.test(p);
+  const proposal=/14[AC]/i.test(form||'')||candidates.every(p=>/propos|seek.{0,35}approval|range of|between.{0,60}and|authorize/i.test(p)&&!implemented(p));
+  // A compliance letter or warrant adjustment may repeat both ratio and date.
+  // Require a completion clause bound to the split, strictly before publication.
+  // Leave new, conflicting, conditional or cancelled terms to their own checks.
+  if(day && !cancelled && !proposal && !future.length && !candidates.some(implemented)){
+    const completed=completedSplitEvidence(text,{published_at:day,now:day});
+    const dates=[...new Set(completed.map(row=>row.date))];
+    if(dates.length===1 && ratios.size<=1 && !passages.some(p=>
+      /\b(?:will|shall|intends? to|proposes? to|expected to|subject to|may implement|approved a new)\b.{0,100}(?:reverse.{0,15}split|share consolidation)|(?:reverse.{0,15}split|share consolidation).{0,65}\b(?:will|shall|expected to)\b/i.test(p))){
+      return {status:'historical',completed_date:dates[0],effective_date:null,
+        ratio:[...ratios][0]??null,ratio_candidates:[...ratios],date_candidates:dates,
+        evidence:completed.slice(0,4).map(row=>row.clause),
+        reason:'Previously completed split on '+dates[0]};
+    }
+  }
   const conflict=ratios.size!==1||future.length>1;
   const status=cancelled?'cancelled':past?'historical':proposal?'authorization':conflict?'needs_review':!future.length?'needs_review':'scheduled';
   return {status,ratio:ratios.size===1?[...ratios][0]:null,effective_date:future.length===1?future[0]:null,ratio_candidates:[...ratios],date_candidates:[...effective],evidence:candidates.slice(0,4).map(p=>p.slice(0,2800)),reason:cancelled?'Announcement cancelled':past?'References a previously effective split':proposal?'Authorization or proposal; implementation not established':conflict?'Conflicting or missing split terms':!future.length?'Effective date requires source verification':'Ratio and upcoming effective date extracted'};
@@ -50,6 +76,12 @@ export function monetaryFacts(raw,cutoff){
   for(const ns of ['us-gaap','ifrs-full','dei'])for(const [metric,aliases] of Object.entries(ALIASES))for(const [rank,tag] of aliases.entries())for(const [unit,rows] of Object.entries(raw.facts?.[ns]?.[tag]?.units||{})){
     if(!/^[A-Z]{3}$/.test(unit))continue;
     for(const r of rows)if(FORMS.has(r.form)&&r.filed&&r.filed.slice(0,10)<day&&r.end&&r.end<=day&&finite(r.val)&&(FLOWS.has(metric)?Boolean(r.start):!r.start))candidates[metric].push({...r,unit,tag:ns+':'+tag,rank,known_at:r.filed.slice(0,10),source:'sec_companyfacts'});
+  }
+  // Optional, source-verified filing facts. The legacy Company Facts path and
+  // numerical formula are unchanged when no evidence layer is supplied.
+  for(const r of raw.verified_metric_facts||[]){
+    if(!Object.hasOwn(candidates,r.metric)||r.confidence!=='verified'||r.scope!=='consolidated'||String(Number(r.cik))!==String(Number(raw.cik))||!finite(r.value)||!/^[A-Z]{3}$/.test(r.currency||'')||!r.filed||r.filed.slice(0,10)>=day||!r.end||r.end>day||(FLOWS.has(r.metric)?!r.start:!!r.start)||!Number.isFinite(Date.parse(r.observed_at))||Date.parse(r.observed_at)>Date.parse(cutoff)||!Number.isFinite(Date.parse(r.published_at))||Date.parse(r.published_at)>Date.parse(cutoff)||!r.source_url?.startsWith('https://')||!/^[a-f0-9]{64}$/.test(r.source_sha256||'')||!r.locator)continue;
+    candidates[r.metric].push({...r,val:r.value,unit:r.currency,tag:r.original_tag||'normalized:'+r.metric,rank:-1,known_at:r.filed,source:'primary_filing_fallback'});
   }
   for(const rows of Object.values(candidates)){if(!rows.length)continue;const latest=rows.map(r=>r.end).sort().at(-1);for(const unit of new Set(rows.filter(r=>r.end===latest).map(r=>r.unit)))currencies[unit]=(currencies[unit]||0)+1;}
   const currency=Object.keys(currencies).sort((a,b)=>currencies[b]-currencies[a]||a.localeCompare(b))[0]||null,metrics={};
@@ -65,10 +97,10 @@ export function trailingYear(rows,end){
   if(window.length===4&&window.at(-1).end===end&&window.slice(1).every((r,i)=>days(window[i].end,r.start)>=0&&days(window[i].end,r.start)<=3)&&days(window[0].start,end)>=340&&days(window[0].start,end)<=380)return {value:window.reduce((a,r)=>a+r.val,0),evidence:window,method:'four_reported_quarters'};
   return null;
 }
-export function scoreFundamentals(raw,cutoff,expectedCik){
+export function scoreFundamentals(raw,cutoff,expectedCik,{maxAgeDays=200}={}){
   if(!raw||String(Number(raw.cik))!==String(Number(expectedCik)))return {status:'identity_mismatch_or_missing',score:null,signals:{},evidence:[]};
   const {metrics,currency,currency_candidates}=monetaryFacts(raw,cutoff),flowEnds=[...FLOWS].flatMap(k=>metrics[k].map(r=>r.end)),anchor=(flowEnds.length?flowEnds:Object.values(metrics).flatMap(rs=>rs.map(r=>r.end))).sort().at(-1)||null;
-  if(!anchor||days(anchor,etDay(cutoff))<0||days(anchor,etDay(cutoff))>200)return {status:'stale_or_missing_period',score:null,period:anchor,currency,signals:{},evidence:[]};
+  if(!anchor||days(anchor,etDay(cutoff))<0||days(anchor,etDay(cutoff))>maxAgeDays)return {status:'stale_or_missing_period',score:null,period:anchor,currency,signals:{},evidence:[]};
   const flows={},prior={},balances={},evidence=[];
   for(const k of FLOWS){const cur=trailingYear(metrics[k],anchor);if(cur){flows[k]=cur.value;evidence.push(...cur.evidence);}for(const end of [...new Set(metrics[k].filter(r=>days(r.end,anchor)>=350&&days(r.end,anchor)<=380).map(r=>r.end))].sort().reverse()){const old=trailingYear(metrics[k],end);if(old){prior[k]=old.value;evidence.push(...old.evidence);break;}}}
   for(const k of Object.keys(ALIASES).filter(k=>!FLOWS.has(k))){const r=metrics[k].filter(r=>days(r.end,anchor)>=0&&days(r.end,anchor)<=105).sort((a,b)=>b.end.localeCompare(a.end)||b.filed.localeCompare(a.filed))[0];if(r){balances[k]=r.val;evidence.push(r);}}
@@ -81,11 +113,24 @@ export function scoreFundamentals(raw,cutoff,expectedCik){
   if(rev>0&&oldrev>0&&finite(oi)&&finite(oldoi))add('margin_trend',oi/rev-oldoi/oldrev,0,-.08,1);
   const values=Object.values(signals),weight=values.reduce((a,r)=>a+r.weight,0),score=values.length>=3&&weight?Math.round(1000*values.reduce((a,r)=>a+r.weight*r.score,0)/weight)/10:null;
   const unique=new Map(evidence.map(r=>[[r.accn,r.tag,r.start,r.end,r.val].join('/'),r]));
-  return {status:score===null?'fewer_than_three_independent_signals':'scored',score,period:anchor,currency,currency_candidates,signals,signal_count:values.length,flows,balances,evidence:[...unique.values()],current_debt_reported:finite(balances.current_debt),method:POLICY.score_method,cutoff,limitations:['Date-only financial facts become available on the next Eastern day.','Inherited score has no industry-specific underwriting adjustment.','Unreported current debt is zero in the inherited score and is separately disclosed.']};
+  return {status:score===null?'fewer_than_three_independent_signals':'scored',score,period:anchor,currency,currency_candidates,signals,signal_count:values.length,flows,balances,prior,...financialInputCoverage({flows,balances,prior,signals}),evidence:[...unique.values()],current_debt_reported:finite(balances.current_debt),method:POLICY.score_method,cutoff,limitations:['Date-only financial facts become available on the next Eastern day.','Inherited score has no industry-specific underwriting adjustment.','Unreported current debt is zero in the inherited score and is separately disclosed.']};
 }
 export function screen(event,financials,prior,now){
-  const history=prior.filter(p=>p.cik===event.cik&&p.effective_date<etDay(event.published_at||event.first_seen_at)&&p.known_at<=event.first_seen_at&&p.verified),ordinal=1+new Set(history.map(p=>p.effective_date)).size;
-  const checks={announcement:{state:event.status==='scheduled'?'pass':['cancelled','historical','authorization'].includes(event.status)?'fail':'unknown',reason:event.reason},repeat:{state:ordinal>=2?'pass':'unknown',reason:ordinal>=2?'At least one prior completed split is documented':'No prior completed split verified yet',ordinal_min:ordinal},fundamentals:{state:financials.score===null?'unknown':financials.score>=60?'pass':'fail',reason:financials.status,score:financials.score},timing:{state:event.effective_date&&event.effective_date<=etDay(now)?'fail':event.effective_date?'pass':'unknown',reason:'Research must precede the effective split date'}};
+  const cik=canonicalCik(event.cik),announcementDay=etDay(event.published_at||event.first_seen_at);
+  const history=reviewedPriorHistory(prior,now).filter(p=>cik&&canonicalCik(p.cik)===cik&&
+    p.effective_date<announcementDay&&Date.parse(p.known_at)<=Date.parse(event.first_seen_at)&&p.verified===true);
+  // A source-bound action can name both the legal date and the first trading date.
+  const legalDates=new Map(history.filter(p=>p.first_adjusted_trading_date===p.effective_date&&p.legal_effective_date)
+    .map(p=>[p.legal_effective_date,p.effective_date]));
+  const ordinal=1+new Set(history.map(p=>legalDates.get(p.effective_date)||p.effective_date)).size;
+  const usable = usableFinancials(financials, etDay(now));
+  const checks = {
+    announcement: {state:event.status==='scheduled'&&!event.implementation_conditions?.length?'pass':['cancelled','historical','authorization'].includes(event.status)?'fail':'unknown',reason:event.reason},
+    repeat: {state:ordinal>=POLICY.minimum_ordinal?'pass':'unknown',reason:ordinal>=POLICY.minimum_ordinal?'At least one prior completed split is documented':'No prior completed split verified yet',ordinal_min:ordinal},
+    fundamentals: {state:usable?'pass':'unknown',reason:usable || financials.status!=='scored' ? financials.status : 'invalid_or_stale_score',
+      policy:POLICY.id, score:financials.score, multiplier:usable ? scoreMultiplier(financials.score) : null},
+    timing: {state:event.effective_date&&event.effective_date<=etDay(now)?'fail':event.effective_date?'pass':'unknown',reason:'Research must precede the effective split date'},
+  };
   const states=Object.values(checks).map(r=>r.state),result=states.includes('fail')?'fails_screen':states.includes('unknown')?'needs_review':'passes_screen';
   return {result,checks,ordinal_min:ordinal,prior_splits:history,policy:POLICY,decision_at:now,execution_ready:false};
 }

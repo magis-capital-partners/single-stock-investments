@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 from vault_paths import letters_root  # noqa: E402
 from activist_common import classify_publisher_page  # noqa: E402
+from build_dashboard_shards import TICKER_SHARD_MAX_BYTES, compact_ticker_shard  # noqa: E402
 import check_media_analysis_freshness  # noqa: E402
 DATA_PATH = ROOT / "dashboard" / "data" / "dashboard_data.json"
 CORE_PATH = ROOT / "dashboard" / "data" / "core.json"
@@ -80,6 +82,12 @@ INDEX_STATUS_ENUM = {
     "n_a",
 }
 CONFLICT_MARKERS = ("<<<<<<<", "=======", ">>>>>>>")
+_CONFLICT_LINE = re.compile(r"^[ \t]*(?:<{7,}(?:[ \t].*)?|={7,}|>{7,}(?:[ \t].*)?|\|{7,}(?:[ \t].*)?)[ \t]*\r?$", re.MULTILINE)
+
+
+def has_merge_conflict_markers(text: str) -> bool:
+    """Git markers occupy lines; quoted episode separators are ordinary data."""
+    return _CONFLICT_LINE.search(text) is not None
 MIN_LETTER_CORPUS = 15000
 MIN_LETTER_LINKS_RATIO = 0.99
 # Guard against sparse CI rebuilds publishing empty holdings infra.
@@ -89,8 +97,28 @@ GITHUB_HARD_LIMIT_BYTES = 100 * 1024 * 1024
 GITHUB_WARN_LIMIT_BYTES = 50 * 1024 * 1024
 # Sharded payload budgets: keep first paint fast as the universe grows.
 CORE_MAX_MB = 6.0
-TICKER_SHARD_MAX_MB = 2.0
 EXTREME_PUBLISHED_IRR_PCT = 25.0
+
+
+def insight_shard_size_errors(paths: list[Path]) -> list[str]:
+    """The Git limit is per file. Keep the Pages and boot budgets independent."""
+    sizes = {path: path.stat().st_size for path in paths}
+    if sizes:
+        largest = max(sizes, key=sizes.get)
+        print(
+            f"Insights: {len(sizes)} shards, {sum(sizes.values()) / 2**20:.1f} MiB total, "
+            f"largest {largest.name} {sizes[largest] / 2**20:.1f} MiB"
+        )
+    return [
+        f"insights/{path.name} is {size / 2**20:.1f} MiB and reaches the GitHub file limit"
+        for path, size in sizes.items() if size >= GITHUB_HARD_LIMIT_BYTES
+    ]
+
+
+def ticker_shard_exceeds_budget(path: Path, *, deploy_only: bool) -> bool:
+    if path.stat().st_size <= TICKER_SHARD_MAX_BYTES:
+        return False
+    return not deploy_only or len(compact_ticker_shard(path)) > TICKER_SHARD_MAX_BYTES
 
 
 # Standalone files. Embedding them is what pushed the gitignored monolith
@@ -193,6 +221,20 @@ def sparse_checkout_enabled(root: Path = ROOT) -> bool:
     except OSError:
         return False
     return result.returncode == 0 and result.stdout.strip().lower() == "true"
+
+
+def is_ignored_build_output(path: Path, root: Path = ROOT) -> bool:
+    """Git's normal ignore check excludes tracked files, even if a rule matches."""
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "--quiet", "--", path.relative_to(root).as_posix()],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode == 0
+    except (OSError, ValueError):
+        # Keep the size checks when Git cannot establish that the file is ignored.
+        return False
 
 
 def repository_file_exists(root: Path, relative_path: str) -> bool:
@@ -299,9 +341,8 @@ def _check_merge_conflict_markers(path: Path) -> str | None:
     if not path.exists():
         return None
     text = path.read_text(encoding="utf-8")
-    for marker in CONFLICT_MARKERS:
-        if marker in text:
-            return f"{path.relative_to(ROOT)} contains unresolved git merge conflict markers"
+    if has_merge_conflict_markers(text):
+        return f"{path.relative_to(ROOT)} contains unresolved git merge conflict markers"
     return None
 
 
@@ -333,7 +374,7 @@ def main() -> int:
             print(f"ERROR: {msg}", file=sys.stderr)
         return 1
 
-    if payload_path == DATA_PATH:
+    if payload_path == DATA_PATH and not is_ignored_build_output(payload_path):
         data_size = payload_path.stat().st_size
         if data_size > GITHUB_HARD_LIMIT_BYTES:
             errors.append(
@@ -375,31 +416,28 @@ def main() -> int:
         errors.append("insights_ref missing path")
 
     insights = {}
+    shard_paths = sorted(INSIGHTS_DIR.glob("*.json"))
+    errors.extend(insight_shard_size_errors(shard_paths))
     if INSIGHTS_PATH.exists():
-        insights_size = INSIGHTS_PATH.stat().st_size
-        if insights_size >= GITHUB_HARD_LIMIT_BYTES:
-            errors.append(
-                f"insights.json is {insights_size / (1024 * 1024):.1f}MB and exceeds GitHub's 100MB limit"
-            )
-        elif insights_size >= 95 * 1024 * 1024:
-            warnings.append(
-                f"insights.json is {insights_size / (1024 * 1024):.1f}MB; reduce retained event history before it reaches 100MB"
-            )
+        if not is_ignored_build_output(INSIGHTS_PATH):
+            insights_size = INSIGHTS_PATH.stat().st_size
+            if insights_size >= GITHUB_HARD_LIMIT_BYTES:
+                errors.append(
+                    f"insights.json is {insights_size / (1024 * 1024):.1f}MB and exceeds GitHub's 100MB limit"
+                )
+            elif insights_size >= 95 * 1024 * 1024:
+                warnings.append(
+                    f"insights.json is {insights_size / (1024 * 1024):.1f}MB; reduce retained event history before it reaches 100MB"
+                )
         raw_insights = INSIGHTS_PATH.read_text(encoding="utf-8")
-        if "<<<<<<<" in raw_insights or ">>>>>>>" in raw_insights:
+        if has_merge_conflict_markers(raw_insights):
             errors.append(f"{INSIGHTS_PATH} contains unresolved git merge conflict markers")
         else:
             insights = json.loads(raw_insights)
     elif (INSIGHTS_DIR / "manifest.json").exists():
-        shard_paths = sorted(INSIGHTS_DIR.glob("*.json"))
-        total_size = sum(path.stat().st_size for path in shard_paths)
-        if total_size >= GITHUB_HARD_LIMIT_BYTES:
-            errors.append(
-                f"insights shards total {total_size / (1024 * 1024):.1f}MB and exceed GitHub's 100MB limit"
-            )
         for path in shard_paths:
             raw_shard = path.read_text(encoding="utf-8")
-            if any(marker in raw_shard for marker in CONFLICT_MARKERS):
+            if has_merge_conflict_markers(raw_shard):
                 errors.append(f"{path} contains unresolved git merge conflict markers")
                 continue
             try:
@@ -1088,11 +1126,11 @@ def main() -> int:
                     f"only {len(shard_files)} ticker shards for {len(rows)} rows - rerun build"
                 )
             oversize = [
-                f.name for f in shard_files if f.stat().st_size / 1e6 > TICKER_SHARD_MAX_MB
+                f.name for f in shard_files if ticker_shard_exceeds_budget(f, deploy_only=deploy_only)
             ]
             if oversize:
                 errors.append(
-                    f"ticker shards over {TICKER_SHARD_MAX_MB} MB: {', '.join(sorted(oversize)[:5])}"
+                    f"ticker shards over {TICKER_SHARD_MAX_BYTES / 1e6:.1f} MB: {', '.join(sorted(oversize)[:5])}"
                 )
         else:
             errors.append("core.json exists but dashboard/data/tickers/ missing")

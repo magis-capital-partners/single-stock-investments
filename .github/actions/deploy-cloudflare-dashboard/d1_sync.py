@@ -18,7 +18,9 @@ D1's free tier daily row ... limit"; D1 labels every SQL error code 7500, so
 the code alone means nothing). Deferral is not a failure here: the static
 Pages deploy still has to ship, so this step exits 0 and the workflow fails
 the job afterwards, with a Slack alert. Anything else that goes wrong is a
-real failure and exits 1.
+real failure and exits 1. The retention stage can also defer on Cloudflare's
+explicit database storage limit. Subsequent deploys can retry once storage is
+available.
 
 Every stage reports rows_read / rows_written (from D1's own counters) to the
 job summary; the retention stage reports them per statement in its log.
@@ -41,7 +43,11 @@ from typing import Any, Callable
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 import d1_budget  # noqa: E402
+from export_dashboard_d1_seed import (  # noqa: E402
+    STATE_PREFIX, STATE_RANGE_END, load_previous_state, seed_content_hash,
+)
 
 SEED_EXPORTER = ROOT / "_system" / "scripts" / "export_dashboard_d1_seed.py"
 SLEEVE_EXPORTER = ROOT / "_system" / "scripts" / "export_sleeve_d1.py"
@@ -54,6 +60,8 @@ QUOTA_EXIT_CODE = 75
 # ("no such table: ...: SQLITE_ERROR [code: 7500]"); treating the code as the
 # quota would defer a real SQL bug every day instead of failing it.
 QUOTA_PATTERN = re.compile(r"exceeded D1's free tier daily row (read|write) limit", re.IGNORECASE)
+DATABASE_SIZE_PATTERN = re.compile(r"\bexceeded maximum DB size\b", re.IGNORECASE)
+DATABASE_SIZE_REASON = "Cloudflare reported that the D1 database reached its storage limit"
 EXECUTED_PATTERN = re.compile(
     r"Executed\s+(\d+)\s+quer(?:y|ies)\s+in\s+[^(]*\((\d+)\s+rows?\s+read,\s*(\d+)\s+rows?\s+written\)",
     re.IGNORECASE,
@@ -89,6 +97,14 @@ def _tail(proc: subprocess.CompletedProcess, limit: int = 600) -> str:
     return ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-limit:]
 
 
+def _read_ops_state(stdout: str) -> tuple[dict[str, str], int]:
+    statements = _decode_json(stdout)
+    statements = statements if isinstance(statements, list) else [statements]
+    rows = [row for statement in statements for row in (statement.get("results") or [])]
+    reads = sum(int((statement.get("meta") or {}).get("rows_read") or 0) for statement in statements)
+    return {str(row.get("key")): str(row.get("value")) for row in rows if row.get("key")}, reads
+
+
 @dataclass
 class Stage:
     name: str
@@ -113,6 +129,7 @@ class D1Sync:
         python: str = sys.executable,
         budget: d1_budget.Budget | None = None,
         full_resync: bool = False,
+        fund_letters: bool = False,
     ):
         self.wrangler = wrangler
         self.config = config
@@ -124,8 +141,10 @@ class D1Sync:
         self.python = python
         self.budget = budget
         self.full_resync = full_resync
+        self.fund_letters = fund_letters
         self.stages: list[Stage] = []
         self.quota_hit = False
+        self.retention_size_limit_hit = False
         self.pruned_today = False
         self.ops_state: dict[str, str] | None = None
 
@@ -150,11 +169,19 @@ class D1Sync:
             log(f"::error::D1 stage failed: {stage.name}. {stage.detail}")
         return stage
 
-    def _write_blocked(self) -> str | None:
-        if self.budget is not None and self.budget.over:
-            return f"daily budget guard: {self.budget.describe()}"
+    def _write_blocked(self, *, reads: int, writes: int) -> str | None:
+        if self.retention_size_limit_hit:
+            return DATABASE_SIZE_REASON
         if self.quota_hit:
             return "the D1 daily free-tier quota was hit by an earlier stage (code 7500)"
+        if self.budget is not None:
+            # Do not spend the same headroom twice inside one deploy. The
+            # budget stage itself reports account totals, not new activity.
+            costs = [s for s in self.stages if s.name != "budget guard"]
+            reads += sum(s.rows_read or 0 for s in costs)
+            writes += sum(s.rows_written or 0 for s in costs)
+            if not self.budget.permits(reads=reads, writes=writes):
+                return f"daily budget guard: {self.budget.describe()} (including this run, reserve {reads:,} reads and {writes:,} writes)"
         return None
 
     def execute_file(self, path: Path) -> subprocess.CompletedProcess:
@@ -184,8 +211,8 @@ class D1Sync:
                 budget = d1_budget.Budget(False, reason=f"guard crashed ({type(error).__name__})")
             self.budget = budget
         if not budget.available:
-            # Warn once and carry on: the 7500 quota error stays the backstop.
-            log(f"::warning::{budget.describe()}. D1 stages run without the pre-check.")
+            # Keep schema and static deployment independent of optional syncs.
+            log(f"::warning::{budget.describe()}. Pending discretionary writes will wait.")
             self._record(Stage("budget guard", "skipped", budget.describe()), started)
             return
         status = "deferred" if budget.over else "ok"
@@ -195,22 +222,22 @@ class D1Sync:
         self.stages.append(stage)
         log(f"=== D1 budget guard: {detail}")
 
-    def stage_migrations(self) -> None:
+    def stage_migrations(self, database: str, label: str) -> None:
         started = time.monotonic()
-        proc = self._wrangler("migrations", "apply", self.database, "--remote", "--config", self.config)
+        proc = self._wrangler("migrations", "apply", database, "--remote", "--config", self.config)
         output = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode == 0:
             applied = sorted(set(MIGRATION_NAME.findall(output)))
             if "No migrations to apply" in output or not applied:
-                self._record(Stage("migrations", "skipped", "no pending migrations"), started)
+                self._record(Stage(label, "skipped", "no pending migrations"), started)
             else:
-                self._record(Stage("migrations", "ok", "applied " + ", ".join(applied)), started)
+                self._record(Stage(label, "ok", "applied " + ", ".join(applied)), started)
             return
         if self._is_quota(proc):
             self.quota_hit = True
-            self._record(Stage("migrations", "deferred", "daily quota (7500)"), started)
+            self._record(Stage(label, "deferred", "daily quota (7500)"), started)
             return
-        self._record(Stage("migrations", "failed", _tail(proc)), started)
+        self._record(Stage(label, "failed", _tail(proc)), started)
 
     def stage_ops_state(self) -> None:
         started = time.monotonic()
@@ -232,14 +259,10 @@ class D1Sync:
                 self._record(Stage("ops state", "skipped", "unreadable: " + _tail(proc, 200)), started)
             return
         try:
-            statements = _decode_json(proc.stdout)
-            statements = statements if isinstance(statements, list) else [statements]
-            rows = [row for statement in statements for row in (statement.get("results") or [])]
-            rows_read = sum(int((statement.get("meta") or {}).get("rows_read") or 0) for statement in statements)
+            self.ops_state, rows_read = _read_ops_state(proc.stdout)
         except (ValueError, AttributeError, TypeError):
             self._record(Stage("ops state", "skipped", "unparseable wrangler output"), started)
             return
-        self.ops_state = {str(row.get("key")): str(row.get("value")) for row in rows if row.get("key")}
         self._record(Stage("ops state", "ok", f"{len(self.ops_state)} keys", rows_read, 0), started)
 
     # Every write stage first works out whether it has anything to write --
@@ -258,7 +281,8 @@ class D1Sync:
         if self.ops_state is not None and self.ops_state.get(SLEEVE_KEY) == digest:
             self._record(Stage("sleeve book", "skipped", "committed book unchanged", 0, 0), started)
             return
-        blocked = self._write_blocked()
+        statements = max(1, sql_path.read_bytes().count(b";"))
+        blocked = self._write_blocked(reads=10*statements, writes=3*statements+1)
         if blocked:
             self._record(Stage("sleeve book", "deferred", "book changed; " + blocked), started)
             return
@@ -284,7 +308,7 @@ class D1Sync:
             self.pruned_today = True
             self._record(Stage("retention", "skipped", f"already ran today ({self.today} UTC)", 0, 0), started)
             return
-        blocked = self._write_blocked()
+        blocked = self._write_blocked(reads=50000, writes=5000)
         if blocked:
             self._record(Stage("retention", "deferred", "today's pass is due; " + blocked), started)
             return
@@ -314,8 +338,34 @@ class D1Sync:
             self.quota_hit = True
             self._record(Stage("retention", "deferred", "daily quota (7500); retried after 00:00 UTC",
                                rows_read, rows_written), started)
+        elif DATABASE_SIZE_PATTERN.search((proc.stdout or "") + "\n" + (proc.stderr or "")):
+            self.retention_size_limit_hit = True
+            self._record(Stage("retention", "deferred", DATABASE_SIZE_REASON, rows_read, rows_written), started)
         else:
             self._record(Stage("retention", "failed", _tail(proc), rows_read, rows_written), started)
+
+    def verify_seed(self, report: dict) -> tuple[bool, int]:
+        proc = self._wrangler(
+            "execute", self.database, "--remote", "--yes", "--command",
+            f"SELECT key, value FROM ops_state WHERE key >= '{STATE_PREFIX}' AND key < '{STATE_RANGE_END}'",
+            "--config", self.config, "--json",
+        )
+        if proc.returncode:
+            return False, 0
+        try:
+            ops_state, reads = _read_ops_state(proc.stdout)
+        except (ValueError, AttributeError, TypeError):
+            return False, 0
+        state = load_previous_state(ops_state)
+        if state is None or not isinstance(state.get("globals"), str):
+            return False, reads
+        tickers = state["tickers"]
+        return (
+            state.get("run_id") == report["run_id"]
+            and len(tickers) == report["ticker_count"]
+            and seed_content_hash(tickers, state["globals"]) == state["content_sha256"] == report["content_sha256"],
+            reads,
+        )
 
     def stage_seed(self) -> None:
         started = time.monotonic()
@@ -344,14 +394,22 @@ class D1Sync:
             f"{report.get('mode')}: {report.get('changed_ticker_count')} tickers changed, "
             f"{report.get('removed_ticker_count')} removed, {report.get('statement_count')} statements"
         )
-        blocked = self._write_blocked()
+        statements = max(1, int(report.get("statement_count") or 0))
+        blocked = self._write_blocked(reads=10*statements+100, writes=3*statements)
         if blocked:
             self._record(Stage("dashboard seed", "deferred", f"{detail} pending; {blocked}"), started)
             return
         proc = self.execute_file(seed_path)
         rows_read, rows_written = self.executed_rows(proc)
         if proc.returncode == 0:
-            self._record(Stage("dashboard seed", "ok", detail, rows_read, rows_written), started)
+            verified, verify_reads = self.verify_seed(report)
+            reads = rows_read + verify_reads if rows_read is not None else None
+            if verified:
+                detail += f". Verified {report['ticker_count']} ticker receipts ({report['content_sha256']})"
+                self._record(Stage("dashboard seed", "ok", detail, reads, rows_written), started)
+            else:
+                self._record(Stage("dashboard seed", "failed", "D1 ticker receipts differ from the generated seed",
+                                   reads, rows_written), started)
         elif self._is_quota(proc):
             self.quota_hit = True
             self._record(Stage("dashboard seed", "deferred", "daily quota (7500); " + detail,
@@ -361,10 +419,13 @@ class D1Sync:
 
     def run(self) -> list[Stage]:
         self.stage_budget()
-        self.stage_migrations()
+        self.stage_migrations(self.database, "migrations")
+        if self.fund_letters and not self.quota_hit:
+            self.stage_migrations("FUND_LETTERS_DB", "Fund Letters migrations")
         # Read even over budget: it is one small query, and it is what tells
         # the write stages whether they have anything to defer at all.
-        self.stage_ops_state()
+        if not self.quota_hit:
+            self.stage_ops_state()
         self.stage_sleeve()
         self.stage_retention()
         self.stage_seed()
@@ -378,6 +439,8 @@ class D1Sync:
         return [s for s in self.stages if s.status == "failed"]
 
     def deferred_reason(self) -> str:
+        if self.retention_size_limit_hit:
+            return DATABASE_SIZE_REASON
         if self.budget is not None and self.budget.over:
             return self.budget.describe()
         if self.quota_hit:
@@ -424,7 +487,7 @@ class D1Sync:
         if self.deferred():
             lines.append(
                 f"\n**Deferred:** {out['d1_deferred_stages']} -- {out['d1_deferred_reason']}. "
-                "The static site deployed; the first deploy after 00:00 UTC retries."
+                "The Pages publish can proceed with the last synchronized data."
             )
         return "\n".join(lines) + "\n"
 
@@ -438,6 +501,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
     parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
     parser.add_argument("--full-resync", default="false")
+    parser.add_argument("--fund-letters", action="store_true")
     args = parser.parse_args(argv)
 
     moment = datetime.now(timezone.utc)
@@ -450,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
         today=moment.strftime("%Y-%m-%d"),
         now=moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
         full_resync=str(args.full_resync).lower() == "true",
+        fund_letters=args.fund_letters,
     )
     sync.run()
     summary = sync.summary_markdown()
@@ -462,7 +527,7 @@ def main(argv: list[str] | None = None) -> int:
             for key, value in sync.outputs().items():
                 handle.write(f"{key}={value}\n")
     if sync.failed():
-        log("::error::A D1 stage failed for a reason other than the daily quota.")
+        log("::error::A D1 stage failed outside the supported deferral conditions.")
         return 1
     return 0
 

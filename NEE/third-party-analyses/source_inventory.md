@@ -1,7 +1,7 @@
 # NEE — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 180 total (0 approved, 0 pending, 180 context)
+**Date:** 2026-12-16
+**Sources:** 184 total (0 approved, 0 pending, 184 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -27,6 +27,7 @@
 | activist_long | NextEra Energy, Inc. — SC 13D | `NEE/third-party-analyses/activist_reports/long/SC-13D_20230905_acc0001123292_23_000104.htm` | context | activist/long — sec_edgar |
 | activist_long | NextEra Energy, Inc. — SC 13D | `NEE/third-party-analyses/activist_reports/long/SC-13D_20230720_acc0001123292_23_000088.htm` | context | activist/long — sec_edgar |
 | activist_long | NextEra Energy, Inc. — SC 13D | `NEE/third-party-analyses/activist_reports/long/SC-13D_20220801_acc0001123292_22_000099.htm` | context | activist/long — sec_edgar |
+| activist_long | NextEra Energy, Inc — SC 13D/A | `NEE/third-party-analyses/activist_reports/long/SC-13D/A_20261027_acc0001123292_26_001442.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0000753308 19 000079 | `NEE/third-party-analyses/activist_reports/long/8-K_20190306_acc0000753308_19_000079.htm` | context | activist/long — local |
 | activist_long | acc0000753308 19 000091 | `NEE/third-party-analyses/activist_reports/long/8-K_20190313_acc0000753308_19_000091.htm` | context | activist/long — local |
 | activist_long | acc0000753308 19 000098 | `NEE/third-party-analyses/activist_reports/long/8-K_20190315_acc0000753308_19_000098.htm` | context | activist/long — local |
@@ -185,5 +186,8 @@
 | activist_long | acc0001104659 26 107537 | `NEE/third-party-analyses/activist_reports/long/8-K_20260914_acc0001104659_26_107537.htm` | context | activist/long — local |
 | activist_long | acc0000753308 26 000074 | `NEE/third-party-analyses/activist_reports/long/8-K_20261006_acc0000753308_26_000074.htm` | context | activist/long — local |
 | activist_long | acc0000753308 26 000077 | `NEE/third-party-analyses/activist_reports/long/8-K_20261021_acc0000753308_26_000077.htm` | context | activist/long — local |
+| activist_long | acc0000753308 26 000084 | `NEE/third-party-analyses/activist_reports/long/8-K_20261105_acc0000753308_26_000084.htm` | context | activist/long — local |
+| activist_long | acc0000753308 26 000090 | `NEE/third-party-analyses/activist_reports/long/8-K_20261202_acc0000753308_26_000090.htm` | context | activist/long — local |
+| activist_long | acc0000753308 26 000092 | `NEE/third-party-analyses/activist_reports/long/8-K_20261204_acc0000753308_26_000092.htm` | context | activist/long — local |
 
-Cross-check required: `NEE/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `NEE/research/cross_check_third_party_2026-12-16.md`

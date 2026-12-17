@@ -1,7 +1,7 @@
 # MET — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 133 total (0 approved, 0 pending, 133 context)
+**Date:** 2026-12-16
+**Sources:** 138 total (0 approved, 0 pending, 138 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -28,6 +28,7 @@
 | activist_long | Board of Directors of MetLife, Inc., as an en... — SC 13D/A | `MET/third-party-analyses/activist_reports/long/SC-13D/A_20210806_acc0001193125_21_238070.htm` | context | activist/long — sec_edgar |
 | activist_long | Board of Directors of MetLife, Inc., as an en... — SC 13D/A | `MET/third-party-analyses/activist_reports/long/SC-13D/A_20210506_acc0001193125_21_153502.htm` | context | activist/long — sec_edgar |
 | activist_long | Board of Directors of MetLife, Inc., as an en... — SC 13D/A | `MET/third-party-analyses/activist_reports/long/SC-13D/A_20210219_acc0001193125_21_048026.htm` | context | activist/long — sec_edgar |
+| activist_long | Board of Directors of MetLife, Inc., as an en... — SC 13D/A | `MET/third-party-analyses/activist_reports/long/SC-13D/A_20261105_acc0001193125_26_450474.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 21 065780 | `MET/third-party-analyses/activist_reports/long/8-K_20210302_acc0001193125_21_065780.htm` | context | activist/long — local |
 | activist_long | acc0001099219 21 000103 | `MET/third-party-analyses/activist_reports/long/8-K_20210305_acc0001099219_21_000103.htm` | context | activist/long — local |
 | activist_long | acc0001099219 21 000173 | `MET/third-party-analyses/activist_reports/long/8-K_20210505_acc0001099219_21_000173.htm` | context | activist/long — local |
@@ -138,5 +139,9 @@
 | activist_long | acc0001099219 26 000048 | `MET/third-party-analyses/activist_reports/long/8-K_20260805_acc0001099219_26_000048.htm` | context | activist/long — local |
 | activist_long | acc0001099219 26 000052 | `MET/third-party-analyses/activist_reports/long/8-K_20260817_acc0001099219_26_000052.htm` | context | activist/long — local |
 | activist_long | acc0001099219 26 000055 | `MET/third-party-analyses/activist_reports/long/8-K_20260924_acc0001099219_26_000055.htm` | context | activist/long — local |
+| activist_long | acc0001099219 26 000058 | `MET/third-party-analyses/activist_reports/long/8-K_20261104_acc0001099219_26_000058.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 454038 | `MET/third-party-analyses/activist_reports/long/8-K_20261110_acc0001193125_26_454038.htm` | context | activist/long — local |
+| activist_long | acc0001099219 26 000064 | `MET/third-party-analyses/activist_reports/long/8-K_20261116_acc0001099219_26_000064.htm` | context | activist/long — local |
+| activist_long | acc0001099219 26 000069 | `MET/third-party-analyses/activist_reports/long/8-K_20261215_acc0001099219_26_000069.htm` | context | activist/long — local |
 
-Cross-check required: `MET/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MET/research/cross_check_third_party_2026-12-16.md`

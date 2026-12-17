@@ -12,6 +12,32 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from criticality_universe import US_SYMBOLS, us_close
+from market_sessions import completed_session, is_session
+
+SESSION_CLOCKS = {
+    "spx-surface": "session_date",
+    "vol-metrics": "session_date",
+    "capitulation": "as_of",
+    "technical-summary": "market_context.internal.as_of",
+    "warrants": "quote_date",
+    "spac-tracker": "health.prices.session",
+    "criticality": "by_symbol.*.as_of",
+    "market-risk": "by_symbol.*.as_of",
+}
+
+
+def session_status(stamp, moment):
+    try:
+        day = str(stamp)[:10]
+        expected = completed_session(moment, delay_minutes=20)
+        if not is_session(day) or day > expected:
+            return "unreadable"
+        return "fresh" if day == expected else "stale"
+    except (TypeError, ValueError):
+        return "unreadable"
+
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT_REL = Path("dashboard/data/feed_status.json")
 GRAPH_REL = Path("_system/graph/graph_sources.json")
@@ -25,6 +51,8 @@ FEED_LANES = {
     "technical_summary": "data-pipeline-technicals",
     "vol_metrics": "data-pipeline-technicals",
     "spx_surface": "data-pipeline-technicals",
+    # Discovery repairs issuer terms as well as prices. The close job only
+    # updates observations, so structural failures still go to discovery.
     "warrant_monitor": "data-pipeline-warrant-discover",
     "separations": "data-pipeline-separation-discover",
     "buyback_radar": "data-pipeline-buyback-radar",
@@ -33,7 +61,7 @@ FEED_LANES = {
     "short_alpha": "data-pipeline-intake-full",
     "special_situations": "data-pipeline-intake-full",
     "market_risk_components_committed": "market-risk",
-    "podcast_catalog": "podcasts",
+    "podcast_catalog": "data-pipeline-intake-full",
     "capitulation_daily": "data-pipeline-technicals",
 }
 
@@ -67,6 +95,10 @@ _INTAKE = "Nightly intake republishes this surface. This page does not dispatch 
 
 # hash is the operator route. One hash may have several rows.
 SURFACES: list[dict] = [
+    {"id": "atlas", "label": "Data Atlas · registry publication", "hash": "#/atlas",
+     "lane": "deploy", "kind": "file", "path": "dashboard/data/feed_status.json",
+     "stamp_fields": ["generated_at"], "max_age_hours": 54,
+     "healer": "Check the Pages publication and its source registry build."},
     {"id":"buyback-radar","label":"Buyback Radar","hash":"#/research/coverage",
      "lane":"data-pipeline-buyback-radar","kind":"file","data_feed":"buyback_radar",
      "path":"dashboard/data/buyback_manifest.json","stamp_fields":["generated_at"],
@@ -122,8 +154,8 @@ SURFACES: list[dict] = [
         "stamp_fields": ["generated_at"],
         "max_age_hours": 96,
         "healer": (
-            "darwin-covered-call.yml rebuilds the signal from Cboe delayed chains several times "
-            "each weekday (build_darwin_covered_call.py). This page does not dispatch that job."
+            "Darwin checks dated Nasdaq chains during the session and can use Polygon snapshots. "
+            "It retains the last release if fewer than 80% of names score or earnings coverage is incomplete."
         ),
     },
     {
@@ -145,18 +177,24 @@ SURFACES: list[dict] = [
         "data_feed": "technical_summary",
     },
     {
+        "id": "financial-changes",
+        "label": "Financial changes",
+        "hash": "#/research/changes",
+        "lane": "stock-financial-research",
+        "kind": "api",
+        "api": "/api/v1/research/data?view=changes",
+        "stamp_field": "as_of",
+        "healer": "Check the last verified stock financial release and its filing coverage.",
+    },
+    {
         "id": "valuation",
-        "label": "Decision Queue",
+        "label": "Valuations",
         "hash": "#/research/valuation",
-        "lane": "valuation",
+        "lane": "autonomous-compounder-irrs",
         "kind": "file",
         "path": "dashboard/data/core.json",
-        "stamp_fields": ["generated_at"],
-        "healer": (
-            "The Power Zone valuation lane refreshes decision-grade routes. "
-            "The live task list is /api/v1/valuation-tasks. When that API is down, "
-            "this page keeps the static queue and shows its age."
-        ),
+        "stamp_fields": ["calculation_as_of"],
+        "healer": "Check the daily shared forecasts, then inspect listing, filing and model gaps in Valuations.",
     },
     {
         "id": "ideas-inbox",
@@ -198,7 +236,7 @@ SURFACES: list[dict] = [
     {
         "id": "warrants",
         "label": "Warrant contracts",
-        "hash": "#/ideas/situations/warrants",
+        "hash": "#/ideas/warrant-contracts",
         "lane": "data-pipeline-warrant-discover",
         "kind": "file",
         "data_feed": "warrant_monitor",
@@ -221,6 +259,17 @@ SURFACES: list[dict] = [
         "path": "dashboard/data/special_situations.json",
         "stamp_fields": ["generated_at"],
         "healer": "python _system/scripts/build_special_situations.py",
+    },
+    {
+        "id": "spac-tracker",
+        "label": "SPAC tracker",
+        "hash": "#/ideas/spac-tracker",
+        "lane": "market-close",
+        "kind": "file",
+        "path": "dashboard/data/spac_tracker.json",
+        "stamp_fields": ["generated_at"],
+        "max_age_hours": 96,
+        "healer": "python -m spac.refresh daily",
     },
     {
         "id": "nol",
@@ -322,7 +371,7 @@ SURFACES: list[dict] = [
         "id": "podcasts",
         "label": "Podcasts",
         "hash": "#/insights/podcasts",
-        "lane": "podcasts",
+        "lane": "data-pipeline-intake-full",
         "kind": "file",
         "data_feed": "podcast_catalog",
     },
@@ -452,18 +501,22 @@ SURFACES.extend([
     {"id":"reverse-split-strategy","label":"Reverse-split short research","hash":"#/strategies/reverse-split/overview",
      "lane":"data-pipeline-reverse-splits","kind":"file","path":"dashboard/data/reverse_split_strategy/summary.json",
      "stamp_fields":["as_of"],"max_age_hours":87600,"healer":"Frozen historical study. Reconcile all scenario hashes and cash flows before replacing this publication; no live execution authority."},
-    {"id":"compounders","label":"Long Term Compounders","hash":"#/research/compounders",
+    {"id":"compounders","label":"Quality compounders","hash":"#/research/compounders",
      "lane":"valuation","kind":"file","path":"dashboard/data/compounders.json","stamp_fields":["as_of"],
      "max_age_hours":240,"healer":"Maintain the shared company roster and verify company valuation evidence."},
+    {"id":"serial-acquirers","label":"Serial acquirers","hash":"#/research/serial-acquirers",
+     "lane":"valuation","kind":"file","path":"dashboard/data/serial_acquirers.json",
+     "stamp_fields":["source_updated","as_of"],"max_age_hours":240,
+     "healer":"Reconcile the public M&A tracker with the maintained serial-acquirer roster and rebuild the dashboard lists."},
     {"id":"systematic-shorts","label":"Systematic Shorts","hash":"#/strategies/systematic-shorts/overview",
-     "lane":"data-pipeline-reverse-splits","kind":"file","path":"dashboard/data/third_plus_study_manifest.json",
-     "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Refresh the existing study publications and inspect point-in-time input coverage."},
+     "lane":"data-pipeline-reverse-splits","kind":"file","path":"dashboard/data/third_plus_study.json",
+     "stamp_fields":["market_through"],"max_age_hours":87600,"healer":"Frozen study. Check the market cutoff and point-in-time input coverage."},
     {"id":"biotech-quant","label":"Biotech Quant","hash":"#/strategies/biotech-quant/overview",
      "lane":"data-pipeline-intake-full","kind":"file","path":"dashboard/data/biotech_quant.json",
-     "stamp_fields":["as_of","generated_at"],"max_age_hours":240,"healer":"Rebuild dated factor evidence and the existing research/paper publication."},
+     "stamp_fields":["as_of","generated_at"],"max_age_hours":240,"healer":"Nightly intake checks issuer filings, closing prices, clinical sponsors and published short interest. Unverified companies stay unscored."},
     {"id":"context","label":"Portfolio context","hash":"#/insights/context",
-     "lane":"data-pipeline-intake-full","kind":"file","path":"dashboard/data/world_model.json",
-     "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Refresh dated context sources; keep forecasts separate from observations."},
+     "lane":"data-pipeline-world-model","kind":"file","path":"dashboard/data/world_model.json",
+     "stamp_fields":["generated_at","as_of"],"max_age_hours":240,"healer":"Weekly refreshes check filings, Census series and market prices. Manual assumptions need a dated review. Threshold failures stay visible."},
     {"id":"irr-readiness","label":"IRR evidence readiness","hash":"#/research/valuation",
      "lane":"valuation","kind":"file","path":"dashboard/data/irr_readiness.json",
      "stamp_fields":["as_of","generated_at"],"max_age_hours":56,"healer":"Reconcile canonical price/model fields and complete source-backed valuation requirements."},
@@ -633,6 +686,31 @@ def _resolve_source(spec: dict, feeds: dict) -> dict:
     return resolved
 
 
+def evidence_detail(surface, doc, coverage):
+    """Explain which checks need evidence without changing the health gate."""
+    if surface=="context":
+        counts=(doc.get("strip") or {}).get("counts") or {}
+        if "stale" in counts and "fail" in counts:
+            return (f'{counts["stale"]} stale · {counts["fail"]} outside thresholds · '
+                    f'{counts.get("unchecked",0)} unchecked · {counts.get("pass",0)} passed')
+    if surface=="darwin" and coverage:
+        label=doc.get("quote_source") or "Source unavailable"
+        return f'{coverage["complete_rows"]}/{coverage["total_rows"]} scored · {label}'
+    if surface=="biotech-quant" and coverage:
+        count=coverage["complete_rows"]
+        active=sum(1 for f in coverage.get("factors",[]) if f.get("status")=="current")
+        return (f'{count}/{coverage["total_rows"]} scored · {active}/{len(coverage.get("factors",[]))} '
+                'factors with current data')
+    if surface=="buyback-radar" and coverage:
+        reasons=coverage.get("missing_by_field") or {}
+        overdue=reasons.get("share_observation_overdue",0)
+        excluded=coverage.get("excluded_rows",0)
+        other=max(0,coverage["incomplete_rows"]-overdue-excluded)
+        return (f'{coverage["complete_rows"]}/{coverage["total_rows"]} verified · {overdue} overdue · '
+                f'{other} need evidence or review · {excluded} excluded')
+    return None
+
+
 def build_feed_status(root: Path | None = None, now: datetime | None = None, *, dashboard: Path | None = None) -> dict:
     root = root or ROOT
     moment = now or datetime.now(timezone.utc)
@@ -663,6 +741,10 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
     surfaces = []
     for spec in SURFACES:
         resolved = _resolve_source(spec, feeds)
+        review = {}
+        session_field = SESSION_CLOCKS.get(spec["id"])
+        if session_field:
+            resolved["stamp_fields"] = [session_field]
         lane = str(resolved.get("lane") or "")
         lane_row = lanes.get(lane) or {}
         max_age = resolved.get("max_age_hours")
@@ -691,7 +773,12 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             exists = True
             status = "api"
         else:
-            doc = load_rel(artifact) if artifact else None
+            # The atlas reads this very registry. Its build time is distinct
+            # from (and never substituted for) the source clocks below.
+            if spec["id"] == "atlas":
+                doc = {"generated_at": moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            else:
+                doc = load_rel(artifact) if artifact else None
             exists = doc is not None
             if exists and resolved.get("embedded_key"):
                 published, actionable = _embedded_counts(
@@ -703,16 +790,63 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
                     empty = actionable == 0
             if exists:
                 stamp = _first_stamp(doc, list(resolved.get("stamp_fields") or ["generated_at"]))
+            if spec["id"] == "valuation" and isinstance(doc, dict):
+                # The core build clock can move without a single repriced stock.
+                dates = [((row.get("valuation_decision") or {}).get("dates") or {}).get("calculation_as_of")
+                         for row in doc.get("tickers") or [] if isinstance(row, dict)]
+                stamp = max((day for day in dates if day), default=None)
+            if spec["id"] == "warrants" and isinstance(doc, dict):
+                resolved["stamp_fields"] = ["quote_date"]
+                dates = [((row.get("market") or {}).get(role) or {}).get("quote_date")
+                         for row in doc.get("rows") or [] if row.get("lifecycle") == "active"
+                         for role in ("common", "warrant")]
+                stamp = min(dates) if dates and all(dates) else None
+            if spec["id"] == "spac-tracker" and isinstance(doc, dict):
+                resolved["stamp_fields"] = ["health.prices.session"]
+                stamp = ((doc.get("health") or {}).get("prices") or {}).get("session")
+            if spec["id"] == "criticality" and isinstance(doc, dict):
+                stamp = us_close(doc)
             status = classify_feed(exists, stamp, max_age, moment, empty=empty and exists)
+            if session_field and exists:
+                status = session_status(stamp, moment)
+            if spec["id"] in {"compounders", "serial-acquirers"} and exists and stamp:
+                from check_roster_sources import json_digest
+                receipt = (load_rel("dashboard/data/roster_review.json") or {}).get(spec["id"]) or {}
+                if receipt.get("checked_at"):
+                    check = classify_feed(True, receipt["checked_at"], max_age, moment)
+                    matches = (receipt.get("matches") is True and receipt.get("version") == stamp
+                               and receipt.get("published_sha256") == json_digest(doc))
+                    note = "Listing review needed"
+                    if matches:
+                        note = f'{receipt["count"]} listings match'
+                        if spec["id"] == "compounders" and status == "stale":
+                            note += " · Owner review due"
+                    status = check if matches else "degraded"
+                    review = {"clock": "roster", "reviewed_at": receipt["checked_at"], "detail": note}
             if isinstance(doc,dict) and doc.get("private_snapshot"):
                 status="unauthorized"
+        if spec["id"] == "spac-tracker" and status == "fresh":
+            health = doc.get("health") or {}
+            prices = health.get("prices") or {}
+            if not prices.get("responses") or health.get("edgar_errors") or prices.get("errors") or prices.get("options_errors"):
+                status = "degraded"
+        if spec["id"] == "context" and status == "fresh" and (doc.get("strip") or {}).get("label") == "broken":
+            status = "degraded"
         if spec.get('id')=='rock' and exists and status in {'fresh','empty'} and (doc.get('coverage') or {}).get('failures'):
             status='degraded'
         if resolved.get("data_feed")=="buyback_radar" and exists and status in {"fresh","empty"} and doc.get("health")!="healthy":
             status="degraded"
+        coverage = surface_coverage(resolved["id"], doc) if isinstance(doc,dict) else None
+        if coverage and resolved["id"] in {"buyback-radar", "biotech-quant"}:
+            if status == "fresh" and coverage.get("incomplete_rows"):
+                status = "degraded"
+        detail=evidence_detail(resolved["id"],doc,coverage) if isinstance(doc,dict) else None
+        if detail:
+            review["detail"] = detail
         receipt_path = root / RECEIPTS_REL / f"{lane}.json"
         receipt = _load_json(receipt_path) if receipt_path.is_file() else None
         receipt_at = receipt.get("last_success_at") if isinstance(receipt, dict) else None
+        latest = (receipt.get("latest") or {}) if isinstance(receipt, dict) else {}
         lane_state = supervisor_lanes.get(lane) if isinstance(supervisor_lanes.get(lane), dict) else {}
         clause = _supervisor_clause(lane, lane_state, open_lanes)
         next_action = healer if not clause else f"{healer} {clause}".strip()
@@ -731,9 +865,15 @@ def build_feed_status(root: Path | None = None, now: datetime | None = None, *, 
             "label_text": feed_label(status),
             "lane": lane,
             "lane_receipt_at": receipt_at,
+            **({"lane_run": {"job": receipt.get("job"), "step": receipt.get("work_step"),
+                             "id": latest.get("run_id"), "at": latest.get("at"),
+                             "outcome": latest.get("outcome")}} if latest else {}),
+            **review,
+            **({"clock": "us_close"} if session_field else {}),
+            **({"required_symbols": US_SYMBOLS} if spec["id"] == "market-risk" else {}),
             "healer": healer,
             "next_action": next_action,
-            "coverage": surface_coverage(resolved["id"], doc) if isinstance(doc,dict) else None,
+            "coverage": coverage,
         })
     return {
         "schema_version": "1",

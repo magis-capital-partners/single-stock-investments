@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parents[1]
@@ -249,6 +250,187 @@ class DecideTests(unittest.TestCase):
         self.assertTrue(gate.is_synced("abc", "abc"))
 
 
+MAIN = "refs/heads/main"
+
+
+def _run(run_id: int, number: int, event: str = "workflow_run", branch: str = "main") -> dict:
+    return {"id": run_id, "run_number": number, "event": event, "head_branch": branch}
+
+
+def _jobs(build: str | None = "pending", **others: str) -> list[dict]:
+    jobs = [
+        {"name": name.replace("_", "-"), "status": status}
+        for name, status in {
+            "oauth_secrets": "completed",
+            "deploy_gate": "completed",
+            **others,
+        }.items()
+    ]
+    if build is not None:
+        jobs.append({"name": "build", "status": build})
+    return jobs
+
+
+class SupersededTests(unittest.TestCase):
+    """2026-12-10..11: 48 builds queued behind one another under `queue: max`,
+    oldest first, each spending ~3 hours on a tip of main that the newest
+    queued run would deploy anyway."""
+
+    def find(self, event: str, runs: list[dict], jobs: dict[int, list[dict]], *, ref: str = MAIN,
+             run_id: int = 100, run_number: int = 10):
+        fetched: list[int] = []
+
+        def jobs_of(run: int) -> list[dict]:
+            fetched.append(run)
+            return jobs.get(run, [])
+
+        newer, reason = gate.find_superseding_run(
+            event=event, ref=ref, run_id=run_id, run_number=run_number,
+            runs=lambda: runs, jobs_of=jobs_of,
+        )
+        return newer, reason, fetched
+
+    def test_a_newer_queued_build_supersedes_an_older_one(self) -> None:
+        for event in ("workflow_run", "push"):
+            for newer_event in ("workflow_run", "push", "schedule", "workflow_dispatch"):
+                newer, reason, _ = self.find(
+                    event, [_run(101, 11, newer_event)], {101: _jobs("pending")}
+                )
+                self.assertIsNotNone(newer, (event, newer_event))
+                self.assertEqual(newer["id"], 101)
+                self.assertIn("#11", reason)
+
+    def test_the_newest_queued_build_deploys(self) -> None:
+        # The run at the back of the queue has nothing newer and must deploy.
+        newer, reason, fetched = self.find(
+            "workflow_run", [_run(99, 9), _run(98, 8)], {99: _jobs(), 98: _jobs()}
+        )
+        self.assertIsNone(newer)
+        self.assertIn("no newer run", reason)
+        self.assertEqual(fetched, [])
+
+    def test_only_waiting_build_jobs_count(self) -> None:
+        for status in ("pending", "queued", "waiting"):
+            self.assertIsNotNone(self.find("push", [_run(101, 11)], {101: _jobs(status)})[0], status)
+        # Gated off, already done, or (impossibly, while this run holds the
+        # slot) running: none of these will ship the tip later.
+        for build in ("completed", "in_progress", None):
+            self.assertIsNone(self.find("push", [_run(101, 11)], {101: _jobs(build)})[0], build)
+
+    def test_a_build_whose_gate_has_not_decided_does_not_count(self) -> None:
+        # Until deploy-gate finishes, the newer build may still be skipped by
+        # its `if`; standing down for it could leave nothing to deploy.
+        newer, _, _ = self.find(
+            "workflow_run", [_run(101, 11)], {101: _jobs("queued", deploy_gate="in_progress")}
+        )
+        self.assertIsNone(newer)
+
+    def test_the_newest_candidate_is_checked_first_and_older_ones_never(self) -> None:
+        runs = [_run(101, 11), _run(103, 13), _run(102, 12), _run(90, 5), _run(100, 10)]
+        newer, _, fetched = self.find(
+            "workflow_run", runs, {103: _jobs("completed"), 102: _jobs("pending"), 101: _jobs()}
+        )
+        self.assertEqual(newer["id"], 102)
+        self.assertEqual(fetched, [103, 102])
+
+    def test_runs_on_other_branches_never_supersede(self) -> None:
+        newer, _, _ = self.find(
+            "push", [_run(101, 11, "workflow_dispatch", branch="feature")], {101: _jobs()}
+        )
+        self.assertIsNone(newer)
+
+    def test_manual_dispatch_never_stands_down(self) -> None:
+        listed = []
+        newer, reason = gate.find_superseding_run(
+            event="workflow_dispatch", ref=MAIN, run_id=100, run_number=10,
+            runs=lambda: listed.append(1) or [_run(101, 11)], jobs_of=lambda _r: _jobs(),
+        )
+        self.assertIsNone(newer)
+        self.assertIn("never stand down", reason)
+        self.assertEqual(listed, [], "an exempt run must not call the API")
+
+    def test_schedule_stands_down_only_for_runs_that_cover_retention(self) -> None:
+        for newer_event in ("push", "workflow_run"):
+            self.assertIsNone(
+                self.find("schedule", [_run(101, 11, newer_event)], {101: _jobs()})[0], newer_event
+            )
+        for newer_event in ("schedule", "workflow_dispatch"):
+            self.assertIsNotNone(
+                self.find("schedule", [_run(101, 11, newer_event)], {101: _jobs()})[0], newer_event
+            )
+
+    def test_unknown_events_and_other_refs_never_stand_down(self) -> None:
+        self.assertIsNone(self.find("repository_dispatch", [_run(101, 11)], {101: _jobs()})[0])
+        self.assertIsNone(
+            self.find("push", [_run(101, 11)], {101: _jobs()}, ref="refs/heads/feature")[0]
+        )
+
+    def test_api_failure_deploys(self) -> None:
+        class Broken:
+            def active_runs(self, workflow: str) -> list[dict]:
+                raise OSError("HTTP 502")
+
+        out = gate.check_superseded(
+            event="workflow_run", ref=MAIN, run_id=100, run_number=10,
+            workflow="dashboard-pages.yml", api=Broken(),  # type: ignore[arg-type]
+        )
+        self.assertEqual(out["superseded"], "false")
+        self.assertIn("HTTP 502", out["reason"])
+        out = gate.check_superseded(
+            event="workflow_run", ref=MAIN, run_id=100, run_number=10,
+            workflow="dashboard-pages.yml", api=None,
+        )
+        self.assertEqual(out["superseded"], "false")
+        self.assertIn("deploying to be safe", out["reason"])
+
+    def test_cli_writes_the_outputs_the_workflow_reads(self) -> None:
+        class Api:
+            def active_runs(self, workflow: str) -> list[dict]:
+                assert workflow == "dashboard-pages.yml"
+                return [_run(101, 11, "push")]
+
+            def jobs_of(self, run: int) -> list[dict]:
+                return _jobs("pending")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+            gate.os.environ, {"GH_TOKEN": "t"}
+        ), mock.patch.object(gate, "GitHubApi", lambda *a, **k: Api()):
+            out = Path(tmp) / "out.txt"
+            gate.main([
+                "superseded", "--event", "workflow_run", "--ref", MAIN,
+                "--run-id", "100", "--run-number", "10", "--repo", "o/r",
+                "--github-output", str(out),
+            ])
+            outputs = dict(
+                line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines()
+            )
+        self.assertEqual(outputs["superseded"], "true")
+        self.assertEqual(outputs["superseded_by"], "101")
+
+    def test_active_runs_pages_and_dedupes(self) -> None:
+        api = gate.GitHubApi("o/r", "t")
+        calls: list[dict] = []
+
+        def get(path: str, **params):
+            calls.append({"path": path, **params})
+            if params["status"] == "pending" and params["page"] == 1:
+                return {"workflow_runs": [_run(i, i) for i in range(100)]}
+            if params["status"] == "pending":
+                return {"workflow_runs": [_run(500, 500)]}
+            if params["status"] == "in_progress":
+                return {"workflow_runs": [_run(1, 1)]}
+            return {"workflow_runs": []}
+
+        api.get = get  # type: ignore[method-assign]
+        runs = api.active_runs("dashboard-pages.yml")
+        self.assertEqual(len(runs), 101)
+        self.assertTrue(all(c["branch"] == "main" for c in calls))
+        self.assertEqual(
+            [c["page"] for c in calls if c["status"] == "pending"], [1, 2]
+        )
+        self.assertEqual({c["status"] for c in calls}, set(gate.ACTIVE_RUN_STATUSES))
+
+
 class FingerprintTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -430,10 +612,30 @@ class WorkflowWiringTests(unittest.TestCase):
         header = self.code(self.workflow.split("\njobs:\n", 1)[0])
         self.assertNotRegex(header, r"(?m)^concurrency:")
         build = self.job("build")
+        # queue: max stays: D1 maintenance shares this group and must not be
+        # displaced; stale builds stand down instead of being cancelled.
         self.assertRegex(
             build,
-            r"concurrency:\n\s+group: dashboard-deploy\n\s+cancel-in-progress: false",
+            r"concurrency:\n\s+group: dashboard-deploy\n\s+cancel-in-progress: false\n\s+queue: max\n",
         )
+
+    def test_a_queued_build_stands_down_first_for_a_newer_queued_one(self) -> None:
+        build = self.job("build")
+        steps = build.split("    steps:\n", 1)[1]
+        stand_down = steps.index("workflow_run_deploy_gate.py superseded")
+        self.assertLess(stand_down, steps.index("free-disk-space"))
+        self.assertLess(stand_down, steps.index("ci_checkout_workspace.sh \""))
+        self.assertIn("GH_TOKEN: ${{ github.token }}", steps[:stand_down])
+        bootstrap = steps.split("- name:", 1)[0]
+        self.assertIn("_system/scripts/workflow_run_deploy_gate.py", bootstrap)
+        self.assertRegex(self.workflow, r"(?m)^permissions:\n(?:  .*\n)*  actions: read\n")
+
+    def test_the_build_recheck_covers_pushes_like_the_gate(self) -> None:
+        build = self.job("build")
+        for step_id in ("last", "shipped", "deferred"):
+            condition = re.search(rf"id: {step_id}\n\s+if: (.*)\n", build).group(1)
+            self.assertIn("github.event_name == 'push'", condition, step_id)
+            self.assertIn("steps.supersede.outputs.superseded != 'true'", condition, step_id)
 
     def test_last_deploy_is_recorded_only_when_d1_was_not_deferred(self) -> None:
         build = self.job("build")
@@ -444,7 +646,7 @@ class WorkflowWiringTests(unittest.TestCase):
         )
         self.assertIsNotNone(saved)
         self.assertIn("steps.cloudflare.outputs.d1_deferred != 'true'", saved.group(1))
-        # Every deploy that ships records it, pushes included (the re-check
+        # Every deploy that ships records it, dispatches included (the re-check
         # restore is skipped for them, so the directory must be created).
         self.assertIn(
             "mkdir -p .deploy-gate-marker .deploy-gate-last .deploy-gate-shipped", build

@@ -7,12 +7,12 @@ on:
   # On-demand buyback repair stays repository_dispatch type heal-buyback-radar;
   # heal-activist re-runs only the activist job.
   repository_dispatch:
-    types: [heal-technicals, heal-warrants, heal-separations, heal-reverse-splits, heal-buyback-radar, heal-activist]
+    types: [heal-technicals, heal-warrants, heal-separations, heal-reverse-splits, heal-buyback-radar, heal-activist, heal-portfolio-news, heal-intake, heal-world-model]
   # Off the hour and off :30: top-of-hour crons queue for hours on GitHub's
   # scheduler. Odd minutes keep the same cadence and the same ET windows.
   schedule:
     - cron: "7 3 * * *"     # nightly intake-full
-    - cron: "17 2 * * 1-5"  # weekday technical fear/capitulation refresh
+    - cron: "17 2 * * 2-6"  # Mon–Fri US closes, including Friday on Saturday UTC
     - cron: "11 6 * * *"     # activist scan
     - cron: "23 12 * * 1,2,4,5,6" # light portfolio refresh
     - cron: "23 10 * * 0,3"  # full document harvest twice weekly
@@ -24,14 +24,10 @@ on:
     - cron: "13 15 * * 1"    # CVR + warrant + separation + buyback discovery Mondays
     - cron: "43 16 * * 0"    # World Model weekly (Sunday UTC: themes + KPI ledgers + strip)
 
-# Concurrency: each job below takes its own queue (data-commit-main-<job>)
-# rather than one shared "data-commit-main" group. GitHub Actions keeps at most
-# one *pending* run per concurrency group and cancels any earlier pending run,
-# so a single shared group let a long-running 03:00 job evict the 06:00 activist
-# scan while it sat in the queue. Those runs report "cancelled", not "failed",
-# so no red X ever appeared and the activist feed silently stopped updating on
-# 2026-08-02. Concurrent pushes to main remain safe because every job commits
-# through .github/actions/commit-main, which rebases and retries.
+# The private core, registries, ownership signals and Insights files must
+# advance together. queue: max keeps each pending rebuild. A newer
+# run must never evict an earlier pending writer. Independent jobs retain
+# per-job queues and publish through commit-main.
 permissions:
   contents: write
   pull-requests: write
@@ -93,8 +89,11 @@ jobs:
             "dispatch:heal-separations") separation_discover=true ;;
             "dispatch:heal-reverse-splits") reverse_splits=true ;;
             "dispatch:heal-activist") activist=true ;;
+            "dispatch:heal-portfolio-news") news=true ;;
+            "dispatch:heal-intake") intake_full=true ;;
+            "dispatch:heal-world-model") world_model=true ;;
             "7 3 * * *") intake_full=true ;;
-            "17 2 * * 1-5") technicals=true ;;
+            "17 2 * * 2-6") technicals=true ;;
             "11 6 * * *") activist=true ;;
             "23 12 * * 1,2,4,5,6") downloads=true; download_mode=light ;;
             "23 10 * * 0,3") downloads=true; download_mode=full ;;
@@ -129,17 +128,26 @@ jobs:
     needs: decide
     if: needs.decide.outputs.intake_full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    # 180 until the verified private catalog view (#1695) added ~55 minutes
+    # of object restores (catalog view ~46, publication objects ~9) ahead of
+    # the rebuild. The last runs before it took 85-132 minutes.
+    timeout-minutes: 246
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-intake-full
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
+    # Step budgets: every step has a timeout, and all of them plus 10 minutes
+    # of runner overhead fit inside the job's timeout-minutes, so the job cap
+    # can never cancel a commit mid-push (2026-11-18).
+    # tests/test_intake_ci_resilience.py enforces the sum.
     steps:
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        timeout-minutes: 5
         with:
           tool-cache: false
           android: true
@@ -148,6 +156,7 @@ jobs:
           docker-images: true
           swap-storage: true
       - uses: actions/checkout@v4
+        timeout-minutes: 2
         with:
           sparse-checkout: |
             _system/scripts/ci_checkout_workspace.sh
@@ -157,10 +166,18 @@ jobs:
           fetch-depth: 1
       - name: Checkout workspace (full)
         id: checkout_full
+        timeout-minutes: 25
         run: bash _system/scripts/ci_checkout_workspace.sh full
       - uses: actions/setup-python@v5
+        timeout-minutes: 2
         with:
           python-version: "3.12"
+      - name: Set rebuild deadline
+        # The rebuild profile stops starting or running scripts at this time
+        # and names the one it stopped, leaving the rebuild step's remaining
+        # minutes for validation and the commit step its full budget.
+        timeout-minutes: 1
+        run: echo "CI_REBUILD_DEADLINE_EPOCH=$(( $(date +%s) + 125 * 60 ))" >> "$GITHUB_ENV"
       - name: Nightly intake-full rebuild
         id: intake_rebuild
         # The loud step below still fails the job. continue-on-error only lets
@@ -168,6 +185,7 @@ jobs:
         # dashboard assembly. A validation failure (dashboard_written=true)
         # is not committed.
         continue-on-error: true
+        timeout-minutes: 135
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
@@ -176,18 +194,29 @@ jobs:
         with:
           profile: full
           validate: "true"
+          # No full-profile script reads the company source archive, and
+          # restoring its parts took ~23 minutes of this job's budget.
+          vault-include-source-archive: "false"
       - name: Commit artifacts
-        if: steps.checkout_full.outcome == 'success' && steps.intake_rebuild.outcome == 'success'
+        # One step commits either a finished rebuild or, after a named source
+        # failure before dashboard assembly, the steps that finished. Keeping
+        # it one step keeps a single commit budget in the job sum.
+        if: >-
+          steps.checkout_full.outcome == 'success' && (
+          steps.intake_rebuild.outcome == 'success' ||
+          (steps.intake_rebuild.outcome == 'failure' && steps.intake_rebuild.outputs.dashboard_written != 'true')
+          )
+        timeout-minutes: 55
         uses: ./.github/actions/commit-main
         with:
-          message: "chore: nightly intake-full $(date -u +%Y-%m-%d)"
-      - name: Commit partial progress
-        if: steps.checkout_full.outcome == 'success' && steps.intake_rebuild.outcome == 'failure' && steps.intake_rebuild.outputs.dashboard_written != 'true'
-        uses: ./.github/actions/commit-main
-        with:
-          message: "chore: intake-full partial progress after ${{ steps.intake_rebuild.outputs.failed_source }} failed"
+          preserve-company-cache: "false"
+          message: >-
+            ${{ steps.intake_rebuild.outcome == 'success'
+            && 'chore: nightly intake-full $(date -u +%Y-%m-%d)'
+            || format('chore: intake-full partial progress after {0} failed', steps.intake_rebuild.outputs.failed_source) }}
       - name: Report intake-full failure
         if: steps.intake_rebuild.outcome == 'failure'
+        timeout-minutes: 2
         run: |
           set -euo pipefail
           SOURCE="${{ steps.intake_rebuild.outputs.failed_source }}"
@@ -207,10 +236,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
+      # Shared with market-close.yml, including missed-session recovery.
       group: data-commit-main-technicals
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -225,13 +256,27 @@ jobs:
           fetch-depth: 1
       - name: Checkout dashboard data workspace
         run: bash _system/scripts/ci_checkout_workspace.sh dashboard
-      - name: Checkout research vault
-        uses: ./.github/actions/checkout-vault
+      # Before the vault: the vol and capitulation step runs always(), and
+      # when a vault failure skipped this install it ran on the runner's
+      # Python without numpy, wrote nothing, and reported capitulation as the
+      # failure (runs 43194409803 and 43401588127).
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install criticality model dependencies
         run: pip install -r _system/scripts/requirements-criticality.txt
+      # These builders read market data and committed dashboard snapshots, not
+      # vault trees. The vault is here so private snapshots can be hydrated
+      # and redacted again by commit-main. A whole-vault checkout restores
+      # every one of the ~21k private catalog records one at a time: 41
+      # minutes and a failure on 2026-11-12 and 11-13, and 73 minutes until
+      # the job limit on 11-16 (run 43841064008). Publication objects alone
+      # take 9-18 minutes, as on buyback-radar.
+      - name: Checkout research vault
+        timeout-minutes: 25
+        uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
       - id: technical_health
         name: Refresh free technical fear and capitulation signals
         continue-on-error: true
@@ -249,7 +294,7 @@ jobs:
           # intermediate. This sparse repair checkout validates the committed
           # browser payload instead of requiring that absent monolith.
           CI_PAGES_DEPLOY_ONLY=1 python _system/scripts/validate_dashboard_data.py
-      - name: Refresh vol metrics and the SPX surface snapshot
+      - name: Refresh the SPX surface snapshot
         if: always()
         # Same lane rather than a new cron slot: the decide job case-matches
         # exact cron strings and hard-errors on an unrecognized one, so a new
@@ -269,7 +314,13 @@ jobs:
           # has a start time and reports capitulation as not rebuilt.
           date -u +%Y-%m-%dT%H:%M:%S+00:00 > "$RUNNER_TEMP/capitulation_started_at"
           python _system/scripts/build_spx_surface.py
-          python _system/scripts/build_vol_metrics.py
+      - name: Refresh volatility metrics
+        if: always()
+        run: python _system/scripts/build_vol_metrics.py
+      - name: Refresh capitulation signals
+        if: always()
+        run: |
+          test -s "$RUNNER_TEMP/capitulation_started_at" || date -u +%Y-%m-%dT%H:%M:%S+00:00 > "$RUNNER_TEMP/capitulation_started_at"
           python _system/scripts/build_capitulation_daily.py --workers 6
       # The capitulation builder exits 0 even when it writes nothing (a missing
       # model dependency), so judge it by its artifact, after the commit.
@@ -324,15 +375,18 @@ jobs:
     # job failed silently on every run from 2026-08-03 to 2026-09-24 (last
     # "activist scan sync" commit: 2026-08-02). A step that hits its own
     # limit fails red instead. Typical runs take well under half of this.
-    timeout-minutes: 297
+    timeout-minutes: 300
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-activist
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
+      # Keep optional publisher probes bounded during rebuilds and retries.
+      ACTIVIST_LINK_BUDGET_SECONDS: "180"
       # The activist checkout has the research and third-party trees but not
       # the filing PDFs. Keep the document registry and the pdf counts on the
       # prior rows, as downloads and drive do. Job-wide so a rebuild inside
@@ -341,7 +395,7 @@ jobs:
       DASHBOARD_PRESERVE_INFRA_ALWAYS: "1"
     steps:
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-        timeout-minutes: 8
+        timeout-minutes: 5
         with:
           tool-cache: false
           android: true
@@ -350,7 +404,7 @@ jobs:
           docker-images: true
           swap-storage: true
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 4
         with:
           sparse-checkout: |
             _system/scripts/ci_checkout_workspace.sh
@@ -363,28 +417,14 @@ jobs:
       # whole vault, so no scan ran.
       - id: checkout_workspace
         name: Checkout activist workspace
-        timeout-minutes: 20
+        timeout-minutes: 14
         run: bash _system/scripts/ci_checkout_workspace.sh activist
-      # Publication objects for hydration and commit-main, plus the four vault
-      # inputs the scan and rebuild read: the letter index (letter_drive_links),
-      # the Drive import manifest (validation), the HK index (third-party
-      # inventory) and underwriting packets (valuation receipts).
-      - name: Checkout research vault
-        timeout-minutes: 5
-        uses: ./.github/actions/checkout-vault
-        with:
-          publication-only: "true"
-          extra-paths: |
-            /superinvestor-letters/letters_index.json
-            /superinvestor-letters/drive_import_manifest.json
-            /investment-wisdom/hk_ticker_index.json
-            /valuation-underwriting/packets/
       - uses: actions/setup-python@v5
-        timeout-minutes: 5
+        timeout-minutes: 3
         with:
           python-version: "3.12"
       - name: Install dependencies
-        timeout-minutes: 8
+        timeout-minutes: 4
         run: pip install -r _system/scripts/requirements.txt
       # Each phase has an in-process budget (it stops STARTING work and the
       # next run resumes with the stalest names) inside a `timeout` backstop,
@@ -392,7 +432,35 @@ jobs:
       # whole run. Steps continue on error so progress is always committed and
       # the freshness check always runs; the last step turns any phase
       # failure red.
+      # Publication objects for hydration and commit-main, plus the four vault
+      # inputs the scan and rebuild read: the letter index (letter_drive_links),
+      # the Drive import manifest (validation), the HK index (third-party
+      # inventory) and underwriting packets (valuation receipts).
+      # Private-storage checkouts restore the catalog view and then fetch each
+      # publication object from R2: buyback-radar and technicals spent 8-11
+      # minutes here, and run 43035914495 timed out at 5.
+      - name: Checkout research vault
+        timeout-minutes: 23
+        uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
+          hydrate: "false"
+          extra-paths: |
+            /superinvestor-letters/letters_index.json
+            /superinvestor-letters/drive_import_manifest.json
+            /investment-wisdom/hk_ticker_index.json
+            /valuation-underwriting/packets/
+      - name: Pin the receipts used for the initial vault checkout
+        timeout-minutes: 1
+        run: cp dashboard/private-assets.json "$RUNNER_TEMP/activist-receipts.json"
+      - id: saved_scan
+        name: Check whether a repair can reuse completed scans
+        if: github.event.action == 'heal-activist'
+        timeout-minutes: 1
+        run: python _system/scripts/check_activist_freshness.py --check-reuse >> "$GITHUB_OUTPUT"
       - id: phase_sec
+        if: steps.saved_scan.outputs.reuse != 'true'
         timeout-minutes: 37
         name: "Activist scan: SEC filings (rotating, 30-minute budget)"
         continue-on-error: true
@@ -403,66 +471,86 @@ jobs:
         # files that simply were not checked out. On the finished sparse
         # checkout, commit-main stages with `git add --sparse`, which leaves
         # skip-worktree paths in the index instead of deleting them.
-        if: always() && steps.checkout_workspace.outcome == 'success'
+        if: always() && steps.checkout_workspace.outcome == 'success' && steps.phase_sec.outcome != 'skipped'
         uses: ./.github/actions/commit-main
         with:
+          # The dashboard stays redacted until phase_rebuild. Save only the scan inputs.
+          scan-checkpoint: "true"
+          preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sec phase)"
       - id: phase_sites
+        if: steps.saved_scan.outputs.reuse != 'true'
         timeout-minutes: 17
         name: "Activist scan: publisher sites (rotating, 12-minute budget)"
         continue-on-error: true
         run: timeout --kill-after=60s 15m python _system/scripts/scan_activist_sources.py --phase sites --budget-min 12
       - id: phase_wires
-        timeout-minutes: 17
+        if: steps.saved_scan.outputs.reuse != 'true'
+        timeout-minutes: 8
         name: "Activist scan: press wires"
         continue-on-error: true
-        run: timeout --kill-after=60s 15m python _system/scripts/scan_activist_sources.py --phase wires
+        run: timeout --kill-after=60s 6m python _system/scripts/scan_activist_sources.py --phase wires
       - id: phase_discovery
-        timeout-minutes: 27
+        if: steps.saved_scan.outputs.reuse != 'true'
+        timeout-minutes: 14
         name: "Activist scan: filer discovery (weekly)"
         continue-on-error: true
-        run: timeout --kill-after=60s 25m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5
+        run: timeout --kill-after=60s 12m python _system/scripts/scan_activist_sources.py --phase discovery --min-interval-days 6.5 --budget-min 9
       - name: Commit fetch-phase progress
         timeout-minutes: 8
         # Same rule as the SEC phase commit.
-        if: always() && steps.checkout_workspace.outcome == 'success'
+        if: always() && steps.checkout_workspace.outcome == 'success' && steps.phase_sec.outcome != 'skipped'
         uses: ./.github/actions/commit-main
         with:
+          scan-checkpoint: "true"
+          preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d) (sites, wires, discovery)"
       - id: phase_finalize
-        timeout-minutes: 35
-        name: "Activist scan: triage, feed and reconcile"
+        timeout-minutes: 22
+        name: "Activist scan: triage and reconcile"
         continue-on-error: true
-        # 25 minutes inside the phase, saved between tickers. The 30-minute
+        # Build the feed once in phase_rebuild, after short and EDINET inputs.
+        # 15 minutes inside the phase, saved between tickers. The 20-minute
         # timeout is only the backstop if the process stops checkpointing.
         # A finished slice exits 0; a feed that stops moving is still red via
         # check_activist_freshness.py. Short scan and the registry audit are
         # their own steps so a finalize slice cannot skip them.
-        run: timeout --kill-after=60s 30m python _system/scripts/scan_activist_sources.py --phase finalize --reconcile --fetch-sec --budget-min 25
+        run: timeout --kill-after=60s 20m python _system/scripts/scan_activist_sources.py --phase finalize --skip-feed --reconcile --budget-min 15
       - id: phase_short
-        timeout-minutes: 12
+        timeout-minutes: 9
         name: "Activist short scan"
         continue-on-error: true
-        run: timeout --kill-after=60s 10m python _system/scripts/short_scan_batch.py
+        run: timeout --kill-after=60s 7m python _system/scripts/short_scan_batch.py
       - id: phase_audit
-        timeout-minutes: 8
+        timeout-minutes: 4
         name: "Activist registry audit"
         continue-on-error: true
-        run: timeout --kill-after=60s 5m python _system/scripts/activist_registry_audit.py
+        run: timeout --kill-after=60s 3m python _system/scripts/activist_registry_audit.py
       - name: Japan large-shareholding reports (EDINET)
-        timeout-minutes: 12
+        timeout-minutes: 9
         # Exits 0 and prints "not configured" until EDINET_API_KEY exists, so
         # the lane can ship before the credential does. See
         # _system/reference/activist-reports/COVERAGE_DECISIONS.md
         env:
           EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
-        run: timeout --kill-after=60s 10m python _system/scripts/edinet_activist_scan.py
+        run: timeout --kill-after=60s 7m python _system/scripts/edinet_activist_scan.py
       - name: Activist coverage guards
-        timeout-minutes: 5
+        timeout-minutes: 3
         run: python -m unittest _system/scripts/test_activist_coverage.py _system/scripts/test_activist_taxonomy.py
+      # The checkpoint rebases can advance private-assets.json. Never hydrate
+      # a newer generation from a checkout selected by older receipts.
+      - id: snapshot
+        name: Check the private generation after both checkpoint pushes
+        timeout-minutes: 1
+        run: |
+          if cmp -s dashboard/private-assets.json "$RUNNER_TEMP/activist-receipts.json"; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+          fi
       - id: phase_rebuild
         name: Rebuild activist dashboard slice
-        timeout-minutes: 35
+        timeout-minutes: 44
         uses: ./.github/actions/rebuild-data
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
@@ -470,8 +558,7 @@ jobs:
         with:
           profile: activist
           validate: "true"
-          # rebuild-data clones the vault again. Without these it would take
-          # the whole vault, which is what timed out.
+          reuse-checked-vault: ${{ steps.snapshot.outputs.reuse }}
           vault-publication-only: "true"
           vault-extra-paths: |
             /superinvestor-letters/letters_index.json
@@ -479,16 +566,17 @@ jobs:
             /investment-wisdom/hk_ticker_index.json
             /valuation-underwriting/packets/
       - name: Commit artifacts
-        timeout-minutes: 8
+        timeout-minutes: 46
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore: activist scan sync $(date -u +%Y-%m-%d)"
       # Runs after the commit and always, so it judges what actually shipped.
       # A job that is cancelled while pending never reaches this step -- which
       # is the point: the NEXT run then sees a stale feed and goes red, so the
       # silence that hid three weeks of evictions cannot repeat.
       - name: Assert the activist feed actually moved
-        timeout-minutes: 5
+        timeout-minutes: 3
         if: always()
         run: python _system/scripts/check_activist_freshness.py
       - name: Keep activist phase failures loud after committing progress
@@ -516,10 +604,12 @@ jobs:
     # the Actions worker for GitHub's six-hour hard maximum.
     timeout-minutes: 270
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-downloads
+      # Both modes regenerate the shared dashboard and CVR data.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -571,6 +661,10 @@ jobs:
         uses: ./.github/actions/checkout-vault
         with:
           publication-only: "true"
+          # Both download modes rebuild stock forecasts. Validate their
+          # receipts against the frozen evidence used by the forecast run.
+          extra-paths: |
+            /valuation-underwriting/packets/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -619,15 +713,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-drive
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     outputs:
       imported: ${{ steps.import.outputs.imported }}
       warnings: ${{ steps.import.outputs.warnings }}
       errors: ${{ steps.import.outputs.errors }}
       report_changed: ${{ steps.import.outputs.report_changed }}
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -684,6 +779,7 @@ jobs:
             /superinvestor-letters/insights.json
             /podcasts/insights.json
             /videos/insights.json
+            /valuation-underwriting/packets/
       - name: Configure Google credentials
         if: steps.google_creds.outputs.configured == 'true'
         env:
@@ -771,6 +867,7 @@ jobs:
             /superinvestor-letters/insights.json
             /podcasts/insights.json
             /videos/insights.json
+            /valuation-underwriting/packets/
       - name: Commit imported documents
         if: >
           always() &&
@@ -917,10 +1014,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-cvr-discover
+      # Discovery updates the portfolio registry and the CVR review queue.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -935,8 +1034,15 @@ jobs:
           fetch-depth: 1
       - name: Checkout workspace (CVR reference + scripts)
         run: bash _system/scripts/ci_checkout_workspace.sh minimal
+      # The discovery jobs read no vault tree. A whole-vault checkout restores
+      # every private catalog record serially (41-73 minutes since
+      # 2026-11-12), past this 30-minute job limit. Publication objects alone
+      # take 9-18 minutes, and the rest of the job about 5.
       - name: Checkout research vault
+        timeout-minutes: 22
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -1014,6 +1120,7 @@ jobs:
       group: data-commit-main-warrant-discover
       cancel-in-progress: false
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -1028,8 +1135,12 @@ jobs:
           fetch-depth: 1
       - name: Checkout warrant workspace
         run: bash _system/scripts/ci_checkout_workspace.sh minimal
+      # See cvr-discover: no vault tree is read here.
       - name: Checkout research vault
+        timeout-minutes: 22
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -1081,6 +1192,7 @@ jobs:
       group: data-commit-main-separation-discover
       cancel-in-progress: false
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -1095,8 +1207,12 @@ jobs:
           fetch-depth: 1
       - name: Checkout separation workspace
         run: bash _system/scripts/ci_checkout_workspace.sh minimal
+      # See cvr-discover: no vault tree is read here.
       - name: Checkout research vault
+        timeout-minutes: 22
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -1143,6 +1259,7 @@ jobs:
       group: data-commit-main-reverse-splits
       cancel-in-progress: false
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -1157,8 +1274,15 @@ jobs:
           fetch-depth: 1
       - name: Checkout reverse-split workspace
         run: bash _system/scripts/ci_checkout_workspace.sh minimal
+      # The reverse-split collectors read the committed ledger and public
+      # sources, never a vault tree. A whole-vault checkout restores every
+      # private catalog record serially (41-73 minutes since 2026-11-12);
+      # publication objects alone take 9-18 minutes.
       - name: Checkout research vault
+        timeout-minutes: 20
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -1209,16 +1333,37 @@ jobs:
     needs: decide
     if: needs.decide.outputs.world_model == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 95
     concurrency:
-      # Per-job queue - see the concurrency note at the top of this file.
-      group: data-commit-main-world-model
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
+      # The world-model checkout has every research tree but not the filing
+      # archives. Keep the document registry and the pdf counts on the prior
+      # rows, as downloads, drive and activist do; intake-full remains the
+      # full-tree rebuild. Job-wide so a rebuild inside ci_push_main.sh after
+      # a rebase conflict sees it too.
+      DASHBOARD_PRESERVE_DOCUMENT_REGISTRY: "1"
+      DASHBOARD_PRESERVE_INFRA_ALWAYS: "1"
     steps:
+      # The full tree (~53 GiB) and then the whole vault (~19 GiB) ran the
+      # runner out of disk inside the vault checkout (run 42521686232) or past
+      # the job limit (run 41348724303). The profile reads _system, dashboard,
+      # the ticker research trees and a few root files, never the filings.
+      - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        timeout-minutes: 8
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          docker-images: true
+          swap-storage: true
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -1227,10 +1372,20 @@ jobs:
             _system/scripts/ci_sparse_checkout_paths.py
           sparse-checkout-cone-mode: false
           fetch-depth: 1
-      - name: Checkout workspace (full)
-        run: bash _system/scripts/ci_checkout_workspace.sh full
+      - name: Checkout World Model workspace
+        run: bash _system/scripts/ci_checkout_workspace.sh world-model
+      # Publication objects for hydration and commit-main, plus the vault
+      # inputs the rebuild reads: the commodity snapshot (prior observations
+      # and vintages, which commit-main preserves back), underwriting packets
+      # (valuation receipts) and the letter index (document labels).
       - name: Checkout research vault
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          extra-paths: |
+            /dashboard-private/commodity-inputs/
+            /valuation-underwriting/packets/
+            /superinvestor-letters/letters_index.json
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -1239,12 +1394,22 @@ jobs:
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
           OAUTH_PROXY_URL: ${{ vars.OAUTH_PROXY_URL }}
+          # fetch_theme_panel.py: fred.stlouisfed.org never answers hosted
+          # runners; the official API does. Unset falls back to cached history.
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         with:
           profile: world-model-weekly
           validate: "false"
+          reuse-checked-vault: "true"
+          vault-publication-only: "true"
+          vault-extra-paths: |
+            /dashboard-private/commodity-inputs/
+            /valuation-underwriting/packets/
+            /superinvestor-letters/letters_index.json
       - name: Commit World Model artifacts
         uses: ./.github/actions/commit-main
         with:
+          preserve-company-cache: "false"
           message: "chore: world-model weekly $(date -u +%Y-%m-%d)"
 
   buyback-radar:
@@ -1253,9 +1418,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
-      group: data-commit-main-buyback-radar
+      # Buyback projections also replace the private ticker snapshots.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -1339,9 +1507,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
-      group: data-commit-main-thirteen-f
+      # Intake also writes ownership/signals_latest.json.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
+      queue: max
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
       THIRTEEN_F_PERIODS: ${{ needs.decide.outputs.thirteen_f_periods }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
@@ -1358,8 +1529,17 @@ jobs:
           fetch-depth: 1
       - name: Checkout workspace (13F ownership)
         run: bash _system/scripts/ci_checkout_workspace.sh thirteen-f
+      # The 13F scripts read EDGAR and the ownership files checked out above,
+      # never a vault tree; the vault is here so private snapshots such as
+      # holdings/directory_index.json hydrate and are redacted by commit-main.
+      # A whole-vault checkout restores every private catalog record serially:
+      # 41-73 minutes since 2026-11-12, so the job hit its limit every day.
+      # Publication objects alone take 9-18 minutes.
       - name: Checkout research vault
+        timeout-minutes: 25
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

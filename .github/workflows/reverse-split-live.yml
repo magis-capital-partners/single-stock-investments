@@ -4,26 +4,27 @@ on:
     branches: [main]
     paths:
       - 'dashboard/cloudflare/reverse-split-live/**'
-      - 'dashboard/cloudflare/test-reverse-split-live.mjs'
+      - 'dashboard/cloudflare/test-reverse-split*.mjs'
       - '.github/workflows/reverse-split-live.yml'
   repository_dispatch:
-    types: [reverse-split-source-ready, reverse-split-reconcile]
+    types: [reverse-split-source-ready, reverse-split-reconcile, reverse-split-shadow-continue, reverse-split-release]
   schedule:
     # Off the top of the hour; GitHub may delay or skip scheduled runs.
     - cron: '3-58/5 * * * *'
 permissions:
   contents: read
 concurrency:
-  group: reverse-split-live-${{ github.event_name == 'push' && 'deploy' || 'collect' }}
+  group: reverse-split-live-${{ (github.event_name == 'push' || github.event.action == 'reverse-split-release') && 'deploy' || 'collect' }}
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event.action == 'reverse-split-release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           sparse-checkout: |
             dashboard/cloudflare
             dashboard/functions
@@ -37,35 +38,79 @@ jobs:
           python-version: '3.12'
       - run: npm ci --prefix dashboard/cloudflare
       - run: python -m pip install requests
-      - run: node --test dashboard/cloudflare/test-reverse-split-live.mjs
+      - run: node --test dashboard/cloudflare/test-reverse-split*.mjs
+      - run: python -m unittest discover -s dashboard/cloudflare/reverse-split-live -p 'test_*.py'
       - name: Apply the isolated research schema and deploy the monitor
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: e1cac493b315c8fd7398500dd1bfd687
         run: |
           node dashboard/cloudflare/node_modules/wrangler/bin/wrangler.js d1 migrations apply single-stock-reverse-splits --remote --config dashboard/cloudflare/reverse-split-live/wrangler.jsonc
-          node dashboard/cloudflare/node_modules/wrangler/bin/wrangler.js deploy --config dashboard/cloudflare/reverse-split-live/wrangler.jsonc
+          RS_RELEASE_COMMIT=$(git rev-parse HEAD)
+          node dashboard/cloudflare/node_modules/wrangler/bin/wrangler.js deploy --config dashboard/cloudflare/reverse-split-live/wrangler.jsonc --message "reverse-split research release $RS_RELEASE_COMMIT"
   collect:
-    if: github.event_name == 'schedule' || github.event_name == 'repository_dispatch'
+    # RS_COLLECTOR_HOST=lightsail hands collection to box R
+    # (reverse-split-live/deploy/lightsail/README.md); deploys still run here.
+    if: vars.RS_COLLECTOR_HOST != 'lightsail' && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action != 'reverse-split-release'))
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 300
+    outputs:
+      continue: ${{ steps.monitor.outputs.continue }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           sparse-checkout: dashboard/cloudflare/reverse-split-live
           sparse-checkout-cone-mode: true
           fetch-depth: 1
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the pinned live market-data client
+        run: python -m pip install databento==0.82.0 PyMuPDF==1.28.0
+      - name: Record the checked out collector revision
+        run: echo "RS_PIPELINE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Prepare bounded PDF review support
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr-eng
+          RS_TESSDATA_FILE=$(dpkg -L tesseract-ocr-eng | grep '/eng\.traineddata$')
+          test -f "$RS_TESSDATA_FILE"
+          printf 'TESSDATA_PREFIX=%s\n' "$(dirname "$RS_TESSDATA_FILE")" >> "$GITHUB_ENV"
       - name: Detect announcements and analyze every company
+        id: monitor
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: e1cac493b315c8fd7398500dd1bfd687
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          DATABENTO_API_KEY: ${{ secrets.DATABENTO_API_KEY }}
+          IBKR_FLEX_BORROW_TOKEN: ${{ secrets.IBKR_FLEX_BORROW_TOKEN }}
+          IBKR_FLEX_BORROW_QUERY_ID: ${{ secrets.IBKR_FLEX_BORROW_QUERY_ID }}
+          RS_WARM_DISPATCH_TOKEN: ${{ github.token }}
           RECONCILE: ${{ github.event.action == 'reverse-split-reconcile' }}
         run: |
           if [ "$RECONCILE" = 'true' ]; then
             node dashboard/cloudflare/reverse-split-live/collector.mjs --reconcile
           else
-            node dashboard/cloudflare/reverse-split-live/collector.mjs
+            node dashboard/cloudflare/reverse-split-live/collector.mjs --watch --interval 1 --run-minutes 270
           fi
+
+  continue-monitor:
+    needs: collect
+    if: needs.collect.result == 'success' && needs.collect.outputs.continue == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Queue the next bounded monitoring session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh api --method POST "repos/$REPOSITORY/dispatches" -f event_type=reverse-split-shadow-continue

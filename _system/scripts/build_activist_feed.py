@@ -27,6 +27,7 @@ from activist_common import (
 from activist_short_md import collect_short_markdown_reports, short_md_report_entry
 from activist_date_parse import normalize_partial_date, parse_date_from_stem
 from activist_link_health import check_links
+from check_activist_freshness import STATE_PATH, completed_scan_at
 from activist_materiality import materiality_score, materiality_tier
 from sec_filer_parse import (
     FILER_CLASSES,
@@ -613,10 +614,17 @@ def build_feed(*, prune_indexes: bool = True, link_check: bool | None = None) ->
         if feed_rows else 0.0
     )
 
-    global_scan = load_global_scan()
+    generated = datetime.now(timezone.utc)
+    state = load_json(STATE_PATH, {})
+    scan_at = completed_scan_at(state, tickers, generated)
+    if not scan_at:
+        # Preserve a prior verified date during an incomplete rotation. Only
+        # legacy workspaces without phase receipts use the local inventory.
+        scan_at = (load_json(OUTPUT, {}).get("last_scan") if STATE_PATH.exists()
+                   else load_global_scan().get("generated_at"))
     payload = {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "last_scan": global_scan.get("generated_at"),
+        "generated_at": generated.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "last_scan": scan_at,
         "github_repo": GITHUB_REPO,
         "summary": summary,
         "by_ticker": per_ticker,

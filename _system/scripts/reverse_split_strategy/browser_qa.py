@@ -22,23 +22,32 @@ async def check(base_url, output, chrome):
             path = route.request.url.split('/api/v1/reverse-splits/')[1].split('?')[0]
             if path == 'health':
                 body = {"status":"healthy","state":{"last_completed_tick":"2026-10-29T13:00:00Z"},"counts":[{"result":"passes_screen","count":1}],"jobs":[],"sources":[],"scope":"Browser test fixture only"}
+            elif path == 'fundamentals':
+                body = {"profiles": [], "summary": {"processed": 0, "issuers": 0}, "next_cursor": None}
             elif path == 'events':
                 body = {"policy":{"authority":"none","research_only":True},"events":[live_event],"next_cursor":None}
             else:
                 body = {"event":live_event,"decisions":[]}
             await route.fulfill(status=200,content_type='application/json',body=json.dumps(body))
         await page.route('**/api/v1/reverse-splits/**',live_api)
+        await page.route('**/api/v2/portfolio/rs-pilot*', lambda route: route.fulfill(status=503, body='{}'))
         errors = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        await page.goto(base_url + "/#/strategies/reverse-split/overview")
+        page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
+        await page.goto(base_url + "/#/strategies/reverse-split/overview", wait_until="domcontentloaded")
         host = page.locator("#reverse-split-strategy-panel [data-reverse-split-strategy]")
         await host.locator('[data-rss-section="trades"]').first.wait_for(timeout=45000)
-        assert await host.get_attribute("data-scenario") == "announcement_h5_raw_target_base"
-        assert "6,265,797" in await host.inner_text()
+        await host.locator(".rs-value").wait_for(timeout=45000)
+        assert "9,015.29" in await host.inner_text()
+        for label in ["655.68", "7,045.98", "6,762.55", "fifth session close", "Overnight trading disabled"]:
+            assert label in await host.inner_text(), label
+        await host.locator('[data-rss-section="backtest"]').first.click()
+        await host.locator('[data-rss-control="h"]').wait_for()
+        assert await host.get_attribute("data-scenario") == "split_day_h5_single_base"
+        assert "230" in await host.inner_text()
         await page.screenshot(path=str(output / "overview.png"), full_page=True)
         await host.locator('[data-rss-section="trades"]').first.click()
         assert page.url.endswith("/trades")
-        assert await host.locator("[data-rss-trade]").count() == 21
+        assert await host.locator("[data-rss-trade]").count() == 62
         await host.locator("[data-rss-trade]").first.click()
         await host.locator("[data-rss-detail]").wait_for()
         detail = await host.locator("[data-rss-detail]").inner_text()
@@ -49,19 +58,30 @@ async def check(base_url, output, chrome):
         await host.locator('[data-rss-search="query"]').fill("NOT_A_REAL_TICKER")
         assert await host.locator("[data-rss-trade]").count() == 0
         await host.locator('[data-rss-search="query"]').fill("")
-        assert await host.locator("[data-rss-trade]").count() == 21
+        assert await host.locator("[data-rss-trade]").count() == 62
         async with page.expect_download() as info:
             await host.locator('[data-rss-export="trades"]').click()
         download = await info.value
         await download.save_as(str(output / download.suggested_filename))
-        assert len((output / download.suggested_filename).read_text().splitlines()) == 22
+        assert len((output / download.suggested_filename).read_text().splitlines()) == 63
+        await host.locator('[data-rss-section="research"]').first.click()
         for section in ["metrics", "assumptions", "comparisons", "screen", "provenance"]:
             await host.locator(f'[data-rss-section="{section}"]').first.click()
             assert page.url.endswith("/" + section)
             assert len(await host.locator("[data-rss-body]").inner_text()) > 200
             assert await host.locator('[role="alert"]').count() == 0
-        await host.locator('[data-rss-section="overview"]').first.click()
+        await host.locator('[data-rss-section="backtest"]').first.click()
         for control, value, scenario in [
+            ("cost", "stress", "split_day_h5_single_stress"),
+            ("h", "4", "split_day_h4_single_stress"),
+            ("h", "7", "split_day_h7_single_stress"),
+            ("mode", "range", "split_day_h5_range_stress"),
+            ("mode", "single", "split_day_h5_single_stress"),
+            ("h", "1", "split_day_h1_single_stress"),
+            ("mode", "fixed", "split_day_h1_fixed_stress"),
+            ("mode", "score", "split_day_h1_score_stress"),
+            ("timing", "announcement", "announcement_h1_score_stress"),
+            ("cost", "base", "announcement_h1_score_base"),
             ("mode", "constrained", "announcement_h5_constrained_base"),
             ("h", "20", "announcement_h20_constrained_base"),
             ("timing", "post_split", "post_split_h20_constrained_base"),
@@ -74,7 +94,7 @@ async def check(base_url, output, chrome):
         await page.goto(base_url + "/#/strategies/reverse-split/trades")
         await page.reload()
         await page.wait_for_function("document.querySelector('#reverse-split-strategy-panel [data-reverse-split-strategy]')?.dataset.rssReady === 'true'")
-        assert await host.locator("[data-rss-trade]").count() == 21
+        assert await host.locator("[data-rss-trade]").count() == 62
         await page.set_viewport_size({"width": 390, "height": 844})
         await page.screenshot(path=str(output / "mobile-trades.png"), full_page=True)
         for section in ["trades", "overview"]:
@@ -119,8 +139,8 @@ async def check(base_url, output, chrome):
         loaded = await page.evaluate("performance.getEntriesByType('resource').map(r=>r.name)")
         assert not any('/short-profit-program.js' in r or '/short-framework-viz.js' in r for r in loaded)
         assert not errors, errors
-        result = {"ok": True, "browser_errors": errors, "trade_count": 21, "sections": 9,
-                  "csv_rows": 21, "legacy_route_redirect": True, "live_fixture":True, "mobile_document_width": dimensions}
+        result = {"ok": True, "browser_errors": errors, "trade_count": 62, "sections": 9,
+                  "csv_rows": 62, "legacy_route_redirect": True, "live_fixture":True, "mobile_document_width": dimensions}
         (output / "browser-result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result))
         await browser.close()

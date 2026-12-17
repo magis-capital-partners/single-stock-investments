@@ -1,20 +1,21 @@
-# DMLP - Thematic context (2026-10-29)
+# DMLP - Thematic context (2026-12-17)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
-| High-yield OAS credit spread (%) | -1.55 | 2026-10-29 | -52.0% | down | no (context) |
-| US Treasury 10Y yield (%) | 4.991000175476074 | 2026-10-29 | +23.0% | up | no (context) |
-| US Treasury 2Y yield (%) | 4.804999828338623 | 2026-10-29 | +30.0% | up | no (context) |
-| Trade-weighted USD index (broad) | 102.0250015258789 | 2026-10-29 | +2.8% | up | no (context) |
-| VIX index level | 17.059999465942383 | 2026-10-29 | +0.8% | flat | no (context) |
-| HYG vs TLT 1-month return spread (%) | -4.27 | 2026-10-29 | -92.3% | down | no (context) |
-| SPY 20-day realized vol (annualized %) | 10.02 | 2026-10-29 | -27.9% | down | no (context) |
-| AGI expert-horizon years ahead (public quotes) | 5.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| Robotaxi expert-horizon years ahead (public quotes) | 2.0 | 2026-06-01 | +0.0% | flat | no (context) |
-| WTI crude (USD/bbl) | 102.12000274658203 | 2026-10-29 | +68.8% | up | no (context) |
-| Natural gas (USD/MMBtu; spot or futures fallback) | 2.930000066757202 | 2026-10-29 | -13.2% | down | no (context) |
-| Permian crude / oil-gas activity proxy | 107.1306 (stale) | 2026-08-01 | +9.2% | up | no (context) |
+| High-yield OAS credit spread (%) | -1.18 | 2026-12-17 | -340.8% | down | no (context) |
+| US Treasury 10Y yield (%) | 4.979000091552734 | 2026-12-17 | +19.9% | up | no (context) |
+| US Treasury 2Y yield (%) | 4.815999984741211 | 2026-12-17 | +30.3% | up | no (context) |
+| Trade-weighted USD index (broad) | 106.18399810791016 | 2026-12-17 | +7.9% | up | no (context) |
+| VIX index level | 20.600000381469727 | 2026-12-17 | +16.9% | up | no (context) |
+| HYG vs TLT 1-month return spread (%) | -1.91 | 2026-12-17 | -194.1% | down | no (context) |
+| SPY 20-day realized vol (annualized %) | 29.31 | 2026-12-17 | +151.8% | up | no (context) |
+| AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
+| Mesabi Trust close (USD per unit) | 12.920000076293945 | 2026-12-16 | -62.6% | down | no (context) |
+| WTI crude (USD/bbl) | 80.7699966430664 | 2026-12-17 | +44.4% | up | no (context) |
+| Natural gas (USD/MMBtu; spot or futures fallback) | 3.619999885559082 | 2026-12-17 | -10.0% | down | no (context) |
+| Permian crude / oil-gas activity proxy | 112.8151 | 2026-11-01 | +8.6% | up | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.

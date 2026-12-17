@@ -1,41 +1,32 @@
-# Selected announcement-first strategy dashboard
+# Repeat reverse-split dashboard
 
-User-selected research candidate as of October 29, 2026:
+The default at `#/strategies/reverse-split/backtest` is `split_day_h5_single_base`. The [five-session method](SPLIT_OPEN_FIVE.md) uses one name, one attempt per date, score-based sizing and a $10,000 maximum. Enter at the first split-adjusted open and target the fifth session close, counting the entry day. The overview, trades, screening, comparison tables, exports and opportunity report use the same versioned study. The 54 October scenarios remain available under the two Original sizing choices. Their ledgers, definitions and checksums are archived separately.
 
-- At least the second documented reverse split for the same SEC issuer.
-- Original point-in-time financial distress score at least 60; unknown or stale scores exclude entry.
-- First eligible 09:30 Eastern opening after filing-date-plus-one-day availability plus five minutes, strictly before the effective split date. Exact press-release timestamps are unavailable.
-- Five exchange sessions including entry; planned cover at the fifth session close.
-- No price stop, profit target, rally veto, separate cash-burn/dilution gate or size multiplier.
-- $25,000 reference short notional before constraints; strict SSR and one open position per issuer remain enforced.
+## Selection and sizing
 
-Five sessions is the selected historical default for this specific candidate, not a validated universal optimum. The UI includes 10 and 20 sessions, split-day and post-split timing, constrained sizing, and three cost sensitivities: 54 complete scenarios.
+Use a second or later documented split for the same SEC issuer with a fresh score from 0 through 100. Missing values, future evidence, stale filings and unresolved split factors cannot admit a trade. Entry still requires clear short-sale status. The original score uses at least three supported financial signals and a period up to 200 days old. The expanded split-day pool also admits unambiguous, timely records from the pinned announcement archive. It includes 26 more scored repeats than the original scored pool. Scores and split history stay tied to their own decision times. The other timing comparisons keep their original coverage.
 
-## What is published
+| Distress score | Weight | Historical equity cap | Historical entry participation | One-name ceiling | Shadow bid cap |
+|---|---:|---:|---:|---:|---:|
+| Below 50 | 1× | 0.25% | 1% | $5,000 | 5% |
+| 50 to below 60 | 1.25× | 0.3125% | 1.25% | $6,250 | 6.25% |
+| 60 to below 70 | 1.5× | 0.375% | 1.5% | $7,500 | 7.5% |
+| 70 to 100 | 2× | 0.5% | 2% | $10,000 | 10% |
 
-`dashboard/data/reverse_split_strategy/` contains a manifest, summary and 54 individually loaded scenario files. Each has the complete screening trace, trade ledger, modeled executions, cash flows, daily position/account marks, financial source observations, prior split evidence and reconciliation. The summary documents the score formula, fee schedule and metric definitions. SHA-256 bindings prevent mixed-build display.
+The historical simulation caps entry by trailing volume and recorded session volume. An extra 1% entry debit applies to shares beyond the previous 1% participation limit. Covers remain capped at 1%. Daily volume was unknown at the open. Borrow approval, queue priority and actual fills remain unverified. The additional dollar exposure explains most of the historical sizing gain.
 
-The selected base case has 21 trades / 20 issuers, $85,174.31 net marked P&L, $18,982.17 maximum closing drawdown and 1.363 conditional daily Sharpe. Its modeled margin peak exceeds $6.26m, and 13 trades assume adjusted fractional covers. Account CAGR and Calmar are withheld. The constrained five-session comparison has four entries and -$133.34 marked net P&L with three remaining obligations. Neither view establishes approved locates, executable fills or an implementable account return.
+From January 3, 2023 through October 12, 2026 the one-name default selected 230 scored candidates and entered 62 positions. It earned $9,015.29 at base costs and $7,045.98 under stress. Nineteen covers ran late. The daily high sensitivity with a 20% stop lost $6,762.55 at base costs. Daily data cannot verify intraday stop fills.
 
-Raw bar databases, broker records and machine paths are not published. The derived hypothetical trade paths are published at the user's explicit request. No execution policy or trading authority is changed.
+The wider three-name comparison entered 105 positions over 97 days, earning $14,336.77 at base costs and $10,837.14 under stress. Thirty-one covers ran late. The one-session comparison earned $1,599.12 at base costs and lost $655.68 under stress. Fifteen covers ran late. The live pilot retains pre-action announcements, a same-day deadline and an owner-authorized policy hash. No snapshot confers trading authority.
 
-## Reproduce and verify
+## Rebuild and check
 
-The exporter only reads cached local research. It requires the original ignored price database, event cache, frozen sizing features and completed stop study; it performs no data acquisition. A missing input fails closed. `engine.cjs` is an isolated audit extension of the frozen sizing engine. Its monetary calculations are checked against all 54 corresponding no-stop study scenarios before publication.
+Use Node 24, Python, the existing private offline research cache and the pinned archive commit referenced by `universe.cjs`. The exporter runs locally and fails on changed frozen inputs or discrepancies in the nine registered comparisons. The archived financial supplement contains aggregate scores, factor counts and freeze dates. It lacks individual financial observations for recovered candidates. Those trades show the source disclosure separately.
 
 ```powershell
 node _system/scripts/reverse_split_strategy/export.cjs
-node --test _system/scripts/tests/test_reverse_split_strategy.cjs _system/scripts/tests/test_short_profit_program.cjs
+node --test _system/scripts/tests/test_reverse_split_strategy.cjs dashboard/cloudflare/test-rs-results.mjs
+python -m pytest -q _system/trading/tests/test_rs_live_pilot.py _system/trading/tests/test_rs_opportunity_report.py
 ```
 
-The committed derived snapshots are sufficient to serve and test the dashboard in CI; CI does not need the ignored research caches. The normal static Pages artifact builder includes these files. Routine dashboard refreshes do not replace this explicitly frozen strategy snapshot.
-
-For optional browser integration QA, serve `dashboard/` with a local HTTP server and run:
-
-```powershell
-python _system/scripts/reverse_split_strategy/browser_qa.py --base-url http://127.0.0.1:8767
-```
-
-This uses installed Chrome and Playwright and writes screenshots/downloads only under the ignored `local/strategy_dashboard_qa/` directory. It verifies both the Strategies → Reverse-split short route and the Shorts → Backtest → Strategy tab, all seven sections, CSV export, scenario switching and a 390px viewport.
-
-The main direct route is `#/strategies/reverse-split/overview`; `trades`, `metrics`, `assumptions`, `comparisons`, `screen` and `provenance` are directly addressable sections. In-page comparisons preserve current selections; a fresh page load starts with the user-selected default.
+Only the derived ledgers and manifests belong under `dashboard/data/reverse_split_strategy/`. Use the existing static dashboard server and run `python _system/scripts/reverse_split_strategy/browser_qa.py --base-url http://127.0.0.1:8767` to exercise the private-API fixtures, CSV download, mobile layout and historical comparisons.

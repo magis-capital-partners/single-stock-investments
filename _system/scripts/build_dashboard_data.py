@@ -9,13 +9,14 @@ import re
 import sys
 from collections import Counter
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 from dated_md import dated_md_label, dated_md_sort_key, latest_dated_md  # noqa: E402
 from document_date import catalog_sort_key, infer_document_period  # noqa: E402
 from document_store import best_document_label, best_document_url, document_id_for_ref  # noqa: E402
+from source_links import SourceLinks, repository_url, tracked_files  # noqa: E402
 from market_order import sort_market_filters, sort_markets  # noqa: E402
 from insight_format import (  # noqa: E402
     OWNERSHIP_SOURCES,
@@ -48,7 +49,7 @@ REGISTRY_PATH = ROOT / "_system" / "portfolio" / "registry.json"
 SLEEVES_PATH = ROOT / "_system" / "portfolio" / "investment_sleeves.json"
 CVR_UNIVERSE_PATH = ROOT / "_system" / "reference" / "cvr" / "cvr_universe.json"
 VALUATION_UNIVERSE_TIERS_PATH = ROOT / "_system" / "data" / "valuation_universe_tiers.json"
-GITHUB_REPO = "GoldmanDrew/single-stock-investments"
+GITHUB_REPO = "magis-capital-partners/single-stock-investments"
 UNIVERSE_INTAKE_WORKFLOW = "ls-algo-universe.yml"
 
 RETURN_PUBLISHABLE_MODEL_LEVELS = frozenset({
@@ -59,15 +60,15 @@ RETURN_PUBLISHABLE_MODEL_LEVELS = frozenset({
 
 
 def github_blob_url(rel_path: str) -> str:
-    return f"https://github.com/{GITHUB_REPO}/blob/main/{rel_path.replace(chr(92), '/')}"
+    return repository_url(rel_path, GITHUB_REPO)
 
 
 def github_tree_url(rel_path: str) -> str:
-    return f"https://github.com/{GITHUB_REPO}/tree/main/{rel_path.replace(chr(92), '/').rstrip('/')}"
+    return repository_url(rel_path, GITHUB_REPO, directory=True)
 
 
 def github_raw_url(rel_path: str) -> str:
-    return f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/{rel_path.replace(chr(92), '/')}"
+    return repository_url(rel_path, GITHUB_REPO, raw=True)
 
 
 def source_document_ref(ref: str | None) -> str | None:
@@ -77,20 +78,29 @@ def source_document_ref(ref: str | None) -> str | None:
     if not clean:
         return None
     if clean.startswith(("http://", "https://")):
-        return clean
-    base = clean.split("#", 1)[0].replace("\\", "/")
+        return SourceLinks(ROOT).resolve(clean) or clean
+    base = clean.split("#", 1)[0].replace("\\", "/").lstrip("/")
+    if base.endswith(".pdf.pdf"):
+        base = base[:-4]
     suffix = f"#{clean.split('#', 1)[1]}" if "#" in clean else ""
     path = ROOT / base
-    candidates: list[Path] = []
+    candidates: list[str] = []
     if base.endswith(".pdf.txt"):
-        candidates.append(ROOT / base[: -len(".txt")])
-    if path.suffix.lower() in {".txt", ".md"}:
-        candidates.append(path.with_suffix(".pdf"))
-    if path.suffix.lower() != ".json":
-        candidates.append(path)
+        candidates.append(base[: -len(".txt")])
+        candidates.append(base)
+    elif path.suffix.lower() == ".md":
+        # Preserve real Markdown notes instead of inventing a nonexistent PDF.
+        candidates.append(base)
+        candidates.append(str(PurePosixPath(base).with_suffix(".pdf")))
+    elif path.suffix.lower() == ".txt":
+        candidates.append(str(PurePosixPath(base).with_suffix(".pdf")))
+        candidates.append(base)
+    elif path.suffix.lower() != ".json":
+        candidates.append(base)
+    git_tracked = tracked_files(str(ROOT))
     for candidate in candidates:
-        if candidate.exists():
-            return str(candidate.relative_to(ROOT)).replace("\\", "/") + suffix
+        if candidate in git_tracked or (ROOT / candidate).is_file():
+            return candidate + suffix
     return clean
 
 
@@ -160,6 +170,7 @@ def parse_holdings() -> dict[str, dict]:
             "exchange": h.get("exchange", "—"),
             "display_ticker": h.get("display_ticker"),
             "quote_ticker": h.get("quote_ticker"),
+            "research_universes": h.get("research_universes") or [],
         }
     if meta:
         return meta
@@ -1456,6 +1467,8 @@ def valuation_decision_summary(
     ticker_dir: Path,
     workbench: dict | None = None,
     component: dict | None = None,
+    *,
+    forecast: dict | None = None,
 ) -> dict:
     """Slim readiness payload for holdings-table badges and filters."""
     wb = workbench if workbench is not None else valuation_workbench_summary(ticker_dir)
@@ -1626,6 +1639,8 @@ def valuation_decision_summary(
     }
     from refresh_shared_forecasts import calculate
     from valuation_forecast import attach_forecast
+    if forecast is not None:
+        return attach_forecast({'valuation_decision': view}, forecast, detailed=False)['valuation_decision']
     if ((ticker_dir / 'research/valuation.json').is_file()
             or (ROOT / '_system/reference/market-data/valuation_fundamentals' / (ticker + '.json')).is_file()):
         return attach_forecast({'valuation_decision': view}, calculate(ticker, ROOT, datetime.now(timezone.utc).date().isoformat()), detailed=False)['valuation_decision']
@@ -3011,6 +3026,7 @@ def build_ticker_row(
     memory_doc: dict | None = None,
     watchlist: dict | None = None,
     registry_docs: list[dict] | None = None,
+    owned_views: dict | None = None,
 ) -> dict:
     ticker_dir = ROOT / ticker
     meta = {**TICKER_META.get(ticker, {}), **holdings.get(ticker, {})}
@@ -3027,6 +3043,7 @@ def build_ticker_row(
         "ticker": ticker,
         "display_ticker": display_ticker,
         "quote_ticker": quote_ticker,
+        "research_universes": list(meta.get("research_universes") or []),
         "company": meta.get("company", ticker),
         "market": meta.get("market", "—"),
         "exchange": meta.get("exchange", "—"),
@@ -3066,11 +3083,20 @@ def build_ticker_row(
         "in_holdings": ticker in holdings,
         "in_watchlist": bool((watchlist or {}).get(ticker)),
     }
+    owned_view = (owned_views or {}).get(ticker)
+    if owned_view:
+        row["owned"] = owned_view
+    # One calculation and quote clock for the readiness view and the detail shard.
+    # Standalone queue refreshes still calculate their own summary.
+    from refresh_shared_forecasts import calculate
+    from valuation_forecast import attach_forecast
+    forecast = calculate(ticker, ROOT, datetime.now(timezone.utc).date().isoformat())
     row["valuation_decision"] = valuation_decision_summary(
         ticker,
         ticker_dir,
         workbench=row.get("valuation_workbench"),
         component=row.get("component_valuation"),
+        forecast=forecast,
     )
     row["valuation_tier"] = valuation_tier_for_ticker(ticker)
     if row["valuation_tier"]:
@@ -3146,12 +3172,9 @@ def build_ticker_row(
     row["classification_audit"] = classification_audit(ticker)
     attach_readiness(row, assess_company(row, _load_json(ticker_dir / "research/valuation.json") or {},
         _load_json(ticker_dir / "research/valuation_contract.json") or {}, as_of=datetime.now(timezone.utc).date()), detailed=True)
-    from autonomous_compounders import load_estimate
-    row["autonomous_irr"] = load_estimate(ticker, ROOT)
-    from refresh_shared_forecasts import calculate
-    from valuation_forecast import attach_forecast
-    attach_forecast(row, calculate(ticker, ROOT, datetime.now(timezone.utc).date().isoformat()))
-    row.pop("autonomous_irr", None)
+    attach_forecast(row, forecast)
+    from stock_one_pagers import build_one_pager
+    row["one_pager"] = build_one_pager(ROOT, ticker, row)
     return row
 
 
@@ -3278,6 +3301,44 @@ def load_valuation_universe_tiers() -> dict:
     return _VALUATION_TIERS_CACHE
 
 
+def use_generated_valuation_tiers() -> dict:
+    """Tier rows from the generator instead of the committed manifest.
+
+    Registry writers do not all regenerate the manifest, so a listing can join
+    coverage before the committed copy names it. The generator applies the
+    same rules the download sync commits.
+    """
+    global _VALUATION_TIERS_CACHE
+    from build_valuation_universe_tiers import build_validated
+
+    payload = build_validated(ROOT)
+    _VALUATION_TIERS_CACHE = {
+        "schema_version": payload.get("schema_version"),
+        "as_of": payload.get("as_of"),
+        "summary": payload.get("summary") or {},
+        "assignments": {
+            str(ticker).upper(): dict(row)
+            for ticker, row in (payload.get("assignments") or {}).items()
+        },
+    }
+    return _VALUATION_TIERS_CACHE
+
+
+def has_valuation_tier(row: dict) -> bool:
+    return (row.get("valuation_tier") or {}).get("tier") in (1, 2, 3)
+
+
+def attach_valuation_tier(row: dict) -> bool:
+    """Give a full ticker row its tier; False when the universe has none."""
+    tier = valuation_tier_for_ticker(str(row.get("ticker") or ""))
+    if not tier or tier.get("tier") not in (1, 2, 3):
+        return False
+    row["valuation_tier"] = tier
+    if isinstance(row.get("valuation_decision"), dict):
+        row["valuation_decision"]["universe_tier"] = tier
+    return True
+
+
 def missing_valuation_tier_tickers(rows: list[dict]) -> list[str]:
     """Tickers whose published row has no Tier 1, 2, or 3 assignment."""
     missing = []
@@ -3378,6 +3439,8 @@ def activist_summary_for_ticker(ticker: str) -> dict:
 
 def build(prior_by_ticker: dict[str, dict] | None = None) -> dict:
     reg = load_registry()
+    from portfolio_registry import owned_views_by_ticker
+    owned_views = owned_views_by_ticker(reg)
     holdings = parse_holdings()
     portfolio_class = load_classification()
     tickers = list_tickers()
@@ -3396,6 +3459,7 @@ def build(prior_by_ticker: dict[str, dict] | None = None) -> dict:
             memory_doc,
             reg.get("watchlist") or {},
             registry_docs,
+            owned_views,
         )
         licensed = licensed_by_ticker.get(ticker)
         if licensed:
@@ -3541,6 +3605,8 @@ def build(prior_by_ticker: dict[str, dict] | None = None) -> dict:
             "valuation_tier_counts": dict(sorted(valuation_tier_counts.items())),
             "valuation_model_level_counts": dict(sorted(model_level_counts.items())),
             "valuation_tiers_as_of": load_valuation_universe_tiers().get("as_of"),
+            "owned_long_count": sum(1 for view in owned_views.values() if view.get("role") == "long"),
+            "owned_as_of": next((view.get("as_of") for view in owned_views.values() if view.get("as_of")), None),
         },
         "watchlist": watchlist,
         "tickers": rows,
@@ -3763,12 +3829,14 @@ def sync_registered_coverage_inputs() -> list[str]:
     """Add registered listings absent from a restored coverage snapshot.
 
     Rebuild only new rows through the usual row builder. Existing rows and
-    detail files remain untouched, so a sparse underwriting/quote checkout
-    cannot erase research while bringing its coverage inputs up to date.
+    detail files remain untouched apart from filling a missing valuation tier,
+    so a sparse underwriting/quote checkout cannot erase research while
+    bringing its coverage inputs up to date. Tiers come from the generator,
+    and no row is published without one, the same guard the full build has.
     """
     import copy
     from atomic_io import write_json_if_changed, write_text_if_changed
-    from build_dashboard_shards import shard_filename, slim_ticker_row
+    from build_dashboard_shards import shard_filename, slim_ticker_row, slim_valuation_tier
 
     def restored(path):
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -3787,10 +3855,12 @@ def sync_registered_coverage_inputs() -> list[str]:
     if len(known) != len(prior):
         raise ValueError("Duplicate coverage listing identity")
     missing = sorted(set(holdings) - known)
-    if not missing:
+    untiered = {row["ticker"] for row in prior if not has_valuation_tier(row)}
+    if not missing and not untiered:
         return []
     if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,30}", t) for t in missing):
         raise ValueError("Unsafe registered listing identity")
+    use_generated_valuation_tiers()
     classifications = load_classification()
     parsed_holdings = parse_holdings()
     bundle = restored(OUTPUT) if OUTPUT.is_file() else None
@@ -3803,19 +3873,42 @@ def sync_registered_coverage_inputs() -> list[str]:
             row = restored(path)
             if ticker in bundle_rows and bundle_rows[ticker] != row:
                 raise ValueError("Conflicting coverage details require a full rebuild: " + ticker)
+            if not has_valuation_tier(row) and attach_valuation_tier(row):
+                new_details.append((path, row))
         else:
             row = bundle_rows.get(ticker)
             if row is None:
+                from portfolio_registry import owned_views_by_ticker
                 row = build_ticker_row(ticker, parsed_holdings, classifications,
-                                       watchlist=registry.get("watchlist") or {})
+                                       watchlist=registry.get("watchlist") or {},
+                                       owned_views=owned_views_by_ticker(registry))
+            if not has_valuation_tier(row):
+                attach_valuation_tier(row)
             new_details.append((path, row))
         if row.get("ticker") != ticker:
             raise ValueError("Coverage detail listing identity disagrees with registry: " + ticker)
         additions.append(row)
+    current = []
+    for row in prior:
+        ticker = row["ticker"]
+        tier = valuation_tier_for_ticker(ticker) if ticker in untiered else None
+        if not tier or tier.get("tier") not in (1, 2, 3):
+            current.append(row)
+            continue
+        current.append({**row, "valuation_tier": slim_valuation_tier(tier)})
+        path = DATA_DIR / "tickers" / shard_filename(ticker)
+        if path.is_file():
+            detail = restored(path)
+            if detail.get("ticker") != ticker:
+                raise ValueError("Coverage detail listing identity disagrees with registry: " + ticker)
+            if not has_valuation_tier(detail) and attach_valuation_tier(detail):
+                new_details.append((path, detail))
+        if ticker in bundle_rows and not has_valuation_tier(bundle_rows[ticker]):
+            attach_valuation_tier(bundle_rows[ticker])
     payload = copy.deepcopy(core)
-    payload["tickers"] = prior + additions
-    # All three publication guards remain in force. No prior detail is rebuilt
-    # or pruned by this operation; the only changed coverage rows are additions.
+    payload["tickers"] = current + additions
+    # All publication guards remain in force. No prior detail is rebuilt or
+    # pruned by this operation; prior rows change only by gaining a tier.
     baseline = {row["ticker"]: row for row in prior}
     summary = payload.setdefault("summary", {})
     summary["ticker_count"] = len(payload["tickers"])
@@ -3840,7 +3933,8 @@ def sync_registered_coverage_inputs() -> list[str]:
         bundle.setdefault("tickers", []).extend(row for row in additions if row["ticker"] not in bundle_known)
         bundle.setdefault("summary", {})["ticker_count"] = len(bundle["tickers"])
         bundle["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    payload["tickers"] = prior + [slim_ticker_row(row) for row in additions]
+    payload["tickers"] = current + [slim_ticker_row(row) for row in additions]
+    refuse_missing_valuation_tiers(payload["tickers"])
     payload["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for path, row in new_details:
         write_json_if_changed(path, row, indent=None)
@@ -3852,6 +3946,8 @@ def sync_registered_coverage_inputs() -> list[str]:
 
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    from build_compounder_roster import publish as publish_compounder_rosters
+    publish_compounder_rosters()
     short_alpha = build_short_alpha()
     equity_payload = build_equity_models()
     prior_by_ticker = load_prior_rows()

@@ -1,7 +1,7 @@
 # PFE — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 88 total (0 approved, 0 pending, 88 context)
+**Date:** 2026-12-16
+**Sources:** 91 total (0 approved, 0 pending, 91 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -93,5 +93,8 @@
 | activist_long | acc0000078003 26 000085 | `PFE/third-party-analyses/activist_reports/long/8-K_20260618_acc0000078003_26_000085.htm` | context | activist/long — local |
 | activist_long | acc0000078003 26 000087 | `PFE/third-party-analyses/activist_reports/long/8-K_20260618_acc0000078003_26_000087.htm` | context | activist/long — local |
 | activist_long | acc0000078003 26 000094 | `PFE/third-party-analyses/activist_reports/long/8-K_20260804_acc0000078003_26_000094.htm` | context | activist/long — local |
+| activist_long | acc0000078003 26 000125 | `PFE/third-party-analyses/activist_reports/long/8-K_20261103_acc0000078003_26_000125.htm` | context | activist/long — local |
+| activist_long | acc0000078003 26 000132 | `PFE/third-party-analyses/activist_reports/long/8-K_20261103_acc0000078003_26_000132.htm` | context | activist/long — local |
+| activist_long | acc0000078003 26 000139 | `PFE/third-party-analyses/activist_reports/long/8-K_20261215_acc0000078003_26_000139.htm` | context | activist/long — local |
 
-Cross-check required: `PFE/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `PFE/research/cross_check_third_party_2026-12-16.md`

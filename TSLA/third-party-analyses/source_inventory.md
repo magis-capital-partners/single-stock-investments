@@ -1,7 +1,7 @@
 # TSLA — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 141 total (0 approved, 0 pending, 141 context)
+**Date:** 2026-12-16
+**Sources:** 143 total (0 approved, 0 pending, 143 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -146,5 +146,7 @@
 | activist_long | acc0001628280 26 063820 | `TSLA/third-party-analyses/activist_reports/long/8-K_20260929_acc0001628280_26_063820.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 064366 | `TSLA/third-party-analyses/activist_reports/long/8-K_20261002_acc0001628280_26_064366.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 066738 | `TSLA/third-party-analyses/activist_reports/long/8-K_20261021_acc0001628280_26_066738.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 077324 | `TSLA/third-party-analyses/activist_reports/long/8-K_20261204_acc0001628280_26_077324.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 077532 | `TSLA/third-party-analyses/activist_reports/long/8-K_20261207_acc0001628280_26_077532.htm` | context | activist/long — local |
 
-Cross-check required: `TSLA/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `TSLA/research/cross_check_third_party_2026-12-16.md`

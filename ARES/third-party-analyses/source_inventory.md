@@ -1,7 +1,7 @@
 # ARES — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 159 total (0 approved, 0 pending, 159 context)
+**Date:** 2026-12-16
+**Sources:** 160 total (0 approved, 0 pending, 160 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -164,5 +164,6 @@
 | activist_long | acc0001628280 26 047830 | `ARES/third-party-analyses/activist_reports/long/8-K_20260710_acc0001628280_26_047830.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 051191 | `ARES/third-party-analyses/activist_reports/long/8-K_20260731_acc0001628280_26_051191.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 063870 | `ARES/third-party-analyses/activist_reports/long/8-K_20260930_acc0001628280_26_063870.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 067994 | `ARES/third-party-analyses/activist_reports/long/8-K_20261029_acc0001628280_26_067994.htm` | context | activist/long — local |
 
-Cross-check required: `ARES/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `ARES/research/cross_check_third_party_2026-12-16.md`

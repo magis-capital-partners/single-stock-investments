@@ -1,7 +1,8 @@
 'use strict';
 // Isolated extension of the frozen repeat-split engine. Source hash is in the manifest.
 // Dashboard trace only: record decisions, cash flows, modeled executions and position marks.
-// Every monetary calculation and admission rule remains identical to the source engine.
+// Score sizing changes entry budgets and participation only. Cover caps stay fixed.
+const {scoreMultiplier}=require('../../../dashboard/cloudflare/reverse-split-live/repeat-score.mjs');
 const A=require('../short_framework/adapters.cjs');
 const B=require('../reverse_split_repeat_study.cjs');
 const S=require('../third_plus_signal/statistics.cjs');
@@ -37,6 +38,10 @@ function replay(ctx, opts){
   const funnel={selected:universe.length,common_maturity_excluded:0,missing_entry:0,missing_liquidity:0,overlap:0,zero_capacity:0,entered:0,ssr_rejected:0,risk_capacity:0,verified_evidence_missing:0};
   const byDay=new Map(),decisions=[];
   for(const r of universe){
+    if (opts.scoredRepeats && (r.ordinal<2 || !r.scored || scoreMultiplier(r.score)===null)) {
+      throw Error('Invalid scored repeat in filtered pool');
+    }
+    if (r.conflict) {decision(r,'split_factor_conflict');continue;}
     if(r.i===undefined||(r.maturity_index??r.i)>cutoff){funnel.common_maturity_excluded++;decision(r,'common_maturity_excluded');continue;}
     if(!r.entry_price||!prices.point(r.ticker,r.day)){funnel.missing_entry++;decision(r,'missing_entry');continue;}
     if(cap!==null&&!r.liquidity_complete){funnel.missing_liquidity++;decision(r,'missing_liquidity');continue;}
@@ -73,27 +78,41 @@ function replay(ctx, opts){
       }
     }
     if(!session)continue;
-    for(const r of (byDay.get(day)||[]).sort((a,b)=>a.id.localeCompare(b.id))){
+    let attempted=false;
+    for(const r of (byDay.get(day)||[]).sort((a,b)=>
+      (opts.singleAttempt ? Date.parse(a.known_at)-Date.parse(b.known_at) : 0) || a.id.localeCompare(b.id))){
       if(positions.some(p=>p.issuer===r.issuer&&p.units>1e-9)){funnel.overlap++;decision(r,'issuer_already_open');continue;}
       const point=prices.point(r.ticker,day),ssr=prices.ssrQuery.get(r.ticker,day);
       if(opts.evidence==='verified'){funnel.verified_evidence_missing++;continue;}
       if(opts.ssrMode==='strict'&&ssr?.restricted!==0){funnel.ssr_rejected++;decision(r,ssr?.restricted===1?'ssr_restricted':'ssr_unknown');continue;}
-      const target=r.raw_target??opts.target??25000;let qty=Math.floor(target/r.entry_price);const sizing_audit={raw_target_dollars:target,target_whole_shares:qty};
+      if (opts.singleAttempt && attempted) {decision(r,'daily_attempt_used');continue;}
+      const weight=opts.scoreSizing ? scoreMultiplier(r.score) : 1;
+      const target=opts.singleAttempt ? (opts.scoreSizing ? 5000*weight : 10000) : r.raw_target??opts.target??25000;
+      let qty=Math.floor(target/r.entry_price),extra=0;
+      const sizing_audit={raw_target_dollars:target,target_whole_shares:qty};
+      if (opts.scoredRepeats) Object.assign(sizing_audit,{score_multiplier:weight,
+        name_fraction:.0025*weight,entry_participation:cap*weight,cover_participation:cap});
       if(opts.nav){
         const open=positions.filter(p=>p.units>1e-9),exposure=sum(open.map(p=>p.units/p.factor*(p.open_mark||p.mark))),required=sum(open.map(p=>margin(p.units/p.factor,p.open_mark||p.mark)));
-        const equity=opts.nav+cash-exposure,budget=Math.min(.0025*equity,Math.max(0,.01*equity-(opts.otherStressLoss||0)/2-exposure));
+        const equity=opts.nav+cash-exposure,budget=Math.min(.0025*equity*weight,Math.max(0,.01*equity-(opts.otherStressLoss||0)/2-exposure));
         if(open.length>=(opts.maximumNames||3)){funnel.risk_capacity++;decision(r,'maximum_open_names');continue;}
+        attempted=true;
         Object.assign(sizing_audit,{squeeze_budget_dollars:budget,remaining_margin_dollars:Math.max(0,.8*equity-required),open_names_at_entry:open.length,marked_equity:equity});
         qty=Math.min(qty,Math.floor(budget/r.entry_price),Math.floor(Math.max(0,.8*equity-required)/margin(1,r.entry_price)));
         if(qty<=0){funnel.risk_capacity++;decision(r,'risk_or_margin_capacity');continue;}
       }
       if(cap!==null){
-        Object.assign(sizing_audit,{prior_ADV_whole_share_cap:Math.floor(cap*r.adv_shares),recorded_volume_whole_share_cap:Math.floor(cap*point.volume*(ssr?.restricted===0?1:.5))});
-        qty=Math.min(qty,Math.floor(cap*r.adv_shares),Math.floor(cap*point.volume*(ssr?.restricted===0?1:.5)));
+        const prior=cap*r.adv_shares, observed=cap*point.volume*(ssr?.restricted===0?1:.5);
+        const priorCap=Math.floor(prior*weight), volumeCap=Math.floor(observed*weight);
+        Object.assign(sizing_audit,{prior_ADV_whole_share_cap:priorCap,recorded_volume_whole_share_cap:volumeCap});
+        qty=Math.min(qty,priorCap,volumeCap);
+        extra=Math.max(0,qty-Math.floor(Math.min(prior,observed)));
+        if (opts.scoredRepeats) sizing_audit.shares_above_original_liquidity=extra;
       }
       if(qty<1){funnel.zero_capacity++;decision(r,'zero_whole_share_capacity');continue;}
-      const spread=execution(c,qty*r.entry_price)/2,fill=r.entry_price*(1-spread);
-      const p={...r,horizon:h,entry_units:qty,units:qty,loan_units:0,factor:1,mark:auction(r.ticker,day).close||point.close,last_mark:day,
+      const spread=execution(c,qty*r.entry_price)/2+.01*extra/qty,fill=r.entry_price*(1-spread);
+      if(opts.scoredRepeats) peakMargin=Math.max(peakMargin, .8*sizing_audit.marked_equity-sizing_audit.remaining_margin_dollars+margin(qty,r.entry_price));
+      const p={...r,raw_target:target,horizon:h,entry_units:qty,units:qty,loan_units:0,factor:1,mark:auction(r.ticker,day).close||point.close,last_mark:day,
         open_mark:r.entry_price,max_adverse_price_return:Math.max(0,point.high/r.entry_price-1),
         entry_reference_notional:qty*r.entry_price,entry_proceeds:qty*fill,entry_fill:fill,deadline:r.exit_index_override??idx+h-1,
         planned_exit:allDays[r.exit_index_override??idx+h-1],loan_start:settlement(day),pending_returns:[],borrow:0,borrow_days:0,fees:0,
@@ -105,10 +124,15 @@ function replay(ctx, opts){
     }
     // Close at the session close; for h1 the entry session is also the exit session.
     for(const p of positions){
-      if(p.units<=1e-9||idx<p.deadline&&!p.stop_due)continue;
+      if(p.units<=1e-9)continue;
+      // Sensitivity only. Daily highs cannot establish intraday fill sequence.
+      const trigger=opts.stopHighFraction?p.entry_fill*(1+opts.stopHighFraction)*p.factor:null;
+      if(trigger&&!p.stop_due&&prices.point(p.ticker,day)?.high>=trigger)p.stop_due=day;
+      if(idx<p.deadline&&!p.stop_due)continue;
       if(p.identity_unresolved||p.action_conflict){p.overdue=true;continue;}
-      const point=prices.point(p.ticker,day),close=p.stop_due?auction(p.ticker,day).open:auction(p.ticker,day).close;
-      if(p.stop_due)p.exit_price_basis='next_session_open_after_prior_close_threshold';
+      const point=prices.point(p.ticker,day),opening=p.stop_due&&auction(p.ticker,day).open,
+        close=p.stop_due?(trigger&&opening&&p.stop_due===day?Math.max(trigger,opening):opening):auction(p.ticker,day).close;
+      if(p.stop_due)p.exit_price_basis=trigger?'range_trigger_then_open_on_remaining_shares':'next_session_open_after_prior_close_threshold';
       if(!point||!close){p.overdue=true;continue;}
       let q=p.units/p.factor;
       if(cap!==null)q=Math.min(Math.floor(q+1e-10),Math.floor(cap*point.volume));

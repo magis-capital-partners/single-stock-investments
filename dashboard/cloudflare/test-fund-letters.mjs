@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 import { humanRole, requireHumanViewer, viewerFromAccessPayload } from '../functions/_lib/auth.js';
 import { accessDecision, onRequest } from '../functions/_middleware.js';
-import { parseSearchTokens, readerIdea, readerLetter, sourceSections, validateDraft } from '../functions/_lib/fund-letters.js';
+import { nearDuplicate, parseSearchTokens, readerExtras, readerIdea, readerLetter, sourceSections, validateDraft } from '../functions/_lib/fund-letters.js';
 import { onRequestGet, onRequestPost } from '../functions/api/fund-letters.js';
+import { validUsage } from '../functions/_lib/reader-budget.js';
 
 function database() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('./migrations/0023_fund_letters.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0026_fund_letter_entities.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0029_fund_letter_reader.sql',import.meta.url),'utf8'));
   // Exercise production SQL, rather than maintaining query-specific mocked answers.
   const prepare = sql => ({ bind(...args) { return { async all() {return {results:db.prepare(sql).all(...args)};}, async first() {return db.prepare(sql).get(...args)||null;}, async run() {return {meta:{changes:db.prepare(sql).run(...args).changes}};} }; } });
   return { db, prepare, async batch(stmts) {db.exec('BEGIN');try{const rows=[];for(const stmt of stmts)rows.push(await stmt.run());db.exec('COMMIT');return rows;}catch(error){db.exec('ROLLBACK');throw error;}} };
@@ -20,6 +24,19 @@ const context = (query,viewer=reader,DB=database()) => ({request:new Request('ht
 const source = 'Acme earns subscription income from its customers. Revenue increased 20% this year. Management expects renewals to remain strong. Customer losses are a risk.';
 const draft = () => ({overview:'The manager examines an opportunity in recurring customer payments.',ideas:[{id:'acme',title:'Acme subscriptions',ticker:'ACME',idea_type:'long',summary:'The fund argues that customer payments create attractive recurring economics. It reports revenue growth of 20% and identifies customer retention as an uncertainty.',evidence:[{claim:'Economics, growth and risk',section_id:'s1',quote:source}]}],checklist:[{section_id:'s1',idea_ids:['acme'],disposition:'covered',reason:'Acme economics and risks summarized.'}]});
 
+// The pipeline's resolver reduced to fixtures: each mention in an idea's ticker text is one resolved security
+// unless the test marks it 'unresolved' or 'dropped'. Rows sit under resolver 'test-1', which fl_settings names.
+function resolveTickers(DB, status = {}) {
+  DB.db.exec("INSERT OR IGNORE INTO fl_settings(key,value) VALUES('entity_resolver','test-1'),('idea_themes','test-1')");
+  const insert = DB.db.prepare("INSERT OR IGNORE INTO fl_idea_entities(resolver,revision_id,idea_id,ordinal,mention,ticker,status) VALUES('test-1',?,?,?,?,?,?)");
+  for (const row of DB.db.prepare("SELECT revision_id,id,ticker FROM fl_ideas WHERE TRIM(COALESCE(ticker,''))!=''").all()) {
+    row.ticker.split(',').map(part => part.trim()).forEach((mention, ordinal) => {
+      const state = status[`${row.id}:${mention}`] ?? status[mention] ?? 'resolved';
+      if (state !== 'dropped') insert.run(row.revision_id, row.id, ordinal, mention, state === 'resolved' ? mention : null, state);
+    });
+  }
+}
+
 function seed(DB,count=1) {
   DB.db.exec("INSERT INTO fl_funds(id,name) VALUES('fund','Test Fund');");
   for(let i=0;i<count;i++) {
@@ -27,7 +44,127 @@ function seed(DB,count=1) {
     DB.db.prepare('INSERT INTO fl_revisions(id,letter_id,created_at,author,status,overview,content_json,checks_json) VALUES(?,?,?,?,?,?,?,?)').run('r'+i,'l'+i,'2026-10-23','editor','published',draft().overview,JSON.stringify(draft()),'{}');
     DB.db.prepare('INSERT INTO fl_ideas(id,revision_id,letter_id,title,ticker,idea_type,summary,ordinal) VALUES(?,?,?,?,?,?,?,?)').run('acme','r'+i,'l'+i,'Acme subscriptions','ACME','long',draft().ideas[0].summary,0);
   }
+  resolveTickers(DB);
 }
+
+function guardedArchive() {
+  const DB=database();
+  seed(DB,12);
+  const objects=new Map(), queries=[];
+  const now=Date.now(), signal={date:new Date(now).toISOString().slice(0,10),at:now,read:1,written:0};
+  let seq=0;
+  const bucket={
+    async get(key){
+      const row=objects.get(key);
+      return row?{etag:row.etag,json:async()=>JSON.parse(row.body)}:null;
+    },
+    async put(key,body,{onlyIf}={}){
+      if (onlyIf?.etagMatches && onlyIf.etagMatches!==objects.get(key)?.etag) return null;
+      if (onlyIf?.etagDoesNotMatch==='*' && objects.has(key)) return null;
+      objects.set(key,{body,etag:String(++seq)});
+      return {key};
+    }
+  };
+  const measured={prepare(sql){
+    queries.push(sql);
+    return {bind(...args){return {async all(){
+      const {results}=await DB.prepare(sql).bind(...args).all();
+      return {results,meta:{rows_read:12}};
+    }}}};
+  }};
+  const call=(args={},viewer=reader)=>{
+    const c=context({action:'letters',limit:12,...args},viewer,measured);
+    c.env.RS_PILOT_EVIDENCE={get:async()=>({json:async()=>signal})};
+    c.env.PRIVATE_ARTIFACTS=bucket;
+    return onRequestGet(c);
+  };
+  return {DB,objects,signal,queries,call,measured};
+}
+
+test('a dozen letters share one ideas scan and one prior lookup, preserving repeated idea IDs',async()=>{
+  const {call,queries,signal}=guardedArchive();
+  const first=await call();
+  assert.equal(first.status,200);
+  const body=await first.json();
+  assert.equal(body.letters.length,12);
+  assert.ok(body.letters.every(row=>row.ideas.length===1));
+  assert.equal(queries.filter(x=>x.includes(' first_mentioned')).length,1);
+  assert.equal(queries.filter(x=>x.includes('WITH wanted AS')).length,1);
+  signal.read=3500000;
+  const n=queries.length;
+  const hit=await call();
+  assert.match(hit.headers.get('cache-control'),/private/);
+  const {archive_cached_at,...again}=await hit.json();
+  assert.ok(archive_cached_at);
+  assert.deepEqual(again,body);
+  assert.equal(queries.length-n,1);
+  assert.equal((await call({fund:'another'})).status,503);
+  assert.equal((await call({},owner)).status,503);
+  assert.equal((await call({action:'review'})).status,403);
+});
+
+test('publication edits, withdrawals and resolver changes invalidate the cache before use',async()=>{
+  for (const change of [
+    "UPDATE fl_letters SET letter_date='2019-12-01' WHERE id='l1'",
+    "UPDATE fl_letters SET published_revision=NULL WHERE id='l1'",
+    "UPDATE fl_letters SET reporting_period='2023Q2' WHERE id='l2'",
+    "UPDATE fl_settings SET value='next' WHERE key='entity_resolver'",
+    "UPDATE fl_funds SET name='Updated' WHERE id='fund'",
+  ]) {
+    const {DB,call,signal}=guardedArchive();
+    assert.equal((await call()).status,200);
+    DB.db.exec(change);
+    signal.written=70000;
+    assert.equal((await call()).status,503,change);
+  }
+});
+
+test('concurrent misses cannot both spend the last reservation',async()=>{
+  const {call,signal,measured}=guardedArchive();
+  signal.read=3250000;
+  // Hold the first SQL query open so the second reservation really overlaps.
+  const started=Promise.withResolvers(), release=Promise.withResolvers();
+  const prepare=measured.prepare;
+  measured.prepare=sql=>{
+    if (!sql.includes('SELECT l.id,l.fund_id')) return prepare(sql);
+    return {bind(...args){return {async all(){
+      started.resolve();
+      await release.promise;
+      return prepare(sql).bind(...args).all();
+    }}}};
+  };
+  const first=call();
+  await started.promise;
+  const second=call({fund:'fund'});
+  const timer=setTimeout(release.resolve,2000);
+  try { await second; } finally { clearTimeout(timer); release.resolve(); }
+  const replies=await Promise.all([first,second]);
+  assert.deepEqual(replies.map(x=>x.status).sort(),[200,503]);
+});
+
+test('incomplete or stale analytics cannot open discretionary work',async()=>{
+  const now=Date.parse('2026-12-14T00:12:00Z');
+  const sample={at:now,read:0,written:0,date:'2026-12-14'};
+  assert.equal(validUsage(sample,now),true);
+  for(const delta of [{read:null},{read:-1},{written:undefined},{at:now+1},{at:now-800000},{date:'2026-12-13'}])
+    assert.equal(validUsage({...sample,...delta},now),false);
+  assert.equal(validUsage(sample,now+46*60000),false);
+  const {call,signal,queries}=guardedArchive();
+  signal.date='2025-01-01';
+  assert.equal((await call()).status,503);
+  assert.equal(queries.length,1);
+});
+
+test('quota exhaustion is remembered without a further D1 read and ordinary SQL errors do not lock the reader',async()=>{
+  const {call,measured}=guardedArchive();
+  let attempted=0;
+  measured.prepare=()=>{
+    attempted++;
+    throw Error(attempted===1?'7500 SQL error':"7500 Your account has exceeded D1's free tier daily row read limit");
+  };
+  for(let i=0;i<3;i++)assert.equal((await call()).status,503);
+  assert.equal(attempted,2);
+});
 
 test('only the two verified identities become owners; service tokens and revoked users cannot read',()=>{
   assert.equal(humanRole({email:'DREW@magiscapitalpartners.com'}),'owner');
@@ -81,7 +218,9 @@ test('signed owners and readers, revocation, forged/expired tokens and cookie au
 });
 test('direct dashboard requests, private data, guessed files and source APIs are denied to readers',()=>{
   for(const path of ['/data/core.json','/index-viz.js','/data/insights/letters.json','/data/company-research/companies/CME.json','/data/company-research/documents/original.json','/data/company-research/search/CME.json','/api/v2/portfolio/book','/original.pdf','/fund-letters/../../data/core.json','/cloudflare-artifact-manifest.json']) assert.equal(accessDecision(path,'GET',reader),'forbidden',path);
-  for(const path of ['/data/company-research/manifest.json','/data/company-research/documents/original.json']) {
+  for(const path of ['/data/company-research/manifest.json','/data/company-research/documents/original.json',
+      '/data/compounder-studies/index.json','/data/compounder-studies/1.json']) {
+    assert.equal(accessDecision(path,'GET',reader),'forbidden');
     assert.equal(accessDecision(path,'GET',null),'unauthenticated');
     assert.equal(accessDecision(path,'GET',{role:'owner'}),'allow');
   }
@@ -175,6 +314,37 @@ test('years and labels are not numerical claims, and stance reaches readers with
   assert.deepEqual(letter.stance.leaning_in,[{subject:'Equities',why:'Cash yields are low.'}]);
   assert.equal(JSON.stringify(letter).includes('PRIVATE QUOTE'),false);
 });
+test('a transcribed table is gated on its source and reaches readers without its quote',()=>{
+  const quote='Fund results Q3 2011 YTD Net Performance \u2010 3.83% 1.14% Benchmark 2.10% 4.00%';
+  const letterText=source+' '+quote;
+  const parts=sourceSections(letterText);
+  const tabled=()=>({...draft(),tables:[{idea_id:null,section_id:'s1',quote,title:'Fund results',columns:['Q3 2011','YTD'],rows:[{label:'Net Performance',values:['-3.83%','1.14%']},{label:'Benchmark',values:['2.10%','4.00%']}]}]});
+  assert.deepEqual(validateDraft(tabled(),parts),[]);
+  const sign=tabled();sign.tables[0].rows[1].values[0]='-2.10%';
+  assert.ok(validateDraft(sign,parts).some(e=>e.includes('shown as negative but is not printed so')));
+  const invented=tabled();invented.tables[0].rows[0].values[1]='11.14%';
+  assert.ok(validateDraft(invented,parts).some(e=>e.includes('Table numerical claim 11.14% lacks cited evidence')));
+  const short=tabled();short.tables[0].rows[0].values.pop();
+  assert.ok(validateDraft(short,parts).some(e=>e.includes('one value under every heading')));
+  const moved=tabled();moved.tables[0].quote='Fund results Q3 2011 YTD Net Performance 9.99%';
+  assert.ok(validateDraft(moved,parts).some(e=>e.includes('Table evidence must match its source passage exactly')));
+  const orphan=tabled();orphan.tables[0].idea_id='no-such-idea';
+  assert.ok(validateDraft(orphan,parts).length);
+  // A figure in the overview may rest on a table the letter prints.
+  const cited=tabled();cited.overview+=' The benchmark returned 4.00% for the year to date.';
+  assert.deepEqual(validateDraft(cited,parts),[]);
+
+  const stored={...tabled(),coverage:{sections:1,sections_cited:1,topics:1,statements:2,tables:1,tables_omitted:2,figures:4,source_words:40,summary_words:30,secret:'SECRET'}};
+  stored.ideas[0].cites=['s1','s1'];
+  stored.tables[0].source_url='SECRET';stored.tables.push({columns:['Only one'],rows:[{label:'x',values:['1']}]});
+  const row={id:'l0',fund_id:'fund',fund:'Fund',reporting_period:'2011Q3',letter_date:null,publication_date:null,published_at:'x',created_at:'y',revision_id:'r1',overview:'Overview'};
+  const letter=readerLetter(row,[{id:'acme',title:'Acme',ticker:null,idea_type:'long',activity:'new',summary:'One.\nTwo.',evolution:null,compared_letter_id:null}],null,'Headline',readerExtras(stored));
+  assert.deepEqual(letter.tables,[{index:0,idea_id:null,passage:1,title:'Fund results',columns:['Q3 2011','YTD'],rows:[{label:'Net Performance',values:['-3.83%','1.14%']},{label:'Benchmark',values:['2.10%','4.00%']}]}]);
+  assert.deepEqual(letter.coverage,{sections:1,sections_cited:1,topics:1,statements:2,tables:1,tables_omitted:2,figures:4,source_words:40,summary_words:30});
+  assert.deepEqual(letter.ideas[0].cites,[1,1]);
+  assert.equal(JSON.stringify(letter).includes('SECRET'),false);
+  assert.equal(JSON.stringify(letter).includes('Net Performance \u2010'),false);
+});
 test('cross-fund letters feed, period catalog, and category/activity filters return allowlisted summaries',async()=>{
   const DB=database();seed(DB,3);
   DB.db.exec("UPDATE fl_revisions SET content_json='{\"headline\":\"Headline for l0\",\"stance\":{\"focus\":\"micro\"}}' WHERE id='r0'");
@@ -198,6 +368,7 @@ test('smart search tokens, multi-fund overlap, battleground signals, and owner p
   DB.db.prepare('INSERT INTO fl_letters(id,fund_id,content_hash,pipeline_version,reporting_period,ingested_at,source_ref,source_url,source_text,published_revision) VALUES(?,?,?,?,?,?,?,?,?,?)').run('lbear','bear-fund','hbear','v1','2020Q2','2026-10-23','private/path','https://drive.google.com/SECRET',source,'rbear');
   DB.db.prepare('INSERT INTO fl_revisions(id,letter_id,created_at,author,status,overview,content_json,checks_json) VALUES(?,?,?,?,?,?,?,?)').run('rbear','lbear','2026-10-23','editor','published','Bearish view on Acme.','{"stance":{"focus":"macro"}}','{}');
   DB.db.prepare('INSERT INTO fl_ideas(id,revision_id,letter_id,title,ticker,idea_type,activity,summary,ordinal) VALUES(?,?,?,?,?,?,?,?,?)').run('acme-short','rbear','lbear','Acme short thesis','ACME','short','short','Acme faces competitive pressure.',0);
+  resolveTickers(DB);
 
   const parsed = parseSearchTokens('ticker:ACME,MSFT type:short action:new focus:macro is:battleground recurring');
   assert.deepEqual(parsed.tickers, ['ACME', 'MSFT']);
@@ -220,7 +391,7 @@ test('smart search tokens, multi-fund overlap, battleground signals, and owner p
   assert.equal(macroLetters.letters.length, 1);
   assert.equal(macroLetters.letters[0].id, 'lbear');
 
-  DB.db.exec("CREATE TABLE portfolio_positions (symbol TEXT, position REAL); INSERT INTO portfolio_positions VALUES ('ACME', 100);");
+  DB.db.exec("CREATE TABLE portfolio_source_runs (source_run_id TEXT, source TEXT, complete INTEGER, as_of TEXT); INSERT INTO portfolio_source_runs VALUES ('current','ibkr',1,'2026-10-23'),('old','ibkr',1,'2026-10-22'); CREATE TABLE portfolio_positions (source_run_id TEXT, symbol TEXT, quantity_decimal TEXT); INSERT INTO portfolio_positions VALUES ('current','ACME','100'),('current','ZERO','0'),('old','STALE','100');");
   const readerSession = await (await onRequestGet(context({action:'session'},reader,DB))).json();
   assert.equal('book_tickers' in readerSession, false);
   const ownerSession = await (await onRequestGet(context({action:'session'},owner,DB))).json();
@@ -241,4 +412,299 @@ test('owner edits create revisions and publication requires six explicit attesta
   assert.equal((await post({action:'publish',letter_id:'l0',revision_id:saved.revision_id,expected_revision:'r0',attestations})).status,200);
   assert.equal(DB.db.prepare('SELECT published_revision FROM fl_letters').get().published_revision,saved.revision_id);
   assert.equal(DB.db.prepare('SELECT count(*) n FROM fl_revisions').get().n,2);
+});
+
+// The reader's shared workspace state, run from the shipped file so the URL contract is the one users get.
+function readerState() {
+  const sandbox = { URLSearchParams, document: { getElementById: () => null } };
+  sandbox.window = sandbox;
+  vm.runInNewContext(readFileSync(new URL('../fund-letters/reader.js', import.meta.url), 'utf8'), sandbox);
+  return sandbox.FundLettersReader.state;
+}
+test('workspace state round-trips through the URL, keeps links stable and upgrades older links', () => {
+  const { readState, writeState, statements, emptiedReason } = readerState();
+  const state = readState('view=ideas&period=2012q1&q=rambus&f=first,new,bogus&fund=tiger&ticker=rmbs&type=long');
+  assert.equal(state.view, 'ideas');
+  assert.equal(state.period, '2012Q1');
+  assert.deepEqual([...state.chips], ['new', 'first']);
+  assert.equal(state.ticker, 'RMBS');
+  const link = writeState(state);
+  assert.equal(link, 'view=ideas&period=2012Q1&q=rambus&f=new%2Cfirst&fund=tiger&ticker=RMBS&type=long');
+  assert.deepEqual(JSON.parse(JSON.stringify(readState(link))), JSON.parse(JSON.stringify(state)));
+  // Defaults stay out of links, so the latest quarter and the By fund view are implied.
+  assert.equal(writeState(readState('')), '');
+  assert.equal(writeState(readState('view=funds&period=all')), 'period=all');
+  assert.equal(readState('period=2012Q5').period, '');
+  assert.equal(readState('ticker=GLUU, TMRK').ticker, '');
+  assert.deepEqual([readState('view=ticker&ticker=beta').view, writeState(readState('view=ticker&ticker=beta'))], ['ticker', 'view=ticker&ticker=BETA']);
+  // Links written before the workspace still open the same filters.
+  const legacy = readState('view=letters&activity=trim,cover&scope=book&tickers=AAPL,MSFT');
+  assert.equal(legacy.view, 'funds');
+  assert.deepEqual([...legacy.chips], ['trim', 'exit', 'book']);
+  assert.equal(legacy.ticker, 'AAPL');
+  assert.deepEqual([...statements('One line.\nSecond line.\n\nThird line.')], ['One line.', 'Second line.', 'Third line.']);
+  assert.deepEqual([...statements('The fund bought Acme. It trimmed Beta (BETA). 3.5% of NAV.')], ['The fund bought Acme.', 'It trimmed Beta (BETA).', '3.5% of NAV.']);
+  assert.equal(emptiedReason([{ key: 'period', label: 'Quarter 2020Q2', count: 5 }, { key: 'first', label: 'First mentioned this quarter', count: 0 }]).key, 'first');
+  assert.equal(emptiedReason([{ key: 'period', label: 'Quarter 2020Q2', count: 5 }, { key: 'first', label: 'First mentioned this quarter', count: 0 }]).before, 5);
+  assert.equal(emptiedReason([{ key: 'period', count: 5 }]), null);
+});
+
+// Fund A writes in 2020Q1 and 2020Q2; fund B's first letter is 2020Q2.
+function workspaceArchive() {
+  const DB = database();
+  DB.db.exec("INSERT INTO fl_funds(id,name) VALUES('a','Alpha Fund'),('b','Beta Fund');");
+  const letter = (id, fund, period, date) => {
+    DB.db.prepare('INSERT INTO fl_letters(id,fund_id,content_hash,pipeline_version,reporting_period,letter_date,ingested_at,source_ref,source_url,source_text,published_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, fund, 'h-' + id, 'v1', period, date, '2026-10-23', 'private/path', 'https://drive.google.com/SECRET', source, 'r-' + id);
+    DB.db.prepare('INSERT INTO fl_revisions(id,letter_id,created_at,author,status,overview,content_json,checks_json) VALUES(?,?,?,?,?,?,?,?)')
+      .run('r-' + id, id, '2026-10-23', 'editor', 'published', 'Overview of ' + id, '{}', '{}');
+  };
+  const idea = (letterId, id, ticker, type, activity, ordinal) => DB.db.prepare('INSERT INTO fl_ideas(id,revision_id,letter_id,title,ticker,idea_type,activity,summary,ordinal) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id, 'r-' + letterId, letterId, `${ticker} thesis`, ticker, type, activity, `The fund discusses ${ticker} in ${letterId}.\nA second statement.`, ordinal);
+  letter('a1', 'a', '2020Q1', '2020-04-15');
+  idea('a1', 'acme', 'ACME', 'long', 'hold', 0);
+  idea('a1', 'delta-table', 'DELTA', 'factual_note', 'hold', 1);
+  letter('a2', 'a', '2020Q2', null);
+  idea('a2', 'acme', 'ACME', 'long', 'add', 0);
+  idea('a2', 'beta', 'BETA', 'long', 'new', 1);
+  idea('a2', 'gamma', 'GAMMA', 'update', 'hold', 2);
+  idea('a2', 'delta', 'DELTA', 'long', 'new', 3);
+  letter('b2', 'b', '2020Q2', '2020-07-20');
+  idea('b2', 'beta-short', 'BETA', 'short', 'short', 0);
+  resolveTickers(DB);
+  return DB;
+}
+const ids = body => body.results.map(r => `${r.fund_id}:${r.ticker}`).sort();
+
+test('position activity and first mention are separate filters: OR within a group, AND across groups', async () => {
+  const DB = workspaceArchive();
+  const get = async query => (await onRequestGet(context(query, reader, DB))).json();
+  const workspace = await get({ action: 'workspace' });
+  assert.equal(workspace.period, '2020Q2');
+  assert.deepEqual(workspace.periods, [{ period: '2020Q2', count: 2 }, { period: '2020Q1', count: 1 }]);
+  // Holdings-table mentions are not discussions.
+  assert.deepEqual(workspace.funds.map(f => [f.id, f.discussions, f.letter_date]), [['a', 4, null], ['b', 1, '2020-07-20']]);
+  assert.deepEqual(workspace.totals, { funds: 2, letters: 2, discussions: 5, unresolved: 0 });
+
+  // New position: what the fund opened, whether or not it named the company before.
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'new' })), ['a:BETA', 'a:DELTA']);
+  // First mentioned: never named in an earlier quarter of the same fund, whatever the activity. DELTA was in a
+  // holdings table, and fund B has no earlier letter to compare against.
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'first' })), ['a:BETA', 'a:GAMMA']);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'new,first' })), ['a:BETA']);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'new,add' })), ['a:ACME', 'a:BETA', 'a:DELTA']);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'short' })), ['b:BETA']);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'new', q: 'delta' })), ['a:DELTA']);
+  const flagged = await get({ action: 'ideas', period: '2020Q2' });
+  assert.deepEqual(flagged.results.filter(r => r.first_mentioned).map(r => r.ticker).sort(), ['BETA', 'GAMMA']);
+
+  // Each fund counts once on the overlap strip, with its direction.
+  assert.deepEqual(workspace.overlap, [{ ticker: 'BETA', name: null, funds: 2, letters: 2, managers: 2, long: 1, short: 1 }]);
+  const narrowed = await get({ action: 'workspace', f: 'new' });
+  assert.deepEqual(narrowed.funds.map(f => [f.id, f.discussions]), [['a', 2]]);
+  assert.deepEqual(narrowed.overlap, []);
+});
+
+test('the workspace explains empty results, compares with the fund\'s last discussion and highlights matches in the letter', async () => {
+  const DB = workspaceArchive();
+  const get = async (query, viewer = reader) => (await onRequestGet(context(query, viewer, DB))).json();
+  const empty = await get({ action: 'workspace', q: 'zzz' });
+  assert.deepEqual(empty.emptied_by, [{ key: 'period', label: 'Quarter 2020Q2', count: 5 }, { key: 'search', label: 'Search "zzz"', count: 0 }]);
+  const book = await get({ action: 'ideas', period: '2020Q2', f: 'book,first' });
+  assert.deepEqual(book.results, []);
+  assert.equal(book.emptied_by.find(step => !step.count).key, 'book');
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'book', book: 'GAMMA,ZZZZ' }, owner)), ['a:GAMMA']);
+
+  const all = await get({ action: 'ideas', period: '2020Q2' });
+  const acme = all.results.find(r => r.ticker === 'ACME');
+  assert.deepEqual(acme.prior, { letter_id: 'a1', reporting_period: '2020Q1', letter_date: '2020-04-15', title: 'ACME thesis', idea_type: 'long', activity: 'hold', summary: 'The fund discusses ACME in a1.\nA second statement.' });
+  assert.equal(all.results.find(r => r.ticker === 'DELTA').prior, null);
+  assert.deepEqual(Object.keys(acme).sort(), ['activity', 'compared_letter_id', 'evolution', 'first_mentioned', 'fund', 'fund_id', 'id', 'idea_type', 'letter_date', 'letter_id', 'managers', 'prior', 'reporting_period', 'summary', 'themes', 'ticker', 'tickers', 'title', 'unresolved']);
+  assert.equal(JSON.stringify(all).includes('SECRET'), false);
+  assert.equal(JSON.stringify(all).includes('private/path'), false);
+
+  const pane = await get({ action: 'letters', fund: 'a', period: '2020Q2', f: 'new' });
+  assert.deepEqual(pane.letters.map(l => l.id), ['a2']);
+  assert.deepEqual(pane.letters[0].ideas.map(i => [i.ticker, i.matches, i.first_mentioned, i.prior?.reporting_period || null]),
+    [['ACME', false, false, '2020Q1'], ['BETA', true, true, null], ['GAMMA', false, true, null], ['DELTA', true, false, null]]);
+  const unfiltered = await get({ action: 'letters', fund: 'a', period: '2020Q2' });
+  assert.equal(unfiltered.letters[0].ideas.some(i => 'matches' in i), false);
+  assert.deepEqual((await get({ action: 'letters', fund: 'a', period: 'all' })).letters.map(l => l.id), ['a2', 'a1']);
+  const archive = await get({ action: 'archive', fund: 'a' });
+  assert.equal(archive.fund_name, 'Alpha Fund');
+});
+
+test('long ticker lists stay within the D1 bound-parameter limit', async () => {
+  const DB = workspaceArchive();
+  let most = 0;
+  const counting = { ...DB, prepare: sql => { const statement = DB.prepare(sql); return { bind: (...args) => { most = Math.max(most, args.length); return statement.bind(...args); } }; } };
+  const many = Array.from({ length: 250 }, (_, n) => `T${n}`).join(',');
+  for (const query of [{ action: 'workspace', f: 'book', book: many + ',BETA' }, { action: 'ideas', f: 'book', book: many }, { action: 'letters', tickers: many }, { action: 'search', tickers: many + ',BETA' }]) {
+    const response = await onRequestGet(context(query, owner, counting));
+    assert.equal(response.status, 200, JSON.stringify(query).slice(0, 40));
+  }
+  assert.ok(most > 0 && most < 100, `largest bind was ${most} parameters`);
+});
+
+test('only resolved securities are matched or counted; unresolved mentions show on the card and in a separate count', async () => {
+  const DB = workspaceArchive();
+  const get = async (query, viewer = reader) => (await onRequestGet(context(query, viewer, DB))).json();
+  const add = (letterId, id, ticker, type, activity, ordinal) => DB.db.prepare('INSERT INTO fl_ideas(id,revision_id,letter_id,title,ticker,idea_type,activity,summary,ordinal) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id, 'r-' + letterId, letterId, `${id} thesis`, ticker, type, activity, `The fund discusses ${id}.`, ordinal);
+  // Both funds write FCF, which the resolver drops as an acronym. Fund B's "ACME" is a different company.
+  add('a2', 'cash', 'FCF', 'long', 'hold', 4);
+  add('b2', 'cash-b', 'FCF', 'long', 'hold', 1);
+  add('b2', 'acme-other', 'ACME', 'long', 'new', 2);
+  add('a2', 'pair', 'ACME, ZETA', 'long', 'new', 5);
+  resolveTickers(DB, { FCF: 'dropped', 'acme-other:ACME': 'unresolved' });
+  // An older resolver that did count FCF no longer matters once the pointer has moved on.
+  DB.db.exec("INSERT INTO fl_idea_entities(resolver,revision_id,idea_id,ordinal,mention,ticker,status) VALUES('test-0','r-a2','cash',0,'FCF','FCF','resolved'),('test-0','r-b2','cash-b',0,'FCF','FCF','resolved')");
+
+  const workspace = await get({ action: 'workspace' });
+  assert.deepEqual(workspace.overlap.map(row => row.ticker), ['BETA']);
+  assert.equal(workspace.totals.unresolved, 1);
+  assert.deepEqual(await get({ action: 'ideas', period: '2020Q2', ticker: 'FCF' }).then(body => body.results), []);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', ticker: 'ACME' })), ['a:ACME', 'a:ACME, ZETA']);
+  const card = (await get({ action: 'ideas', period: '2020Q2' })).results.find(row => row.id === 'acme-other');
+  assert.deepEqual([card.ticker, card.tickers, card.unresolved], ['', [], ['ACME']]);
+  const catalog = await get({ action: 'funds' });
+  assert.equal(catalog.tickers.some(row => row.ticker === 'FCF'), false);
+  assert.equal(catalog.tickers.find(row => row.ticker === 'ACME').fund_count, 1);
+  // A first mention is any resolved security the fund has not named before: ZETA, alongside the familiar ACME.
+  const pair = (await get({ action: 'ideas', period: '2020Q2', f: 'first' })).results.map(row => row.id).sort();
+  assert.deepEqual(pair, ['beta', 'gamma', 'pair']);
+});
+
+test('theme chips use the current theme set only, OR within the group and AND with the others', async () => {
+  const DB = workspaceArchive();
+  const get = async query => (await onRequestGet(context(query, reader, DB))).json();
+  DB.db.exec("INSERT INTO fl_idea_themes(theme_set,revision_id,idea_id,theme) VALUES('test-1','r-a2','acme','quality'),('test-1','r-a2','delta','ma'),('test-0','r-a2','beta','ma')");
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'quality' })), ['a:ACME']);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'ma' })), ['a:DELTA']);
+  assert.deepEqual(ids(await get({ action: 'ideas', period: '2020Q2', f: 'quality,ma' })), ['a:ACME', 'a:DELTA']);
+  const empty = await get({ action: 'ideas', period: '2020Q2', f: 'quality,new' });
+  assert.deepEqual(empty.results, []);
+  assert.equal(empty.emptied_by.find(step => !step.count).key, 'theme');
+  const acme = (await get({ action: 'ideas', period: '2020Q2' })).results.find(row => row.id === 'acme');
+  assert.deepEqual(acme.themes, ['quality']);
+  const pane = await get({ action: 'letters', fund: 'a', period: '2020Q2', f: 'ma' });
+  assert.deepEqual(pane.letters[0].ideas.filter(idea => idea.matches).map(idea => idea.id), ['delta']);
+});
+
+// BETA in 2020Q2: fund A long twice, B short, C long, D publishing C's letter in other words, E selling out;
+// and fund A watching it in 2020Q1.
+function companyArchive() {
+  const DB = workspaceArchive();
+  DB.db.exec("INSERT INTO fl_funds(id,name) VALUES('c','Gamma Partners'),('d','Gamma Feeder'),('e','Echo Capital');");
+  const letter = (id, fund, period, date) => {
+    DB.db.prepare('INSERT INTO fl_letters(id,fund_id,content_hash,pipeline_version,reporting_period,letter_date,ingested_at,source_ref,source_url,source_text,published_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, fund, 'h-' + id, 'v1', period, date, '2026-10-23', 'private/path', 'https://drive.google.com/SECRET', source, 'r-' + id);
+    DB.db.prepare('INSERT INTO fl_revisions(id,letter_id,created_at,author,status,overview,content_json,checks_json) VALUES(?,?,?,?,?,?,?,?)')
+      .run('r-' + id, id, '2026-10-23', 'editor', 'published', 'Overview of ' + id, '{}', '{}');
+  };
+  const idea = (letterId, id, type, activity, ordinal, summary, quotes = []) => {
+    DB.db.prepare('INSERT INTO fl_ideas(id,revision_id,letter_id,title,ticker,idea_type,activity,summary,ordinal) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(id, 'r-' + letterId, letterId, 'Beta Corp', 'BETA', type, activity, summary, ordinal);
+    if (quotes.length) DB.db.prepare('INSERT INTO fl_evidence(revision_id,idea_id,claims_json) VALUES(?,?,?)')
+      .run('r-' + letterId, id, JSON.stringify(quotes.map(quote => ({ claim: 'Beta', quote, section_id: 's1' }))));
+  };
+  const shared = ['Beta raised prices four times without losing a single large customer this year.', 'We think margins at Beta can double over the next three years as contracts reprice.'];
+  idea('a2', 'beta-again', 'long', 'hold', 4, 'The fund also discusses Beta management changes.\nA new chief executive started in June.');
+  letter('c2', 'c', '2020Q2', '2020-07-10');
+  idea('c2', 'beta-c', 'long', 'new', 0, 'The fund bought Beta for its pricing power.\nIt expects margins to double as contracts reprice.', shared);
+  letter('d2', 'd', '2020Q2', '2020-07-11');
+  idea('d2', 'beta-d', 'long', 'new', 0, 'Beta was purchased because of pricing power with large customers.\nThe manager sees margins doubling over three years.', [...shared, 'The feeder fund invests alongside the master fund.']);
+  letter('e2', 'e', '2020Q2', '2020-07-12');
+  idea('e2', 'beta-e', 'long', 'exit', 0, 'The fund sold its Beta position after the stock doubled.\nValuation no longer left a margin of safety.');
+  idea('a1', 'beta-early', 'sector', 'watch', 2, 'The fund is watching Beta as competitors cut prices.');
+  resolveTickers(DB);
+  return DB;
+}
+
+test('near-identical arguments are told apart from independent ones by shared quotes or wording', () => {
+  const quotes = text => JSON.stringify([{ quote: text }]);
+  const passage = 'Beta raised prices four times without losing a single large customer this year.';
+  assert.equal(nearDuplicate({ summary: 'Beta has pricing power.', claims: quotes(passage) }, { summary: 'Pricing power at Beta is strong.', claims: quotes(passage) }), true);
+  assert.equal(nearDuplicate({ summary: 'Beta has pricing power.', claims: quotes(passage) }, { summary: 'Pricing power at Beta is strong.', claims: quotes('Beta fell 20% after the company reported weaker orders in Europe.') }), false);
+  const argument = 'The fund bought Beta because its pricing power lets it raise prices every year while customers keep renewing their contracts at higher rates.';
+  assert.equal(nearDuplicate({ summary: argument }, { summary: argument.replace('The fund bought', 'The manager purchased') }), true);
+  assert.equal(nearDuplicate({ summary: argument }, { summary: 'The fund is short Beta because customers are leaving for cheaper rivals and the balance sheet carries too much debt to compete.' }), false);
+  // Short quotes and summaries carry too little to call two managers one.
+  assert.equal(nearDuplicate({ summary: 'Beta.', claims: quotes('Beta rose.') }, { summary: 'Beta.', claims: quotes('Beta rose.') }), false);
+});
+
+test('the ticker view counts independent managers, collapses repeats and near-duplicates, and puts longs apart from shorts and sellers', async () => {
+  const DB = companyArchive();
+  const get = async query => (await onRequestGet(context(query, reader, DB))).json();
+  const body = await get({ action: 'ticker', ticker: 'beta', period: '2020Q2' });
+  assert.equal(body.ticker, 'BETA');
+  assert.equal(body.current, '2020Q2');
+  // Five funds wrote about BETA; Gamma Feeder republished Gamma Partners' argument, so four managers.
+  assert.equal(body.managers, 4);
+  const [quarter, earlier] = body.quarters;
+  assert.equal(quarter.managers, 4);
+  const side = key => quarter[key].map(entry => entry.idea.fund_id).sort();
+  assert.deepEqual([side('long'), side('opposing'), side('other')], [['a', 'c'], ['b', 'e'], []]);
+  assert.deepEqual(quarter.opposing.map(entry => entry.stance).sort(), ['sell', 'short']);
+  const alpha = quarter.long.find(entry => entry.idea.fund_id === 'a');
+  assert.deepEqual([alpha.idea.id, alpha.more.map(idea => idea.id)], ['beta', ['beta-again']]);
+  const gamma = quarter.long.find(entry => entry.idea.fund_id === 'c');
+  assert.deepEqual(gamma.also, [{ fund_id: 'd', fund: 'Gamma Feeder', letter_id: 'd2' }]);
+  // Earlier quarters follow for context.
+  assert.equal(earlier.period, '2020Q1');
+  assert.deepEqual(earlier.other.map(entry => entry.idea.id), ['beta-early']);
+  // Evidence quotes decide the collapse but never reach a reader.
+  assert.equal(/claims|quote|Beta raised prices/.test(JSON.stringify(body)), false);
+
+  // Filters narrow the chosen quarter; earlier quarters stay whole.
+  const shorts = await get({ action: 'ticker', ticker: 'BETA', period: '2020Q2', f: 'short' });
+  assert.equal(shorts.managers, 1);
+  assert.deepEqual(shorts.quarters.map(q => [q.period, q.managers]), [['2020Q2', 1], ['2020Q1', 1]]);
+  const none = await get({ action: 'ticker', ticker: 'BETA', period: '2020Q2', f: 'quality' });
+  assert.equal(none.current, null);
+  assert.equal(none.emptied_by.find(step => !step.count).key, 'theme');
+  assert.deepEqual(none.quarters.map(q => q.period), ['2020Q1']);
+
+  // The overview and the overlap strip use the same count.
+  const overview = await get({ action: 'ticker', period: '2020Q2' });
+  assert.deepEqual(overview.companies[0], { ticker: 'BETA', name: null, funds: 5, letters: 5, managers: 4, long: 3, short: 2 });
+  const workspace = await get({ action: 'workspace', period: '2020Q2' });
+  assert.deepEqual(workspace.overlap.map(row => [row.ticker, row.managers, row.funds]), [['BETA', 4, 5]]);
+});
+
+test('the ideas feed puts companies more independent managers discussed first, each company together, then the most recent', async () => {
+  const DB = companyArchive();
+  DB.db.exec("INSERT INTO fl_ideas(id,revision_id,letter_id,title,ticker,idea_type,activity,summary,ordinal) VALUES('acme-b','r-b2','b2','Acme','ACME','long','new','Fund B buys Acme.',1)");
+  resolveTickers(DB);
+  const get = async query => (await onRequestGet(context(query, reader, DB))).json();
+  const first = await get({ action: 'ideas', period: '2020Q2', limit: '5' });
+  const second = await get({ action: 'ideas', period: '2020Q2', limit: '5', offset: String(first.next_offset) });
+  const rows = [...first.results, ...second.results];
+  assert.deepEqual(rows.map(row => [row.ticker, row.managers]).slice(0, 9), [
+    ['BETA', 4], ['BETA', 4], ['BETA', 4], ['BETA', 4], ['BETA', 4], ['BETA', 4], ['ACME', 2], ['ACME', 2], ['GAMMA', 1],
+  ]);
+});
+
+test('dedicated Fund Letters reads and owner edits leave the main D1 untouched', async () => {
+  const main = database(), letters = database();
+  seed(letters);
+  letters.db.exec("INSERT INTO fl_reviews(letter_id,kind,detail) VALUES ('l0','date','fixture')");
+  main.db.exec("INSERT INTO fl_settings VALUES ('dedicated_database_required','1')");
+  const readerContext = context({action:'funds'}, reader, main);
+  readerContext.env.FUND_LETTERS_DB = letters;
+  const catalog = await onRequestGet(readerContext);
+  assert.equal(catalog.status, 200);
+  assert.equal((await catalog.json()).funds.length, 1);
+  const editContext = {
+    ...readerContext,
+    data: {humanViewer:owner},
+    request: new Request('https://test.example/api/fund-letters', {
+      method: 'POST', headers: {origin:'https://test.example','content-type':'application/json'},
+      body: JSON.stringify({action:'resolve', letter_id:'l0', kind:'date', reason:'Synthetic edit'}),
+    }),
+  };
+  assert.equal((await onRequestPost(editContext)).status, 200);
+  assert.equal(letters.db.prepare("SELECT status FROM fl_reviews WHERE kind='date'").get().status, 'resolved');
+  assert.equal(main.db.prepare('SELECT count(*) AS n FROM fl_reviews').get().n, 0);
+  assert.equal((await onRequestGet(context({action:'funds'}, reader, main))).status, 503);
 });

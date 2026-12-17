@@ -1,7 +1,7 @@
 # TMUS — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 197 total (0 approved, 0 pending, 197 context)
+**Date:** 2026-12-16
+**Sources:** 202 total (0 approved, 0 pending, 202 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -56,6 +56,7 @@
 | activist_long | PX14A6G · TMUS · 2020-05-20 | `TMUS/third-party-analyses/activist_reports/long/PX14A6G_20200520_acc0001377739_20_000033.htm` | context | activist/long — sec_edgar |
 | activist_long | Deutsche (+3) — SC 13D/A | `TMUS/third-party-analyses/activist_reports/long/SC-13D/A_20200402_acc0001193125_20_096138.htm` | context | activist/long — sec_edgar |
 | activist_long | SoftBank Group Capital Ltd — SC 13D | `TMUS/third-party-analyses/activist_reports/long/SC-13D_20200402_acc0001140361_20_007831.htm` | context | activist/long — sec_edgar |
+| activist_long | Deutsche (+3) — SC 13D/A | `TMUS/third-party-analyses/activist_reports/long/SC-13D/A_20261029_acc0000950157_26_001134.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 20 071678 | `TMUS/third-party-analyses/activist_reports/long/8-K_20200312_acc0001193125_20_071678.htm` | context | activist/long — local |
 | activist_long | acc0001193125 20 075308 | `TMUS/third-party-analyses/activist_reports/long/8-K_20200317_acc0001193125_20_075308.htm` | context | activist/long — local |
 | activist_long | acc0001193125 20 076470 | `TMUS/third-party-analyses/activist_reports/long/8-K_20200318_acc0001193125_20_076470.htm` | context | activist/long — local |
@@ -202,5 +203,9 @@
 | activist_long | acc0001193125 26 297534 | `TMUS/third-party-analyses/activist_reports/long/8-K_20260707_acc0001193125_26_297534.htm` | context | activist/long — local |
 | activist_long | acc0001283699 26 000100 | `TMUS/third-party-analyses/activist_reports/long/8-K_20260723_acc0001283699_26_000100.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 381901 | `TMUS/third-party-analyses/activist_reports/long/8-K_20260903_acc0001193125_26_381901.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 435233 | `TMUS/third-party-analyses/activist_reports/long/8-K_20261028_acc0001193125_26_435233.htm` | context | activist/long — local |
+| activist_long | acc0001283699 26 000128 | `TMUS/third-party-analyses/activist_reports/long/8-K_20261028_acc0001283699_26_000128.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 490052 | `TMUS/third-party-analyses/activist_reports/long/8-K_20261208_acc0001193125_26_490052.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 491005 | `TMUS/third-party-analyses/activist_reports/long/8-K_20261208_acc0001193125_26_491005.htm` | context | activist/long — local |
 
-Cross-check required: `TMUS/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `TMUS/research/cross_check_third_party_2026-12-16.md`

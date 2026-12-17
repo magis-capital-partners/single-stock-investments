@@ -88,13 +88,14 @@ def test_foresight_artifacts_exist():
     assert spacex.get("role") == "external_builder_superorg"
     assert "ECHO" in (spacex.get("tickers") or [])
     industry_files = list(wm.INDUSTRY_DIR.glob("*.json"))
-    assert len(industry_files) == 14
+    assert (wm.INDUSTRY_DIR / "gold_royalty.json") in industry_files
+    assert len(industry_files) == 15
     thesis = sum(
         1
         for p in industry_files
         if (wm.load_json(p) or {}).get("kind", "thesis") != "horizon_industry"
     )
-    assert thesis == 11
+    assert thesis == 12
     robotaxi = wm.load_json(wm.INDUSTRY_DIR / "robotaxi.json")
     assert "JOBY" not in (robotaxi.get("linked_tickers") or [])
     assert "UBER" in (robotaxi.get("linked_tickers") or [])
@@ -103,7 +104,8 @@ def test_foresight_artifacts_exist():
     agi = wm.load_json(wm.INDUSTRY_DIR / "agi.json")
     assert agi.get("kind") == "horizon_industry"
     theme_cards = list(wm.PREDICTION_CARDS_DIR.glob("*.json"))
-    assert len(theme_cards) == 12
+    assert (wm.PREDICTION_CARDS_DIR / "gold_royalties.json") in theme_cards
+    assert len(theme_cards) == 13
     superorgs = list(wm.SUPERORG_DIR.glob("*.json"))
     assert len(superorgs) >= 5
     horizons = list(wm.EXPERT_HORIZONS_DIR.glob("*.csv"))

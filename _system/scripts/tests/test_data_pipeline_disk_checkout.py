@@ -35,6 +35,7 @@ VAULT_EXTRAS = [
     "/superinvestor-letters/insights.json",
     "/podcasts/insights.json",
     "/videos/insights.json",
+    "/valuation-underwriting/packets/",
 ]
 
 ACTIVIST_VAULT_EXTRAS = [
@@ -112,6 +113,16 @@ def test_buyback_frees_disk_before_checkout_and_lists_every_committed_path():
         assert any(required == entry or required.startswith(entry + "/") or entry.startswith(required) for entry in paths), required
 
 
+def test_downloads_restore_the_same_frozen_evidence_as_forecast_publication():
+    # Rebuilding without the packet turns a current reviewed model into
+    # underwriting_contract_unverified even when its inputs are unchanged.
+    forecasts = yaml.safe_load((WORKFLOWS / "autonomous-compounders.yml").read_text(encoding="utf-8"))
+    inputs = _vault_steps(forecasts["jobs"]["refresh"])[0]["with"]
+    packets = "/valuation-underwriting/packets/"
+    assert packets in inputs["extra-paths"].split()
+    assert _vault_steps(_job("downloads"))[0]["with"]["extra-paths"].split() == [packets]
+
+
 def test_downloads_keeps_research_trees_and_not_the_filing_archive():
     paths = paths_for_profile("downloads")
     holdings = json.loads((ROOT / "_system/portfolio/registry.json").read_text(encoding="utf-8"))["holdings"]
@@ -143,6 +154,93 @@ def test_drive_checkout_is_research_and_intake_not_filing_pdfs():
     for pattern in VAULT_EXTRAS:
         assert pattern in rebuild["with"]["vault-extra-paths"]
     assert _job("drive")["env"]["DASHBOARD_PRESERVE_INFRA_ALWAYS"] == "1"
+
+
+def test_rebuild_checkouts_hold_every_path_a_desk_brief_cites():
+    """Run 41540991704: the drive rebuild failed check_desk_briefs because the
+    activism brief cites AGENT_INDEX.md, a root file the drive checkout left
+    out. Both narrowed jobs that run build_dashboard_data need these paths."""
+    cited: set[str] = set()
+    for brief in (ROOT / "_system/data/desk_briefs").glob("*/*.json"):
+        payload = json.loads(brief.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            continue
+        for entry in payload.get("inputs_read") or []:
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+                cited.add(entry["path"])
+    assert "AGENT_INDEX.md" in cited
+    for profile in ("drive", "activist"):
+        entries = {path.lstrip("/") for path in paths_for_profile(profile)} | {"_system", "dashboard", ".github"}
+        for rel in sorted(cited):
+            assert _covered(rel, entries), (profile, rel)
+        assert "/AGENT_INDEX.md" in paths_for_profile(profile), profile
+
+
+def test_desk_brief_input_patterns_are_anchored_and_literal(tmp_path: Path):
+    import ci_sparse_checkout_paths
+
+    desk = tmp_path / "activism"
+    desk.mkdir()
+    (desk / "2026-10-30.json").write_text(
+        json.dumps(
+            {
+                "inputs_read": [
+                    {"path": "AGENT_INDEX.md"},
+                    {"path": "AAA/research/latest.json"},
+                    {"path": "BBB/research/odd[1]*.md"},
+                    {"path": "../outside.md"},
+                    {"path": "/abs.md"},
+                    {"path": "C:/x.md"},
+                    "not-a-dict",
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (desk / "broken.json").write_text("{", encoding="utf-8")
+    with mock.patch.object(ci_sparse_checkout_paths, "DESK_BRIEFS_DIR", tmp_path):
+        patterns = ci_sparse_checkout_paths.desk_brief_inputs()
+    assert patterns == [
+        "/AAA/research/latest.json",
+        "/AGENT_INDEX.md",
+        "/BBB/research/odd\\[1]\\*.md",
+    ]
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    subprocess.run(["git", "-C", str(origin), "init", "-q", "-b", "main"], check=True)
+    subprocess.run(["git", "-C", str(origin), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(origin), "config", "user.name", "t"], check=True)
+    files = {
+        "AGENT_INDEX.md": "index\n",
+        "AAA/AGENT_INDEX.md": "nested\n",
+        "AAA/research/latest.json": "{}\n",
+        "AAA/investor-documents/sec-edgar/10-K.pdf": "filing",
+        "BBB/research/odd[1]*.md": "odd\n",
+        "BBB/research/odd1x.md": "glob would match this\n",
+    }
+    for relative, content in files.items():
+        path = origin / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    subprocess.run(["git", "-C", str(origin), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(origin), "commit", "-q", "-m", "fixture"], check=True)
+    work = tmp_path / "work"
+    subprocess.run(["git", "clone", "-q", "--no-checkout", str(origin), str(work)], check=True)
+    subprocess.run(["git", "-C", str(work), "sparse-checkout", "init", "--no-cone"], check=True)
+    subprocess.run(
+        ["git", "-C", str(work), "sparse-checkout", "set", "--stdin"],
+        input="\n".join(patterns) + "\n",
+        text=True,
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(work), "checkout", "-q", "main"], check=True)
+    assert (work / "AGENT_INDEX.md").is_file()
+    assert (work / "AAA/research/latest.json").is_file()
+    assert (work / "BBB/research/odd[1]*.md").is_file()
+    assert not (work / "AAA/AGENT_INDEX.md").exists()
+    assert not (work / "BBB/research/odd1x.md").exists()
+    assert not (work / "AAA/investor-documents/sec-edgar/10-K.pdf").exists()
 
 
 def test_company_source_backfill_checks_out_only_its_archive():
@@ -255,6 +353,63 @@ def test_activist_checks_out_its_trees_and_a_narrow_vault():
             assert line not in {"/superinvestor-letters/", "/investment-wisdom/", "/podcasts/", "/videos/"}
 
 
+def test_activist_vault_checkout_fits_a_private_storage_restore():
+    """Run 43035914495 timed out after 5 minutes restoring publication
+    objects from R2, so no scan ran and the feed went stale."""
+    vault = _vault_steps(_job("activist"))
+    assert len(vault) == 1
+    assert vault[0]["timeout-minutes"] >= 20
+
+
+def test_technicals_vault_checkout_is_publication_only():
+    """A whole-vault checkout restored every private catalog record serially:
+    41 minutes then failure on 2026-11-12/13, and the 75-minute job limit on
+    2026-11-16 (run 43841064008), so no technical feed refreshed."""
+    job = _job("technicals")
+    vault = _vault_steps(job)
+    assert len(vault) == 1
+    assert vault[0]["with"]["publication-only"] == "true"
+    assert "extra-paths" not in vault[0]["with"]
+    # A stalled restore fails this step red instead of the job being cancelled.
+    assert 20 <= vault[0]["timeout-minutes"] < job["timeout-minutes"]
+    assert "ci_checkout_workspace.sh dashboard" in _run(job)
+
+
+def test_technicals_model_install_cannot_be_skipped_by_a_vault_failure():
+    """The always() capitulation build ran without numpy after a failed vault
+    checkout skipped the install (runs 43194409803, 43401588127)."""
+    steps = _steps(_job("technicals"))
+    install = next(i for i, s in enumerate(steps) if "requirements-criticality.txt" in str(s.get("run") or ""))
+    vault = next(i for i, s in enumerate(steps) if str(s.get("uses") or "").endswith("checkout-vault"))
+    setup = next(i for i, s in enumerate(steps) if str(s.get("uses") or "").startswith("actions/setup-python"))
+    assert setup < install < vault
+
+
+def test_discovery_vault_checkouts_fit_their_30_minute_jobs():
+    """A whole-vault checkout restores every private catalog record serially,
+    41-73 minutes since 2026-11-12, longer than these jobs' limit."""
+    for name in ("cvr-discover", "warrant-discover", "separation-discover"):
+        job = _job(name)
+        assert "ci_checkout_workspace.sh minimal" in _run(job), name
+        vault = _vault_steps(job)
+        assert len(vault) == 1, name
+        assert vault[0]["with"]["publication-only"] == "true", name
+        assert vault[0]["timeout-minutes"] < job["timeout-minutes"], name
+
+
+def test_thirteen_f_and_reverse_split_vaults_are_publication_only():
+    """thirteen-f hit its job limit every day from 2026-11-12 after a 41-73
+    minute whole-vault restore; reverse-splits runs the same checkout."""
+    for name, profile in (("thirteen-f", "thirteen-f"), ("reverse-splits", "minimal")):
+        job = _job(name)
+        assert f"ci_checkout_workspace.sh {profile}" in _run(job), name
+        vault = _vault_steps(job)
+        assert len(vault) == 1, name
+        assert vault[0]["with"]["publication-only"] == "true", name
+        assert "extra-paths" not in vault[0]["with"], name
+        assert vault[0]["timeout-minutes"] < job["timeout-minutes"], name
+
+
 def test_activist_paths_hold_what_the_scan_reads_and_writes_and_no_filings():
     paths = paths_for_profile("activist")
     holdings = json.loads((ROOT / "_system/portfolio/registry.json").read_text(encoding="utf-8"))["holdings"]
@@ -341,6 +496,19 @@ def test_sparse_add_leaves_files_outside_the_checkout_in_the_index(tmp_path: Pat
     assert listed.startswith("S ")
 
 
+def test_activist_commits_leave_the_extraction_archive_to_its_own_lane():
+    commits = [s for s in _steps(_job("activist")) if s.get("uses") == "./.github/actions/commit-main"]
+    assert [s["name"] for s in commits] == [
+        "Commit SEC phase progress", "Commit fetch-phase progress", "Commit artifacts",
+    ]
+    assert all(s["with"]["preserve-company-cache"] == "false" for s in commits)
+    archive_steps = BACKFILL["jobs"]
+    assert any(
+        "company_source_cache.py pack" in str(step.get("run") or "")
+        for job in archive_steps.values() for step in job.get("steps", [])
+    )
+
+
 def test_activist_rebuild_keeps_the_document_registry_when_asked():
     registry = ["_system/scripts/build_document_registry.py"]
     assert registry in ci_rebuild_profile.PROFILES["activist"]
@@ -359,3 +527,175 @@ def test_heal_activist_runs_only_the_activist_job():
     assert "workflow_dispatch" not in triggers
     decide = _run(_job("decide"))
     assert '"dispatch:heal-activist") activist=true ;;' in decide
+
+
+WORLD_MODEL_VAULT_EXTRAS = [
+    "/dashboard-private/commodity-inputs/",
+    "/valuation-underwriting/packets/",
+    "/superinvestor-letters/letters_index.json",
+]
+
+
+def test_world_model_frees_disk_and_checks_out_its_own_profile():
+    """Run 42521686232 checked out the full tree, then ran out of disk
+    cloning the whole vault."""
+    job = _job("world-model")
+    steps = _steps(job)
+    text = _run(job)
+    assert "free-disk-space" in steps[0]["uses"]
+    assert "actions/checkout" in steps[1]["uses"]
+    assert "ci_checkout_workspace.sh full" not in text
+    assert "ci_checkout_workspace.sh world-model" in text
+    assert 75 <= job["timeout-minutes"] <= 120
+    assert job["env"]["DASHBOARD_PRESERVE_DOCUMENT_REGISTRY"] == "1"
+    assert job["env"]["DASHBOARD_PRESERVE_INFRA_ALWAYS"] == "1"
+
+    vault = _vault_steps(job)
+    assert len(vault) == 1
+    rebuild = next(step for step in steps if str(step.get("uses") or "").endswith("rebuild-data"))
+    assert rebuild["with"]["profile"] == "world-model-weekly"
+    assert rebuild["with"]["reuse-checked-vault"] == "true"
+    for chosen, extras in (
+        (vault[0]["with"]["publication-only"], vault[0]["with"]["extra-paths"]),
+        (rebuild["with"]["vault-publication-only"], rebuild["with"]["vault-extra-paths"]),
+    ):
+        assert chosen == "true"
+        assert extras.split() == WORLD_MODEL_VAULT_EXTRAS
+    commit = [step for step in steps if str(step.get("uses") or "").endswith("commit-main")]
+    assert len(commit) == 1
+    assert "git_add" not in (commit[0].get("with") or {})
+
+
+def test_world_model_arm_seeds_what_the_path_script_reads():
+    shell = (ROOT / "_system/scripts/ci_checkout_workspace.sh").read_text(encoding="utf-8")
+    arm = re.search(r"(?ms)^  world-model\)\n(.*?\n    ;;\n)", shell)
+    assert arm, "ci_checkout_workspace.sh has no world-model profile"
+    body = arm.group(1)
+    apply = body.index("apply_sparse_paths listed")
+    for seed in (
+        "/_system/scripts/ci_sparse_checkout_paths.py",
+        "/_system/data/desk_briefs/",
+        "'/*/research/valuation.json'",
+    ):
+        assert body.index(seed) < apply, seed
+
+
+def test_world_model_paths_hold_the_profile_inputs_and_no_filing_archive():
+    paths = paths_for_profile("world-model")
+    for required in (
+        "/*",
+        "/*/*",
+        "/*/research/**",
+        "/_system/**",
+        "/dashboard/**",
+        "/.github/**",
+        "/_system/reference/activist-reports/short_scorecard/**",
+        "/*/investor-documents/DOWNLOAD_MANIFEST.json",
+        "/*/investor-documents/TRANSCRIPT_MANIFEST.json",
+        "/*/third-party-analyses/source_inventory.json",
+        "/*/third-party-analyses/activist_reports_index.json",
+        "/*/third-party-analyses/short_reports/*.md",
+        "/AGENT_INDEX.md",
+    ):
+        assert required in paths, required
+    # Last match wins: the scorecard comes back after the activist PDFs go.
+    assert paths.index("!/_system/reference/activist-reports/**") < paths.index(
+        "/_system/reference/activist-reports/short_scorecard/**"
+    )
+    assert "/*/investor-documents/**" not in paths
+    assert "/*/third-party-analyses/**" not in paths
+
+    import ci_sparse_checkout_paths
+
+    cited = set(ci_sparse_checkout_paths.calculation_proof_sources(ci_sparse_checkout_paths.tracked_files()))
+    for path in paths:
+        if path.startswith("/") and "/investor-documents/" in path and "*" not in path:
+            assert path.lstrip("/") in cited, path
+
+
+def test_world_model_patterns_check_out_cited_proofs_and_skip_filings(tmp_path: Path):
+    import ci_sparse_checkout_paths
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    subprocess.run(["git", "-C", str(origin), "init", "-q", "-b", "main"], check=True)
+    subprocess.run(["git", "-C", str(origin), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(origin), "config", "user.name", "t"], check=True)
+    proof = {"calculation_proof": {
+        "inputs": [{"id": "rev", "source": {"ref": "AAA/investor-documents/sec-edgar/10-K.htm"}}],
+        "assumptions": [{"id": "g", "source": {"ref": "https://example.com/x"}}],
+    }}
+    files = {
+        "AGENT_INDEX.md": "index\n",
+        "AAA/README.md": "readme\n",
+        "AAA/research/valuation.json": json.dumps({"base": proof}),
+        "AAA/investor-documents/sec-edgar/10-K.htm": "cited",
+        "AAA/investor-documents/sec-edgar/10-Q.htm": "not cited",
+        "AAA/investor-documents/DOWNLOAD_MANIFEST.json": "{}\n",
+        "AAA/third-party-analyses/source_inventory.json": "{}\n",
+        "AAA/third-party-analyses/reports/note.pdf": "pdf",
+        "AAA/third-party-analyses/short_reports/2026-short.md": "cache\n",
+        "AAA/third-party-analyses/short_reports/2026-short.pdf": "pdf",
+        "_system/reference/activist-reports/short_scorecard/Fugazi_Research.csv": "csv\n",
+        "_system/reference/activist-reports/fund/report.pdf": "pdf",
+        "_system/__init__.py": "",
+        "_system/scripts/x.py": "\n",
+        "dashboard/data/tickers/AAA.json": "{}\n",
+        "ONLYSUB/sub/file.txt": "kept so the folder is listed\n",
+    }
+    for relative, content in files.items():
+        path = origin / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    subprocess.run(["git", "-C", str(origin), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(origin), "commit", "-q", "-m", "fixture"], check=True)
+    with mock.patch.object(ci_sparse_checkout_paths, "ROOT", origin), \
+            mock.patch.object(ci_sparse_checkout_paths, "DESK_BRIEFS_DIR", origin / "_system/data/desk_briefs"):
+        patterns = ci_sparse_checkout_paths.world_model_paths()
+    assert "/AAA/investor-documents/sec-edgar/10-K.htm" in patterns
+
+    work = tmp_path / "work"
+    subprocess.run(["git", "clone", "-q", "--no-checkout", str(origin), str(work)], check=True)
+    subprocess.run(["git", "-C", str(work), "sparse-checkout", "init", "--no-cone"], check=True)
+    subprocess.run(
+        ["git", "-C", str(work), "sparse-checkout", "set", "--stdin"],
+        input="\n".join([".github", *patterns]) + "\n",
+        text=True,
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(work), "checkout", "-q", "main"], check=True)
+    present = {
+        rel for rel in files
+        if (work / rel).is_file()
+    }
+    assert present == {
+        "AGENT_INDEX.md",
+        "AAA/README.md",
+        "AAA/research/valuation.json",
+        "AAA/investor-documents/sec-edgar/10-K.htm",
+        "AAA/investor-documents/DOWNLOAD_MANIFEST.json",
+        "AAA/third-party-analyses/source_inventory.json",
+        "AAA/third-party-analyses/short_reports/2026-short.md",
+        "_system/reference/activist-reports/short_scorecard/Fugazi_Research.csv",
+        "_system/__init__.py",
+        "_system/scripts/x.py",
+        "dashboard/data/tickers/AAA.json",
+        "ONLYSUB/sub/file.txt",
+    }
+
+
+def test_world_model_rebuild_installs_the_base_requirements():
+    """build_reverse_splits_dashboard.py, which runs before
+    build_dashboard_data in this profile, imports numpy."""
+    action = yaml.safe_load((ROOT / ".github/actions/rebuild-data/action.yml").read_text(encoding="utf-8"))
+    base = next(step for step in action["runs"]["steps"] if step.get("name") == "Install base dependencies")
+    assert "inputs.profile == 'world-model-weekly'" in base["if"]
+    assert "requirements.txt" in base["run"]
+    requirements = (ROOT / "_system/scripts/requirements.txt").read_text(encoding="utf-8").lower()
+    assert "numpy" in requirements
+    steps = ci_rebuild_profile.expand_steps(ci_rebuild_profile.PROFILES["world-model-weekly"])
+    scripts = [step[0] for step in steps]
+    assert "_system/scripts/build_reverse_splits_dashboard.py" in scripts
+    assert scripts.index("_system/scripts/build_reverse_splits_dashboard.py") < scripts.index(
+        "_system/scripts/build_dashboard_data.py"
+    )

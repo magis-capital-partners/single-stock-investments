@@ -86,7 +86,21 @@ def score_ticker(csv_path: Path, as_of: datetime) -> dict:
     }
 
 
+def from_filings(row):
+    purchases = [tx for filing in row["reports"].values() for tx in filing["purchases"]
+                 if row["from"] <= tx["transaction_date"] <= row["observed_at"]
+                 and not is_ceo_title(tx["title"])]
+    cfo = sum(is_cfo_title(tx["title"]) for tx in purchases)
+    return {"ticker": row["ticker"], "observed_at": row["observed_at"], "source_ref": row["source_ref"],
+            "data_status": "verified_form4_window", "filings_reviewed": row["count"],
+            "insider_buy_count_90d": len(purchases), "insider_cfo_buys": cfo,
+            "insider_score": min(100, 12*len(purchases) + 18*cfo)}
+
+
 def main() -> int:
+    from biotech_form4 import PATH, usable
+    from biotech_strategy import BASELINE
+    forms = load_json(PATH, {}).get("by_ticker") or {}
     signals = load_json(SIGNALS_PATH, {"by_ticker": {}})
     manifest = load_json(MANIFEST, {"tickers": {}})
     quant = {
@@ -98,6 +112,16 @@ def main() -> int:
     as_of = datetime.now(timezone.utc)
     by_ticker: dict[str, dict] = {}
     for ticker in sorted(tickers):
+        if forms and ticker in quant:
+            latest = forms.get(ticker) or {}
+            if usable(latest, ticker, signals["by_ticker"][ticker].get("company"), as_of.date()):
+                by_ticker[ticker] = from_filings(latest)
+            else:
+                by_ticker[ticker] = {"ticker": ticker, "insider_score": None, "insider_buy_count_90d": None,
+                                     "insider_cfo_buys": None, "observed_at": latest.get("observed_at"),
+                                     "source_ref": latest.get("source_ref"), "data_status": "incomplete",
+                                     "missing_reason": "Current 90-day issuer filing window is not verified."}
+            continue
         meta = (manifest.get("tickers") or {}).get(ticker) or {}
         csv_ref = meta.get("csv") or f"insider/{ticker}_transactions.csv"
         csv_path = ROOT / "_system" / "reference" / "market-data" / csv_ref.replace("\\", "/")
@@ -111,6 +135,11 @@ def main() -> int:
         else:
             continue
         observed = meta.get("as_of") or meta.get("fetched_at") or meta.get("updated_at")
+        if ticker in quant and scored.get("insider_score") is not None:
+            day = parse_date(observed)
+            if not day or not 0 <= (as_of.date()-day.date()).days <= BASELINE["max_age_days"]["insider_non_ceo"]:
+                scored = {"insider_score": None, "insider_buy_count_90d": None, "insider_cfo_buys": None,
+                          "data_status": "stale", "missing_reason": "No recent Form 4 coverage."}
         by_ticker[ticker] = {"ticker": ticker, **scored, "observed_at": observed,
                              "source_ref": str(csv_path.relative_to(ROOT)).replace("\\", "/") if csv_path.is_file() else None}
 

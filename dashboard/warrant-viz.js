@@ -70,6 +70,7 @@
             <div><dt>Missing</dt><dd>${esc((survival.missing_inputs || []).join(' · ') || 'none')}</dd></div>
             <div><dt>Source date</dt><dd>${esc(source.latest_terms_as_of || source.as_of || '—')}</dd></div>
             <div><dt>Primary filing</dt><dd>${source.url ? `<a class="warrant-source" href="${esc(source.url)}" target="_blank" rel="noopener">open SEC evidence ↗</a>` : '—'}</dd></div>
+            ${row.common_ticker ? `<div><dt>Issuer research</dt><dd><a class="warrant-source" href="#/research/coverage/${encodeURIComponent(row.common_ticker)}">open ${esc(row.common_ticker)} brief →</a></dd></div>` : ''}
           </dl></article>
         </div>
         <div class="warrant-next"><b>Next gate:</b> ${esc(row.next_action || 'Resolve the first incomplete gate from primary evidence.')}</div>
@@ -95,8 +96,8 @@
     const laneValues = [...new Set((payload.rows || []).map(row => row.lane))].sort();
     const statusValues = [...new Set((payload.rows || []).map(row => row.status))].sort();
     return `<div class="warrant-head">
-      <div><div class="warrant-kicker">Warrants · contract-first special situations</div><h2>The agreement is the asset. The ticker is only its shadow.</h2><p>Track post-reorganization and de-SPAC warrants through three hard gates. Delayed prices can focus research; only primary terms, issuer survival, and an executable two-sided market can support a decision.</p></div>
-      <div class="warrant-master-clock">${clockMarkup(earliest?.contract_clock || {}, false)}<div><h3>${esc(earliest ? `${earliest.warrant_ticker} is the nearest live clock` : 'No active contract clock')}</h3><p>${earliest ? `${earliest.contract_clock.days_to_expiry} days remain. ${earliest.next_action}` : 'New verified contracts will appear here.'}</p></div></div>
+      <div><div class="warrant-kicker">Listed warrants · Research only</div><h2>Warrant contracts</h2><p>Review expiration dates, exercise terms, issuer survival and delayed prices. <a href="#/ideas/spac-tracker">See the broader SPAC universe</a></p></div>
+      <div class="warrant-master-clock">${clockMarkup(earliest?.contract_clock || {}, false)}<div><h3>${esc(earliest ? `${earliest.warrant_ticker} expires next` : 'No active contracts')}</h3><p>${earliest ? `Expires ${esc(earliest.contract_clock.expiry)}. ${esc(earliest.next_action)}` : 'New verified contracts will appear here.'}</p></div></div>
     </div>
     <div class="warrant-summary">
       <div class="warrant-stat"><span>Active contracts</span><strong>${summary.active_series || 0}</strong><small>${summary.registry_series || 0} series including history</small></div>
@@ -105,7 +106,7 @@
       <div class="warrant-stat"><span>SEC inbox</span><strong>${summary.unresolved_events || 0}</strong><small>identity and terms unresolved</small></div>
       <div class="warrant-stat"><span>Learning cohorts</span><strong>${loop.cohort_count || 0}</strong><small>${loop.resolved_outcome_count || 0} matured outcomes</small></div>
     </div>
-    <div class="warrant-loop-line"><span><b class="${health.status === 'healthy' ? 'is-healthy' : 'is-unhealthy'}">${esc(health.status || 'unknown')}</b> feed</span><span><b>Self-healing:</b> last-known-good terms and marks survive vendor failures</span><span><b>Self-compounding:</b> monthly cohorts resolve at 90/365 days</span><span><b>Auto-weighting:</b> off</span><span><b>Execution boundary:</b> a long warrant is not covered-call collateral without broker confirmation</span></div>
+    <div class="warrant-loop-line"><span>Market refresh <b>${esc(health.market_last_successful_refresh || 'Unavailable')}</b></span><span>Feed <b class="${health.status === 'healthy' ? 'is-healthy' : 'is-unhealthy'}">${esc(health.status || 'unknown')}</b></span><span>Monthly cohorts at 90 and 365 days</span><span>Warrants require broker confirmation for covered-call collateral.</span></div>
     ${(payload.alerts || []).slice(0,5).length ? `<div class="warrant-alerts">${(payload.alerts || []).slice(0,5).map(alert => `<div class="warrant-alert"><b>${esc(alert.severity || 'note')}</b><span>${esc(alert.message)}</span></div>`).join('')}</div>` : ''}
     <div class="warrant-toolbar">
       <input class="search" data-warrant-search aria-label="Search warrants" placeholder="Search warrant, issuer, lane, or state…" value="${esc(state.query)}">

@@ -2,7 +2,7 @@
 """Build the FICO fundamentals watch for the dashboard.
 
 Automatic rows come from the SEC companyfacts feed. Segment splits, the
-mortgage-price sentence, lender comments, and the policy grid stay pinned to
+mortgage-price sentence and lender comments stay pinned to
 the last filing a person read. A newer 10-Q or 10-K turns the panel red
 instead of leaving those pinned numbers looking current.
 
@@ -366,6 +366,9 @@ def build_payload(
     sec_error: str | None = None,
     previous: dict | None = None,
     generated_at: str | None = None,
+    annual: dict | None = None,
+    quarterly: dict | None = None,
+    policy: dict | None = None,
 ) -> dict:
     today = today or date.today()
     generated_at = generated_at or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -393,6 +396,24 @@ def build_payload(
             }
             reused_auto = True
     gates = build_gates(facts, computed, today=today, narrative_unread=unread)
+    from fico_mortgage_policy import apply_grid, policy_row
+    policy = policy or {}
+    if policy.get("single_llpa_grid"):
+        apply_grid(gates, policy["single_llpa_grid"])
+        for gate in gates:
+            gate["pill"] = PILL[gate["status"]]
+    if annual and not sec_error:
+        from context_filings import apply_fico
+        apply_fico(gates,annual)
+        for gate in gates:
+            gate["pill"]=PILL[gate["status"]]
+    bureau_checked = bool(quarterly and not sec_error and latest and latest["form"]=="10-Q"
+                          and latest["accession"]==quarterly["accession"] and latest["period_end"]==quarterly["end"])
+    if bureau_checked:
+        from context_filings import apply_bureau_share
+        apply_bureau_share(gates,quarterly)
+        for gate in gates:
+            gate["pill"]=PILL[gate["status"]]
     if sec_error:
         freshness_state = "sec_unchecked"
         freshness_detail = (
@@ -406,7 +427,9 @@ def build_payload(
             f"(period {latest.get('period_end')}, accession {latest.get('accession')}) "
             f"is newer than the filing these segment rows were read from "
             f"({pinned.get('form')} filed {pinned.get('filed')}). "
-            "Do not treat the Scores split, bureau share, or margin as current."
+            "Check the date on each segment metric. "
+            + ("The quarterly bureau share was verified separately. The narrative still needs review."
+               if bureau_checked else "The quarterly narrative and bureau share still require review.")
         )
     else:
         freshness_state = "current"
@@ -480,7 +503,13 @@ def build_payload(
             "status": "context",
             "pill": "SEC feed" if not reused_auto else "Last check",
         })
-    policy_rows = [_context_row(row, unread=False, recheck=policy_needs_recheck(facts, today)) for row in facts.get("policy") or []]
+    policy_rows = []
+    for row in facts.get("policy") or []:
+        proof = policy.get(row["id"])
+        if proof:
+            policy_rows.append(_context_row(policy_row(row, proof), unread=False, recheck=not proof["verified"]))
+        else:
+            policy_rows.append(_context_row(row, unread=False, recheck=policy_needs_recheck(facts, today)))
     lender_rows = [_context_row(row, unread=False, recheck=policy_needs_recheck(facts, today)) for row in facts.get("lenders") or []]
     missing_rows = []
     for row in facts.get("missing") or []:
@@ -508,11 +537,13 @@ def build_payload(
             "sec_error": sec_error,
             "reused_auto": reused_auto,
         },
+        "policy_evidence": policy,
         "trust": (
             "Debt, cash, revenue, operating income, buybacks, and interest refresh from the SEC "
             "companyfacts feed on the nightly dashboard build and again on Sunday. "
-            "The Scores split, bureau share, margin, unit-price sentence, lenders, and the policy "
-            "grid stay at the last filing a person read. None of these gates are in the base return."
+            "Fannie Mae publishes the pricing matrix and manual underwriting rules. "
+            "Bureau mix, mortgage unit prices and lender commentary require separate review. "
+            "These checks do not enter the base return."
         ),
         "groups": [
             {"id": "gates", "label": "Lines that change the watch", "rows": [_gate_row(g) for g in gates]},
@@ -583,7 +614,9 @@ def ledger_from_payload(payload: dict, today: date) -> dict:
             "status": gate["status"],
             "source": gate.get("source") or "FICO/research/evidence/fico_watch_facts.json",
             "evidence_tier": "filing",
-            "last_checked": today.isoformat(),
+            **({"filing":gate["filing"]} if gate.get("filing") else {}),
+            **({"policy":gate["policy"]} if gate.get("policy") else {}),
+            "last_checked": (gate.get("policy") or {}).get("checked_at") or today.isoformat(),
             "binds_to": {
                 "on_fail": "open_diligence",
                 "note": gate.get("statement") or gate["label"],
@@ -627,13 +660,30 @@ def main() -> int:
         gaap = (company.get("facts") or {}).get("us-gaap") or {}
     except Exception as exc:  # network, SEC, or JSON — keep the last good automatic rows
         sec_error = f"{type(exc).__name__}: {exc}"
+    annual=quarterly=None
+    if submissions and not sec_error:
+        from context_filings import annual_fico, quarterly_bureau_share
+        try:
+            quarterly=quarterly_bureau_share(today,submissions)
+        except (OSError,TypeError,KeyError,ValueError,IndexError,OverflowError) as exc:
+            print(f"FICO quarterly bureau percentage unavailable ({type(exc).__name__})")
+        try:
+            annual=annual_fico(today,submissions)
+        except (OSError,TypeError,KeyError,ValueError,IndexError,OverflowError) as exc:
+            print(f"FICO annual filing unavailable ({type(exc).__name__})")
+    from fico_mortgage_policy import refresh
+    previous = load_previous()
+    policy = refresh(today, (previous or {}).get("policy_evidence"))
     payload = build_payload(
         facts,
         submissions,
         gaap,
         today=today,
         sec_error=sec_error,
-        previous=load_previous(),
+        previous=previous,
+        policy=policy,
+        annual=annual,
+        quarterly=quarterly,
     )
     write_outputs(payload, today)
     print(

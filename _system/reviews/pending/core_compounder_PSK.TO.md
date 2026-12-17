@@ -1,7 +1,7 @@
 # Core compounder review: PSK.TO
 
 Research only; pending human review.
-Proposal: `tci-d526420308541f1f27ca`
+Proposal: `tci-dc12c602c6640fde8ef9`
 
 ## Evidence and underwriting gaps
 

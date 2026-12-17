@@ -1,7 +1,7 @@
 # USAR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 67 total (0 approved, 0 pending, 67 context)
+**Date:** 2026-12-16
+**Sources:** 69 total (0 approved, 0 pending, 69 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -72,5 +72,7 @@
 | activist_long | acc0001213900 26 097399 | `USAR/third-party-analyses/activist_reports/long/8-K_20260904_acc0001213900_26_097399.htm` | context | activist/long — local |
 | activist_long | acc0001213900 26 100190 | `USAR/third-party-analyses/activist_reports/long/8-K_20260915_acc0001213900_26_100190.htm` | context | activist/long — local |
 | activist_long | acc0001213900 26 105454 | `USAR/third-party-analyses/activist_reports/long/8-K_20261001_acc0001213900_26_105454.htm` | context | activist/long — local |
+| activist_long | acc0001970622 26 000066 | `USAR/third-party-analyses/activist_reports/long/8-K_20261109_acc0001970622_26_000066.htm` | context | activist/long — local |
+| activist_long | acc0001213900 26 129151 | `USAR/third-party-analyses/activist_reports/long/8-K_20261214_acc0001213900_26_129151.htm` | context | activist/long — local |
 
-Cross-check required: `USAR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `USAR/research/cross_check_third_party_2026-12-16.md`

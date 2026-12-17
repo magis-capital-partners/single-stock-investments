@@ -732,6 +732,25 @@ def test_paid_budget_is_enforced_before_a_provider_can_be_called(tmp_path):
                             execute=lambda *a: pytest.fail('A call escaped the daily budget'))
 
 
+def test_unlimited_daily_calls_preserve_real_ledger_and_launch_gate(tmp_path):
+    import underwriting_pipeline as pipeline
+    from llm_call_gate import append_ledger
+
+    company_root(tmp_path)
+    calls = pipeline.read(tmp_path/pipeline.CALL_POLICY)
+    calls['valuation_unlimited_daily_calls_from_utc'] = '2020-01-01'
+    pipeline.write(tmp_path/pipeline.CALL_POLICY, calls)
+    work = tmp_path/'work'
+    ledger = work/'ledger.jsonl'
+    for i in range(20):
+        append_ledger(ledger, {'consumer': 'valuation_underwriter', 'subject': 'TEST',
+                      'status': 'reserved', 'timestamp': pipeline.now(), 'evidence_hash': str(i), 'run_id': str(i)})
+    saved = ledger.read_bytes()
+    with pytest.raises(pipeline.ContractError, match='requires --launch'):
+        pipeline.call_stage(tmp_path, work, 'TEST', 'author', {'packet': packet()}, {}, launch=False)
+    assert ledger.read_bytes() == saved
+
+
 def test_publisher_builds_a_data_only_commit_and_explicitly_starts_head_checks(tmp_path, monkeypatch):
     import subprocess
 

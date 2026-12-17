@@ -1,7 +1,7 @@
 # GILD — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 110 total (0 approved, 0 pending, 110 context)
+**Date:** 2026-12-16
+**Sources:** 111 total (0 approved, 0 pending, 111 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -115,5 +115,6 @@
 | activist_long | acc0000882095 26 000022 | `GILD/third-party-analyses/activist_reports/long/8-K_20260507_acc0000882095_26_000022.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 064518 | `GILD/third-party-analyses/activist_reports/long/8-K_20260520_acc0001104659_26_064518.htm` | context | activist/long — local |
 | activist_long | acc0000882095 26 000028 | `GILD/third-party-analyses/activist_reports/long/8-K_20260804_acc0000882095_26_000028.htm` | context | activist/long — local |
+| activist_long | acc0000882095 26 000037 | `GILD/third-party-analyses/activist_reports/long/8-K_20261029_acc0000882095_26_000037.htm` | context | activist/long — local |
 
-Cross-check required: `GILD/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `GILD/research/cross_check_third_party_2026-12-16.md`

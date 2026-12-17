@@ -1,4 +1,4 @@
-# AMRZ — Insider conviction (2026-09-03)
+# AMRZ — Insider conviction (2026-11-23)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -12,11 +12,11 @@
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| Sanche Jacques Wolf | 2026-08-26 | 4150 | $45.02 | $186833.0 | 2.445 |
-| Singleton Denise R | 2026-08-25 | 3500 | $44.115 | $154402.5 | 2.18 |
-| Clark Stephen S | 2026-08-11 | 5260 | $47.31 | $248850.6 | 2.054 |
-| Jenisch Jan Philipp | 2026-09-02 | 15000 | $42.53 | $637950.0 | 1.98 |
-| Oran Baris | 2026-08-12 | 3000 | $47.13 | $141390.0 | 1.964 |
+| Sanche Jacques Wolf | 2026-08-26 | 4150 | $45.02 | $186833.0 | 1.876 |
+| Clark Stephen S | 2026-08-11 | 5260 | $47.31 | $248850.6 | 1.785 |
+| Oran Baris | 2026-08-12 | 3000 | $47.13 | $141390.0 | 1.693 |
+| Singleton Denise R | 2026-08-25 | 3500 | $44.115 | $154402.5 | 1.686 |
+| Jenisch Jan Philipp | 2026-03-06 | 60000 | $58.05 | $3483000.0 | 1.639 |
 
 Source: `_system/reference/market-data/insider/AMRZ_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).

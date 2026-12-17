@@ -1,7 +1,7 @@
 # CARR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 95 total (0 approved, 0 pending, 95 context)
+**Date:** 2026-12-16
+**Sources:** 97 total (0 approved, 0 pending, 97 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -100,5 +100,7 @@
 | activist_long | acc0001783180 26 000023 | `CARR/third-party-analyses/activist_reports/long/8-K_20260430_acc0001783180_26_000023.htm` | context | activist/long — local |
 | activist_long | acc0000950142 26 002161 | `CARR/third-party-analyses/activist_reports/long/8-K_20260724_acc0000950142_26_002161.htm` | context | activist/long — local |
 | activist_long | acc0001783180 26 000030 | `CARR/third-party-analyses/activist_reports/long/8-K_20260728_acc0001783180_26_000030.htm` | context | activist/long — local |
+| activist_long | acc0001783180 26 000035 | `CARR/third-party-analyses/activist_reports/long/8-K_20261029_acc0001783180_26_000035.htm` | context | activist/long — local |
+| activist_long | acc0001213900 26 115944 | `CARR/third-party-analyses/activist_reports/long/8-K_20261104_acc0001213900_26_115944.htm` | context | activist/long — local |
 
-Cross-check required: `CARR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `CARR/research/cross_check_third_party_2026-12-16.md`

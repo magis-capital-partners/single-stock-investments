@@ -1,7 +1,7 @@
 # SEVN — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 63 total (0 approved, 0 pending, 63 context)
+**Date:** 2026-12-16
+**Sources:** 64 total (0 approved, 0 pending, 64 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -68,5 +68,6 @@
 | activist_long | acc0001104659 26 072328 | `SEVN/third-party-analyses/activist_reports/long/8-K_20260610_acc0001104659_26_072328.htm` | context | activist/long — local |
 | activist_long | acc0001452477 26 000028 | `SEVN/third-party-analyses/activist_reports/long/8-K_20260728_acc0001452477_26_000028.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 113721 | `SEVN/third-party-analyses/activist_reports/long/8-K_20261005_acc0001104659_26_113721.htm` | context | activist/long — local |
+| activist_long | acc0001452477 26 000048 | `SEVN/third-party-analyses/activist_reports/long/8-K_20261028_acc0001452477_26_000048.htm` | context | activist/long — local |
 
-Cross-check required: `SEVN/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `SEVN/research/cross_check_third_party_2026-12-16.md`

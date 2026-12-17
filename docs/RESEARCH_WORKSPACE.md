@@ -1,39 +1,49 @@
-# Stock research workspace
+# Stock Research
 
-The Research coverage table opens a stock workspace with four views. The renderer is presentation only: it does not change valuation, return eligibility, committee state, owner decisions, source facts, or financial models.
+Start at `#/research/coverage`. Overview and Changes share the same company list, search, filters, selection and page. Choose the company set first, then change the columns. Open a value to inspect its calculation, a financial change to inspect the two periods and their sources, or a stock name to read the brief.
 
-## Information map
+## Find a company
 
-| Previous content | New location |
+| Previous destination | Where to find it |
 | --- | --- |
-| Company, listing, thesis, stance, readiness, owner status, owner stance, two-phase trigger, FICO watch verdict | Persistent company header |
-| Next action, main blockers, price/PV range, margin of safety, eligible forward return, model/fact/price dates, three cleared KPIs or dated operating observations, leading falsifier and three developments | Overview |
-| Component ownership/value, NAV, CVR, separation terms, published scenarios or labelled research diagnostic, TCI assumptions and missing evidence, pricing, detailed earnings model | Valuation |
-| Historical total returns and technical setup (kept distinct from forward returns) | Valuation disclosures |
-| KPI histories, signal summaries, business quality, issuer operating drivers, company dossier, buybacks/share-count charts, FICO watch detail, two-phase monitoring, activist context | Business & KPIs |
-| Report links, full deep-dive summary, essential insights | Evidence: Reports & essential insights |
-| Full original decision audit (including dates, tier, proof, legacy excluded result, and gaps), owner review, complete workbench pages, investment committee | Evidence: Decision authority & valuation audit |
-| Active lenses, power zones, research memory, external context, consensus | Evidence: Frameworks & research context |
-| Fund holdings and overlap | Evidence: Ownership context |
-| Full developments, source-library/infrastructure coverage, recent files | Evidence: History, source coverage & files |
-| Research-wide summary cards and system-health data | Coverage health disclosure |
-| Previous table columns | Seven default columns and optional Company & decision detail, Technicals, CVR/NAV, Ops, Insights, and Index groups |
+| All coverage | Overview includes close, base value per share, forward IRR, filing date and model status. The stock menu has the two portfolio note shortcuts. |
+| What changed? | Changes switches between a quarter and trailing twelve months, and between levels and year-over-year changes. Pick a business profile for industry-specific measures. |
+| Valuations and Model coverage | `#/research/valuation` opens Overview with extra valuation fields. The count above the list opens the status breakdown. |
+| Quality compounders and serial acquirers | Select either roster, their union or their intersection. Business group, entry at a 12% hurdle and share reduction are available columns. Specialist research retains the comparison methodology and owner study. |
+| Decision queue, alerts and evidence tasks | Needs review groups work by stock. Filter by status, due date, stage and priority. Open the count for task details. |
+| Company screener | Filters accepts metric thresholds and saved screens. Columns includes latest reported figures. Select rows to compare or to save a watchlist. Saved views keep rules, columns, filters and ordering. |
+| Owned and ideas | Choose the corresponding list. New ideas still enter through Ideas. Dashboard health lives in Data Atlas and Data status. |
 
-Only the active view is mounted initially. Each other view is rendered on first selection, and retained while the stock is open. Existing specialist renderers supply the detailed content. Workbench pages become one audit document; nested disclosures are flattened into headings. Source links and data remain in the detailed views.
+Use a column heading to sort. Shift-click another heading for a second key or choose Sort. An unavailable sort key falls back to the filing date. The list orders all matching rows before paging in groups of 50. Export CSV uses that same full order. It includes currency, publication dates, calculation ID, status context and units for changes. Missing results sort last in either direction. Amounts in different currencies or units stay in separate groups.
 
-## Display rules
+## Read a stock
 
-- Missing, blank, boolean, or non-finite numbers never become zero. Zero observations and negative scenario returns remain valid.
-- The overview uses the published valuation decision. It does not turn a present value into a forward return.
-- Research scenario diagnostics remain labelled as research, with their horizon and model date. The exact IRR and its reconciliation remain in the detailed driver table.
-- Entry thresholds appear on the ruler only when upstream buy-zone status is available. The full pricing evidence remains under Valuation.
-- Ruler bounds include the quote even when it is outside the value range; the quote is not silently pinned to an endpoint. Currency formatting comes from the listing's existing quote-unit helper.
-- Current KPI charts obey upstream display, artifact, stale, and excluded flags. Dated issuer observations can appear without an invented trend. Other usable series are explicitly historical, with units/source gaps shown.
-- Raw action instructions remain in the evidence audit; the overview gives common review tasks plain-language labels.
-- FICO's watch verdict and owner stance are visible before navigating into detail.
+The header follows the selected listing. Next and Previous follow the filtered order, including across page boundaries. Use Arrange tabs to reorder the four sections. Arrow keys, Home and End operate the tab bar. Back returns to the list or the originating dashboard view.
 
-## Navigation and verification
+| Section | Contents | Compatible section names |
+| --- | --- | --- |
+| Brief | Business and price history, total return, thesis and counterargument, monitoring triggers, recent changes, essential reading, ownership and technical history | `overview`, `brief`, `summary` |
+| Financials | Report comparisons and evidence, drivers, operating KPIs, historical financials, segments, capital allocation, buybacks, FICO monitoring, peers and actuals versus expectations | `financials`, `business`, `buyback` |
+| Valuation | Shared forecast, source assumptions, cash flows, entry prices, components, NAV, claims and separation economics, earnings models, sensitivities and dated calculations | `valuation`, `models` |
+| Evidence | Filings, research, risks, events, earnings calls, letters, ownership and activist context, alerts, specialist reports, company files and decision history | `sources`, `evidence`, `updates`, `risks` |
 
-Stock views deep-link through `#/research/coverage/TICKER?section=overview|valuation|business|evidence`. Legacy `section=buyback` links resolve to Business & KPIs. Search/filter URL state is retained. Table and stock-list scroll positions are stored separately, and stock view/scroll/disclosure state survives a ticker rerender. Arrow keys, Home/End, Enter/Space, Escape and Back to coverage support keyboard use; mobile gives the selected stock the full width.
+Example links include `#/research/changes/CPRT?section=financials&metric=operating_income&window=quarter` and `#/research/compounders/BRK.B?section=valuation`. Earlier ticker archives retain their issuer and date restrictions. Only identical source versions combine. The event table remains available when a company library fails to load.
 
-Run `node --test _system/scripts/tests/test_research_workspace.cjs` (also invoked by the Python suite). Browser QA covers a core compounder, an available value range, NAV, CVR, model-ready and sparse records, FICO's watch, deep links, keyboard tabs, filtering, scroll restoration, and narrow screens. The workspace never fetches the full KPI-trends dataset.
+## Valuation and reviews
+
+`valuation_forecast.attach_forecast` publishes the decision. `research-data.js` reads it for the list, reader, filters, queue and export. An available forecast needs a verified, unexpired close and complete base value and return. The detailed calculation must reconcile with that decision, its listing, currency, quote, dates, share basis and output cases. The calculation ID includes the share basis. The model hash is the fallback identifier only for older publications that lack a calculation ID.
+
+A discrepancy withdraws active values and keeps the dated material in history. The display does not change underwriting, research approval or publication policy. The base value is present value per share. Entry at a 12% hurdle is a separate price from the same schedule. Personal scenarios and restricted owner studies remain separate. Earlier reports may describe values that were current when written.
+
+Save review snapshot records a personal comparison. Opening a company never acknowledges a task. Deltas require matching currency and a verified share basis. Change attribution remains unspecified when a model revision has no reconciled attribution. Preferences use the existing research workspace store. The tab order and most recent column layout also persist on the current browser.
+
+## Verification and release
+
+Run from the repository root with Node and Python available.
+
+```sh
+node --test _system/scripts/tests/test_research_list.cjs _system/scripts/tests/test_stock_one_pager.cjs _system/scripts/tests/test_research_workspace.cjs
+python -m pytest -q _system/scripts/tests/test_shared_valuation_forecast.py _system/scripts/tests/test_financial_changes.py _system/scripts/tests/test_research_list_browser.py
+```
+
+The browser regression uses local Chromium with Playwright. All network requests are intercepted and no authenticated data is required. It exercises the actual dashboard shell, including the denial path for private studies. The standard dashboard workflow publishes the assets and rebuilds research inputs. `?researchLayout=classic#/research/coverage` re-enables the prior list renderer while keeping the shared valuation gate and four-section reader. No research data needs to be rewritten to switch lists.

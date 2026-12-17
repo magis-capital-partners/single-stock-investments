@@ -1,7 +1,7 @@
 # GME — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 189 total (0 approved, 0 pending, 189 context)
+**Date:** 2026-12-16
+**Sources:** 194 total (0 approved, 0 pending, 194 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -64,6 +64,7 @@
 | activist_long | Cohen Ryan — SC 13D/A | `GME/third-party-analyses/activist_reports/long/SC-13D/A_20260929_acc0000921895_26_002679.xml` | context | activist/long — sec_edgar |
 | activist_long | Cohen Ryan — SC 13D/A | `GME/third-party-analyses/activist_reports/long/SC-13D/A_20260929_acc0000921895_26_002669.xml` | context | activist/long — sec_edgar |
 | activist_long | Cohen Ryan — SC 13D/A | `GME/third-party-analyses/activist_reports/long/SC-13D/A_20261013_acc0000921895_26_002783.xml` | context | activist/long — sec_edgar |
+| activist_long | Cohen Ryan — SC 13D/A | `GME/third-party-analyses/activist_reports/long/SC-13D/A_20261215_acc0000921895_26_003336.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001326380 18 000003 | `GME/third-party-analyses/activist_reports/long/8-K_20180112_acc0001326380_18_000003.htm` | context | activist/long — local |
 | activist_long | acc0001326380 18 000007 | `GME/third-party-analyses/activist_reports/long/8-K_20180205_acc0001326380_18_000007.htm` | context | activist/long — local |
 | activist_long | acc0001326380 18 000010 | `GME/third-party-analyses/activist_reports/long/8-K_20180206_acc0001326380_18_000010.htm` | context | activist/long — local |
@@ -194,5 +195,9 @@
 | activist_long | acc0001326380 26 000046 | `GME/third-party-analyses/activist_reports/long/8-K_20260831_acc0001326380_26_000046.htm` | context | activist/long — local |
 | activist_long | acc0001326380 26 000050 | `GME/third-party-analyses/activist_reports/long/8-K_20260908_acc0001326380_26_000050.htm` | context | activist/long — local |
 | activist_long | acc0001326380 26 000064 | `GME/third-party-analyses/activist_reports/long/8-K_20261019_acc0001326380_26_000064.htm` | context | activist/long — local |
+| activist_long | acc0001326380 26 000071 | `GME/third-party-analyses/activist_reports/long/8-K_20261125_acc0001326380_26_000071.htm` | context | activist/long — local |
+| activist_long | acc0001326380 26 000074 | `GME/third-party-analyses/activist_reports/long/8-K_20261208_acc0001326380_26_000074.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 493260 | `GME/third-party-analyses/activist_reports/long/8-K_20261210_acc0001193125_26_493260.htm` | context | activist/long — local |
+| activist_long | acc0001326380 26 000086 | `GME/third-party-analyses/activist_reports/long/8-K_20261215_acc0001326380_26_000086.htm` | context | activist/long — local |
 
-Cross-check required: `GME/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `GME/research/cross_check_third_party_2026-12-16.md`

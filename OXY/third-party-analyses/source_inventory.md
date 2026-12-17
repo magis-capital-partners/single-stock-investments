@@ -1,7 +1,7 @@
 # OXY — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 169 total (0 approved, 0 pending, 169 context)
+**Date:** 2026-12-16
+**Sources:** 172 total (0 approved, 0 pending, 172 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -174,5 +174,8 @@
 | activist_long | acc0001628280 26 047886 | `OXY/third-party-analyses/activist_reports/long/8-K_20260710_acc0001628280_26_047886.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 053377 | `OXY/third-party-analyses/activist_reports/long/8-K_20260805_acc0001628280_26_053377.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 065586 | `OXY/third-party-analyses/activist_reports/long/8-K_20261013_acc0001628280_26_065586.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 072193 | `OXY/third-party-analyses/activist_reports/long/8-K_20261109_acc0001628280_26_072193.htm` | context | activist/long — local |
+| activist_long | acc0000950157 26 001273 | `OXY/third-party-analyses/activist_reports/long/8-K_20261118_acc0000950157_26_001273.htm` | context | activist/long — local |
+| activist_long | acc0000950157 26 001314 | `OXY/third-party-analyses/activist_reports/long/8-K_20261204_acc0000950157_26_001314.htm` | context | activist/long — local |
 
-Cross-check required: `OXY/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `OXY/research/cross_check_third_party_2026-12-16.md`

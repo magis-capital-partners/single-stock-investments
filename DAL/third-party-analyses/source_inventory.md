@@ -1,7 +1,7 @@
 # DAL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 164 total (0 approved, 0 pending, 164 context)
+**Date:** 2026-12-16
+**Sources:** 165 total (0 approved, 0 pending, 165 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -169,5 +169,6 @@
 | activist_long | acc0001683168 26 005025 | `DAL/third-party-analyses/activist_reports/long/8-K_20260622_acc0001683168_26_005025.htm` | context | activist/long — local |
 | activist_long | acc0000027904 26 000029 | `DAL/third-party-analyses/activist_reports/long/8-K_20260710_acc0000027904_26_000029.htm` | context | activist/long — local |
 | activist_long | acc0000027904 26 000035 | `DAL/third-party-analyses/activist_reports/long/8-K_20261009_acc0000027904_26_000035.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 451940 | `DAL/third-party-analyses/activist_reports/long/8-K_20261106_acc0001193125_26_451940.htm` | context | activist/long — local |
 
-Cross-check required: `DAL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `DAL/research/cross_check_third_party_2026-12-16.md`

@@ -143,3 +143,43 @@ copy the changed Python modules and daily wrapper to NY4, import/reconcile the
 initial history, then publish and confirm the active generation's rows and
 coverage. A repository merge alone does not update NY4's unversioned copy.
 Do not restart or otherwise touch the Gateway or its service for this feature.
+
+## Michael’s Positions → All
+
+The borrow panel is an economic view of trading P&L in USD. It preserves the
+broker basis, tax lots, reported P&L and NAV. The existing Realized view carries
+the same costs into its date filters, ticker groups, individual lots and CSV.
+A cover includes the borrow assigned to it over the life of its shares.
+
+The daily publisher passes the exact positions file to `realized_cli publish
+--positions`. It reads the matching year-to-date `flex_borrow_fee_details.xml`
+and `flex_cash.xml` beside it. Keep previous years in the private realized state
+under `borrow/fees-YYYY-MM-DD-YYYY-MM-DD.xml` and the corresponding
+`borrow/cash-YYYY-MM-DD-YYYY-MM-DD.xml`. Each filename gives the inclusive
+start and end. Split a leap year into contiguous windows for a backfill. The
+December 31 run saves a complete annual statement for the next year. Check
+the last window manually at year-end if that run is missing. A gap, overlap,
+wrong account, stale report, missing FX or cash mismatch blocks promotion.
+Reports are hashed and archived privately with the existing generation.
+No additional database migration or scheduled broker connection is involved.
+
+1. Net signed postings and reversals by contract, model, currency and value
+   date. Compare monthly native costs to the named cash postings. Cash is a
+   control total. Deduct each detail charge only once. Current accruals and
+   months awaiting a posting are separate from confirmed postings.
+2. Follow IBKR's opening references and settled quantities, including the
+   original shares in paired stock conversions. Allocate each day across
+   eligible shares before selecting Michael. Preserve rounding remainders.
+   Supplemental fragments can supply quantities where broker wash adjustments
+   prevent a P&L match. They cannot change P&L or override ownership.
+3. For a short, divide remaining entry proceeds less allocated native fees by
+   absolute shares. Use daily FX on fees and reported USD P&L for the net.
+   Missing lifetime cost leaves the affected figure blank. Display the matched
+   subtotal separately. Withhold combined P&L for a carried book.
+4. Compare out-of-window fractional settlements against their exact source
+   period and record the residual. Keep the original realization dates.
+   Unassigned ownership and unresolved account differences stay in Realized.
+5. Publish in the existing private generation. The authenticated book route
+   only attaches a matching Michael projection by account, date, ownership
+   version and position run. Review the posting count, pending records,
+   original broker totals and open short quantities after a restatement.

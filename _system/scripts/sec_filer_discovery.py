@@ -376,6 +376,45 @@ def discover(
     )
 
 
+def discovery_slice(progress: dict, min_date: str, exhausted) -> dict | None:
+    """Keep the last complete file visible until every firm has a usable response."""
+    selected = [f for f in active_firms() if f.get("id") and firm_has_ingest(f, "sec_13d")]
+    if not selected:
+        raise ValueError("No eligible firms for discovery")
+    floor = progress.setdefault("min_date", min_date)
+    by_firm = progress.setdefault("firms", {})
+    failures = progress.setdefault("errors", {})
+    # Deadline cuts and provider failures must not starve the rest of the registry.
+    for firm in sorted(selected, key=lambda f: (failures.get(f["id"], 0), f["id"])):
+        fid = firm["id"]
+        if fid in by_firm:
+            continue
+        if exhausted():
+            break
+        failures[fid] = failures.get(fid, 0) + 1
+        result = discover(firm_ids=[fid], min_date=floor, flush_rows=False)
+        if result["lookup_error_count"] or not result["complete"] or result["firm_count"] != 1:
+            continue
+        failures.pop(fid, None)
+        by_firm[fid] = {"rows": result["rows"], "resolved": bool(result["resolved_firm_count"])}
+    pending = [firm["id"] for firm in selected if firm["id"] not in by_firm]
+    progress["remaining"] = len(pending)
+    if pending:
+        print(f"Filer discovery saved progress, {len(pending)} firms remain, {len(failures)} with errors.")
+        return None
+    resolved, unresolved, rows = {}, [], []
+    for firm in selected:
+        fid = firm["id"]
+        saved = by_firm[fid]
+        if saved["resolved"]:
+            resolved[fid] = True
+        else:
+            unresolved.append(fid)
+        rows.extend(saved["rows"])
+    return _assemble(rows, selected, resolved, unresolved, [], floor,
+                     {t.upper() for t in portfolio_tickers()}, complete=True)
+
+
 def _assemble(rows, firms, resolved_ciks, unresolved, lookup_errors, min_date, holdings, *, complete):
     rows = list(rows)
     rows.sort(key=lambda r: (r.get("filing_date") or "", r.get("firm_id") or ""), reverse=True)

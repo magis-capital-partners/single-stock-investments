@@ -1,0 +1,60 @@
+# DEFAULT values are research parameters. Adjustments are INFERENCE.
+paid_feed:
+  enabled: false
+deferred_strategies_enabled: false
+s3_warrant_is_cover: unknown
+borrow:
+  csv_glob: inputs/borrow/ibkr_shortable_*.csv
+borrow_max_age_days: 7
+sponsor:
+  grouping_method: name-series
+  groups: {}
+backtest_start: [2017, 2021]
+despac_start: 2010
+right_value_scenarios: [5, 7, 10]
+alert_move_fraction: 0.25
+quote_max_age_sessions: 1
+s1_entry_variant: bca
+s1_margin: 0.10
+s1_min_days_without_vote: 30
+s1_max_fee_pct: 20
+s1_max_notional_per_name: null
+s1_max_total_notional: null
+s1_hedge_shares: 1
+s1_close_prior: 0.702
+s1_close_adjustments:
+  sponsor:
+    - {min: 0.80, adjustment: 0.05}
+    - {max: 0.40, adjustment: -0.10}
+  days_left:
+    - {max: 29, adjustment: -0.10}
+  min_cash:
+    - {min: 1, adjustment: -0.05}
+  extensions:
+    - {min: 2, adjustment: -0.05}
+s1_default_holding_days: 90
+s2_max_right_price: 0.33
+s2_sponsor_min_rate: 0.60
+s2_sponsor_min_finished: 2
+s2_time_stop_days: 30
+s2_max_loss_per_name: null
+s2_max_total_premium: null
+s5_entry_days: [2, 5]
+s5_min_redemption: 0.90
+s5_max_float_shares: null
+s5_max_fee_pct: 30
+s5_horizons: [20, 60, 120]
+s5_use_lockup_expiry: true
+s5_stop_loss: 0.50
+s5_squeeze_5_sessions: 1.00
+costs:
+  right_half_spread: 0.02
+  commission_per_share: 0.005
+  slippage:
+    - {min_adv: 100000, per_share: 0.005}
+    - {min_adv: 10000, per_share: 0.01}
+    - {min_adv: 0, per_share: 0.02}
+  delivery_recall_loss_per_share: 0
+  delivery_recall_scenarios: [0, 0.25]
+  borrow_grid_pct: [0, 5, 20, 50]
+bootstrap_samples: 1000

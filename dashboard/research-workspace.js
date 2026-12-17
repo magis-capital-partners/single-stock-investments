@@ -6,7 +6,7 @@
   let current = null;
   const number = value => value == null || value === '' || typeof value === 'boolean' || typeof value === 'object' ? null : Number.isFinite(Number(value)) ? Number(value) : null;
   const text = value => String(value ?? '').replace(/_/g, ' ');
-  const validTab = value => tabs.some(([key]) => key === value) ? value : ['valuation','business','buyback'].includes(value) ? 'models' : value === 'evidence' ? 'sources' : 'overview';
+  const validTab = value => (global.ResearchReader || current?.pilot) && global.StockOnePager ? global.StockOnePager.validTab(value) : tabs.some(([key]) => key === value) ? value : ['valuation','business','buyback'].includes(value) ? 'models' : value === 'evidence' ? 'sources' : 'overview';
   const pct = value => global.DashboardFormat.percentValue(value);
   const date = value => global.DashboardFormat.date(value,{timeZone:'UTC'});
   const yearLabel = value => number(value)==null?'Unspecified':new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(Number(value));
@@ -34,6 +34,7 @@
   }
   function sourceLink(ref, h) {
     if (!ref) return '';
+    if (global.SourceLinks) return h.linkHtml(global.SourceLinks.reference(ref), 'Source');
     const [path, fragment] = String(ref).split('#', 2);
     const url = /^https?:\/\//i.test(ref) ? ref : `https://github.com/${h.ghRepo || 'magis-capital-partners/single-stock-investments'}/blob/main/${path.split('/').map(encodeURIComponent).join('/')}${fragment ? '#' + encodeURIComponent(fragment) : ''}`;
     return h.linkHtml(url, 'Source');
@@ -84,7 +85,13 @@
     const d = decision(t), committee = t.valuation_workbench?.committee || {}, e = h.escapeHtml;
     const meta = global.ValuationViz?.modelLevelMeta(d.model_level,d.status) || {label:text(d.model_level || d.status || 'unmodeled'),cls:'badge-warn'};
     const owner = committee.owner_status || 'pending';
-    return `<div class="rw-status"><span>Stance <strong>${e(t.classification?.stance || 'unassigned')}</strong></span>${t.human_review?.approved_stance ? `<span>Owner stance <strong>${e(t.human_review.approved_stance)}</strong></span>` : ''}<span>Model <strong class="badge ${meta.cls}">${e(meta.label)}</strong></span><span>IRR <strong>${d.calculation_status ? (d.research_return_available ? 'Same model as PV' : 'Automatic repair pending') : t.autonomous_irr?.status === 'available' ? 'Automatic estimate available' : t.autonomous_irr ? 'Automatic data retry' : t.irr_readiness?.status === 'ready' ? 'Ready' : 'Inputs or review missing'}</strong></span><span>Owner <strong>${e(text(owner))}</strong></span></div>`;
+    const held = t.owned?.role === 'long'
+      ? `<span>Held <strong>${e((t.owned.accounts || []).map(a => a.label).filter(Boolean).join('; ') || 'owned')}</strong></span>`
+      : '';
+    const shortOption = (t.owned?.short_options || []).length
+      ? `<span>Short option <strong>${e(t.owned.short_options.map(o => `${o.side} ${o.right} strike ${o.strike} exp ${o.expiry}`).join('; '))}</strong></span>`
+      : '';
+    return `<div class="rw-status"><span>Stance <strong>${e(t.classification?.stance || 'unassigned')}</strong></span>${held}${shortOption}${t.human_review?.approved_stance ? `<span>Owner stance <strong>${e(t.human_review.approved_stance)}</strong></span>` : ''}<span>Model <strong class="badge ${meta.cls}">${e(meta.label)}</strong></span><span>IRR <strong>${d.calculation_status ? (d.research_return_available ? 'Same model as PV' : 'Withheld') : t.autonomous_irr?.status === 'available' ? 'Automatic estimate available' : t.autonomous_irr ? 'Automatic data retry' : t.irr_readiness?.status === 'ready' ? 'Ready' : 'Inputs or review missing'}</strong></span><span>Owner <strong>${e(text(owner))}</strong></span></div>`;
   }
   function automaticIRR(t,h) {
     const a=t.autonomous_irr,e=h.escapeHtml;
@@ -110,7 +117,7 @@
     const dates=[...new Set(Object.values(flows).flat().map(p=>p.date))].sort();
     const rows=dates.map(d=>`<tr><td>${e(d)}</td>${['low','base','high'].map(c=>`<td>${fmt((flows[c]||[]).filter(p=>p.date===d).reduce((a,p)=>a+Number(p.amount_per_share),0))}</td>`).join('')}</tr>`).join('');
     const refs=[...new Set((f.source_refs||[]).map(p=>p.ref||p.source_url).filter(Boolean))];
-    return `<section class="rw-value"><div class="rw-value-heading"><h3>${f.model_basis==='automatic_operating_first_pass'?'Automatic first-pass valuation':'One valuation forecast'}</h3><span class="rw-meta">${e(f.method_version)}</span></div><p>${f.status==='available'?'PV, forward IRR and entry prices reconcile to the same forecast.':e(gaps.join('; ')||'Forecast inputs unavailable.')}</p>${(f.warnings||[]).length?`<p class="rw-meta">${e(f.warnings.join(' '))}</p>`:''}<p>Bear <strong>${pct(f.forward_irr_pct?.low)}</strong> · Base <strong>${pct(f.forward_irr_pct?.base)}</strong> · Bull <strong>${pct(f.forward_irr_pct?.high)}</strong></p><p class="rw-meta">Forecast ${e(date(f.model_as_of))} · purchase price ${fmt(f.quote?.value)} ${e(f.quote?.currency||'')} on ${e(date(f.quote?.as_of))} · calculated ${e(date(f.as_of))}</p><p class="rw-meta">Financial inputs ${e(date(f.financial_period))} · share basis ${e(date(f.market_sync?.share_basis_as_of))} · ${f.market_sync?.status==='verified'?'Listing, currency and split history verified':'Model updating: source consistency checks incomplete'}</p><p class="rw-meta">Sources refresh automatically; incomplete models stay withheld. No human approval queue.</p><details class="rw-section"><summary>Cash flows, assumptions, sources and buy prices</summary><p>${e(f.settlement_policy||'')}</p><ul>${(f.model_assumptions||[]).map(a=>`<li>${e(text(a.id))}: ${e(a.values?JSON.stringify(a.values):String(a.value))} · ${e(a.rationale||'')}</li>`).join('')}</ul><p class="rw-meta">Required return by case: ${['low','base','high'].map(c=>`${c} ${pct(f.required_return_pct?.[c])}`).join(' · ')}. Different component rates remain in the component schedules.</p><div style="overflow-x:auto"><table class="component-table"><thead><tr><th>Cash-flow date</th><th>Bear</th><th>Base</th><th>Bull</th></tr></thead><tbody>${rows}</tbody></table></div><p>${(f.buy_prices||[]).map(z=>`${e(z.hurdle_pct)}% hurdle: ${fmt(z.prices?.base)}`).join(' · ')}</p><p>${refs.map(ref=>sourceLink(ref,h)).join(' · ')} · ${sourceLink(f.source_model_ref,h)}</p><p class="rw-meta">Forecast reference ${e(f.forecast_hash||'unavailable')} · ${f.reconciliation?.passed?'Calculation reconciled':'Incomplete calculation'}</p></details></section>`;
+    return `<section class="rw-value"><div class="rw-value-heading"><h3>${f.model_basis==='automatic_operating_first_pass'?'Automatic first-pass valuation':'One valuation forecast'}</h3><span class="rw-meta">${e(f.method_version)}</span></div><p>${f.status==='available'?'PV, forward IRR and entry prices reconcile to the same forecast.':e(gaps.join('; ')||'Forecast inputs unavailable.')}</p>${(f.warnings||[]).length?`<p class="rw-meta">${e(f.warnings.join(' '))}</p>`:''}<p>Bear <strong>${pct(f.forward_irr_pct?.low)}</strong> · Base <strong>${pct(f.forward_irr_pct?.base)}</strong> · Bull <strong>${pct(f.forward_irr_pct?.high)}</strong></p><p class="rw-meta">Forecast ${e(date(f.model_as_of))} · purchase price ${fmt(f.quote?.value)} ${e(f.quote?.currency||'')} on ${e(date(f.quote?.as_of))} · calculated ${e(date(f.as_of))}</p><p class="rw-meta">Financial inputs ${e(date(f.financial_period))} · share basis ${e(date(f.market_sync?.share_basis_as_of))} · ${f.market_sync?.status==='verified'?'Listing, currency and split history verified':'Source consistency checks incomplete'}</p><p class="rw-meta">Incomplete models stay withheld. Publication and owner approval are separate.</p><details class="rw-section"><summary>Cash flows, assumptions, sources and buy prices</summary><p>${e(f.settlement_policy||'')}</p><ul>${(f.model_assumptions||[]).map(a=>`<li>${e(text(a.id))}: ${e(a.values?JSON.stringify(a.values):String(a.value))} · ${e(a.rationale||'')}</li>`).join('')}</ul><p class="rw-meta">Required return by case: ${['low','base','high'].map(c=>`${c} ${pct(f.required_return_pct?.[c])}`).join(' · ')}. Different component rates remain in the component schedules.</p><div style="overflow-x:auto"><table class="component-table"><thead><tr><th>Cash-flow date</th><th>Bear</th><th>Base</th><th>Bull</th></tr></thead><tbody>${rows}</tbody></table></div><p>${(f.buy_prices||[]).map(z=>`${e(z.hurdle_pct)}% hurdle: ${fmt(z.prices?.base)}`).join(' · ')}</p><p>${refs.map(ref=>sourceLink(ref,h)).join(' · ')} · ${sourceLink(f.source_model_ref,h)}</p><p class="rw-meta">Forecast reference ${e(f.forecast_hash||'unavailable')} · ${f.reconciliation?.passed?'Calculation reconciled':'Incomplete calculation'}</p></details></section>`;
   }
   function irrReadiness(t,h) {
     if (t.shared_forecast) return sharedForecast(t,h);
@@ -164,6 +171,7 @@
     return `${global.BuybackViz?.renderSummary?.(t)||''}<div class="rw-overview-bottom"><section><h3>Key operating metrics</h3>${kpis(t,h,3)}<button type="button" class="rw-text-button" data-rw-go="models">All models &amp; KPIs</button></section><section class="rw-brief"><h3>Recent developments</h3>${changes.length?`<ul>${changes.map(r=>`<li>${r.url?h.linkHtml(r.url,r.label):e(r.label)} <span class="rw-meta">${e(r.date||'Undated')}</span></li>`).join('')}</ul>`:'<p class="rw-empty">No verified recent development recorded.</p>'}<h3>Main open question</h3><p>${e(riskText||'Review the company sources to establish the key thesis risk.')}</p></section></div><section data-company-library="summary"></section>`;
   }
   function normalize(panel) {
+    if (panel.dataset?.onePager === 'true') return;
     panel.querySelectorAll('details[data-buyback-detail]').forEach(el => { if (!el.dataset.rwInitialized) { el.open = false; el.dataset.rwInitialized = 'true'; } });
     // Workbench's nested tab system becomes a single, fully retained audit document.
     panel.querySelectorAll('.workbench-tabs').forEach(el => el.remove());
@@ -191,48 +199,78 @@
     root.scrollTo({top:Math.max(0,target.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - (header?.offsetHeight || 0)),behavior:'instant'});
   }
   function mount(root, t, h, renderers, options = {}) {
+    global.StockOnePager?.destroy(root);
+    global.StockPerformance?.destroy(root);
+    global.StockSummary?.destroy(root);
+    const pilot = !!global.StockOnePager?.isPilot(t);
+    const reader = global.ResearchReader;
+    const tabList = reader ? reader.orderedTabs(global.StockOnePager.tabs) : pilot ? global.StockOnePager.tabs : tabs;
+    const resolveTab = reader || pilot ? global.StockOnePager.validTab : value => tabs.some(([key]) => key === value) ? value : ['valuation','business','buyback'].includes(value) ? 'models' : value === 'evidence' ? 'sources' : 'overview';
     root._rwObserver?.disconnect();
     const previous = current?.ticker === t.ticker ? current : null;
     const saved = states.get(t.ticker) || {tab:'overview', scroll:{}};
     const requested = options.tab || previous?.tab || saved.tab;
-    const initial = validTab(requested);
-    current = {ticker:t.ticker, tab:initial, root, activate:null};
+    const initial = resolveTab(requested);
+    current = {ticker:t.ticker, tab:initial, root, activate:null, pilot};
     root.classList.add('research-workspace');
-    root.innerHTML = `<header class="rw-header"><div class="rw-header-top"><div><h2>${h.escapeHtml(t.display_ticker || t.ticker)} <span>${h.escapeHtml(t.company || '')}</span></h2><p class="rw-meta">${h.escapeHtml(t.exchange || t.market || '')} · ${h.escapeHtml(t.quote_ticker || t.ticker)}${t.valuation_tier?.label ? ` · ${h.escapeHtml(t.valuation_tier.label)}` : ''}</p></div><button type="button" data-detail-close>Back to coverage</button></div><p class="rw-thesis">${h.escapeHtml(t.valuation_decision?.research_return_available ? String(t.one_line_thesis || 'Investment thesis not yet recorded.').replace('Forward IRR unavailable; dated cash flows and publication checks required.','PV and forward IRR use the shared valuation forecast below.') : t.one_line_thesis || 'Investment thesis not yet recorded.')}</p><details class="rw-header-status"><summary>Research status &amp; dates</summary>${status(t,h)}</details>${h.watch ? `<p class="rw-watch"><strong>${h.escapeHtml(h.watch.title)}</strong> <button type="button" class="rw-text-button" data-rw-go="business">Watch details</button></p>` : ''}${h.headerExtras || ''}<nav class="rw-tabs" role="tablist" aria-label="Stock research">${tabs.map(([id,label]) => `<button type="button" id="rw-tab-${id}" role="tab" data-rw-tab="${id}" aria-controls="rw-panel-${id}" aria-selected="false" tabindex="-1">${label}</button>`).join('')}</nav></header>${tabs.map(([id]) => `<section class="rw-panel" id="rw-panel-${id}" role="tabpanel" aria-labelledby="rw-tab-${id}" hidden></section>`).join('')}<p class="rw-sr" aria-live="polite" data-rw-announcement></p>`;
+    root.classList.toggle('rw-pilot', !!reader || pilot);
+    root.innerHTML = `<header class="rw-header">${reader ? reader.header(t,h) : h.escapeHtml(t.company)}<nav class="rw-tabs" role="tablist" aria-label="Stock research">${tabList.map(([id,label]) => `<button type="button" id="rw-tab-${id}" role="tab" data-rw-tab="${id}" aria-controls="rw-panel-${id}" aria-selected="false" tabindex="-1">${label}</button>`).join('')}</nav></header>${tabList.map(([id]) => `<section class="rw-panel" id="rw-panel-${id}" role="tabpanel" aria-labelledby="rw-tab-${id}" hidden></section>`).join('')}<p class="rw-sr" aria-live="polite" data-rw-announcement></p>`;
     const rendered = new Set();
     const activate = (value, focus = false, route = true) => {
-      const id = validTab(value), state = states.get(t.ticker) || saved;
+      const id = resolveTab(value), state = states.get(t.ticker) || saved;
       if (current.tab && rendered.has(current.tab)) state.scroll[current.tab] = root.scrollTop;
       current.tab = id; state.tab = id; states.set(t.ticker,state);
       root.querySelectorAll('[data-rw-tab]').forEach(btn => { const selected = btn.dataset.rwTab === id; btn.setAttribute('aria-selected',String(selected)); btn.tabIndex = selected ? 0 : -1; if (selected && focus) btn.focus(); });
       root.querySelectorAll('.rw-panel').forEach(panel => { panel.hidden = panel.id !== `rw-panel-${id}`; });
       const panel = root.querySelector(`#rw-panel-${id}`);
       if (!rendered.has(id)) {
-        panel.innerHTML = id === 'overview' ? compactOverview(t,h) : id === 'sources' ? '<section data-company-library="sources"></section>' : `<section class="company-models" data-company-models></section><section data-company-commodities></section>${section('Company valuation & assumptions',renderers.valuation?.() || '')}${section('Operating KPI history',renderers.business?.() || '')}<h3>Models &amp; supporting data</h3><section data-company-library="models"></section>${section('Research and decision history',renderers.evidence?.() || '')}`;
+        panel.dataset.onePager = String(!!reader || pilot);
+        panel.innerHTML = pilot ? global.StockOnePager.render(id,t,h,renderers) : reader ? reader.partial(id,t,h,renderers) : id === 'overview' ? compactOverview(t,h) : id === 'sources' ? '<section data-company-library="sources"></section>' : `<section class="company-models" data-company-models></section><section data-company-commodities></section>${section('Company valuation & assumptions',renderers.valuation?.() || '')}${section('Operating KPI history',renderers.business?.() || '')}<h3>Models &amp; supporting data</h3><section data-company-library="models"></section>${section('Research and decision history',renderers.evidence?.() || '')}`;
         normalize(panel);
         if (state.open?.[id]) panel.querySelectorAll(':scope > details').forEach(el => { el.open = state.open[id].includes(el.querySelector(':scope > summary')?.textContent); });
         rendered.add(id); options.afterRender?.(id,panel);
-        panel.querySelectorAll('[data-company-library]').forEach(host=>global.CompanyResearch?.mount(host,t.ticker,{summary:host.dataset.companyLibrary==='summary',models:host.dataset.companyLibrary==='models'}));
+        panel.querySelectorAll('[data-company-library]').forEach(host=>global.CompanyResearch?.mount(host,host.dataset.companyTicker||t.ticker,{events:host.dataset.companyLibrary==='sources'?reader?.events(t,h):null,summary:host.dataset.companyLibrary==='summary',models:host.dataset.companyLibrary==='models',brief:pilot&&host.dataset.companyLibrary==='summary',archive:host.dataset.archiveCutoff?{cutoff:host.dataset.archiveCutoff,cik:host.dataset.archiveCik,excludedCik:host.dataset.archiveExcludedCik}:null}));
+        panel._afterResearchRender=()=>options.afterRender?.(id,panel);
+        if(pilot)global.StockOnePager.hydrate(panel,t,h,renderers,id);
+        else reader?.hydrate(panel,t,h,id);
+        global.StockPerformance?.mount(panel,t,h);
+      }
+      if (id === 'overview' && global.StockSummary) {
+        let overview = panel.querySelector('[data-stock-summary]');
+        if (!overview) {
+          overview = document.createElement('section');
+          overview.className = 'stock-summary';
+          overview.dataset.stockSummary = '';
+          panel.prepend(overview);
+        }
+        global.StockSummary.mount(overview,t,h);
       }
       root.scrollTop = state.scroll[id] || 0;
-      root.querySelector('[data-rw-announcement]').textContent = `${t.display_ticker || t.ticker}: ${tabs.find(([key]) => key === id)[1]}`;
+      root.querySelector('[data-rw-announcement]').textContent = `${t.display_ticker || t.ticker}: ${tabList.find(([key]) => key === id)[1]}`;
       if (route) options.onTab?.(id);
     };
     current.activate = activate;
+    reader?.bind(root,tabList,activate);
     root.addEventListener('click', handleClick);
     root.addEventListener('keydown', handleKeys);
     function handleClick(event) {
       const control = event.target.closest('[data-rw-tab], [data-rw-go], [data-open-two-phase]');
       if (control && root.contains(control)) {
         activate(control.hasAttribute('data-open-two-phase') ? 'business' : control.dataset.rwTab || control.dataset.rwGo, false);
-        if (control.hasAttribute('data-open-two-phase')) { const target = root.querySelector('#two-phase-watch'); if (target) { target.open = true; scrollToTarget(root,target); } }
+        if(control.dataset.rlMetric){
+          const panel=root.querySelector('#rw-panel-financials');
+          reader?.focusMetric(panel,t,control.dataset.rlMetric,'quarter');
+          panel.querySelector('[data-stock-research-tools]')?.dispatchEvent(new CustomEvent('research-metric',{detail:control.dataset.rlMetric}));
+          root.scrollTop=0;
+        }
+        if (control.hasAttribute('data-open-two-phase')) { const target = root.querySelector('#two-phase-watch'); if (target) { for(let el=target;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true; scrollToTarget(root,target); } }
       }
     }
     function handleKeys(event) {
       const tab = event.target.closest('[data-rw-tab]'); if (!tab) return;
-      const index = tabs.findIndex(([id]) => id === tab.dataset.rwTab);
-      const next = event.key === 'ArrowRight' ? (index+1)%tabs.length : event.key === 'ArrowLeft' ? (index+tabs.length-1)%tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 : null;
-      if (next != null) { event.preventDefault(); activate(tabs[next][0],true); }
+      const index = tabList.findIndex(([id]) => id === tab.dataset.rwTab);
+      const next = event.key === 'ArrowRight' ? (index+1)%tabList.length : event.key === 'ArrowLeft' ? (index+tabList.length-1)%tabList.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabList.length-1 : null;
+      if (next != null) { event.preventDefault(); activate(tabList[next][0],true); }
     }
     // Root is reused across selections; remove old delegated listeners before attaching a new mount.
     if (root._rwCleanup) root._rwCleanup();
@@ -247,7 +285,7 @@
     root._rwObserver.observe(root, { childList: true, subtree: true });
     return current;
   }
-  global.ResearchWorkspace = {number, metrics, metricValue, friendlyAction, scrollToTarget, range, scenarios, kpis, section, overview, normalize, mount, validTab, activeTab:()=>current?.tab || 'overview', activate:(tab)=>current?.activate(tab), rememberScroll:()=>{ if(current?.root.querySelector('.rw-panel:not([hidden])')){ const state=states.get(current.ticker); if(state) { state.scroll[current.tab]=current.root.scrollTop; state.open ||= {}; state.open[current.tab]=[...current.root.querySelectorAll('.rw-panel:not([hidden]) > details[open] > summary')].map(el=>el.textContent); } } }};
+  global.ResearchWorkspace = {number, status, metrics, metricValue, friendlyAction, scrollToTarget, range, scenarios, kpis, section, overview, normalize, mount, validTab, activeTab:()=>current?.tab || 'overview', activate:(tab)=>current?.activate(tab), rememberScroll:()=>{ if(current?.root.querySelector('.rw-panel:not([hidden])')){ const state=states.get(current.ticker); if(state) { state.scroll[current.tab]=current.root.scrollTop; state.open ||= {}; state.open[current.tab]=[...current.root.querySelectorAll('.rw-panel:not([hidden]) > details[open] > summary')].map(el=>el.textContent); } } }};
   global.ResearchWorkspace.irrReadiness = irrReadiness;
   global.ResearchWorkspace.classificationAudit = classificationAudit;
   if (typeof module !== 'undefined') module.exports = global.ResearchWorkspace;

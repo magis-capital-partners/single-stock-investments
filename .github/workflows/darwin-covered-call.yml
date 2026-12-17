@@ -4,24 +4,38 @@ on:
   #
   # Four weekday runs, written in UTC (GitHub ignores any timezone key) and kept
   # off the quarter-hour, where scheduled runs are dropped and delayed:
-  #   14:37  10:37 EDT /  9:37 EST   after the open settles
+  #   14:53  10:53 EDT /  9:53 EST   after the open settles
   #   17:07  13:07 EDT / 12:07 EST   midday
   #   19:52  15:52 EDT / 14:52 EST   into the close
-  #   21:47  17:47 EDT / 16:47 EST   after the close in both, the day's settled quotes
+  #   21:47  17:47 EDT / 16:47 EST   after close, retain a verified session if quotes have stopped
   # Scheduled runs here start late (up to several hours), so treat the
   # intraday runs as "refreshed during the day", not as a timetable.
+  # A second clock for days when scheduled runs arrive after the close.
+  # Never check out an upstream commit or consume its artifacts.
+  workflow_run:
+    workflows: ["Repository Health Supervisor"]
+    types: [completed]
+    branches: [main]
+  repository_dispatch:
+    types: [heal-darwin-covered-call]
   schedule:
-    - cron: "37 14 * * 1-5"
+    - cron: "53 14 * * 1-5"
     - cron: "7 17 * * 1-5"
     - cron: "52 19 * * 1-5"
     - cron: "47 21 * * 1-5"
 permissions:
   contents: write
-concurrency:
-  group: darwin-covered-call
-  cancel-in-progress: false
 jobs:
   signal:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_run'))
+    concurrency:
+      group: darwin-covered-call
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -31,23 +45,63 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             /_system/scripts/build_darwin_covered_call.py
+            /_system/scripts/darwin_nasdaq.py
+            /_system/scripts/darwin_monthly.py
+            /_system/scripts/fetch_float_adv.py
+            /_system/scripts/market_sessions.py
+            /_system/scripts/verify_darwin_universe.py
+            /_system/scripts/marketdata/__init__.py
+            /_system/scripts/marketdata/refresh_sp500_constituents.py
+            /_system/scripts/buyback_calendar.py
             /_system/data/darwin_cc/
             /_system/reference/market-data/index/sp500_constituents.json
             /dashboard/data/technical_signals.json
             /dashboard/data/darwin_cc.json
+            /_system/scripts/darwin_technicals.py
+            /_system/scripts/build_technical_signals.py
+            /_system/scripts/technical_model_v3.json
+            /_system/scripts/volume_residual.py
+            /_system/scripts/marketdata/config.py
+            /_system/scripts/marketdata/prices.py
+            /_system/scripts/fetch_equity_prices.py
+            /_system/scripts/portfolio_registry.py
+            /_system/scripts/stooq_csv.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build the covered-call signal from Cboe delayed chains
-        # ~500 chains at 3 parallel requests with Cboe's rate limit took 11 minutes locally.
-        timeout-minutes: 28
+      - name: Check whether the current session needs a signal
+        id: catchup
+        if: github.event_name == 'workflow_run'
+        run: |
+          python - <<'PY'
+          import os, sys
+          from datetime import datetime, timezone
+          sys.path.insert(0, '_system/scripts')
+          from build_darwin_covered_call import session_catchup_due
+          due = session_catchup_due(datetime.now(timezone.utc))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              print(f'due={str(due).lower()}', file=out)
+          print('Missing current signal during trading hours.' if due else 'No session catch-up needed.')
+          PY
+      - name: Install signal dependencies
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
+        run: python -m pip install "requests>=2.32.4,<3" "openpyxl>=3.1.5,<4" "defusedxml>=0.7.1,<1"
+      - name: Confirm constituent coverage against the last completed session
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
+        run: python _system/scripts/verify_darwin_universe.py
+      - name: Build the covered-call signal from dated option chains
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
+        timeout-minutes: 34
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: python _system/scripts/build_darwin_covered_call.py
       - name: Publish the signal
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dashboard/data/darwin_cc.json
+          git add dashboard/data/darwin_cc.json _system/reference/market-data/index/sp500_constituents.json
           if git diff --cached --quiet; then
             echo "No change to publish."
             exit 0

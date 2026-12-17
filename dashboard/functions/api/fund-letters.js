@@ -1,11 +1,98 @@
 import { privateJson, requireHumanViewer } from "../_lib/auth.js";
+import { guardedReader, readPublished } from "../_lib/reader-budget.js";
 import { requireDatabase } from "../_lib/http.js";
-import { EDITORIAL_CHECKS, LETTER_SORT_SQL, letterWhere, pageArgs, readerArchiveEntry, readerFund, readerLetter, readerPeriod, readerSearchResult, readerTickerSignal, searchWhere, sourceSections, validateDraft } from "../_lib/fund-letters.js";
+import { EDITORIAL_CHECKS, FIRST_MENTIONED_SQL, IDEA_IDENTITY_SQL, LETTER_SORT_SQL, LONG_SQL, OPPOSING_SQL, QUARTER, companyQuarters, independentCount, readerCompanyQuarter, letterSortSql, letterWhere, pageArgs, periodKeySql, readerArchiveEntry, readerExtras, readerFund, readerLetter, readerName, readerOverlap, readerPeriod, readerPrior, readerSearchResult, readerTickerSignal, readerWorkspaceFund, readerWorkspaceIdea, searchWhere, sourceSections, validateDraft, workspaceScope } from "../_lib/fund-letters.js";
 
 const all = async (db, sql, args = []) => (await db.prepare(sql).bind(...args).all()).results || [];
 const first = (db, sql, args = []) => db.prepare(sql).bind(...args).first();
 const run = (db, sql, args = []) => db.prepare(sql).bind(...args).run();
+
+async function fundLettersDatabase(env, action) {
+  const db = requireDatabase({ DB: env?.FUND_LETTERS_DB === undefined ? env?.DB : env.FUND_LETTERS_DB });
+  // A split dashboard retains the old schema for migrations, with a sentinel
+  // that protects the empty tables from readers and legacy writers.
+  // Guarded reads check the sentinel together with their publication epoch.
+  if (!guardedReader(env, action) && await first(db, "SELECT 1 AS blocked FROM fl_settings WHERE key='dedicated_database_required'")) {
+    throw new Error("The dedicated Fund Letters database binding is required");
+  }
+  return db;
+}
+
 const ORIGINAL_TEXT_BYTES = 20_000_000;
+const IDEA_FROM = `FROM fl_ideas i JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id
+  JOIN fl_funds f ON f.id=l.fund_id JOIN fl_revisions r ON r.id=l.published_revision`;
+const TICKER_SHAPE = /^[A-Z0-9._-]{1,16}$/;
+// Per company: funds discussing it, letters, and funds long or short-or-selling it.
+const COMPANY_COUNTS = `t.ticker,MAX(t.name) name,COUNT(DISTINCT l.fund_id) fund_count,COUNT(DISTINCT l.id) letter_count,
+  COUNT(DISTINCT CASE WHEN ${LONG_SQL} AND NOT ${OPPOSING_SQL} THEN l.fund_id END) long_count,COUNT(DISTINCT CASE WHEN ${OPPOSING_SQL} THEN l.fund_id END) short_count`;
+const byManagers = (a, b) => b.managers - a.managers || b.letters - a.letters || a.ticker.localeCompare(b.ticker);
+
+const tickersOf = (row) => {
+  try {
+    const tickers = JSON.parse(row.tickers || "[]");
+    return Array.isArray(tickers) ? tickers.filter(ticker => typeof ticker === "string" && ticker) : [];
+  } catch {
+    return [];
+  }
+};
+
+// For each idea naming a security, the same fund's latest discussion of any of its securities in an earlier quarter.
+async function priorDiscussions(db, ideas) {
+  const wanted = ideas.map(idea => [idea.fund_id, tickersOf(idea), idea.period_key || ""]);
+  if (!wanted.some(([, tickers, key]) => tickers.length && key)) return new Map();
+  // Keep the requested tickers on the outer side so each lookup can use the resolver/status/ticker index.
+  const rows = await all(db, `WITH wanted AS (SELECT CAST(w.key AS INTEGER) k,json_extract(w.value,'$[0]') fund_id,json_extract(w.value,'$[2]') period_key,t.value ticker
+      FROM json_each(?) w,json_each(json_extract(w.value,'$[1]')) t)
+    SELECT w.k,p.id letter_id,p.reporting_period,p.letter_date,pi.title,pi.idea_type,pi.activity,pi.summary,pi.ordinal,${periodKeySql("p")} pk,${letterSortSql("p")} sk
+    FROM wanted w CROSS JOIN fl_idea_tickers pt ON pt.ticker=w.ticker
+    JOIN fl_ideas pi ON pi.revision_id=pt.revision_id AND pi.id=pt.idea_id AND pi.idea_type!='factual_note'
+    JOIN fl_letters p ON p.id=pi.letter_id AND p.published_revision=pi.revision_id AND p.fund_id=w.fund_id
+    WHERE w.period_key!='' AND ${periodKeySql("p")}!='' AND ${periodKeySql("p")}<w.period_key`, [JSON.stringify(wanted)]);
+  const latest = new Map();
+  for (const row of rows) {
+    const best = latest.get(row.k);
+    if (!best || row.pk > best.pk || (row.pk === best.pk && (row.sk > best.sk || (row.sk === best.sk && row.ordinal < best.ordinal)))) latest.set(row.k, row);
+  }
+  return latest;
+}
+
+// Independent managers per company in a view, and the latest quarter it was discussed, for the companies more than
+// one fund discussed: each fund's newest discussion stands for it, and funds making a near-identical argument count once.
+async function independentManagers(db, scope) {
+  const rows = await all(db, `WITH named AS MATERIALIZED (SELECT t.ticker,l.fund_id,i.revision_id,i.id,i.summary,i.ordinal,l.id letter_id,
+        ${periodKeySql("l")} period_key,${LETTER_SORT_SQL} sort_key ${IDEA_FROM}
+        JOIN fl_idea_tickers t ON t.revision_id=i.revision_id AND t.idea_id=i.id WHERE ${scope.sql}),
+      shared AS (SELECT ticker FROM named GROUP BY ticker HAVING COUNT(DISTINCT fund_id)>1)
+    SELECT n.ticker,n.fund_id,n.summary,n.period_key,(SELECT e.claims_json FROM fl_evidence e WHERE e.revision_id=n.revision_id AND e.idea_id=n.id) claims
+    FROM named n JOIN shared s ON s.ticker=n.ticker ORDER BY n.ticker,n.period_key DESC,n.sort_key DESC,n.letter_id,n.ordinal`, scope.args);
+  const byTicker = new Map();
+  for (const row of rows) {
+    if (!byTicker.has(row.ticker)) byTicker.set(row.ticker, []);
+    byTicker.get(row.ticker).push(row);
+  }
+  return new Map([...byTicker].map(([ticker, list]) => [ticker, { managers: independentCount(list), latest: list[0].period_key || "" }]));
+}
+
+// The quarter a workspace view shows: the one asked for, else the latest with published letters.
+async function quarterOf(db, params) {
+  const periodRows = await all(db, `SELECT reporting_period,COUNT(id) letter_count FROM fl_letters WHERE published_revision IS NOT NULL AND reporting_period GLOB '[0-9][0-9][0-9][0-9]Q[1-4]' GROUP BY reporting_period ORDER BY reporting_period DESC`);
+  const requested = String(params.get("period") || "").trim().toUpperCase();
+  return { periodRows, period: requested === "ALL" || QUARTER.test(requested) ? requested : periodRows[0]?.reporting_period || "ALL" };
+}
+
+// Applies the scope's groups one at a time and reports how many discussions survive each, so an empty
+// view can name the filter that emptied it.
+async function emptiedBy(db, scope) {
+  const steps = [];
+  for (let n = 1; n <= scope.groups.length; n += 1) {
+    const kept = new Set(scope.groups.slice(0, n));
+    const part = scope.pick(group => kept.has(group));
+    const row = await first(db, `SELECT COUNT(*) n ${IDEA_FROM} WHERE ${part.sql}`, part.args);
+    steps.push({ key: scope.groups[n - 1].key, label: scope.groups[n - 1].label, count: Number(row?.n || 0) });
+    if (!row?.n) break;
+  }
+  return steps;
+}
 function httpsLink(value) {
   try {
     const url = new URL(String(value || ""));
@@ -40,7 +127,11 @@ export async function onRequestGet(context) {
     let book_tickers = [];
     if (viewer.role === "owner" && context.env?.DB) {
       try {
-        const rows = await all(context.env.DB, "SELECT DISTINCT symbol FROM portfolio_positions WHERE position != 0 AND symbol IS NOT NULL AND TRIM(symbol)!='' LIMIT 300");
+        const rows = await all(context.env.DB, `SELECT DISTINCT p.symbol FROM portfolio_positions p
+          WHERE p.source_run_id=(SELECT source_run_id FROM portfolio_source_runs
+            WHERE source='ibkr' AND complete=1 ORDER BY as_of DESC LIMIT 1)
+          AND CAST(p.quantity_decimal AS REAL)<>0 AND p.symbol IS NOT NULL AND TRIM(p.symbol)<>''
+          ORDER BY p.symbol LIMIT 300`);
         book_tickers = rows.map(r => String(r.symbol || "").trim().toUpperCase()).filter(Boolean);
       } catch {
         book_tickers = [];
@@ -50,7 +141,16 @@ export async function onRequestGet(context) {
   }
   if (["review", "source", "document", "original", "revisions", "draft"].includes(action) && viewer.role !== "owner") return privateJson({ error: "Owner access required." }, 403);
   try {
-    const db = requireDatabase(context.env);
+    const db = await fundLettersDatabase(context.env, action);
+    return await readPublished({ env: context.env, db, action, params, role: viewer.role },
+      selected => readArchive(context, selected, params, action));
+  } catch (error) {
+    console.error(JSON.stringify({ message: "Fund Letters read failed", error: error.message }));
+    return privateJson({ error: error instanceof TypeError ? error.message : "The archive is unavailable. Try again shortly." }, error instanceof TypeError ? 400 : 503);
+  }
+}
+
+async function readArchive(context, db, params, action) {
     const { offset, limit } = pageArgs(params);
     if (action === "funds") {
       const [rows, periodRows, tickerRows] = await Promise.all([
@@ -58,13 +158,13 @@ export async function onRequestGet(context) {
           (SELECT COALESCE(NULLIF(l.reporting_period,''),l.letter_date) FROM fl_letters l WHERE l.fund_id=f.id AND l.published_revision IS NOT NULL ORDER BY ${LETTER_SORT_SQL} DESC,l.id LIMIT 1) latest
           FROM fl_funds f JOIN fl_letters l ON l.fund_id=f.id AND l.published_revision IS NOT NULL GROUP BY f.id ORDER BY f.name,f.id`),
         all(db, `SELECT reporting_period,COUNT(id) letter_count FROM fl_letters WHERE published_revision IS NOT NULL AND reporting_period IS NOT NULL AND reporting_period!='' GROUP BY reporting_period ORDER BY reporting_period DESC`),
-        all(db, `SELECT UPPER(TRIM(i.ticker)) ticker,COUNT(DISTINCT l.fund_id) fund_count,COUNT(DISTINCT l.id) letter_count,
+        all(db, `SELECT t.ticker,COUNT(DISTINCT l.fund_id) fund_count,COUNT(DISTINCT l.id) letter_count,
           SUM(CASE WHEN i.idea_type='long' OR LOWER(COALESCE(i.activity,'')) IN ('new','add') THEN 1 ELSE 0 END) bull_count,
           SUM(CASE WHEN i.idea_type='short' OR LOWER(COALESCE(i.activity,'')) IN ('short','trim','exit') THEN 1 ELSE 0 END) bear_count
-          FROM fl_ideas i JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id
-          WHERE i.ticker IS NOT NULL AND TRIM(i.ticker)!=''
-          GROUP BY UPPER(TRIM(i.ticker))
-          ORDER BY fund_count DESC,letter_count DESC,ticker ASC LIMIT 120`),
+          FROM fl_idea_tickers t JOIN fl_ideas i ON i.revision_id=t.revision_id AND i.id=t.idea_id
+          JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id
+          GROUP BY t.ticker
+          ORDER BY fund_count DESC,letter_count DESC,t.ticker ASC LIMIT 120`),
       ]);
       return privateJson({
         funds: rows.map(readerFund),
@@ -72,34 +172,163 @@ export async function onRequestGet(context) {
         tickers: tickerRows.map(readerTickerSignal).filter(t => t.ticker),
       });
     }
+    if (action === "workspace") {
+      const { periodRows, period } = await quarterOf(db, params);
+      const scoped = new URLSearchParams(params);
+      scoped.set("period", period);
+      scoped.delete("fund");
+      const scope = workspaceScope(scoped);
+      const letterLevel = scope.groups.filter(group => group.key === "period");
+      const filtered = scope.groups.some(group => group.key !== "period");
+      const ideaPart = scope.pick(group => group.key !== "period");
+      const letterSql = letterLevel.map(group => group.sql).join(" AND ") || "1";
+      const [fundRows, overlapRows, unresolvedRow, managers] = await Promise.all([
+        all(db, `SELECT f.id,f.name,COUNT(DISTINCT l.id) letter_count,COUNT(i.id) discussions,MAX(l.reporting_period) reporting_period,
+          MAX(l.letter_date) letter_date FROM fl_letters l JOIN fl_funds f ON f.id=l.fund_id JOIN fl_revisions r ON r.id=l.published_revision
+          LEFT JOIN fl_ideas i ON i.letter_id=l.id AND i.revision_id=l.published_revision AND ${ideaPart.sql}
+          WHERE ${letterSql} GROUP BY f.id ${filtered ? "HAVING COUNT(i.id)>0" : ""} ORDER BY f.name,f.id`,
+          [...ideaPart.args, ...letterLevel.flatMap(group => group.args)]),
+        all(db, `SELECT ${COMPANY_COUNTS} ${IDEA_FROM} JOIN fl_idea_tickers t ON t.revision_id=i.revision_id AND t.idea_id=i.id
+          WHERE ${scope.sql} GROUP BY t.ticker HAVING COUNT(DISTINCT l.fund_id)>=2
+          ORDER BY fund_count DESC,letter_count DESC,t.ticker LIMIT 60`, scope.args),
+        // Mentions not matched to a security are listed on their cards but never counted.
+        first(db, `SELECT COUNT(*) n ${IDEA_FROM} JOIN fl_idea_entities e ON e.revision_id=i.revision_id AND e.idea_id=i.id AND e.status='unresolved'
+          AND e.resolver=(SELECT value FROM fl_settings WHERE key='entity_resolver') WHERE ${scope.sql}`, scope.args),
+        independentManagers(db, scope),
+      ]);
+      const funds = fundRows.map(readerWorkspaceFund);
+      const totals = { funds: funds.length, letters: funds.reduce((n, fund) => n + fund.letters, 0), discussions: funds.reduce((n, fund) => n + fund.discussions, 0),
+        unresolved: Number(unresolvedRow?.n || 0) };
+      return privateJson({
+        period,
+        periods: periodRows.map(readerPeriod).filter(p => p.period),
+        funds,
+        totals,
+        overlap: overlapRows.map(row => readerOverlap({ ...row, managers: managers.get(row.ticker)?.managers }))
+          .filter(row => TICKER_SHAPE.test(row.ticker) && row.managers >= 2).sort(byManagers).slice(0, 24),
+        ...(filtered && !totals.discussions ? { emptied_by: await emptiedBy(db, scope) } : {}),
+      });
+    }
+    if (action === "ideas") {
+      const scope = workspaceScope(params);
+      // Companies that more independent managers discussed in this view come first, the most recently discussed
+      // first among equals, each company's ideas together; ideas on no shared company follow, newest first.
+      const companies = [...await independentManagers(db, scope)]
+        .sort(([a, x], [b, y]) => y.managers - x.managers || (y.latest > x.latest) - (y.latest < x.latest) || a.localeCompare(b))
+        .map(([ticker, row], rank) => [ticker, row.managers, rank]);
+      const rows = await all(db, `WITH counts AS MATERIALIZED (SELECT json_extract(value,'$[0]') ticker,json_extract(value,'$[1]') n,json_extract(value,'$[2]') rank FROM json_each(?)),
+          ranked AS MATERIALIZED (SELECT t.revision_id,t.idea_id,MAX(c.n) n,MIN(c.rank) rank FROM counts c JOIN fl_idea_tickers t ON t.ticker=c.ticker GROUP BY t.revision_id,t.idea_id)
+        SELECT i.id,i.title,${IDEA_IDENTITY_SQL("i")},i.idea_type,i.activity,i.summary,i.evolution,i.compared_letter_id,i.letter_id,
+        l.fund_id,l.reporting_period,l.letter_date,f.name fund,${periodKeySql("l")} period_key,(${FIRST_MENTIONED_SQL}) first_mentioned,
+        COALESCE(rk.n,1) managers
+        ${IDEA_FROM} LEFT JOIN ranked rk ON rk.revision_id=i.revision_id AND rk.idea_id=i.id WHERE ${scope.sql}
+        ORDER BY managers DESC,COALESCE(rk.rank,1e9),period_key DESC,${LETTER_SORT_SQL} DESC,f.name,l.id,i.ordinal LIMIT ? OFFSET ?`, [JSON.stringify(companies), ...scope.args, limit+1, offset]);
+      const page = rows.slice(0, limit);
+      const priors = await priorDiscussions(db, page);
+      return privateJson({
+        results: page.map((row, index) => readerWorkspaceIdea(row, priors.get(index))),
+        next_offset: rows.length > limit ? offset+limit : null,
+        ...(!page.length && scope.groups.length ? { emptied_by: await emptiedBy(db, scope) } : {}),
+      });
+    }
+    if (action === "ticker") {
+      const { periodRows, period } = await quarterOf(db, params);
+      const scoped = new URLSearchParams(params);
+      scoped.set("period", period);
+      scoped.delete("fund");
+      const scope = workspaceScope(scoped);
+      const ticker = String(params.get("ticker") || "").trim().toUpperCase();
+      const periods = periodRows.map(readerPeriod).filter(p => p.period);
+      if (!TICKER_SHAPE.test(ticker)) {
+        const [rows, managers] = await Promise.all([
+          all(db, `SELECT ${COMPANY_COUNTS} ${IDEA_FROM} JOIN fl_idea_tickers t ON t.revision_id=i.revision_id AND t.idea_id=i.id
+            WHERE ${scope.sql} GROUP BY t.ticker ORDER BY fund_count DESC,letter_count DESC,t.ticker LIMIT 150`, scope.args),
+          independentManagers(db, scope),
+        ]);
+        return privateJson({ period, periods, companies: rows.map(row => readerOverlap({ ...row, managers: managers.get(row.ticker)?.managers })).sort(byManagers),
+          ...(!rows.length && scope.groups.length ? { emptied_by: await emptiedBy(db, scope) } : {}) });
+      }
+      const select = `SELECT i.id,i.title,${IDEA_IDENTITY_SQL("i")},i.idea_type,i.activity,i.summary,i.evolution,i.compared_letter_id,i.letter_id,
+        l.fund_id,l.reporting_period,l.letter_date,f.name fund,${periodKeySql("l")} period_key,(${FIRST_MENTIONED_SQL}) first_mentioned,
+        (SELECT e.claims_json FROM fl_evidence e WHERE e.revision_id=i.revision_id AND e.idea_id=i.id) claims ${IDEA_FROM}`;
+      const order = `ORDER BY period_key DESC,${LETTER_SORT_SQL} DESC,l.id,i.ordinal`;
+      // The chosen quarter under every filter, then the company's earlier quarters in full, for context.
+      const history = workspaceScope(new URLSearchParams({ ticker, period: "ALL" }));
+      const [current, earlier, named] = await Promise.all([
+        all(db, `${select} WHERE ${scope.sql} ${order} LIMIT 400`, scope.args),
+        period === "ALL" ? [] : all(db, `${select} WHERE ${history.sql} AND ${periodKeySql("l")}!='' AND ${periodKeySql("l")}<? ${order} LIMIT 200`, [...history.args, period]),
+        first(db, "SELECT name FROM fl_idea_tickers WHERE ticker=? AND COALESCE(name,'')!='' GROUP BY name ORDER BY COUNT(*) DESC,name LIMIT 1", [ticker]),
+      ]);
+      const quarters = [...companyQuarters(current), ...companyQuarters(earlier)].slice(0, 12);
+      return privateJson({ ticker, name: readerName(named?.name), period, periods, managers: independentCount(current), quarters: quarters.map(readerCompanyQuarter),
+        current: current.length ? quarters[0].period : null,
+        ...(!current.length ? { emptied_by: await emptiedBy(db, scope) } : {}) });
+    }
     if (action === "archive") {
-      const letters = await all(db, `SELECT id,reporting_period,letter_date FROM fl_letters l WHERE fund_id=? AND published_revision IS NOT NULL ORDER BY ${LETTER_SORT_SQL} DESC,id`, [params.get("fund")]);
-      return privateJson({ letters: letters.map(readerArchiveEntry) });
+      const [letters, fund] = await Promise.all([
+        all(db, `SELECT id,reporting_period,letter_date FROM fl_letters l WHERE fund_id=? AND published_revision IS NOT NULL ORDER BY ${LETTER_SORT_SQL} DESC,id`, [params.get("fund")]),
+        first(db, "SELECT name FROM fl_funds WHERE id=?", [params.get("fund")]),
+      ]);
+      return privateJson({ letters: letters.map(readerArchiveEntry), fund_name: readerName(fund?.name) });
     }
     if (action === "letters") {
       const where = letterWhere(params);
-      const rows = await all(db, `SELECT l.id,l.fund_id,f.name fund,l.reporting_period,l.letter_date,l.publication_date,
+      const rows = await all(db, `SELECT l.id,l.fund_id,f.name fund,l.reporting_period,l.letter_date,l.publication_date,${periodKeySql("l")} period_key,
         r.id revision_id,r.overview,r.created_at,r.published_at,r.content_json FROM fl_letters l JOIN fl_funds f ON f.id=l.fund_id
         JOIN fl_revisions r ON r.id=l.published_revision WHERE ${where.sql}
         ORDER BY ${LETTER_SORT_SQL} DESC,l.id LIMIT ? OFFSET ?`, [...where.args, limit+1, offset]);
       const page = rows.slice(0, limit);
-      const letters = await Promise.all(page.map(async row => {
-        let stance = null, headline = null;
+      const letterScope = workspaceScope(params);
+      const matching = letterScope.pick(group => !["period", "fund"].includes(group.key));
+      const narrowed = letterScope.groups.some(group => !["period", "fund"].includes(group.key));
+      // Drive both lookups from the bounded page. Revision IDs are unique,
+      // but idea IDs can repeat in different letters.
+      const keys = JSON.stringify(page.map(row => [row.id, row.revision_id]));
+      const pageJoin = `FROM json_each(?) k CROSS JOIN fl_ideas i
+          ON i.letter_id=json_extract(k.value,'$[0]') AND i.revision_id=json_extract(k.value,'$[1]')
+        JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id`;
+      const ideas = page.length ? await all(db, `SELECT i.*,${IDEA_IDENTITY_SQL("i")},
+        (${FIRST_MENTIONED_SQL}) first_mentioned,l.fund_id,${periodKeySql("l")} period_key
+        ${pageJoin} ORDER BY CAST(k.key AS INTEGER),i.ordinal`, [keys]) : [];
+      const [priors, matched] = await Promise.all([
+        priorDiscussions(db, ideas),
+        narrowed && ideas.length ? all(db, `SELECT i.revision_id,i.id ${pageJoin}
+          JOIN fl_funds f ON f.id=l.fund_id JOIN fl_revisions r ON r.id=l.published_revision
+          WHERE ${matching.sql}`, [keys, ...matching.args]) : null,
+      ]);
+      const matches = new Set((matched || []).map(x => JSON.stringify([x.revision_id,x.id])));
+      const groups = new Map();
+      ideas.forEach((idea,index) => {
+        if (!groups.has(idea.revision_id)) groups.set(idea.revision_id, []);
+        groups.get(idea.revision_id).push({ idea, index });
+      });
+      const letters = page.map(row => {
+        let stance = null, headline = null, extras = null;
         try {
           const parsed = JSON.parse(row.content_json || "{}");
           stance = parsed.stance || null;
           headline = parsed.headline || null;
+          extras = readerExtras(parsed);
         } catch {
           stance = null;
           headline = null;
+          extras = null;
         }
-        return readerLetter(row, await all(db, "SELECT * FROM fl_ideas WHERE letter_id=? AND revision_id=? ORDER BY ordinal", [row.id, row.revision_id]), stance, headline);
-      }));
+        const entries = groups.get(row.revision_id) || [];
+        const letter = readerLetter(row, entries.map(e => e.idea), stance, headline, extras);
+        letter.ideas.forEach((idea, index) => {
+          const entry = entries[index];
+          idea.first_mentioned = Boolean(entry.idea.first_mentioned);
+          idea.prior = readerPrior(priors.get(entry.index));
+          if (narrowed) idea.matches = matches.has(JSON.stringify([row.revision_id,entry.idea.id]));
+        });
+        return letter;
+      });
       return privateJson({ letters, next_offset: rows.length > limit ? offset+limit : null });
     }
     if (action === "search") {
       const where = searchWhere(params);
-      const rows = await all(db, `SELECT i.*,l.fund_id,l.reporting_period,l.letter_date,f.name fund FROM fl_ideas i
+      const rows = await all(db, `SELECT i.*,${IDEA_IDENTITY_SQL("i")},l.fund_id,l.reporting_period,l.letter_date,f.name fund FROM fl_ideas i
         JOIN fl_letters l ON l.id=i.letter_id AND l.published_revision=i.revision_id JOIN fl_funds f ON f.id=l.fund_id
         JOIN fl_revisions r ON r.id=l.published_revision
         WHERE ${where.sql} ORDER BY ${LETTER_SORT_SQL} DESC,l.id,i.ordinal LIMIT ? OFFSET ?`, [...where.args, limit+1, offset]);
@@ -157,14 +386,21 @@ export async function onRequestGet(context) {
       }
       const letter = await first(db, "SELECT id,fund_id,reporting_period,letter_date,source_ref,source_url,alternate_sources_json,published_revision FROM fl_letters WHERE id=?", [letterId]);
       if (!letter) return privateJson({ error: "Letter not found." }, 404);
-      const evidence = await all(db, "SELECT idea_id,claims_json FROM fl_evidence WHERE revision_id=?", [params.get("revision") || letter.published_revision]);
-      return privateJson({ source: letter, evidence });
+      const revisionId = params.get("revision") || letter.published_revision;
+      const evidence = await all(db, "SELECT idea_id,claims_json FROM fl_evidence WHERE revision_id=?", [revisionId]);
+      // Owners also get the quoted source text behind each transcribed table, in stored order,
+      // so a table can be opened in the original.
+      let tables = [];
+      try {
+        const stored = await first(db, "SELECT content_json FROM fl_revisions WHERE id=? AND letter_id=?", [revisionId, letterId]);
+        const parsed = JSON.parse(stored?.content_json || "{}").tables;
+        if (Array.isArray(parsed)) tables = parsed.map(table => ({ section_id: String(table?.section_id || ""), quote: String(table?.quote || "") }));
+      } catch {
+        tables = [];
+      }
+      return privateJson({ source: letter, evidence, tables });
     }
     return privateJson({ error: "Unknown archive action." }, 400);
-  } catch (error) {
-    console.error(JSON.stringify({ message: "Fund Letters read failed", error: error.message }));
-    return privateJson({ error: error instanceof TypeError ? error.message : "The archive is unavailable. Try again shortly." }, error instanceof TypeError ? 400 : 503);
-  }
 }
 
 export async function onRequestPost(context) {
@@ -176,7 +412,7 @@ export async function onRequestPost(context) {
     const body = await boundedBody(context.request);
     if (body === null) return privateJson({ error: "Draft too large." }, 413);
     const payload = JSON.parse(body);
-    const db = requireDatabase(context.env);
+    const db = await fundLettersDatabase(context.env);
     const stamp = new Date().toISOString();
     const letter = await first(db, "SELECT * FROM fl_letters WHERE id=?", [payload.letter_id]);
     if (!letter) return privateJson({ error: "Letter not found." }, 404);

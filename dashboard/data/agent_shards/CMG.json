@@ -211,7 +211,7 @@
     "feed_id": "agent-shard-cmg",
     "generated_at": "2026-10-16T20:26:21Z",
     "as_of": "2026-07-29",
-    "content_sha256": "sha256:b3f237fe8f42de44922ae74a7f7fa2fd0cf7608d2d5519fe7fd6feda3bf58403",
+    "content_sha256": "sha256:14c9e51c67bc5aa66a8dc1d851eae9789801f11bd9c344092a87e4770077cd3d",
     "row_count": 13,
     "upstream_inputs": [],
     "health": {
@@ -229,16 +229,16 @@
     "aliases": [
       "CMG"
     ],
-    "as_of": "2026-11-02",
+    "as_of": "2026-12-17",
     "shares_end": "2026-10-26",
     "data_status": "verified",
     "data_reason": null,
     "confidence": "high",
     "rank_eligible": true,
-    "share_age_days": 7,
-    "price_as_of": "2026-11-02",
-    "price_age_business_days": 0,
-    "price_age_trading_sessions": 0,
+    "share_age_days": 52,
+    "price_as_of": "2026-12-16",
+    "price_age_business_days": 1,
+    "price_age_trading_sessions": 1,
     "price_calendar": "US_EQUITIES_2025_2028",
     "price_calendar_sources": [
       "https://www.nyse.com/trade/hours-calendars",
@@ -247,10 +247,10 @@
       "https://nasdaqtrader.com/Trader.aspx?id=Calendar"
     ],
     "price_warning": null,
-    "market_value_usd": 40340052750,
+    "market_value_usd": 46930572500,
     "market_value_status": "derived",
     "market_value_basis": "current listing price multiplied by comparable common-equivalent shares",
-    "price": 31.89,
+    "price": 37.1,
     "instrument_policy": "operating",
     "non_operating": false,
     "shares_now": 1264975000.0,
@@ -287,14 +287,46 @@
         "annualized_pct": 4.348211249110023
       },
       "net_reduction_3y": {
-        "value": null,
+        "value": 7.8163,
         "unit": "percent",
-        "status": "ambiguous",
-        "reason": "unexplained_share_discontinuity",
+        "status": "verified",
+        "reason": null,
         "start": "2023-10-24",
         "end": "2026-10-26",
-        "sources": [],
-        "formula_version": "buyback.v2"
+        "sources": [
+          {
+            "tag": "dei:EntityCommonStockSharesOutstanding",
+            "accn": "0001058090-23-000041",
+            "filed": "2023-10-27",
+            "end": "2023-10-24",
+            "unit": "shares",
+            "scope": "entity",
+            "url": "https://www.sec.gov/Archives/edgar/data/1058090/000105809023000041/",
+            "split_sources": [
+              {
+                "type": "forward_split",
+                "effective": "2024-06-26",
+                "ratio": 50,
+                "filed": "2024-07-25",
+                "source": "https://www.sec.gov/Archives/edgar/data/1058090/000105809024000032/",
+                "accn": "0001058090-24-000032",
+                "tag": "us-gaap:StockholdersEquityNoteStockSplitConversionRatio1"
+              }
+            ]
+          },
+          {
+            "tag": "dei:EntityCommonStockSharesOutstanding",
+            "accn": "0001058090-26-000104",
+            "filed": "2026-10-29",
+            "end": "2026-10-26",
+            "unit": "shares",
+            "scope": "entity",
+            "url": "https://www.sec.gov/Archives/edgar/data/1058090/000105809026000104/cmg-20260930.htm"
+          }
+        ],
+        "formula_version": "buyback.v2",
+        "elapsed_days": 1098,
+        "annualized_pct": 2.671020193778195
       },
       "net_reduction_5y": {
         "value": null,
@@ -317,7 +349,7 @@
         "formula_version": "buyback.v2"
       },
       "gross_cash_ratio": {
-        "value": 5.4703,
+        "value": 4.7021,
         "unit": "percent",
         "status": "derived",
         "reason": null,
@@ -368,8 +400,8 @@
             "url": "https://finance.yahoo.com/quote/CMG",
             "path": "_system/reference/market-data/fundamentals/index_float_adv.json",
             "ticker": "CMG",
-            "end": "2026-11-02",
-            "value": 31.89,
+            "end": "2026-12-16",
+            "value": 37.1,
             "unit": "USD_per_share"
           }
         ],
@@ -400,7 +432,7 @@
     "retired_since_peak_pct": null,
     "change_1y_pct": -4.3337,
     "change_5y_pct": null,
-    "buyback_yield_pct": 5.4703,
+    "buyback_yield_pct": 4.7021,
     "yield_period": "TTM",
     "repurchase_fy_usd": 2206730000,
     "repurchase_end": "2026-09-30",
@@ -477,20 +509,20 @@
     "research_only": true,
     "in_base_irr": false,
     "authority": "none",
-    "prior_shrink_observation_count": 21,
-    "prior_decline_periods": 15,
+    "prior_shrink_observation_count": 22,
+    "prior_decline_periods": 17,
     "issuance_persistence": "first_observation",
     "issuance_cause": "unresolved",
     "explanation": null,
     "explanation_source": null,
-    "refresh_status": "fetched",
+    "refresh_status": "unchanged",
     "source_cutoff": "2026-10-29",
     "last_change": {
-      "kind": "new_disclosure",
-      "reason": "A newer share observation was reported.",
-      "as_of": "2026-11-02"
+      "kind": "data_correction",
+      "reason": "Inputs or eligibility changed for the existing observation.",
+      "as_of": "2026-12-16"
     },
-    "detail_ref": "buyback_snapshots/42b6a80b7bf2b30b8d7f/details/cik_1058090.json",
-    "snapshot_id": "42b6a80b7bf2b30b8d7f"
+    "detail_ref": "buyback_snapshots/ec431bb69e2fec45bf94/details/cik_1058090.json",
+    "snapshot_id": "ec431bb69e2fec45bf94"
   }
 }

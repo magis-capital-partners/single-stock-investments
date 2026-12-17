@@ -1,10 +1,15 @@
-# GYRO — World Model context (2026-10-11)
+# GYRO — World Model context (2026-12-16)
 
 > Context only. World Model fails and Superorg gaps open diligence; they do not rewrite universal contracts, IC packets, or human_decision.json. Magis claim class: P3_oriented. Promotion template: _system/reviews/pending/world_model_promote_{TICKER}_{date}.md.
 
 **Strip label:** broken · **Magis class:** `P3_oriented` · **In base IRR:** no (context)
 
-**Industries:** water_surface
+**Industries:** none
 
-**Themes:** water_surface, ai_power_land, macro_regime
+**Themes:** macro_regime
 
+**KPI fails (address in Risks / inversion):**
+
+- `liquidation_nav_per_share` → `stance-only` [HUMAN REVIEW]
+
+**Review queue:** see `_system/reviews/pending/world_model_review_GYRO_2026-12-16.md` if queued.

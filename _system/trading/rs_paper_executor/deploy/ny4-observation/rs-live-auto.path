@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch NY4 reverse-split decision inputs for an automatic ticket
+
+[Path]
+PathChanged=/var/lib/rs-feed-check/feed/operations.meta.json
+PathChanged=/var/lib/rs-feed-check/evidence.json
+PathChanged=/var/lib/rs-live/protected/protected_account.json
+PathChanged=/etc/rs-live/ARM.json
+TriggerLimitIntervalSec=10s
+TriggerLimitBurst=10
+
+[Install]
+WantedBy=multi-user.target

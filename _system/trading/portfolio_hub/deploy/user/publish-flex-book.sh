@@ -100,7 +100,7 @@ fi
 # failure status and never changes broker truth or an existing owner's holdings.
 # A missing/mismatched trade file preserves the previously published generation.
 if [ -n "${SLEEVE_INGEST_TOKEN:-}" ]; then
-  "$PY" -m _system.trading.sleeves.realized_cli --state "$REALIZED_STATE" --account "$ACCOUNT" publish
+  "$PY" -m _system.trading.sleeves.realized_cli --state "$REALIZED_STATE" --account "$ACCOUNT" publish --positions "$POSITIONS"
   realized_rc=$?
   log "realized-history exit=$realized_rc"
   if [ "$realized_rc" -ne 0 ]; then

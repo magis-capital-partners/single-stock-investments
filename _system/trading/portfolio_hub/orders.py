@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Protocol
 
+from .allocation_policy import ReverseSplitOrderBlocked
 from .ledger import PortfolioLedger, canonical_json, decimal_text, utc_now
 
 
@@ -203,6 +204,8 @@ class GuardedOrderService:
             return self._transition(intent_uuid, "Acknowledged", "dry_run_acknowledged", {"transmitted": False})
         try:
             result = self.broker.place_limit({**order, "transmit": True})
+        except ReverseSplitOrderBlocked as exc:
+            return self._transition(intent_uuid, "Rejected", "reverse_split_symbol_claim", {"detail": str(exc)})
         except (ConnectionError, TimeoutError) as exc:
             return self._transition(intent_uuid, "SubmitUncertain", "transport_uncertain", {"error": str(exc)})
         with self.ledger.transaction() as db:
@@ -211,6 +214,16 @@ class GuardedOrderService:
                 (result.get("gateway_session_id"), result.get("client_id"), result.get("order_id"), result.get("perm_id"), utc_now(), intent_uuid),
             )
         return self._transition(intent_uuid, "Acknowledged", "broker_acknowledged", result)
+
+    def refuse(self, intent_uuid: str, event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Reject an intent that has not reached the broker, with the reason on record.
+
+        For a guard outside this service (the reverse-split claim re-check before
+        submit). Only states before submission can be refused this way.
+        """
+        if self.get(intent_uuid)["state"] not in {"Draft", "Previewed", "Approved"}:
+            raise ValueError("only an unsubmitted order can be refused")
+        return self._transition(intent_uuid, "Rejected", event_type, payload)
 
     def reconcile_uncertain(self, intent_uuid: str) -> dict[str, Any]:
         order = self.get(intent_uuid)

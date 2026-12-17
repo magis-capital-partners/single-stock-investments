@@ -1,7 +1,7 @@
 # WBI — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 20 total (0 approved, 0 pending, 20 context)
+**Date:** 2026-12-16
+**Sources:** 21 total (0 approved, 0 pending, 21 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -25,5 +25,6 @@
 | activist_long | acc0001193125 26 348048 | `WBI/third-party-analyses/activist_reports/long/8-K_20260813_acc0001193125_26_348048.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 355657 | `WBI/third-party-analyses/activist_reports/long/8-K_20260818_acc0001193125_26_355657.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 396772 | `WBI/third-party-analyses/activist_reports/long/8-K_20260921_acc0001193125_26_396772.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 447287 | `WBI/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_447287.htm` | context | activist/long — local |
 
-Cross-check required: `WBI/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `WBI/research/cross_check_third_party_2026-12-16.md`

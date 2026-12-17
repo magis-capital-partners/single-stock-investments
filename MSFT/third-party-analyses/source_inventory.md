@@ -1,7 +1,7 @@
 # MSFT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 68 total (0 approved, 0 pending, 68 context)
+**Date:** 2026-12-16
+**Sources:** 74 total (0 approved, 0 pending, 74 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -17,6 +17,7 @@
 | activist_long | PX14A6G · MSFT · 2024-07-26 | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20240726_acc0001096906_24_001598.htm` | context | activist/long — sec_edgar |
 | activist_long | PX14A6G · MSFT · 2023-11-13 | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20231113_acc0001096906_23_002137.htm` | context | activist/long — sec_edgar |
 | activist_long | PX14A6G · MSFT · 2023-11-08 | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20231108_acc0001096906_23_002107.htm` | context | activist/long — sec_edgar |
+| activist_long | PX14A6G · MSFT · 2026-10-28 | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20261028_acc0000921895_26_002869.htm` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 20 250163 | `MSFT/third-party-analyses/activist_reports/long/8-K_20200921_acc0001193125_20_250163.htm` | context | activist/long — local |
 | activist_long | acc0001193125 20 278410 | `MSFT/third-party-analyses/activist_reports/long/8-K_20201027_acc0001193125_20_278410.htm` | context | activist/long — local |
 | activist_long | acc0001193125 20 310549 | `MSFT/third-party-analyses/activist_reports/long/8-K_20201204_acc0001193125_20_310549.htm` | context | activist/long — local |
@@ -73,5 +74,10 @@
 | activist_long | acc0001193125 26 258667 | `MSFT/third-party-analyses/activist_reports/long/8-K_20260605_acc0001193125_26_258667.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 323632 | `MSFT/third-party-analyses/activist_reports/long/8-K_20260729_acc0001193125_26_323632.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 380280 | `MSFT/third-party-analyses/activist_reports/long/8-K_20260902_acc0001193125_26_380280.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 436122 | `MSFT/third-party-analyses/activist_reports/long/8-K_20261028_acc0001193125_26_436122.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 436149 | `MSFT/third-party-analyses/activist_reports/long/8-K_20261028_acc0001193125_26_436149.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 447173 | `MSFT/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_447173.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 448357 | `MSFT/third-party-analyses/activist_reports/long/8-K_20261105_acc0001193125_26_448357.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 492053 | `MSFT/third-party-analyses/activist_reports/long/8-K_20261209_acc0001193125_26_492053.htm` | context | activist/long — local |
 
-Cross-check required: `MSFT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MSFT/research/cross_check_third_party_2026-12-16.md`

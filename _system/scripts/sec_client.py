@@ -6,6 +6,7 @@ This client targets about 5 requests a second and backs off on 403 and 429.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import random
@@ -28,9 +29,11 @@ def sec_user_agent() -> str:
 
 
 class SecClient:
-    def __init__(self, *, min_interval: float = MIN_INTERVAL_SEC, max_attempts: int = 4) -> None:
+    def __init__(self, *, min_interval: float = MIN_INTERVAL_SEC, max_attempts: int = 4,
+                 user_agent: str | None = None) -> None:
         self.min_interval = min_interval
         self.max_attempts = max_attempts
+        self.user_agent = user_agent
         self._last = 0.0
         self._rate_lock = Lock()
 
@@ -44,7 +47,7 @@ class SecClient:
             self._last = time.monotonic()
 
     def get_bytes(self, url: str, *, accept: str | None = None, timeout: int = 120) -> bytes:
-        headers = {"User-Agent": sec_user_agent()}
+        headers = {"User-Agent": self.user_agent or sec_user_agent(), "Accept-Encoding": "gzip"}
         if accept:
             headers["Accept"] = accept
         last_error: Exception | None = None
@@ -53,7 +56,8 @@ class SecClient:
             req = urllib.request.Request(url, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    return resp.read()
+                    payload = resp.read()
+                    return gzip.decompress(payload) if getattr(resp, "headers", {}).get("Content-Encoding", "").lower() == "gzip" else payload
             except urllib.error.HTTPError as exc:
                 last_error = exc
                 if exc.code in {403, 429, 500, 502, 503, 504} and attempt + 1 < self.max_attempts:
