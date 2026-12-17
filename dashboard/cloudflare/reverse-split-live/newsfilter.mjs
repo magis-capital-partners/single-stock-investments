@@ -7,7 +7,7 @@ const KEY='split_discovery:newsfilter';
 const minute=60_000;
 // Conservative Starter defaults. Save capacity for pagination and incident searches.
 // Count requests before sending, across restarts and UTC date boundaries.
-const POLL=20*minute,DELAY=65*minute,DAILY=95,PAGE=5;
+const POLL=20*minute,DELAY=65*minute,DAILY=90,PAGE=5;
 const stamp=ms=>new Date(ms).toISOString();
 const publishers='(source.id:prnewswire OR source.id:globenewswire OR source.name:"Business Wire")';
 const terms='("reverse split" OR "reverse stock split" OR "reverse share split" OR "share consolidation" OR "stock consolidation" OR "share combination" OR "consolidation of shares")';
@@ -38,15 +38,19 @@ export async function queuePublisher(env,url,{enqueue,hash,now,via,reportedAt=nu
 
 async function search(options,from,to) {
   const {apiKey,request,readBody}=options,seen=new Set(),leads=new Map();
-  let unsupported=0;
+  let unsupported=0,outside_window=0;
   for(let offset=0;offset<PAGE*12;offset+=PAGE) {
     if(offset)await new Promise(resolve=>setTimeout(resolve,550));
     await options.reserve();
+    // The provider rejected unquoted ISO timestamps and returned newer
+    // articles with epoch bounds. Recompute the documented relative range
+    // for each page. Pad by a minute, then enforce the exact UTC interval.
+    const at=Date.parse(options.now());
+    const oldest=Math.ceil((at-from+minute)/1000),newest=Math.floor((at-to-minute)/1000);
+    if(!(oldest>newest&&newest>=0))throw Error('Invalid Newsfilter range');
     const response=await request(ENDPOINT,{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
       headers:{'Content-Type':'application/json',Authorization:apiKey},
-      // Newsfilter treats the "T00:" in ISO bounds as an unknown field.
-      // The Search API accepts UTC epoch milliseconds. Keep ISO in receipts.
-      body:JSON.stringify({query:publishers+' AND (title:'+terms+' OR description:'+terms+') AND publishedAt:['+from+' TO '+to+']',
+      body:JSON.stringify({query:publishers+' AND (title:'+terms+' OR description:'+terms+') AND publishedAt:[now-'+oldest+'s TO now-'+newest+'s]',
         from:offset,size:PAGE,sort:{publishedAt:{order:'desc'}}})});
     if(!response.ok) {
       const error=new Error('Newsfilter search unavailable');
@@ -60,14 +64,15 @@ async function search(options,from,to) {
     for(const a of body.articles) {
       const when=Date.parse(a?.publishedAt);
       if(!/^[0-9a-f]{32}$/i.test(a?.id)||seen.has(a.id)||typeof a.title!=='string'||
-         !Number.isFinite(when)||when<from||when>to)throw Error('Unreliable Newsfilter page');
+         !Number.isFinite(when)||when<from-2*minute||when>to+2*minute)throw Error('Unreliable Newsfilter page');
       seen.add(a.id);
+      if(when<from||when>to){outside_window++;continue;}
       if(!isSplitHeadline(a.title+' '+(a.description||'')))continue;
       const url=publisherLink(a.sourceUrl);
       if(!url){unsupported++;continue;}
       if(!leads.has(url))leads.set(url,stamp(when));
     }
-    if(body.articles.length<PAGE)return {leads,unsupported,rows:seen.size};
+    if(body.articles.length<PAGE)return {leads,unsupported,rows:seen.size-outside_window,outside_window};
   }
   throw Error('Incomplete Newsfilter range');
 }
@@ -103,11 +108,11 @@ export async function pollNewsfilter(env,options) {
   const from=gap?Date.parse(gap.start_at)-minute:last.watermark?Math.max(time-28*24*60*minute,Date.parse(last.watermark)-20*minute):time-72*60*minute;
   const to=gap?Date.parse(gap.end_at)+minute:time-DELAY;
   try {
-    const {leads,unsupported,rows}=await search({...options,apiKey:apiKey.trim(),reserve},from,to);
+    const {leads,unsupported,rows,outside_window}=await search({...options,apiKey:apiKey.trim(),reserve,now},from,to);
     env.assertCollectorLease?.();
     let queued=0;
     for(const [url,reportedAt] of leads)if(await queuePublisher(env,url,{...options,reportedAt,now:now(),via:'newsfilter'}))queued++;
-    const receipt={from:stamp(from),to:stamp(to),checked_at:now(),rows,queued,unsupported,originals:leads.size};
+    const receipt={from:stamp(from),to:stamp(to),checked_at:now(),rows,queued,unsupported,outside_window,originals:leads.size};
     if(gap)await put('newsfilter:searched:'+gap.id,receipt);
     await put(KEY,{...receipt,status:'ok',mode:gap?'gap':'recent',requests_24h:quota.length,delay_minutes:65,watermark:gap?last.watermark:stamp(to),
       gap_windows:(last.gap_windows||0)+Number(!!gap),queued_total:(last.queued_total||0)+queued});

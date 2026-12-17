@@ -38,10 +38,7 @@ test('Starter pages use authenticated search, one original job and actual recept
     assert.equal(opts.redirect,'error');
     const q=JSON.parse(opts.body);assert.equal(q.size,5);
     assert.match(q.query,/share consolidation/);
-    const bounds=q.query.match(/publishedAt:\[(\d{13}) TO (\d{13})\]$/);
-    assert.ok(bounds, 'Newsfilter rejects ISO time fields inside the search range');
-    assert.equal(Number(bounds[1]),Date.parse(now())-72*3600000);
-    assert.equal(Number(bounds[2]),Date.parse('2026-12-16T20:55:00Z'));
+    assert.match(q.query,/publishedAt:\[now-259260s TO now-3840s\]$/);
     seen.push(q.from);
     return q.from?page(5,[row(6,'https://other.example/article')]):page(0,[1,2,3,4,5].map(i=>row(i,link+'?id='+i)));
   }});
@@ -59,6 +56,36 @@ test('Starter pages use authenticated search, one original job and actual recept
   await pollNewsfilter(env,{...cfg,request:async()=>{throw Error('repeat search');}});
   assert.equal(state().status,'ok');assert.equal(state().requests_24h,3);
 });
+test('relative searches keep a fixed UTC window across pages and defer the next minute',async t=>{
+  const {db,env,state}=setup(t),queries=[];
+  const start=Date.parse(now()),cutoff=start-65*60000,begin=start-72*3600000;
+  let elapsed=0;
+  const item=(i,when)=>({...row(i,link.replace('3421799',String(3421700+i))),publishedAt:new Date(when).toISOString()});
+  await pollNewsfilter(env,{...cfg,now:()=>new Date(start+elapsed).toISOString(),request:async(_,opts)=>{
+    const {query,from}=JSON.parse(opts.body);
+    queries.push(query.split('publishedAt:')[1]);
+    elapsed+=3000;
+    return from?page(5,[item(6,begin),item(7,begin-1)]):
+      page(0,[item(1,cutoff+1),item(2,cutoff),item(3,cutoff-1),item(4,cutoff-2),item(5,cutoff-3)]);
+  }});
+  assert.deepEqual(queries,['[now-259260s TO now-3840s]','[now-259263s TO now-3843s]']);
+  assert.equal(state().watermark,new Date(cutoff).toISOString());
+  assert.equal(state().rows,5);assert.equal(state().outside_window,2);
+  assert.equal(state().queued_total,5);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM rs_jobs WHERE payload LIKE '%3421701%' OR payload LIKE '%3421707%'").get().n,0);
+  await pollNewsfilter(env,{...cfg,now:()=>new Date(start+21*60000).toISOString(),request:async()=>page(0,[item(1,cutoff+1),item(2,cutoff)])});
+  assert.equal(state().queued_total,6);
+  assert.equal(state().queued,1);
+});
+test('unbounded or malformed search results never advance the cursor',async t=>{
+  const {env,state}=setup(t);
+  for(const [i,when] of ['2026-12-16T21:53:00Z','broken'].entries()){
+    await pollNewsfilter(env,{...cfg,now:()=>new Date(Date.parse(now())+i*180000).toISOString(),
+      request:async()=>page(0,[{...row(1),publishedAt:when}])});
+    assert.equal(state().status,'degraded');assert.equal(state().watermark,undefined);
+    assert.equal(state().failures,i+1);
+  }
+});
 test('no key, incomplete pagination, rate limits and credential failures never advance the watermark or leak provider data',async t=>{
   const {db,env,state}=setup(t);
   await pollNewsfilter(env,{...cfg,apiKey:''});assert.equal(state().status,'not_configured');
@@ -74,7 +101,7 @@ test('no key, incomplete pagination, rate limits and credential failures never a
 });
 test('a rolling local request limit survives a restart',async t=>{
   const {db,env,state}=setup(t);
-  db.prepare("INSERT INTO rs_state VALUES('newsfilter:request_times',?,?)").run(JSON.stringify({times:Array(95).fill(Date.parse(now()))}),now());
+  db.prepare("INSERT INTO rs_state VALUES('newsfilter:request_times',?,?)").run(JSON.stringify({times:Array(90).fill(Date.parse(now()))}),now());
   let calls=0;
   await pollNewsfilter(env,{...cfg,request:async()=>{calls++;return page(0,[]);}});
   assert.equal(calls,0);assert.equal(state().status,'degraded');assert.equal(state().watermark,undefined);
