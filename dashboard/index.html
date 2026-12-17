@@ -1848,9 +1848,10 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="topbar-logo">SINGLE STOCK PORTFOLIO</h1>
-      <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a></div>
+      <div class="topbar-meta"><span class="dot dot-green"></span><span id="meta-updated">Loading…</span><a class="data-status-link" href="#/data-status">Data status</a> · <a class="data-status-link" data-view="atlas" data-parent-view="atlas" href="#/atlas">Data Atlas</a></div>
     </div>
     <div class="topbar-actions">
+      <button type="button" class="btn-secondary btn-sm" id="quick-jump-btn" title="Jump to any stock (Ctrl+K / Cmd+K)">Jump ⌘K</button>
       <a class="form-hint" href="#/research/valuation">Model coverage</a>
     </div>
   </header>
@@ -1862,19 +1863,16 @@
 
   <nav class="view-tabs primary-nav" id="view-tabs" aria-label="Primary">
     <a class="view-tab active" data-view="holdings" data-parent-view="research" href="#/research/coverage" aria-current="page">Stock Research</a>
-    <a class="view-tab" data-view="reverse-split-strategy" data-parent-view="reverse-split" href="#/strategies/reverse-split/overview">Reverse Splits</a>
-    <a class="view-tab" data-view="spac-tracker" data-parent-view="securities" href="#/ideas/spac-tracker">Warrants &amp; SPACs</a>
-    <a class="view-tab" data-view="watchlist" data-parent-view="ideas" href="#/ideas/all">Ideas</a>
-    <a class="view-tab" data-view="insights" data-parent-view="insights" href="#/insights/overview">Insights</a>
+    <a class="view-tab" data-view="watchlist" data-parent-view="ideas" href="#/ideas/all">Idea Funnel</a>
     <a class="view-tab" data-view="portfolio" data-parent-view="portfolio" href="#/portfolio/all/positions">Portfolio</a>
     <a class="view-tab" data-view="spx-0dte" data-parent-view="strategies" href="#/strategies/spx-0dte/overview">Strategies</a>
     <a class="view-tab" data-view="risk" data-parent-view="market-risk" href="#/market-risk">Market Risk</a>
-    <a class="view-tab" data-view="atlas" data-parent-view="atlas" href="#/atlas">Data Atlas</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="strategies-subnav" aria-label="Strategies" hidden>
     <a class="view-tab" data-view="spx-0dte" href="#/strategies/spx-0dte/overview">SPX 0DTE</a>
     <a class="view-tab" data-view="letf" href="#/strategies/ls-algo/overview">LS Algo</a>
     <a class="view-tab" data-view="darwin" href="#/strategies/darwin/overview">Darwin CC <span class="nav-badge">SIGNAL</span></a>
+    <a class="view-tab" data-view="reverse-split-strategy" href="#/strategies/reverse-split/overview">Reverse Splits <span class="nav-badge">RESEARCH</span></a>
     <a class="view-tab" data-view="biotech-quant" href="#/strategies/biotech-quant/overview">Biotech Quant</a>
   </nav>
   <nav class="view-tabs workspace-subnav" id="research-subnav" aria-label="Research" hidden>
@@ -1882,19 +1880,15 @@
     <a class="view-tab" data-view="holdings" data-research-scope="changes" href="#/research/changes">What changed?</a>
     <a class="view-tab" data-view="valuation" href="#/research/valuation">Valuations</a>
   </nav>
-  <nav class="view-tabs workspace-subnav" id="ideas-subnav" aria-label="Ideas" hidden>
+  <nav class="view-tabs workspace-subnav" id="ideas-subnav" aria-label="Idea Funnel" hidden>
     <a class="view-tab" data-view="watchlist" data-ideas-group="inbox" data-watchlist-route="all" href="#/ideas/all">Inbox</a>
     <a class="view-tab" data-view="watchlist" data-ideas-group="screens" data-watchlist-route="nol" href="#/ideas/nol">Screens</a>
     <a class="view-tab" data-view="situations" href="#/ideas/situations">Special Situations</a>
-  </nav>
-  <nav class="view-tabs workspace-subnav" id="securities-subnav" aria-label="Warrants and SPACs" hidden>
-    <a class="view-tab" data-view="spac-tracker" href="#/ideas/spac-tracker">SPAC tracker</a>
     <a class="view-tab" data-view="warrants" href="#/ideas/warrant-contracts">Warrant contracts</a>
-  </nav>
-  <nav class="view-tabs workspace-subnav" id="insights-subnav" aria-label="Insights" hidden>
-    <a class="view-tab" data-view="insights" href="#/insights/overview">Signals &amp; Synthesis</a>
+    <a class="view-tab" data-view="spac-tracker" href="#/ideas/spac-tracker">SPAC tracker</a>
+    <a class="view-tab" data-view="insights" data-insights-nav="consensus" href="#/insights/investors/signals">Investors</a>
     <a class="view-tab" data-view="activist" href="#/insights/activism">Activism</a>
-    <a class="view-tab" data-view="insights" href="#/insights/investors/signals">Investors</a>
+    <a class="view-tab" data-view="insights" data-insights-nav="signals" href="#/insights/overview">Signals &amp; Library</a>
   </nav>
 
   <nav class="view-tabs workspace-subnav" id="atlas-subnav" aria-label="Atlas chapters" hidden>
@@ -4024,6 +4018,7 @@ function renderMarketRiskView() {
     : '';
   const riskOptions = {
     escapeHtml,
+    tickers: data.tickers || [],
     marketContext: data.technical_signals_ref?.market_context || {},
     trackRecord: data.signal_track_record || null,
     capitulation: data.capitulation || null,
@@ -4041,11 +4036,13 @@ function renderMarketRiskView() {
   const quotesLine = quoteRows.length
     ? `<p class="tier-sub" style="margin:0 0 10px">${quoteRows.map(q => `${escapeHtml(q.symbol)} ${Number(q.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}${q.change_pct != null ? ` (${q.change_pct >= 0 ? '+' : ''}${q.change_pct}%)` : ''}${q.stale ? ' · stale' : ''} · as of ${escapeHtml(String(q.as_of || '').slice(0, 16).replace('T', ' '))}`).join(' &nbsp; ')}</p>`
     : '';
+  const volElevated = Number(data.vol_metrics?.vix_zscore_1y ?? 0) >= 1.5;
+  const foldedVol = volPanel ? `<details class="risk-fold"${volElevated ? ' open' : ''}><summary>Volatility surface, term structure &amp; volume residual</summary>${volPanel}</details>` : '';
   content.innerHTML = `${riskClock}${quotesLine}${CriticalityViz.renderRegimeVerdict(riskOptions)}${CriticalityViz.renderRiskView(
     data.market_risk,
     data.market_risk_details || {},
     riskOptions,
-  )}${volPanel}`;
+  )}${foldedVol}`;
   content.querySelector('[data-risk-refresh]')?.addEventListener('click',()=>void refreshMarketRisk());
 }
 
@@ -4317,28 +4314,32 @@ function setView(view, opts = {}) {
   if(view==='valuation' && window.ResearchList?.enabled){view='holdings';researchScope=ResearchList.route('valuation');}
   activeView = view;
   if(view === 'holdings') Compounders.load().then(()=>{if(activeView==='holdings')renderTable();}).catch(()=>{});
-  const parentView = view === 'reverse-split-strategy' ? 'reverse-split'
-    : ['spac-tracker','warrants'].includes(view) ? 'securities'
-    : ['spx-0dte', 'letf', 'darwin', 'biotech-quant'].includes(view) ? 'strategies'
+  const parentView = ['spx-0dte', 'letf', 'darwin', 'reverse-split-strategy', 'biotech-quant'].includes(view) ? 'strategies'
     : ['holdings', 'valuation'].includes(view) ? 'research'
-      : ['watchlist', 'short-alpha', 'situations'].includes(view) ? 'ideas'
-        : ['insights', 'activist'].includes(view) ? 'insights'
-          : view === 'atlas' ? 'atlas' : view === 'risk' ? 'market-risk' : 'portfolio';
+      : ['watchlist', 'short-alpha', 'situations', 'spac-tracker', 'warrants', 'insights', 'activist'].includes(view) ? 'ideas'
+        : view === 'atlas' ? 'atlas' : view === 'risk' ? 'market-risk' : 'portfolio';
   document.querySelectorAll('#view-tabs .view-tab').forEach(b => {
     const active = b.dataset.parentView === parentView;
     b.classList.toggle('active', active);
     if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  document.querySelectorAll('.workspace-subnav').forEach((nav) => { nav.hidden = nav.id !== `${parentView}-subnav`; });
+  document.querySelectorAll('.workspace-subnav').forEach((nav) => {
+    nav.hidden = nav.id !== `${parentView}-subnav` || (nav.id === 'research-subnav' && Boolean(window.ResearchList?.enabled));
+  });
   const atlasChapter = view === 'atlas' && location.hash.split('?')[0].split('/').slice(0, 3).join('/').toLowerCase();
   document.querySelectorAll('.workspace-subnav .view-tab').forEach((link) => {
     const ideasGroupMatch = link.dataset.ideasGroup === 'screens' && view === 'watchlist' && ['nol', 'banks', 'rock', 'buybacks'].includes(watchlistViewMode);
+    const insightsNavMatch = view === 'insights' && link.dataset.insightsNav
+      ? (link.dataset.insightsNav === 'consensus' ? ['consensus', 'managers', 'funds'].includes(insightsSection) : !['consensus', 'managers', 'funds', 'sources'].includes(insightsSection))
+      : false;
     const active = view === 'atlas'
       ? link.getAttribute('href') === atlasChapter
-      : ideasGroupMatch || (link.dataset.view === view && (!link.dataset.researchScope || link.dataset.researchScope === researchScope) && (!link.dataset.watchlistRoute || link.dataset.watchlistRoute === watchlistViewMode));
+      : ideasGroupMatch || insightsNavMatch || (link.dataset.view === view && !link.dataset.insightsNav && (!link.dataset.researchScope || link.dataset.researchScope === researchScope) && (!link.dataset.watchlistRoute || link.dataset.watchlistRoute === watchlistViewMode));
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
+  const summaryEl = document.getElementById('summary');
+  if (summaryEl) summaryEl.hidden = view !== 'holdings' || Boolean(selected);
   document.getElementById('holdings-view').classList.toggle('hidden', view !== 'holdings');
   document.body.classList.toggle('research-focused-page', view === 'holdings' && !!selected);
   document.getElementById('portfolio-panel')?.classList.toggle('active', view === 'portfolio');
@@ -4629,9 +4630,8 @@ function renderInsights(opts = {}) {
       content.style.display = 'block';
       const navGroups = [
         ['Signals', [['events', 'What changed'], ['inflections', 'Inflections']]],
-        ['Sources', [['letters', 'Letters'], ['podcasts', 'Podcasts'], ['videos', 'Videos'], ['funds', 'Funds'], ['documents', 'PDF library']]],
-        ['Synthesis', [['consensus', 'Consensus'], ['managers', 'Managers'], ['tickers', 'Ticker insights']]],
-        ['Memory & health', [['memory', 'Research memory'], ['sources', 'Pipeline status']]],
+        ['Library', [['letters', 'Letters'], ['podcasts', 'Podcasts'], ['videos', 'Videos'], ['documents', 'PDF library']]],
+        ['Synthesis', [['tickers', 'Ticker insights'], ['context', 'Macro & theme context'], ['memory', 'Research memory']]],
       ];
       content.innerHTML = '<h2 style="font-size:18px;margin-bottom:6px">Insights</h2>'
         + '<nav class="insights-section-groups" id="insights-section-tabs" aria-label="Insights workbench" style="margin-bottom:12px">'
@@ -7008,6 +7008,71 @@ document.querySelectorAll('#view-tabs .view-tab, .workspace-subnav .view-tab').f
     setView(link.dataset.view);
   });
 });
+
+(function initQuickJumpPalette() {
+  const openBtn = document.getElementById('quick-jump-btn');
+  if (!openBtn) return;
+  let dialog = null;
+  function ensureDialog() {
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.className = 'rl-dialog qj-dialog';
+    dialog.setAttribute('aria-label', 'Jump to stock');
+    dialog.innerHTML = `<form method="dialog"><button type="submit">Esc</button></form>
+      <h3>Jump to stock</h3>
+      <input type="search" class="search qj-input" placeholder="Type ticker or company name…" aria-label="Search ticker or company" autocomplete="off" spellcheck="false" />
+      <ul class="qj-results" role="listbox" aria-label="Matching stocks"></ul>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector('.qj-input');
+    const list = dialog.querySelector('.qj-results');
+    function renderMatches() {
+      const q = input.value.trim().toLowerCase();
+      const rows = Array.isArray(data?.tickers) ? data.tickers : [];
+      window.ResearchData?.loadCompletedIndex?.();
+      const matches = rows.filter(t => !q || String(t.ticker || '').toLowerCase().includes(q) || String(t.company || '').toLowerCase().includes(q))
+        .sort((a, b) => {
+          const aExact = String(a.ticker || '').toLowerCase() === q ? 0 : String(a.ticker || '').toLowerCase().startsWith(q) ? 1 : 2;
+          const bExact = String(b.ticker || '').toLowerCase() === q ? 0 : String(b.ticker || '').toLowerCase().startsWith(q) ? 1 : 2;
+          return aExact - bExact || String(a.ticker).localeCompare(String(b.ticker));
+        })
+        .slice(0, 20);
+      list.innerHTML = matches.map(t => {
+        const best = window.ResearchData?.bestCompleted?.(t);
+        const badge = best?.pv?.base != null ? `${best.label} · $${Number(best.pv.base).toFixed(2)}` : (best?.label || '');
+        return `<li><a href="#/research/coverage/${encodeURIComponent(t.ticker)}" data-qj-ticker="${escapeHtml(t.ticker)}"><strong>${escapeHtml(t.display_ticker || t.ticker)}</strong> <span>${escapeHtml(t.company || '')}</span>${badge ? `<small>${escapeHtml(badge)}</small>` : ''}</a></li>`;
+      }).join('') || '<li class="qj-empty">No matching stocks</li>';
+    }
+    input.addEventListener('input', renderMatches);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const first = list.querySelector('a[data-qj-ticker]');
+        if (first) { e.preventDefault(); first.click(); }
+      }
+    });
+    list.addEventListener('click', e => {
+      const a = e.target.closest('a[data-qj-ticker]');
+      if (!a) return;
+      dialog.close();
+    });
+    dialog._render = renderMatches;
+    return dialog;
+  }
+  function openPalette() {
+    const dlg = ensureDialog();
+    const input = dlg.querySelector('.qj-input');
+    input.value = '';
+    dlg._render();
+    if (!dlg.open) dlg.showModal();
+    input.focus();
+  }
+  openBtn.addEventListener('click', openPalette);
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openPalette();
+    }
+  });
+})();
 </script>
 </body>
 </html>

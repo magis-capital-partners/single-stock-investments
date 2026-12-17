@@ -99,7 +99,7 @@
       </dl>${scenarios.length ? `<p class="spac-muted">Value multiples at assumed closing share values</p>
         <p class="spac-mono">${scenarios.map(scenario => `${usd(scenario.V)} → ${escape(scenario.multiple_at_V.toFixed(2))}×`).join(' · ')}</p>` : ''}
       </section>
-      <section><h3>SEC evidence</h3><ul class="spac-evidence">${Object.entries(row.fact_sources || {}).map(([key, source]) =>
+      <section><h3>SEC evidence</h3><p class="spac-muted"><a href="#/research/coverage/${encodeURIComponent(row.ticker)}">Open ${escape(row.ticker)} in Stock Research →</a></p><ul class="spac-evidence">${Object.entries(row.fact_sources || {}).map(([key, source]) =>
         `<li><span>${escape(evidenceLabels[key] || key.replaceAll('_', ' '))}</span>${secLink(source.source_url, source.accession)}</li>`).join('')}</ul>
         ${row.data_gaps?.length ? `<p class="spac-muted">${escape(row.data_gaps.join(' · '))}</p>` : ''}
       </section>

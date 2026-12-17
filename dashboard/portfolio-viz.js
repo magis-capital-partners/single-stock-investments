@@ -10,6 +10,7 @@
     { key: 'quantity_decimal', label: 'Qty', sort: 'quantity_decimal' },
     { key: 'average_cost_decimal', label: 'Avg cost · native' },
     { key: 'mark_decimal', label: 'Mark · native' },
+    { key: 'research_valuation', label: 'Base PV · IRR' },
     { key: 'market_value_decimal', label: 'Market value · base', sort: 'market_value_decimal' },
     { key: 'daily_pnl_decimal', label: 'Daily P&L · base', sort: 'daily_pnl_decimal' },
     { key: 'unrealized_pnl_decimal', label: 'Unrealized · base', sort: 'unrealized_pnl_decimal' },
@@ -19,7 +20,7 @@
   const DEFAULT_COLUMNS = COLUMN_DEFS.map((column) => column.key).filter((key) => key !== 'weight');
   // Michael's book reads as a holdings list: name, weight, size, P&L. The
   // ledger columns (conId, model, allocation, quality) stay one click away.
-  const MICHAEL_COLUMNS = ['instrument', 'weight', 'quantity_decimal', 'mark_decimal', 'market_value_decimal', 'daily_pnl_decimal', 'unrealized_pnl_decimal'];
+  const MICHAEL_COLUMNS = ['instrument', 'weight', 'quantity_decimal', 'mark_decimal', 'research_valuation', 'market_value_decimal', 'daily_pnl_decimal', 'unrealized_pnl_decimal'];
   const VIEW_STORAGE = 'portfolio-saved-views';
   const COLUMN_STORAGE = 'portfolio-visible-columns';
   const MICHAEL_COLUMN_STORAGE = 'portfolio-visible-columns-michael';
@@ -532,6 +533,24 @@
     const residualNote = book.allocation_status === 'residual_fallback'
       ? ' <span class="ph-dim">Residual of the broker book · LS Algo, SPX 0DTE, and Drew removed · owner projection has not published</span>'
       : '';
+    const researchValuationCell = (row) => {
+      if (String(row.sec_type || '').toUpperCase() !== 'STK' || !window.ResearchData) return '<td class="ph-dim">—</td>';
+      window.ResearchData.loadCompletedIndex?.().then(() => {
+        if (!state._valLoaded) { state._valLoaded = true; renderPortfolio(); }
+      });
+      const sym = String(row.symbol || row.local_symbol || '').trim().toUpperCase();
+      const hit = (window.data?.tickers || []).find((t) => t.ticker === sym || t.quote_ticker === sym) || { ticker: sym };
+      const active = window.ResearchData.describe?.(hit);
+      const best = window.ResearchData.bestCompleted?.(hit);
+      const pv = active?.ready ? active.base : best?.pv?.base;
+      const irr = active?.ready ? active.irr : best?.irr_pct?.base;
+      const cur = (active?.ready ? active.d?.quote_currency : best?.currency) || row.native_currency || row.currency || 'USD';
+      const label = active?.ready ? active.label : best?.label;
+      if (pv == null && irr == null) return `<td><a class="ph-symbol-link ph-dim" href="#/research/coverage/${encodeURIComponent(sym)}">Research →</a></td>`;
+      const mark = num(row.mark_native_decimal ?? row.mark_decimal);
+      const mos = (pv != null && pv > 0 && mark != null && mark > 0 && cur === (row.native_currency || row.currency)) ? ((pv - mark) / pv * 100) : null;
+      return `<td><a class="ph-symbol-link" href="#/research/coverage/${encodeURIComponent(sym)}?section=valuation">${pv != null ? money(pv, false, cur) : '—'}${irr != null ? ` · ${irr.toFixed(1)}%` : ''}</a><br><span class="ph-dim">${esc(label || 'Model')}${mos != null ? ` · MoS ${mos >= 0 ? '+' : ''}${mos.toFixed(0)}%` : ''}</span></td>`;
+    };
     return `<div class="ph-toolbar ph-positions-toolbar"><div><strong>${rows.length}</strong> positions${rows.length === (book.positions || []).length ? '' : ` <span class="ph-dim">of ${(book.positions || []).length}</span>`}${residualNote}</div><div class="ph-view-actions"><label class="ph-search-wrap"><span>/</span><input class="ph-search" data-ph-search value="${esc(state.query)}" placeholder="Search the book" aria-label="Filter positions"></label><button type="button" class="ph-density" data-ph-columns>Columns & views</button><button type="button" class="ph-density" data-ph-density title="Toggle row density">${state.density === 'compact' ? 'Comfortable rows' : 'Compact rows'}</button></div></div>${columnPicker()}<div class="ph-filter-row">${Object.entries(filterLabels).map(([key, label]) => `<button type="button" data-ph-filter="${key}" class="${state.positionFilter === key ? 'active' : ''}">${label}</button>`).join('')}${state.savedViews.map((view) => `<button type="button" data-ph-load-view="${esc(view.name)}" class="ph-saved-view">${esc(view.name)}</button>`).join('')}</div>${pnlPanel(book)}<div class="ph-table-wrap"><table class="ph-table ${state.density === 'compact' ? 'compact' : ''}"><thead><tr>${COLUMN_DEFS.filter((column) => columnVisible(column.key)).map((column) => `<th>${column.sort ? sortHead(column.label, column.sort) : column.key === 'instrument' ? sortHead(column.label, 'symbol') : esc(column.label)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => {
       const allocation = (row.allocations || []).map((a) => `${a.owner}/${a.strategy}${a.bucket ? `/${a.bucket}` : ''}`).join(', ') || 'unallocated';
       const scopeDaily = scopedValue(row, 'daily_pnl_decimal');
@@ -544,6 +563,7 @@
         quantity_decimal: `<td>${quantity(state.scope === 'all' ? row.quantity_decimal : row.allocations?.reduce((s, a) => s + (num(a.quantity_decimal) || 0), 0))}</td>`,
         average_cost_decimal: `<td>${money(row.average_cost_native_decimal ?? row.average_cost_decimal, false, row.native_currency || row.currency)}</td>`,
         mark_decimal: `<td>${money(row.mark_native_decimal ?? row.mark_decimal, false, row.native_currency || row.currency)}</td>`,
+        research_valuation: researchValuationCell(row),
         market_value_decimal: `<td>${marketValueCell(row)}</td>`,
         daily_pnl_decimal: `<td class="${scopeDaily == null ? '' : scopeDaily < 0 ? 'ph-negative' : 'ph-positive'}">${pnlCell(row, 'daily_pnl_decimal', scopeDaily)}</td>`,
         unrealized_pnl_decimal: `<td class="${(scopedValue(row, 'unrealized_pnl_decimal') ?? 0) < 0 ? 'ph-negative' : 'ph-positive'}">${pnlCell(row, 'unrealized_pnl_decimal')}</td>`,

@@ -138,7 +138,7 @@
     const tools=global.StockResearchExplorer?'<section data-stock-research-tools></section>':'';
     let content;
     if(id==='overview') content=summary(t,h);
-    if(id==='financials')content=(reader?.comparisons||'')+business(t,h,renderers)+tools+
+    if(id==='financials')content=(reader?.comparisons||'')+'<section data-connected-screens></section>'+business(t,h,renderers)+tools+
       '<div data-sp-financial-fallback>'+financials(t,h)+'</div>';
     if(id==='valuation')content=valuation(t,h,renderers)+(reader?.fold('Reverse valuation, multiples and saved scenarios',tools)||tools);
     if(id==='sources'){

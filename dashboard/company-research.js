@@ -28,12 +28,18 @@
     const rank=l=>/drive.google.com\/drive\/folders\//.test(l.url)?4:/github.com\/.*research-vault\//.test(l.url)?3:/github.com\//.test(l.url)?2:0;
     return locations.sort((a,b)=>rank(a)-rank(b))[0]?.url || '';
   };
+  const locationLabel = (loc, fallback='Open original') => {
+    const raw = loc?.label || loc?.kind || fallback;
+    if (/drive\.google\.com\/drive\/folders\//i.test(loc?.url || '') && /^(open|pdf|report|source)$/i.test(String(raw).trim())) return 'Find in folder';
+    return /drive\.google\.com\/drive\/folders\//i.test(loc?.url || '') && !/folder/i.test(raw) ? 'Find in folder' : raw;
+  };
   function referencesHTML(refs) {
     if(!refs)return '';
     const values=(Array.isArray(refs)?refs:[refs]).filter(ref=>ref!==null&&ref!==undefined);
     return `<details><summary>Model inputs and references</summary><ul>${values.map(ref=>{
-      const raw=typeof ref==='string'?ref:(ref.url||ref.href||'');
-      const url=/^https?:\/\//i.test(raw)?safeURL(raw):'';
+      const raw=typeof ref==='string'?ref:(ref.url||ref.href||ref.ref||'');
+      const resolved=global.SourceLinks?global.SourceLinks.reference(raw):(/^https?:\/\//i.test(raw)?raw:'');
+      const url=resolved?safeURL(resolved):'';
       const label=typeof ref==='string'?ref:(ref.title||ref.name||ref.label||JSON.stringify(ref));
       return `<li>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:esc(label)}</li>`;
     }).join('')}</ul></details>`;
@@ -101,7 +107,7 @@
     }
     const url=sourceURL(row);
     const passages=(row.passages||[]).map(p=>`<blockquote><p>${esc(p.text)}</p><cite>${esc(p.locator)}${p.timestamp?` · ${esc(p.timestamp)}`:''}</cite></blockquote>`).join('');
-    const links=(row.locations||[]).filter(l=>resolvedURL(l.url)).map(l=>`<a href="${esc(resolvedURL(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label||l.kind)}</a>`).join(' · ');
+    const links=(row.locations||[]).filter(l=>resolvedURL(l.url)).map(l=>`<a href="${esc(resolvedURL(l.url))}" target="_blank" rel="noopener noreferrer">${esc(locationLabel(l, l.label||l.kind))}</a>`).join(' · ');
     return `<article class="cr-source"><div class="cr-source-main"><div><h4>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(sourceTitle(row.title))}</a>`:esc(sourceTitle(row.title))}</h4><p class="cr-meta">${row.author?`${esc(row.author)} · `:''}${esc(String(row.date||'Undated').slice(0,10))} · ${esc(categories[row.category]||row.category)}${row.version_count>1?` · ${row.version_count} versions`:''}${row.relationship!=='direct'?' · Related business research':''}</p>${row.relationship!=='direct'?`<p>${esc(row.reason)}</p>`:''}</div><button type="button" data-cr-read="${esc(row.id)}">Read${row.processing_status==='indexed'?' passage':' details'}</button></div><details><summary>Source details${row.availability!=='available'?` · ${esc(String(row.availability).replaceAll('_',' '))}`:''}</summary>${(row.developments||[]).map(d=>'<p>'+esc(d.type)+' · '+esc(d.label)+'</p>').join('')}${passages||'<p class="cr-meta">Company-specific collection or reviewed business-driver link. Open the original for context.</p>'}<p>${links||'Original link unavailable.'}</p>${row.period?`<p>Reporting period: ${esc(row.period)}</p>`:''}${row.revision?`<p>Version: ${esc(row.revision)}</p>`:''}${row.model_purpose?`<p>Purpose: ${esc(row.model_purpose)}</p>`:''}${row.assumptions?`<details><summary>Model assumptions</summary><pre>${esc(JSON.stringify(row.assumptions,null,2))}</pre></details>`:''}${referencesHTML(row.source_refs)}${row.extraction_review?`<p class="cr-meta">${esc(row.extraction_review)}</p>`:''}<p class="cr-meta">${row.processing_status==='indexed'?'Text indexed for search':esc(row.processing_status.replaceAll('_',' '))}</p></details></article>`;
   }
   async function read(row, host) {
@@ -113,7 +119,7 @@
       const bundle=await asset(row.content_path); const doc={...bundle[row.id]};
       if(doc.text_parts?.length){const parts=[];for(let i=0;i<doc.text_parts.length;i+=4){parts.push(...await Promise.all(doc.text_parts.slice(i,i+4).map(asset)));}doc.text=parts.map(p=>p.text).join('');}
       if(!host.isConnected||host._readRequest!==request)return;if(!bundle[row.id])throw new Error('Source content is unavailable.');
-      output.innerHTML=`<div class="cr-reader-head"><h3>${esc(sourceTitle(doc.title))}</h3><button type="button" data-cr-close>Close source</button></div>${(row.passages||[]).map(p=>`<blockquote>${esc(p.text)}<cite>${esc(p.locator)}</cite></blockquote>`).join('')}<p>${(doc.locations||[]).filter(l=>resolvedURL(l.url)).map(l=>`<a href="${esc(resolvedURL(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label||'Open original')}</a>`).join(' · ')}</p><details${(row.passages||[]).length?'':' open'}><summary>Full source text</summary><pre>${esc(doc.text||'Text is not yet available. Use the original link above.')}</pre></details>`;
+      output.innerHTML=`<div class="cr-reader-head"><h3>${esc(sourceTitle(doc.title))}</h3><button type="button" data-cr-close>Close source</button></div>${(row.passages||[]).map(p=>`<blockquote>${esc(p.text)}<cite>${esc(p.locator)}</cite></blockquote>`).join('')}<p>${(doc.locations||[]).filter(l=>resolvedURL(l.url)).map(l=>`<a href="${esc(resolvedURL(l.url))}" target="_blank" rel="noopener noreferrer">${esc(locationLabel(l, 'Open original'))}</a>`).join(' · ')}</p><details${(row.passages||[]).length?'':' open'}><summary>Full source text</summary><pre>${esc(doc.text||'Text is not yet available. Use the original link above.')}</pre></details>`;
       output.querySelector('[data-cr-close]').onclick=()=>{output.hidden=true;host.querySelector(`[data-cr-read="${row.id}"]`)?.focus();};
       output.scrollIntoView({block:'nearest'});
       output.querySelector('[data-cr-close]').focus({preventScroll:true});

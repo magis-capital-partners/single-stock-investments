@@ -70,6 +70,7 @@
             <div><dt>Missing</dt><dd>${esc((survival.missing_inputs || []).join(' · ') || 'none')}</dd></div>
             <div><dt>Source date</dt><dd>${esc(source.latest_terms_as_of || source.as_of || '—')}</dd></div>
             <div><dt>Primary filing</dt><dd>${source.url ? `<a class="warrant-source" href="${esc(source.url)}" target="_blank" rel="noopener">open SEC evidence ↗</a>` : '—'}</dd></div>
+            ${row.common_ticker ? `<div><dt>Issuer research</dt><dd><a class="warrant-source" href="#/research/coverage/${encodeURIComponent(row.common_ticker)}">open ${esc(row.common_ticker)} brief →</a></dd></div>` : ''}
           </dl></article>
         </div>
         <div class="warrant-next"><b>Next gate:</b> ${esc(row.next_action || 'Resolve the first incomplete gate from primary evidence.')}</div>

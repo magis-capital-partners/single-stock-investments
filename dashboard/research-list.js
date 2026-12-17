@@ -87,7 +87,9 @@
       const company=report?.rows?.[ticker]||reverse.get(ticker)?.map(a=>report?.rows?.[a]).find(Boolean), v=D.describe(t,now), q=queue.get(ticker), jobs=tasks.get(ticker)||[];
       jobs.sort((a,b)=>(b.priority==='critical')-(a.priority==='critical')||D.compare(a.next_attempt_at,b.next_attempt_at));
       const units=v.d.quote_currency?{currency:v.d.quote_currency,minor_unit_factor:1}:ctx.units(t);
-      return {t,ticker,a,b,idea:ideas.has(ticker),company,v,units,q,jobs,screen:metrics?.get(ticker),
+      const best=D.bestCompleted?.(t)||null;
+      const bestUnits=best?.currency?{currency:best.currency,minor_unit_factor:1}:units;
+      return {t,ticker,a,b,idea:ideas.has(ticker),company,v,best,bestUnits,units,q,jobs,screen:metrics?.get(ticker),
         needs:!v.ready||!!q||jobs.length>0||v.d.critical_gap_count>0,
         reason:jobs[0]?.question||q?.next_action||q?.next_gap_question||v.reason};
     });
@@ -108,7 +110,7 @@
       if(s.group&&s.group!==r.a?.group&&s.group!==r.b?.group)return false;
       if(s.needs&&!r.needs||s.compare&&!picked.has(r.ticker))return false;
       if(s.profile&&r.company?.profile!==s.profile)return false;
-      if(s.status&&!(s.status===r.v.key||s.status===r.v.label))return false;
+      if(s.status&&!(s.status==='completed'?Boolean(r.best&&(r.best.pv?.base!=null||r.best.irr_pct?.base!=null)):(s.status===r.v.key||s.status===r.v.label||s.status===r.best?.tier)))return false;
       if(s.review==='queue'&&!r.q||s.review==='due'&&!r.jobs.length||s.review==='critical'&&!r.jobs.some(j=>j.priority==='critical')&&!r.v.d.critical_gap_count)return false;
       if(s.review==='divergence'&&(!r.company||!FC.matchesDivergence(r.company,s.mode)))return false;
       if(s.review==='gaps'&&r.company&&!Object.values(r.company[s.mode]||{}).some(c=>c.status!=='na'&&(c.status!=='ok'||!Number.isFinite(c.prior))))return false;
@@ -149,6 +151,9 @@
       col('high','Bull',r=>r.v.d.value_per_share?.high,money,'valuation',unit),
       col('entry','12% entry',r=>r.v.entry,money,'valuation',unit),
       col('distance','Above 12% entry',r=>r.v.distance,pct),
+      col('completedBase','Completed PV',r=>r.best?.pv?.base,(v,r)=>F.quote(v,r.bestUnits,{minimumFractionDigits:2}),'valuation',r=>r.bestUnits?.currency||''),
+      col('completedIrr','Completed IRR',r=>r.best?.irr_pct?.base,pct,'valuation'),
+      col('completedTier','Completed tier',r=>r.best?.label,null,'valuation'),
       col('buyback','Shares reduced · 1Y',r=>g.BuybackViz?.metric(r.t.buyback||g.BuybackViz.company(r.ticker),'net_reduction_1y')?.value,pct,'buyback'),
       col('name','Company name',r=>r.t.company,null,'overview'),
       col('action','Next step',r=>r.reason,null,'updates'),
@@ -209,12 +214,13 @@
     const profiles=Object.entries(FC.profileNames);
     const groups=new Map(g.Compounders.rosters().flatMap(r=>(r.groups||[]).map(c=>[c.id,c.label])));
     const screens=Object.entries(ready?P.get('screens')||{}:{}).map(([k,v])=>[k,v.name]);
-    const types=[['ready','All current estimates'],['Reviewed','Independently reviewed'],['Screening','Automatic estimates'],['basis','Check listing'],['reports','New report or facts'],['model','Model inputs'],['pricing','Price update'],['review','Revision due'],['version','Version check']];
+    const types=[['ready','All current estimates'],['completed','All completed models'],['Reviewed','Independently reviewed'],['independent_underwriting','Underwritten (incl. prior)'],['stock_specific_contract','Stock-specific proofs'],['Screening','Automatic estimates'],['basis','Check listing'],['reports','New report or facts'],['model','Model inputs'],['pricing','Price update'],['review','Revision due'],['version','Version check']];
     const checks=[['due','Due tasks and alerts'],['queue','Decision queue'],['critical','Critical issues'],['divergence','Sales up, margin down'],['gaps','Financial gaps'],['entry','At or below 12% entry']];
     const options=values=>[...new Set(values.filter(Boolean))].sort().map(k=>[k,String(k).replaceAll('_',' ')]);
     const stages=options(allRows.flatMap(r=>[r.q?.readiness_state,r.v.d.status,...r.jobs.map(j=>j.status)]));
     const priorities=options(allRows.flatMap(r=>[r.q?.priority?.bucket,...r.jobs.map(j=>j.priority)]));
     const stats=ordered.filter(r=>r.v.ready).length;
+    const completedCount=ordered.filter(r=>r.v.ready||(r.best&&(r.best.pv?.base!=null||r.best.irr_pct?.base!=null))).length;
     const active=ctx.filters();
     const tags=[active.market,active.sleeve,active.valuation,active.fear].filter(x=>x&&x!=='ALL');
     if(active.needs)tags.push('Needs work');
@@ -239,7 +245,7 @@
       select('priority','Task priority',priorities,s.priority,'All priorities')+select('stage','Review stage',stages,s.stage,'All stages')+
       '<label>Due by <input type="date" data-list-field="due" value="'+esc(s.due)+'"></label>'+
       '<div class="rl-line"><strong>Screen</strong>'+screensUI+(s.screen?btn('delete-screen','Delete saved screen'):'')+'</div>';
-    $('rl-stats').innerHTML=`<button type="button" class="rl-count" data-list-act="counts"><strong>${ordered.length.toLocaleString()} stocks</strong> · ${stats} with estimates</button>${tags.length?' · '+esc(tags.join(' · ')):''}`+
+    $('rl-stats').innerHTML=`<button type="button" class="rl-count" data-list-act="counts"><strong>${ordered.length.toLocaleString()} stocks</strong> · ${stats} with estimates${completedCount>stats?' · '+completedCount+' completed models':''}</button>${tags.length?' · '+esc(tags.join(' · ')):''}`+
       (s.view==='changes'?select('profile','Change profile',profiles,s.profile,'All profiles')+select('mode','Window',[['quarter','Quarter'],['ttm','Trailing 12 months']],s.mode)+select('measure','Measure',[['change','Year over year'],['level','Latest level']],s.measure):'')+
       (s.view==='changes'&&!report&&!loadError?'<span>Loading reported figures…</span>':'')+
       (loadError?btn('retry',loadError+' · Retry'):'')+(metricError?btn('retry-index',metricError+' · Retry'):'')+
@@ -268,9 +274,13 @@
       if(c.id==='ticker'){
         body=`<div class="rl-stock"><input aria-label="Compare ${esc(r.ticker)}" type="checkbox" data-pick="${esc(r.ticker)}" ${picked.has(r.ticker)?'checked':''}>${link(c,`<strong>${esc(r.t.display_ticker||r.ticker)}</strong>${r.t.owned?.role==='long'?' <small>Owned</small>':''}<span>${esc(r.t.company||r.ticker)}</span>`)}<button class="rl-more" type="button" data-list-act="stock-menu" aria-label="Stock menu for ${esc(r.ticker)}">⋯</button></div>`;
       }else if(c.id==='model'){
-        body=link(c,`<span class="rl-state ${r.v.ready?'':'rl-gap'}">${body}</span>`);
+        const priorVal=!r.v.ready&&r.best?(r.best.pv?.base!=null?F.quote(r.best.pv.base,r.bestUnits,{minimumFractionDigits:2}):r.best.irr_pct?.base!=null?pct(r.best.irr_pct.base):''):'';
+        const priorNote=priorVal?`<small class="rl-prior-note">${esc(r.best.label)} · ${esc(priorVal)}</small>`:'';
+        body=link(c,`<span class="rl-state ${r.v.ready?'':'rl-gap'}">${body}</span>${priorNote}`);
       }else{
         if(c.id==='close'&&val!=null&&r.v.d.dates?.price_as_of)body+='<small>'+esc(date(r.v.d.dates.price_as_of))+'</small>';
+        if(c.id==='completedBase'&&val!=null&&r.best?.as_of)body+='<small>'+esc(date(r.best.as_of))+'</small>';
+        if(c.id==='completedIrr'&&val!=null&&r.best?.reference_only)body+='<small>ref</small>';
         if(c.id==='irr'&&val!=null&&r.v.d.horizon_years)body+='<small>'+esc(r.v.d.horizon_years)+' yr</small>';
         if(c.id==='action'&&r.jobs.length>1)body+='<small>+'+(r.jobs.length-1)+' more</small>';
         if(c.id.startsWith('screen-')&&val!=null)body+='<small>'+esc(date(r.screen.latest[c.id.slice(7)].period))+'</small>';
@@ -351,7 +361,7 @@
     s.view=view;
     change(false);
   }
-  function addValuation(){s.extras=[...new Set([...s.extras,'method','modelDate','priceDate','margin','low','high','entry','distance'])]}
+  function addValuation(){s.extras=[...new Set([...s.extras,'completedBase','completedIrr','completedTier','method','modelDate','priceDate','margin','low','high','entry','distance'])]}
   function open(ticker,tab,metric){ctx.go(target(ticker,tab,metric))}
   function move(by){
     const i=ordered.findIndex(r=>r.ticker===ctx.selected);
@@ -531,6 +541,7 @@
       redraw();
     });
     loadReport();
+    D.loadCompletedIndex?.().then(()=>redraw());
     root.addEventListener('change',e=>{
       const el=e.target,d=el.dataset;
       if(d.pick){

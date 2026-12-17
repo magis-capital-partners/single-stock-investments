@@ -9,12 +9,15 @@
   ];
   function navigation(section) {
     const tab = ([id,name]) => `<button type="button" data-rss-section="${id}" aria-pressed="${section===id}">${name}</button>`;
-    const study = sections.slice(6);
-    const inStudy = study.some(([id])=>id===section);
-    return `<nav class="rss-tabs" aria-label="Reverse-split strategy detail">
-      ${sections.slice(0,6).map(tab).join('')}
-      <button type="button" data-rss-section="research" aria-pressed="${inStudy}">Research</button>
-    </nav>${inStudy ? `<nav class="rss-tabs rss-study" aria-label="Research detail">${study.map(tab).join('')}</nav>` : ''}`;
+    const groups = [
+      { id: 'live', label: 'Live & Feed', items: [['live','Announcements'],['execution','Live trading'],['shadow','Shadow']] },
+      { id: 'overview', label: 'Results & Trades', items: [['overview','Results'],['trades','Trades']] },
+      { id: 'backtest', label: 'Research & Backtest', items: [['backtest','Backtest'],['research','Studies'],['metrics','Metrics'],['assumptions','Rules'],['comparisons','Timing & costs'],['screen','Screening'],['provenance','Sources']] },
+    ];
+    const activeGroup = groups.find(g => g.items.some(([id]) => id === section)) || groups[1];
+    return `<nav class="rss-tabs" aria-label="Reverse-split strategy groups">
+      ${groups.map(g => `<button type="button" data-rss-section="${g.id}" aria-pressed="${activeGroup===g}">${g.label}</button>`).join('')}
+    </nav><nav class="rss-tabs rss-study" aria-label="Reverse-split section detail">${activeGroup.items.map(tab).join('')}</nav>`;
   }
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const finite = v => typeof v === 'number' && Number.isFinite(v);
