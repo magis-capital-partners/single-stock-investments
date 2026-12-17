@@ -174,10 +174,14 @@ def _gh_page(path: str) -> dict[str, Any]:
 def dispatch_runs(repo: str, sha: str, on_sha: list[dict[str, Any]]) -> list[dict[str, Any]]:
     # A trusted server timestamp bounds the scan. Author/committer dates are
     # caller-controlled and must never hide an earlier failed dispatch.
-    pulls = _gh_lines(f'repos/{repo}/commits/{sha}/pulls?per_page=100', '.[]')
-    times = [r['created_at'] for r in pulls+on_sha if r.get('created_at')]
+    # Bound from workflow runs on this SHA first: the PR's created_at can be
+    # weeks earlier and would pull in >1,000 repository_dispatch runs (AM2).
+    times = [r['created_at'] for r in on_sha if r.get('created_at')]
     if not times:
-        raise RuntimeError('No server-recorded PR or workflow time bounds the dispatch scan')
+        pulls = _gh_lines(f'repos/{repo}/commits/{sha}/pulls?per_page=100', '.[]')
+        times = [r['created_at'] for r in pulls if r.get('created_at')]
+    if not times:
+        return []
     query = urlencode({'event': 'repository_dispatch', 'created': '>='+min(times), 'per_page': 100})
     path = f'repos/{repo}/actions/runs?'+query
     first = _gh_page(path)

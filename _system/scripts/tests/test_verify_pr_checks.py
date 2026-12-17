@@ -236,6 +236,8 @@ def test_dispatch_lookup_is_bounded_by_the_server_recorded_pr_creation(monkeypat
     requested = []
     def lines(path, jq):
         requested.append(path)
+        if 'head_sha=' in path:
+            return []
         return [{'created_at':'2026-10-28T05:00:00Z'}] if '/pulls?' in path else []
     monkeypatch.setattr(vpc,'_gh_lines',lines)
     def page(path):
@@ -245,6 +247,28 @@ def test_dispatch_lookup_is_bounded_by_the_server_recorded_pr_creation(monkeypat
     vpc.fetch('o/r','a'*40)
     assert any('/pulls?' in p for p in requested)
     assert not any('/actions/runs?per_page=50' in p for p in requested)
+
+
+def test_dispatch_lookup_prefers_workflow_on_sha_over_stale_pr_open(monkeypatch):
+    sha = 'a' * 40
+    captured = []
+
+    def lines(path, jq):
+        if f'head_sha={sha}' in path:
+            return [{'created_at': '2026-12-17T20:00:00Z', 'id': 1}]
+        if '/pulls?' in path:
+            raise AssertionError('pulls should not be queried when workflows exist on the SHA')
+        return []
+
+    def page(path):
+        captured.append(path)
+        assert 'created=%3E%3D2026-12-17T20%3A00%3A00Z' in path
+        return {'total_count': 0, 'workflow_runs': []}
+
+    monkeypatch.setattr(vpc, '_gh_lines', lines)
+    monkeypatch.setattr(vpc, '_gh_page', page, raising=False)
+    assert vpc.dispatch_runs('o/r', sha, [{'created_at': '2026-12-17T20:00:00Z'}]) == []
+    assert captured
 
 
 def test_all_dispatch_pages_are_checked_and_an_older_red_run_cannot_disappear(monkeypatch):
