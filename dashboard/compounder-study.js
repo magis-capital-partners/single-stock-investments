@@ -358,6 +358,7 @@
             update.textContent='No current valuations.';
             return;
           }
+          if (!showing&&shared)shared.open=false;
           showing=true;
           list.insertAdjacentHTML('beforeend',`<div class="cs-controls"><label>Company<select data-study-issuer>
             ${live.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join('')}</select></label></div>`);
