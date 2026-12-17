@@ -3,7 +3,10 @@
 The owner selected opening-minute and fifth-session closing-minute limits on
 December 17, 2026. The owner accepts different fills and sizes from the daily
 bar research. The owner also chose to remove the routine 20% price trigger
-and retain emergency exits. This agreement grants no access by itself.
+and retain emergency exits. On December 17, 2026 the owner also approved
+the Rule 201 pricing amendment below for five-session entries. Approval
+of this amendment does not arm the strategy. Leave transmission disarmed
+until the separate owner authorization and release checks are complete.
 
 ## Shared Rule 0 amendment
 
@@ -44,10 +47,11 @@ reconnect or automatic recovery. No change to any other process or client.
    a reporting period aged 0–200 days on the adjusted date and a verified
    score from 0 through 100. Use the earliest verified local receipt, then
    publication time and ID for ties. Revalidate the frozen decision, current
-   receipt, protected systems, arm, shortability, borrow cost, explicit fresh
-   unrestricted status, halt state, security identity, claims and exact margin
-   preview. A public inventory indication alone cannot authorize the short.
-3. Submit a limit at the bid during [09:30, 09:31) ET only. Size whole shares
+   receipt, protected systems, arm, shortability, borrow cost, Rule 201 pricing,
+   fresh halt clearance, security identity, claims and exact margin preview.
+   A public inventory indication alone cannot authorize the short.
+3. Submit one regular short limit during [09:30, 09:31) ET only, priced
+   according to the Rule 201 table below. Size whole shares
    using the ask. Take the smallest applicable ceiling in the table and the
    remaining portfolio, borrow, liquidity and account limits. Cancel an
    unfilled remainder at expiry or the end of the minute, whichever comes first.
@@ -79,6 +83,57 @@ reconnect or automatic recovery. No change to any other process or client.
    A December 17 entry targets December 23 at 15:59 ET. December 18 targets
    December 24 at 12:59 ET. The historical study used auction prices and
    full-day volume. Neither future volume nor an auction fill is assumed here.
+
+## Owner-approved Rule 201 pricing, December 17, 2026
+
+This amendment applies only to `unknown_ssr_limit=nbb_plus_cent` with the
+five-session policy. It changes the SELL limit when the sole missing
+eligibility fact is short-sale restriction (SSR) status. It never grants
+short-exempt treatment. The existing BUY cover rules still apply.
+
+| Evidence at the decision and immediately before submission | Action |
+| --- | --- |
+| Confirmed restriction, including a listing in the current Nasdaq daily file | Skip the short. A later missing symbol cannot cancel the listing. |
+| Missing or stale eligibility record, unverified or halted contract, failed borrow or other failed gate | Skip the short. |
+| Fresh independent halt clearance, SSR explicitly unknown | Limit at the current national best bid (NBB) plus $0.01. Keep SSR recorded as unknown. |
+| Verified current SSR clearance, with a possible trigger or conflicting close indications | Use NBB plus $0.01. |
+| Verified current SSR clearance, no price warning | Limit at NBB. |
+
+Require consolidated live US stock quotes, a verified contract and all four
+current quote clocks. For the higher limit, require a valid one-cent offset
+on the price grid within the sizing ask. Preview that exact limit and share
+quantity. Recheck eligibility and the book before transmitting. If the
+route, price, price increment or required checks change, skip. Log a confirmed
+rejection and end the attempt. Do not chase, reprice at the bid, resend or
+reconnect. Reconcile ambiguous outcomes and partial fills under the existing
+ticket rules. The bid can move while the order is in flight or resting.
+This price choice cannot guarantee compliance, acceptance or a fill.
+[Rule 201](https://www.law.cornell.edu/cfr/text/17/242.201) applies to
+display and execution against the current NBB, subject to its exceptions.
+Use ordinary short-sale marking and retain broker and venue protections.
+
+### Evidence at the open
+
+* At 04:16 ET on exchange sessions, the separate public-data timer caches
+  the [Nasdaq dated file](https://www.nasdaqtrader.com/dynamic/symdir/shorthalts/shorthalts20261217.txt)
+  next to the evidence file. Validate the header, ET day and footer. Check
+  again in the existing pre-entry refresh. A listing is positive evidence.
+  Absence, a missing file, or a stale intraday feed cannot establish clearance.
+* When verified prior-session prices are already available locally, compare
+  the prior regular-session low with 90% of the official close one session
+  earlier. Compute the opening threshold as 90% of the **raw** prior close
+  multiplied by the verified reverse split ratio. During the one authorized
+  ticket, compare the available last and low (IBKR ticks 4 and 7) with 90%
+  of [IBKR's already adjusted close](https://www.interactivebrokers.com/docs/tws-api/doc/md/streaming-data)
+  (tick 9). Never adjust tick 9 again. No prior-session Gateway request,
+  persistent market-data line or historical backfill is authorized.
+* The [listing market determines the trigger](https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions-7).
+  Prices at or below the calculated threshold are warnings. Observed prices
+  above it cannot establish that every relevant trade was above it.
+* For DCX on Friday, December 18, a December 16 trigger alone expires after
+  Thursday. A December 17 trigger carries into Friday. Check Friday's dated
+  file. Apply the 1-for-5 split once to a raw Thursday close. No special
+  override or automatic authorization exists for DCX.
 
 ## Overnight responsibility
 
@@ -120,7 +175,7 @@ independently confirmed flat, with no unresolved orders or claims. Retain
 the ET attempt budget across migration. Never reuse the old arm or let a
 journal reset authorize another attempt.
 
-Use [the five-session configuration](config.split-five.example.json) with
+Use [the amended five-session configuration](config.split-five-ssr.example.json) with
 the installed account, paths and reserves. Keep the evidence producer on
 `terms_mode=sec_verified` and the immutable local publication. Set
 `entry_policy=rs_live_split_open_five.v1` and set `claims_file` to
@@ -129,19 +184,25 @@ as `rs-live:rs-feed-check` mode 2750 with `ReadWritePaths` for the automatic
 unit. Initialize a verified flat book once with an empty `rs_held_contracts.v1`
 projection, mode 0640. Retain the denial on the real claims directory. Only
 the ticker and conId are shared. Require a current `held_watch_ready` receipt.
-Verify the producer can follow a held name
-after entry and that fresh halt and short-sale decisions actually arrive.
-Require an approved, sequenced market-status source with `market_status_file`
-and `approved_status_sources`. Missing symbols or unknown Rule 201 status
-block entry. Newsfilter supplies announcements only.
+Verify the producer follows a held name after entry. Require fresh independent
+halt clearance. Install `deploy/ny4-observation/rs-rule201-preopen.service`
+and its timer with the evidence release, and verify the 04:16 ET schedule.
+Check the daily file, receipt and pre-entry refresh. An approved, sequenced
+`market_status_file` source in `approved_status_sources` is required to establish
+intraday clearance for NBB pricing. An unknown-only SSR result can use the
+higher limit without this feed. Newsfilter supplies announcements only.
+The [evidence instructions](../rs_evidence/README.md) describe the optional
+local price file. No paid provider is required for the unknown-status route.
 
 The owner must provide a fresh `rs_live_arm.v3` with automatic launch,
 `gateway_rules=ny4_rs_client60_split_open_five.v1`, `entry=split_open`,
 `overnight=true`, `hold_sessions=5`, `routine_price_stop=false`,
+`consolidated_nbbo=true` after verifying the live account's consolidated
+quote entitlement for the contract (live stream type alone is insufficient),
 the exact account, client 60, policy hash, owner, three $10,000 limits,
 one name and a timezone-aware expiry beyond the intended fifth close.
 Never store an account or authorization in Git. The example policy hash
-is `978feb2e197775c331abd701e9caff0b2cb00b23ceb51afbbe36dbefc1c99a92`.
+is `2f177361aa30491c1d7ac702996939c49379b0c82441a8ab1e66f4056fd47bd8`.
 Recompute the installed hash at preflight. Verify the arm, watchdog,
 actual release paths, notification delivery and no-order feed health
 before service. A matching arm alone does not establish readiness.

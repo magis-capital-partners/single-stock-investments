@@ -14,7 +14,8 @@ from _system.trading.rs_evidence.sources import shorthalts_url
 from .arm import arm_mode
 from .split_open import passes_split_screen
 from .book import et_day
-from .inbox import candidate_proposal, read_json, require_fresh_operations, require_local_market_evidence
+from .inbox import (candidate_proposal, read_json, require_entry_eligibility,
+                    require_fresh_operations, require_local_market_evidence)
 from .operations_feed import read_local
 from .operations_payload import OPERATIONS_FRESH_SECONDS
 from .pilot_journal import empty_ticket, read_ticket
@@ -94,6 +95,9 @@ def _market_components(proof, now, seconds):
             halt = "restricted"
     # A dated listing is restriction-only. Never infer SSR clearance from an
     # absent symbol, a producer heartbeat, or a previous session's listing.
+    if (proof.get("ssr") is True and "same_session_restriction" in sources.get("ssr", [])
+            and current(proof.get("observed_at"), now, seconds)):
+        ssr = "restricted"
     if proof.get("ssr") is True and "nasdaq_rule201_file" in sources.get("ssr", []):
         today = shorthalts_url(et_day(now))
         for row in proof.get("components", []):
@@ -104,14 +108,23 @@ def _market_components(proof, now, seconds):
     return halt, ssr
 
 
-def market_checks(conid, evidence, policy, now):
+def market_checks(conid, evidence, policy, now, ticker=None):
     """Explain the same ordered local gates. No approval or external reads."""
     proof = evidence.get("eligibility", {}).get(str(conid)) or {}
     result = {"borrow_check": "not_run"}
     if proof.get("conid") != conid:
         return dict(result, halt_check="missing", ssr_check="missing")
     result["halt_check"], result["ssr_check"] = _market_components(proof, now, policy.evidence_age_seconds)
-    if result["halt_check"] != "pass" or result["ssr_check"] != "pass":
+    if policy.price_unknown_ssr:
+        try:
+            route = require_entry_eligibility(proof, now, conid, ticker, policy)
+        except (ValueError, TypeError):
+            if result["ssr_check"] == "pass":
+                result["ssr_check"] = "unverified"
+            return result
+        if route == "above_bid":
+            result["ssr_check"] = "unknown_above_bid_only"
+    elif result["halt_check"] != "pass" or result["ssr_check"] != "pass":
         return result
     borrow = evidence.get("borrow", {}).get(str(conid)) or {}
     if borrow.get("conid") != conid:
@@ -230,7 +243,7 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
                 raise ValueError("Financial score exceeds 100")
             require_entry_research(row, proposal, window, now)
             if at >= window.opens_at:
-                item.update(market_checks(conid, evidence, policy, now))
+                item.update(market_checks(conid, evidence, policy, now, proposal["ticker"]))
                 require_local_market_evidence(proposal, evidence, now, policy)
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = str(exc)[:140]
@@ -253,6 +266,8 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         return {**item, "outcome": "blocked", "reason": reason}
     if at < window.opens_at:
         return {**item, "outcome": "waiting", "reason": "Awaiting the scheduled entry window"}
+    if item["ssr_check"] == "unknown_above_bid_only":
+        return {**item, "outcome": "ready", "reason": "SSR unknown. Bid plus $0.01 only. Broker checks pending."}
     return {**item, "outcome": "ready", "reason": "Local checks passed. Supervised borrow and margin checks are pending."}
 
 
@@ -398,6 +413,7 @@ def snapshot(config_path, operations_file, evidence_path, state_path, now, *, us
         "arm_reason": arm_reason, "policy_hash": policy.digest,
         "entry_method": "split_open" if policy.split_five else "announcement",
         "hold_sessions": 5 if policy.split_five else 1,
+        "unknown_ssr_limit": policy.unknown_ssr_limit,
         "planned_cover_at": watchdog.get("planned_cover_at") if watch_current else None,
         "entry_window_seconds": policy.entry_window_seconds,
         "premarket_entry_window_seconds": policy.opening_window_seconds,

@@ -120,6 +120,14 @@ test("pilot distinguishes idle gates, missing and unrun checks, and watchdog fro
   assert.match(html(), /TEST · Not run · Eligibility incomplete/);
   assert.match(html(), /Shared-account safeguards<\/span><strong>Blocked/);
   assert.match(html(), /Journal halt/);
+  assert.doesNotMatch(html(), /Skip confirmed restrictions/);
+  snapshot.unknown_ssr_limit = "nbb_plus_cent";
+  Object.assign(snapshot.candidates.at(-1), {halt_check: "pass", ssr_check: "unknown_above_bid_only",
+    borrow_check: "pass"});
+  await host.querySelector("[data-rse-pilot-refresh]").handlers.click();
+  assert.match(html(), /Skip confirmed restrictions/);
+  assert.match(html(), /SSR<\/span><strong>Conditional/);
+  assert.match(html(), /TEST · Unknown · Short limit at national best bid \+ \$0\.01 only/);
 });
 
 test("paper panel renders quote coverage, a true zero cost, and older snapshots", async () => {

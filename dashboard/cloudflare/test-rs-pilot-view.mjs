@@ -39,6 +39,14 @@ test("NY4 pilot is owner-only and uses one private object read without D1", asyn
   assert.deepEqual(calls, [PILOT_STATUS_KEY]);
 });
 
+test("the private report preserves the pricing rule and distinct conditional SSR outcome", async () => {
+  const body = {...report, entry_method: "split_open", hold_sessions: 5, unknown_ssr_limit: "nbb_plus_cent",
+    candidates: [{ticker: "TEST", ssr_check: "unknown_above_bid_only"}]};
+  const {snapshot} = await (await setup(body).request("owner")).json();
+  assert.equal(snapshot.unknown_ssr_limit, "nbb_plus_cent");
+  assert.deepEqual(snapshot.candidates, body.candidates);
+});
+
 test("a missing or foreign report cannot look like verified live status", async () => {
   const missing = await setup(null).request("owner");
   assert.deepEqual(await missing.json(), {mode: "live_pilot", snapshot: null});

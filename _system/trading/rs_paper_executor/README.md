@@ -323,8 +323,10 @@ Some inputs refuse exactly as before:
 * a stale eligibility row, meaning the producers stopped;
 * a contract mismatch.
 
-An armed executor refuses every unknown-SSR entry exactly as before. If an
-arm file appears mid-evaluation, the entry is refused, not sent.
+The original armed policies refuse unknown SSR. The separate
+[five-session amendment](NY4_SPLIT_FIVE.md) permits a higher SELL limit
+with independently verified halt clearance and explicit unknown SSR.
+An arm file appearing during a conditional shadow evaluation cannot authorize it.
 
 `shadow-report` lists them in a separate `conditional` block, with
 `counts_toward_readiness: false`:
