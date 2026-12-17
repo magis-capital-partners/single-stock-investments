@@ -27,7 +27,7 @@ def passes_split_screen(row):
 
 
 def decision_digest(row, conid, isin, now):
-    terms = verified_sec_terms(row, now)
+    terms = verified_sec_terms(row, now, split_open=True)
     if not terms or not passes_split_screen(row):
         raise SafetyError("Missing verified split-day terms or screen")
     if not isinstance(isin, str) or len(isin) != 12 or isin[2:11] != terms["new_cusip"]:
@@ -73,6 +73,6 @@ def require_split_decision(row, proposal, window, now):
             or not re.fullmatch("[a-f0-9]{64}", frozen.get("report_sha256") or "")
             or known >= window.opens_at - timedelta(minutes=5) or known > timestamp(now)
             or any(timestamp(row[k]) > known for k in ("published_at", "first_seen_at"))
-            or timestamp(row["sec_split_terms"]["captured_at"]) > known
+            or timestamp(row["split_open_sec_terms"]["captured_at"]) > known
             or frozen.get("digest") != decision_digest(row, proposal["expected_conid"], proposal["isin"], now)):
         raise SafetyError("Missing or changed pre-cutoff split-day decision")

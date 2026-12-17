@@ -293,7 +293,7 @@ def build_identities(operations, refs, reviews, now, *, terms_mode, previous=Non
         primary_source = next((digest for digest in opening_sources if digest in sources), sources[0])
         if terms_mode == SEC_TERMS_BASIS:
             review = None
-            sec_terms = verified_sec_terms(candidate, now)
+            sec_terms = verified_sec_terms(candidate, now, split_open=opening_policy.split_five)
             terms, basis = {**proposed, "conditions_resolved": box_ok and sec_terms is not None}, SEC_TERMS_BASIS
             if sec_terms is None:
                 refusals.append("verified_sec_split_terms_required")

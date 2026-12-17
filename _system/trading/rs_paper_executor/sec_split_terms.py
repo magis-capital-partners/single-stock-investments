@@ -15,8 +15,8 @@ HASH = re.compile(r"[a-f0-9]{64}")
 SHARES = re.compile(r"(?:class [a-z] )?(?:common|ordinary) shares")
 
 
-def verified_sec_terms(candidate, now):
-    proof = candidate.get("sec_split_terms")
+def verified_sec_terms(candidate, now, *, split_open=False):
+    proof = candidate.get("split_open_sec_terms" if split_open else "sec_split_terms")
     if not isinstance(proof, dict) or proof.get("schema") != SCHEMA:
         return None
     cik = str(candidate.get("cik", ""))

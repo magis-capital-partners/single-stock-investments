@@ -68,7 +68,7 @@ def prepare(ticket, now=OPEN):
                  new_cusip="52187K309", security_class="common shares", published_at=row["published_at"],
                  received_at=row["first_seen_at"], captured_at=row["analyzed_at"])
     row.update(effective_date=day, legal_effective_date=day, trading_date=day, action_day=day,
-               result="fails_screen", sec_split_terms=proof,
+               result="fails_screen", split_open_sec_terms=proof,
                source_urls=[{"url": url, "sha256": row["source_sha256"]}])
     row["checks"]["timing"]["state"] = "fail"
     identity = ticket.evidence["identities"]["TEST"]
@@ -112,7 +112,7 @@ def test_holding_closes_only_on_verified_fifth_session_event(ticket):
 
 
 @pytest.mark.parametrize("broken", ["old_arm", "expiry", "late", "changed", "wrong_date",
-                                     "wrong_isin", "ssr", "unknown", "late_open", "trade_day_missing", "no_watch"])
+                                     "wrong_isin", "ssr", "unknown", "late_open", "trade_day_missing", "no_watch", "old_proof"])
 def test_five_refuses_before_connect(ticket, broken):
     row, policy = prepare(ticket)
     identity = ticket.evidence["identities"]["TEST"]
@@ -134,6 +134,8 @@ def test_five_refuses_before_connect(ticket, broken):
         ticket.broker.proof.update(ssr=True if broken == "ssr" else None)
     if broken == "late_open":
         advance(ticket, "2026-11-18T14:31:00Z")
+    if broken == "old_proof":
+        row["sec_split_terms"] = row.pop("split_open_sec_terms")
     if broken == "no_watch":
         del ticket.evidence["producers"]
     if broken == "trade_day_missing":

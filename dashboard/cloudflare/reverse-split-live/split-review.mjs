@@ -170,7 +170,7 @@ export function nasdaqNoticeTerms(html, ticker) {
   return {ratio, trading_date: tradingDate, security_class: classes[0], new_cusip: cusip[1].toUpperCase()};
 }
 
-export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
+export function verifiedSecSplitTerms(event, exchangeAlerts, at, {splitOpen=false}={}) {
   const disclosure = event.issuer_disclosure;
   const securityClass = disclosure && disclosedSecurityClass(disclosure);
   if (!disclosure || event.status !== 'scheduled' || event.multiple_securities ||
@@ -187,7 +187,9 @@ export function verifiedSecSplitTerms(event, exchangeAlerts, at) {
   const day = etDay(at);
   if (!legal_effective_date || !trading_date || legal_effective_date > trading_date ||
       legal_effective_date !== event.legal_effective_date || trading_date !== event.trading_date ||
-      !event.effective_date || [legal_effective_date, trading_date, event.effective_date].some(date => date <= day)) return null;
+      !event.effective_date || (splitOpen
+        ? trading_date !== day || event.effective_date > day
+        : [legal_effective_date, trading_date, event.effective_date].some(date => date <= day))) return null;
   const match = /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d{1,10})\/(\d{18})\/(\d{10}-\d{2}-\d{6})\.txt$/.exec(source?.url ?? '');
   if (!match || Number(match[1]) !== Number(event.cik) || match[3] !== source.accession ||
       match[2] !== source.accession.replaceAll('-', '') || !source.complete || !HASH.test(source.sha256 ?? '') ||
