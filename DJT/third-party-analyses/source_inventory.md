@@ -1,7 +1,7 @@
 # DJT — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 202 total (0 approved, 0 pending, 202 context)
+**Date:** 2026-12-17
+**Sources:** 203 total (0 approved, 0 pending, 203 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -207,5 +207,6 @@
 | activist_long | acc0001437749 26 038576 | `DJT/third-party-analyses/activist_reports/long/8-K_20261201_acc0001437749_26_038576.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 038691 | `DJT/third-party-analyses/activist_reports/long/8-K_20261202_acc0001437749_26_038691.htm` | context | activist/long — local |
 | activist_long | acc0001437749 26 039730 | `DJT/third-party-analyses/activist_reports/long/8-K_20261214_acc0001437749_26_039730.htm` | context | activist/long — local |
+| activist_long | acc0001437749 26 040069 | `DJT/third-party-analyses/activist_reports/long/8-K_20261217_acc0001437749_26_040069.htm` | context | activist/long — local |
 
-Cross-check required: `DJT/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `DJT/research/cross_check_third_party_2026-12-17.md`

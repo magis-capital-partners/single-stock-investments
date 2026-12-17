@@ -1,7 +1,7 @@
 # FOXA — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 87 total (0 approved, 0 pending, 87 context)
+**Date:** 2026-12-17
+**Sources:** 88 total (0 approved, 0 pending, 88 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -92,5 +92,6 @@
 | activist_long | acc0001193125 26 447183 | `FOXA/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_447183.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 451888 | `FOXA/third-party-analyses/activist_reports/long/8-K_20261106_acc0001193125_26_451888.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 460649 | `FOXA/third-party-analyses/activist_reports/long/8-K_20261113_acc0001193125_26_460649.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 079728 | `FOXA/third-party-analyses/activist_reports/long/8-K_20261216_acc0001628280_26_079728.htm` | context | activist/long — local |
 
-Cross-check required: `FOXA/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `FOXA/research/cross_check_third_party_2026-12-17.md`
