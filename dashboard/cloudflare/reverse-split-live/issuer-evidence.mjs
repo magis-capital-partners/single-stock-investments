@@ -18,7 +18,7 @@ const MERGERS=new Map([
     wire:'https://www.businesswire.com/news/home/20261108364985/en/Rallybio-Announces-Reverse-Stock-Split-of-Common-Stock-in-Connection-with-the-Proposed-Merger-with-Avenzo/',
     wireHash:'c7b0aff9e77159966816170276a7ec17863773f02ea64213fa041bad25226451',
     filing:'https://www.sec.gov/Archives/edgar/data/1739410/000119312526478423/d128039d8k.htm',filed:'2026-11-25T21:02:16.000Z',
-    digest:'45c3dc0021a76eb49ae45709083eead2b3adb675eab7abdb767bf49c8939a855',
+    digests:['45c3dc0021a76eb49ae45709083eead2b3adb675eab7abdb767bf49c8939a855'],
     clauses:[/Rallybio.{1,50}common stock were historically listed on The Nasdaq Capital Market under the symbol .RLYB. through the close of trading on November 20, 2026\./i,
       /commenced trading on The Nasdaq Capital Market on November 23, 2026 under the symbol .AVZO\./i],
   }],
@@ -28,7 +28,8 @@ const MERGERS=new Map([
     wire:'https://www.prnewswire.com/news-releases/inmed-pharmaceuticals-completes-closing-of-merger-with-mentari-therapeutics-302932393.html',
     wireHash:'2ff5c10963b99d441ce54073ed2fa4e26c0810fac99a0e5bf70f463c172652fe',
     filing:'https://www.sec.gov/Archives/edgar/data/1728328/000119312526455640/d539218d8k.htm',filed:'2026-11-10T21:45:24.000Z',
-    digest:'7a6dffdd2a3273fad89490d6147133fe24683a953b077beaed11602fc64f50d7',
+    digests:['622edfec15f770e7f87cbe76846b4f2a44e35817279e50adaa086d0736017b65',
+      '7a6dffdd2a3273fad89490d6147133fe24683a953b077beaed11602fc64f50d7'],
     clauses:[/InMed Common Shares were historically listed on The Nasdaq Capital Market under the symbol .INM\../i,
       /On November 9, 2026, shares of Company Common Stock began trading on The Nasdaq Capital Market under the symbol .MTRI\../i],
   }],
@@ -108,7 +109,7 @@ async function goldX2Filing(event,read){
      !event.sources?.some(s=>s.form==='6-K'&&s.accession===GOLD_X2&&s.representation==='complete_submission'&&
        s.url===GOLD_BASE+GOLD_X2+'.txt'&&
        s.sha256==='02da02c170e8408546489cbee204201e74cd212ac09d834819c30af32a81002e'))return null;
-  const url=GOLD_BASE+'tm2629346d1_ex99-1.htm',doc=await read(url);
+  const url=GOLD_BASE+'tm2629346d1_ex99-1.htm',doc=await read(url,['19ed2b4bb19539c4d5ba871bdf9fb926f9c3a8fab6e1d25a5dbfab54a572cb21']);
   if(doc.url!==url||doc.hash!=='19ed2b4bb19539c4d5ba871bdf9fb926f9c3a8fab6e1d25a5dbfab54a572cb21')
     throw new Error('Gold X2 exhibit checksum mismatch');
   if(!(Date.parse(doc.captured_at)>=Date.parse(event.published_at))||
@@ -139,7 +140,7 @@ async function blueMoonFiling(event,read){
      !event.sources?.some(s=>s.form==='6-K'&&s.accession===BLUE_MOON&&s.representation==='complete_submission'&&
        s.url===BLUE_MOON_BASE+BLUE_MOON+'.txt'&&
        s.sha256==='0d4a23fcc208be33d0c8eab55c9df21acf89449e8fd05758f7ae9c1724f4278c'))return null;
-  const url=BLUE_MOON_BASE+'ex991_1.htm',doc=await read(url);
+  const url=BLUE_MOON_BASE+'ex991_1.htm',doc=await read(url,[BLUE_MOON_SHA]);
   if(doc.url!==url||doc.hash!==BLUE_MOON_SHA)throw new Error('Blue Moon exhibit checksum mismatch');
   if(!(Date.parse(doc.captured_at)>=Date.parse(BLUE_MOON_PUBLISHED))||
      !compact(doc).includes('Blue Moon Metals Inc. Unaudited Condensed Interim Consolidated Financial Statements For the three and nine months ended September 30, 2026 and 2025 (Expressed in Canadian dollars)'))
@@ -178,8 +179,11 @@ async function btqFiling(event,read){
      !event.sources?.some(s=>s.form==='6-K'&&s.accession===BTQ_EVENT&&s.representation==='complete_submission'&&
        s.url===BTQ_BASE+'000106299326006528/'+BTQ_EVENT+'.txt'&&
        s.sha256==='95c99e45be473794a79ab1eed2f1408df53887c3333846c3677fa43b830a6b2b'))return null;
-  const url=BTQ_BASE+'000106299326006141/exhibit99-1.htm',doc=await read(url);
-  if(doc.url!==url||doc.hash!=='678d09a27c5b46f50712e56e204b8545557f03a54bb540253aaaf38f8c326386')
+  const url=BTQ_BASE+'000106299326006141/exhibit99-1.htm';
+  const digests=['853e0c59a701e5dfce55281f477df46f91adf6fac45f50b39228bc115c677996',
+    '678d09a27c5b46f50712e56e204b8545557f03a54bb540253aaaf38f8c326386'];
+  const doc=await read(url,digests);
+  if(doc.url!==url||!digests.includes(doc.hash))
     throw new Error('BTQ exhibit checksum mismatch');
   if(!(Date.parse(doc.captured_at)>=Date.parse(event.published_at))||
      !compact(doc).includes('BTQ TECHNOLOGIES CORP. Condensed Interim Consolidated Financial Statements Three and Nine Months Ended September 30, 2026 and 2025 (Expressed in Canadian dollars)'))
@@ -213,7 +217,7 @@ export async function filingFallback(event,read){
   if(event?.id!==MAKO_EVENT || event.cik!=='1784930' || event.ticker!=='MAKO' ||
      !event.sources?.some(s=>s.accession==='0001062993-26-006154' &&
        s.sha256==='09da303e27bdbee10104cf23440b8123bae43a9383e081bc91e35577494102c3'))return null;
-  const doc=await read(MAKO_URL);
+  const doc=await read(MAKO_URL,['8ac0f7031f3e8f1fbf14d34b47ef9cd4f4b1cb8c01d28446d31db522d00f91cb']);
   if(doc.url!==MAKO_URL || doc.hash!=='8ac0f7031f3e8f1fbf14d34b47ef9cd4f4b1cb8c01d28446d31db522d00f91cb')
     throw new Error('Mako filing checksum mismatch');
   const text=compact(doc);
@@ -256,6 +260,12 @@ function retrySymbol(row,eventId){
 export const retryHistoricalSymbol=row=>retrySymbol(row,RALLYBIO_EVENT);
 export const retryInmedSymbol=row=>retrySymbol(row,INMED_EVENT);
 
+export function retryArchivedFiling(row){
+  if(retryInmedSymbol(row))return true;
+  if(!['enrich','rescore'].includes(row.kind)||row.error!=='BTQ exhibit checksum mismatch')return false;
+  try{return JSON.parse(row.payload)?.id==='sec:'+BTQ_EVENT;}catch{return false;}
+}
+
 function mergerWire(event){
   const m=MERGERS.get(event.id);
   return m && event.ticker===m.original && event.cik===m.cik && event.published_at===m.published &&
@@ -266,8 +276,8 @@ function mergerWire(event){
 async function mergerTransition(merger,resolve,read){
   const mapping=await resolve(merger.current);
   if(mapping?.cik!==merger.cik || mapping.ticker!==merger.current)return null;
-  const doc=await read(merger.filing);
-  if(doc.url!==merger.filing || doc.hash!==merger.digest)throw new Error(merger.issuer+' filing checksum mismatch');
+  const doc=await read(merger.filing,merger.digests);
+  if(doc.url!==merger.filing || !merger.digests.includes(doc.hash))throw new Error(merger.issuer+' filing checksum mismatch');
   const text=compact(doc);
   if(!(Date.parse(doc.captured_at)>=Date.parse(merger.filed)) ||
      !merger.clauses.every(clause=>clause.test(text)))
@@ -290,7 +300,7 @@ export async function verifyWireTransition(event,resolve,read){
   if(merger)return mergerTransition(merger,resolve,read);
   const mapping=await resolve('LSTM');
   if(mapping?.cik!=='2107904'||mapping.ticker!=='LSTM')return null;
-  const doc=await read(LIBERTY_URL);
+  const doc=await read(LIBERTY_URL,[LIBERTY_HASH]);
   if(doc.url!==LIBERTY_URL || doc.hash!==LIBERTY_HASH)throw new Error('LibertyStream filing checksum mismatch');
   const text=compact(doc);
   if(!/LibertyStream Infrastructure Partners Inc\./i.test(text) ||
@@ -306,7 +316,7 @@ export function verifiedTransition(event,submissions){
   if(merger){
     return String(Number(submissions.cik))===merger.cik && m?.historical_only===true &&
       m.cik===event.cik && m.ticker===event.ticker && m.current_ticker===merger.current &&
-      m.transition_sha256===merger.digest && m.transition_source===merger.filing &&
+      merger.digests.includes(m.transition_sha256) && m.transition_source===merger.filing &&
       Date.parse(m.transition_observed_at)>=Date.parse(merger.filed) &&
       merger.name.test(submissions.name) &&
       submissions.tickers?.length===1 && submissions.tickers[0]===merger.current;
