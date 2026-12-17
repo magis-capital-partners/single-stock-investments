@@ -250,7 +250,7 @@ def test_dispatch_lookup_uses_recent_window_when_no_workflows_on_sha(monkeypatch
     def lines(path, jq):
         if "head_sha=" in path:
             return []
-        return [{"created_at": "2026-10-28T05:00:00Z"}]
+        return []
 
     def page(path):
         captured.append(path)
