@@ -191,17 +191,16 @@ def dispatch_runs(repo: str, sha: str, on_sha: list[dict[str, Any]]) -> list[dic
     # caller-controlled and must never hide an earlier failed dispatch.
     # Bound from workflow runs on this SHA when present: the PR's created_at can
     # be weeks earlier and would pull in >1,000 repository_dispatch runs (AM2).
-    pulls = _gh_lines(f'repos/{repo}/commits/{sha}/pulls?per_page=100', '.[]')
     on_times = [_parse_gh_ts(r['created_at']) for r in on_sha if r.get('created_at')]
     if on_times:
         lower = min(on_times) - timedelta(hours=6)
         upper = max(on_times) + timedelta(days=2)
     else:
-        pull_times = [_parse_gh_ts(r['created_at']) for r in pulls if r.get('created_at')]
-        if not pull_times:
-            return []
-        lower = min(pull_times)
-        upper = datetime.now(timezone.utc) + timedelta(hours=1)
+        # head_sha workflow runs may not exist on the first poll after a push;
+        # conflict-resolver dispatches land within hours, not at PR open.
+        now = datetime.now(timezone.utc)
+        lower = now - timedelta(hours=12)
+        upper = now + timedelta(days=2)
     created = _created_range(lower, upper)
     query = urlencode({'event': 'repository_dispatch', 'created': created, 'per_page': 100})
     path = f'repos/{repo}/actions/runs?'+query
