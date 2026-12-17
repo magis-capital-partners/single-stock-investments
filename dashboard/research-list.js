@@ -88,8 +88,9 @@
       jobs.sort((a,b)=>(b.priority==='critical')-(a.priority==='critical')||D.compare(a.next_attempt_at,b.next_attempt_at));
       const units=v.d.quote_currency?{currency:v.d.quote_currency,minor_unit_factor:1}:ctx.units(t);
       const best=D.bestCompleted?.(t)||null;
-      const bestUnits=best?.currency?{currency:best.currency,minor_unit_factor:1}:units;
-      return {t,ticker,a,b,idea:ideas.has(ticker),company,v,best,bestUnits,units,q,jobs,screen:metrics?.get(ticker),
+      const idx=D.indexedPrimary?.(t)||null;
+      const bestUnits=(idx?.currency||best?.currency)?{currency:idx?.currency||best?.currency,minor_unit_factor:1}:units;
+      return {t,ticker,a,b,idea:ideas.has(ticker),company,v,best,idx,bestUnits,units,q,jobs,screen:metrics?.get(ticker),
         needs:!v.ready||!!q||jobs.length>0||v.d.critical_gap_count>0,
         reason:jobs[0]?.question||q?.next_action||q?.next_gap_question||v.reason};
     });
@@ -124,6 +125,17 @@
     });
   }
   const unit=r=>r.units?.currency||'';
+  const valUnit=r=>r.v.ready?unit(r):(r.idx?.currency||unit(r));
+  const shownBase=r=>r.v.ready?r.v.base:(r.idx?.pv?.base??null);
+  const shownIrr=r=>r.v.ready?r.v.irr:(r.idx?.irr_pct?.base??r.idx?.companion_irr_pct?.base??null);
+  const shownEntry=r=>r.v.ready?r.v.entry:(r.idx?.entry_12pct??r.idx?.companion_entry_12pct??null);
+  const shownDistance=r=>{
+    if(r.v.ready)return r.v.distance;
+    const ent=shownEntry(r), cl=r.v.close;
+    if(ent>0&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r)))return 100*(cl/ent-1);
+    return null;
+  };
+  const shownMoney=(v,r)=>F.quote(v,r.v.ready?r.units:r.bestUnits,{minimumFractionDigits:2});
   function metric(r,k){
     const c=r.company?.[s.mode]?.[k];
     if(c?.status!=='ok')return null;
@@ -137,20 +149,28 @@
     const fields=[
       col('ticker','Stock',r=>r.ticker,null,'overview'),
       col('close','Close',r=>r.v.close,money,'overview',unit),
-      col('base','Base value',r=>r.v.base,money,'valuation',unit),
-      col('irr','Forward IRR',r=>r.v.irr,pct),
+      col('base','Base value',shownBase,shownMoney,'valuation',valUnit),
+      col('irr','Forward IRR',shownIrr,pct),
       col('filed','Filed',r=>[r.v.filed,r.company?.filed].filter(Boolean).sort().at(-1),date,'sources'),
       col('model','Model',r=>r.v.label),
       col('period',s.mode==='ttm'?'TTM end':'Period end',r=>r.company?.fiscal_date,date,'financials'),
-      col('method','Method',r=>r.v.d.method_profile?.replaceAll('_',' ')),
-      col('modelDate','Model date',r=>r.v.d.dates?.model_as_of,date),
-      col('priceDate','Price date',r=>r.v.d.dates?.price_as_of,date,'overview'),
-      col('margin','Margin of safety',r=>r.v.d.margin_of_safety_pct?.base,pct),
-      col('upside','Upside',r=>r.v.d.upside_to_value_pct?.base,pct),
-      col('low','Bear',r=>r.v.d.value_per_share?.low,money,'valuation',unit),
-      col('high','Bull',r=>r.v.d.value_per_share?.high,money,'valuation',unit),
-      col('entry','12% entry',r=>r.v.entry,money,'valuation',unit),
-      col('distance','Above 12% entry',r=>r.v.distance,pct),
+      col('method','Method',r=>(r.v.d.method_profile||r.idx?.method)?.replaceAll('_',' ')),
+      col('modelDate','Model date',r=>r.v.d.dates?.model_as_of||r.idx?.as_of,date),
+      col('priceDate','Price date',r=>r.v.d.dates?.price_as_of||r.idx?.price_as_of,date,'overview'),
+      col('margin','Margin of safety',r=>{
+        if(r.v.ready)return r.v.d.margin_of_safety_pct?.base;
+        const pv=shownBase(r), cl=r.v.close;
+        return pv>0&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r))?100*(pv-cl)/pv:null;
+      },pct),
+      col('upside','Upside',r=>{
+        if(r.v.ready)return r.v.d.upside_to_value_pct?.base;
+        const pv=shownBase(r), cl=r.v.close;
+        return pv!=null&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r))?100*(pv/cl-1):null;
+      },pct),
+      col('low','Bear',r=>r.v.ready?r.v.d.value_per_share?.low:(r.idx?.pv?.low??null),shownMoney,'valuation',valUnit),
+      col('high','Bull',r=>r.v.ready?r.v.d.value_per_share?.high:(r.idx?.pv?.high??null),shownMoney,'valuation',valUnit),
+      col('entry','12% entry',shownEntry,shownMoney,'valuation',valUnit),
+      col('distance','Above 12% entry',shownDistance,pct),
       col('completedBase','Completed PV',r=>r.best?.pv?.base,(v,r)=>F.quote(v,r.bestUnits,{minimumFractionDigits:2}),'valuation',r=>r.bestUnits?.currency||''),
       col('completedIrr','Completed IRR',r=>r.best?.irr_pct?.base,pct,'valuation'),
       col('completedTier','Completed tier',r=>r.best?.label,null,'valuation'),
@@ -274,14 +294,18 @@
       if(c.id==='ticker'){
         body=`<div class="rl-stock"><input aria-label="Compare ${esc(r.ticker)}" type="checkbox" data-pick="${esc(r.ticker)}" ${picked.has(r.ticker)?'checked':''}>${link(c,`<strong>${esc(r.t.display_ticker||r.ticker)}</strong>${r.t.owned?.role==='long'?' <small>Owned</small>':''}<span>${esc(r.t.company||r.ticker)}</span>`)}<button class="rl-more" type="button" data-list-act="stock-menu" aria-label="Stock menu for ${esc(r.ticker)}">⋯</button></div>`;
       }else if(c.id==='model'){
-        const priorVal=!r.v.ready&&r.best?(r.best.pv?.base!=null?F.quote(r.best.pv.base,r.bestUnits,{minimumFractionDigits:2}):r.best.irr_pct?.base!=null?pct(r.best.irr_pct.base):''):'';
-        const priorNote=priorVal?`<small class="rl-prior-note">${esc(r.best.label)} · ${esc(priorVal)}</small>`:'';
-        body=link(c,`<span class="rl-state ${r.v.ready?'':'rl-gap'}">${body}</span>${priorNote}`);
+        const tierSub=!r.v.ready&&r.idx?`<small class="rl-prior-note">${esc(r.idx.label)}</small>`:'';
+        body=link(c,`<span class="rl-state ${r.v.ready?'':'rl-gap'}">${body}</span>${tierSub}`);
       }else{
         if(c.id==='close'&&val!=null&&r.v.d.dates?.price_as_of)body+='<small>'+esc(date(r.v.d.dates.price_as_of))+'</small>';
+        if(c.id==='base'&&val!=null&&!r.v.ready&&r.idx)body+='<small class="rl-prior-note">'+esc(r.idx.label+(r.idx.as_of?' · '+date(r.idx.as_of):''))+'</small>';
         if(c.id==='completedBase'&&val!=null&&r.best?.as_of)body+='<small>'+esc(date(r.best.as_of))+'</small>';
         if(c.id==='completedIrr'&&val!=null&&r.best?.reference_only)body+='<small>ref</small>';
-        if(c.id==='irr'&&val!=null&&r.v.d.horizon_years)body+='<small>'+esc(r.v.d.horizon_years)+' yr</small>';
+        if(c.id==='irr'&&val!=null){
+          const hz=r.v.ready?r.v.d.horizon_years:(r.idx?.irr_pct?.base!=null?r.idx.horizon_years:null);
+          const subLabel=!r.v.ready&&r.idx?.irr_pct?.base==null&&r.idx?.companion_irr_label?r.idx.companion_irr_label:(hz?hz+' yr':'');
+          if(subLabel)body+='<small>'+esc(subLabel)+'</small>';
+        }
         if(c.id==='action'&&r.jobs.length>1)body+='<small>+'+(r.jobs.length-1)+' more</small>';
         if(c.id.startsWith('screen-')&&val!=null)body+='<small>'+esc(date(r.screen.latest[c.id.slice(7)].period))+'</small>';
         if(c.id==='tasks')body=btn('tasks',String(val));

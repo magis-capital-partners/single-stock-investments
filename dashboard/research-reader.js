@@ -16,8 +16,14 @@
     return order.map(k=>tabs.find(([id])=>id===k));
   }
   function header(t,h) {
-    const v=D.describe(t),d=v.d;
+    const v=D.describe(t),d=v.d,idx=!v.ready?D.indexedPrimary?.(t):null;
     const money=n=>fmt.quote(n,d.quote_currency?{currency:d.quote_currency}:h.quoteUnitsOf(t),{minimumFractionDigits:2});
+    const idxMoney=n=>fmt.quote(n,idx?.currency?{currency:idx.currency}:(d.quote_currency?{currency:d.quote_currency}:h.quoteUnitsOf(t)),{minimumFractionDigits:2});
+    const headBase=v.ready?money(v.base):(idx?.pv?.base!=null?idxMoney(idx.pv.base):money(v.base));
+    const headBaseLabel=v.ready||!idx?.pv?.base?'Base value':`Base value · ${idx.label}`;
+    const headIrrVal=v.ready?v.irr:(idx?.irr_pct?.base??idx?.companion_irr_pct?.base??v.irr);
+    const headHz=v.ready?d.horizon_years:(idx?.irr_pct?.base!=null?idx.horizon_years:null);
+    const headIrrLabel=v.ready||headIrrVal==null?'Forward IRR'+(headHz?' · '+headHz+' yr':''):`Forward IRR · ${idx?.irr_pct?.base!=null?(headHz?headHz+' yr':idx.label):(idx?.companion_irr_label||'ref')}`;
     const related=g.ResearchList.related(t.ticker);
     const title=`<div class="rl-company"><strong>${e(t.display_ticker||t.ticker)}</strong> ${e(t.company)}
         <small>${e([t.exchange||t.market,d.quote_currency,t.quote_ticker!==t.ticker?t.quote_ticker:null].filter(Boolean).join(' · '))}</small>
@@ -29,7 +35,7 @@
       <button type="button" data-tab-move="-1">Move current tab left</button><button type="button" data-tab-move="1">Move current tab right</button>
       <button type="button" data-tab-move="0">Restore order</button></div></details></div>
       <div class="rl-headline">${title}${value('Close · '+date(d.dates?.price_as_of),money(v.close),'overview')}
-      ${value('Base value',money(v.base),'valuation')}${value('Forward IRR'+(d.horizon_years?' · '+d.horizon_years+' yr':''),pct(v.irr),'valuation')}
+      ${value(headBaseLabel,headBase,'valuation')}${value(headIrrLabel,pct(headIrrVal),'valuation')}
       <button type="button" class="rl-state ${v.ready?'':'rl-gap'}" data-rw-go="valuation">${e(v.label)}</button></div>`;
   }
   function bind(root,tabs,activate){

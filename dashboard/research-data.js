@@ -89,7 +89,7 @@
   }
 
   let completedStore=null, completedPromise=null;
-  const tierOrder={independent_underwriting:0,owner_study:1,stock_specific_contract:2,component_proof:3,cashflow_forecast:4,first_pass_screen:5,marvin_reference:6,tci_bridge:7,scenario_worksheet:8};
+  const tierOrder={independent_underwriting:0,owner_study:1,stock_specific_contract:2,component_proof:3,cashflow_forecast:4,autonomous_compounder:5,first_pass_screen:6,marvin_reference:7,tci_bridge:8,scenario_worksheet:9};
   function setCompletedIndex(doc) {
     completedStore = doc && typeof doc === 'object' ? (doc.companies || doc) : null;
   }
@@ -231,6 +231,16 @@
       || list.find(m => finite(m.pv?.base) || finite(m.irr_pct?.base))
       || list[0] || null;
   }
+  function indexedPrimary(t) {
+    if (!t?.ticker || !completedStore) return null;
+    const rawD = t.valuation_decision || {};
+    const reasonStr = String(rawD.calculation_reason || '');
+    if (rawD.calculation_status === 'identity_gap' || /quote_issuer_mismatch|identity_conflict/.test(reasonStr)) return null;
+    const models = completedStore[t.ticker]?.models || [];
+    return models.find(m => !m.reference_only && (finite(m.pv?.base) || finite(m.irr_pct?.base)))
+      || models.find(m => finite(m.pv?.base) || finite(m.irr_pct?.base))
+      || null;
+  }
   function deepDiveOf(t) {
     return completedStore?.[t?.ticker]?.deep_dive || (t?.deep_dive?.date ? t.deep_dive : null);
   }
@@ -280,6 +290,6 @@
       return known.has(id)||changes?.rows?.[id]||changes?.missing?.[id]?id:key;
     };
   }
-  g.ResearchData={decision,describe,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,deepDiveOf};
+  g.ResearchData={decision,describe,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,indexedPrimary,deepDiveOf};
   if(typeof module!=='undefined')module.exports=g.ResearchData;
 })(typeof window==='undefined'?globalThis:window);

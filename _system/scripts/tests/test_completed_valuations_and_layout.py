@@ -40,6 +40,17 @@ def test_completed_valuations_index_recovers_underwritten_and_sotp_models() -> N
         if primary["output_basis"] == "present_value_today":
             assert primary["irr_pct"] is None
 
+    # Every single company on the 46-name Quality Compounders roster has a numeric valuation on file.
+    compounders_doc = json.loads((ROOT / "dashboard/data/compounders.json").read_text(encoding="utf-8"))
+    for comp_row in compounders_doc["companies"]:
+        cticker = comp_row["ticker"]
+        assert cticker in companies, f"Missing compounder valuation: {cticker}"
+        cmodels = companies[cticker]["models"]
+        assert any(
+            (m.get("pv") or {}).get("base") is not None or (m.get("irr_pct") or {}).get("base") is not None
+            for m in cmodels
+        ), f"No numeric valuation for compounder: {cticker}"
+
 
 def test_research_data_provenance_ladder_and_identity_quarantine() -> None:
     _node(r"""
@@ -60,11 +71,12 @@ def test_research_data_provenance_ladder_and_identity_quarantine() -> None:
       ticker: 'CPRT',
       valuation_decision: { calculation_status: 'sync_gap', research_return_available: false, calculation_reason: 'new_financial_report_after_model', price_per_share: 32.73, quote_currency: 'USD' }
     };
-    // Active gate stays withheld while completedModels surfaces both completed models.
+    // Active gate stays withheld while completedModels and indexedPrimary surface completed valuations.
     assert.equal(D.describe(syncedGapRow).ready, false);
     assert.equal(D.describe(syncedGapRow).base, null);
     assert.equal(D.completedModels(syncedGapRow).length, 2);
     assert.equal(D.bestCompleted(syncedGapRow).pv.base, 39.5);
+    assert.equal(D.indexedPrimary(syncedGapRow).pv.base, 39.5);
     assert.equal(D.deepDiveOf(syncedGapRow).date, '2026-06-30');
 
     // Identity mismatch quarantines completed models too.
@@ -74,6 +86,7 @@ def test_research_data_provenance_ladder_and_identity_quarantine() -> None:
     };
     assert.equal(D.completedModels(mismatchRow).length, 0);
     assert.equal(D.bestCompleted(mismatchRow), null);
+    assert.equal(D.indexedPrimary(mismatchRow), null);
     """)
 
 

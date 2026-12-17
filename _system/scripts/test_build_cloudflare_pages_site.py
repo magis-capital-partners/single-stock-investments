@@ -189,6 +189,36 @@ def test_stamping_leaves_missing_assets_alone(tmp_path: Path) -> None:
     assert "?v=keepme" in (site / "index.html").read_text(encoding="utf-8")
 
 
+def test_oversized_letters_shard_is_slimmed_and_jsonl_histories_ship(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "dashboard"
+    output = tmp_path / "site"
+    source.mkdir()
+    (source / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    _write_json(source / "data" / "core.json", {"tickers": [{"ticker": "TEST"}]})
+    _write_json(source / "data" / "tickers" / "TEST.json", {"ticker": "TEST"})
+    _write_json(
+        source / "data" / "insights" / "manifest.json",
+        {"schema": 1, "shards": {"letters": "data/insights/letters.json", "consensus": "data/insights/consensus.json"}},
+    )
+    _write_json(source / "data" / "insights" / "consensus.json", {"consensus": []})
+    big_text = "x" * 9_000_000
+    _write_json(
+        source / "data" / "insights" / "letters.json",
+        {"letter_index": [{"id": "L1", "fund": "Oakcliff", "quarter": "2026Q3", "summary": "Keep summary", "full_text": big_text}]},
+    )
+    (source / "data" / "vol_metrics_history.jsonl").write_text('{"session_date":"2026-12-16","vix":15.2}\n', encoding="utf-8")
+
+    monkeypatch.setattr(builder, "ROOT", tmp_path)
+    monkeypatch.setattr(builder, "DEFAULT_SOURCE", source)
+    builder.build(source, output)
+
+    shipped_letters = json.loads((output / "data" / "insights" / "letters.json").read_text(encoding="utf-8"))
+    assert shipped_letters["letter_index"][0]["summary"] == "Keep summary"
+    assert "full_text" not in shipped_letters["letter_index"][0]
+    assert (output / "data" / "vol_metrics_history.jsonl").is_file()
+
+
+
 def test_coverage_bundles_reproduce_every_packet_byte_and_remain_private(tmp_path):
     from _system.scripts.validate_portfolio_private_boundary import validate
 
