@@ -1,6 +1,6 @@
 # Holdings
 
-Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
+Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-17.
 
 **Classification schema:** `_system/frameworks/classification.md` · source map: `_system/portfolio/classification.json`
 
@@ -17,95 +17,95 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | 8697.T | 8697.T/ | Japan Exchange Group | JP | 2026-06-25 | 2026-12-16 | croupier | hold |
 | 9166.T | 9166.T/ | GENDA | JP | — | 2026-12-16 | unknown | watch |
 | 9984.T | 9984.T/ | SoftBank Group Corp. | JP | 2026-07-24 | 2026-12-16 | unknown | watch |
-| A | A/ | Agilent Technologies | US | 2026-07-19 | 2026-12-16 | unknown | watch |
-| AAL | AAL/ | AAL | US | 2026-07-19 | 2026-12-16 | unknown | watch |
-| AAOI | AAOI/ | Applied Optoelectronics, Inc. | US | 2026-07-19 | 2026-12-16 | unknown | watch |
-| AAPL | AAPL/ | Apple Inc. | US | 2026-07-19 | 2026-12-16 | unknown | watch |
-| ABBV | ABBV/ | AbbVie | US | 2026-07-22 | 2026-12-16 | compounder | watch |
+| A | A/ | Agilent Technologies | US | 2026-07-19 | 2026-12-17 | unknown | watch |
+| AAL | AAL/ | AAL | US | 2026-07-19 | 2026-12-17 | unknown | watch |
+| AAOI | AAOI/ | Applied Optoelectronics, Inc. | US | 2026-07-19 | 2026-12-17 | unknown | watch |
+| AAPL | AAPL/ | Apple Inc. | US | 2026-07-19 | 2026-12-17 | unknown | watch |
+| ABBV | ABBV/ | AbbVie | US | 2026-07-22 | 2026-12-17 | compounder | watch |
 | ABMD.CVR | ABMD.CVR/ | Abiomed CVR (Johnson & Johnson acquisition) | US | 2026-07-22 | 2026-12-16 | unknown | watch |
-| ABNB | ABNB/ | Airbnb | US | 2026-07-22 | 2026-12-16 | unknown | watch |
-| ABT | ABT/ | Abbott Laboratories | US | 2026-07-22 | 2026-12-16 | unknown | watch |
-| ABX | ABX/ | Abacus Life Inc. | US | 2026-07-22 | 2026-12-16 | unknown | watch |
+| ABNB | ABNB/ | Airbnb | US | 2026-07-22 | 2026-12-17 | unknown | watch |
+| ABT | ABT/ | Abbott Laboratories | US | 2026-07-22 | 2026-12-17 | unknown | watch |
+| ABX | ABX/ | Abacus Life Inc. | US | 2026-07-22 | 2026-12-17 | unknown | watch |
 | ACA | ACA/ | Arcosa Inc | US | 2026-09-08 | 2026-12-16 | unknown | watch |
-| ACGL | ACGL/ | Arch Capital Group | US | 2026-07-22 | 2026-12-16 | unknown | watch |
-| ACHR | ACHR/ | ACHR | US | 2026-07-22 | 2026-12-16 | unknown | watch |
-| ACLS | ACLS/ | ACLS | US | 2026-07-26 | 2026-12-16 | unknown | watch |
-| ACMR | ACMR/ | ACMR | US | 2026-07-26 | 2026-12-16 | unknown | watch |
-| ACN | ACN/ | Accenture | US | 2026-07-26 | 2026-12-16 | unknown | watch |
-| ADBE | ADBE/ | Adobe Inc. | US | 2026-07-26 | 2026-12-16 | unknown | watch |
+| ACGL | ACGL/ | Arch Capital Group | US | 2026-07-22 | 2026-12-17 | unknown | watch |
+| ACHR | ACHR/ | ACHR | US | 2026-07-22 | 2026-12-17 | unknown | watch |
+| ACLS | ACLS/ | ACLS | US | 2026-07-26 | 2026-12-17 | unknown | watch |
+| ACMR | ACMR/ | ACMR | US | 2026-07-26 | 2026-12-17 | unknown | watch |
+| ACN | ACN/ | Accenture | US | 2026-07-26 | 2026-12-17 | unknown | watch |
+| ADBE | ADBE/ | Adobe Inc. | US | 2026-07-26 | 2026-12-17 | unknown | watch |
 | ADDT-B.ST | ADDT-B.ST/ | Addtech | SE | — | 2026-12-16 | unknown | watch |
 | ADEN.TO | ADEN.TO/ | ADENTRA | CA | — | 2026-12-16 | unknown | watch |
-| ADI | ADI/ | Analog Devices | US | 2026-07-26 | 2026-12-16 | unknown | watch |
-| ADM | ADM/ | Archer Daniels Midland | US | 2026-07-26 | 2026-12-16 | unknown | watch |
+| ADI | ADI/ | Analog Devices | US | 2026-07-26 | 2026-12-17 | unknown | watch |
+| ADM | ADM/ | Archer Daniels Midland | US | 2026-07-26 | 2026-12-17 | unknown | watch |
 | ADN.TO | ADN.TO/ | Acadian Timber Corp. | CA | 2026-07-26 | 2026-12-16 | optionality | watch |
-| ADP | ADP/ | Automatic Data Processing | US | 2026-07-26 | 2026-12-16 | unknown | watch |
-| ADSK | ADSK/ | Autodesk | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| AEE | AEE/ | Ameren | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| AEHR | AEHR/ | AEHR | US | 2026-07-29 | 2026-12-16 | unknown | watch |
+| ADP | ADP/ | Automatic Data Processing | US | 2026-07-26 | 2026-12-17 | unknown | watch |
+| ADSK | ADSK/ | Autodesk | US | 2026-07-29 | 2026-12-17 | unknown | watch |
+| AEE | AEE/ | Ameren | US | 2026-07-29 | 2026-12-17 | unknown | watch |
+| AEHR | AEHR/ | AEHR | US | 2026-07-29 | 2026-12-17 | unknown | watch |
 | AENA.MC | AENA.MC/ | Aena S.M.E., S.A. | EU | — | 2026-12-16 | unknown | watch |
-| AEP | AEP/ | American Electric Power | US | 2026-07-29 | 2026-12-16 | unknown | watch |
+| AEP | AEP/ | American Electric Power | US | 2026-07-29 | 2026-12-17 | unknown | watch |
 | AEP.V | AEP.V/ | Atlas Engineered Products | CA | — | 2026-12-16 | unknown | watch |
 | AES | AES/ | AES Corporation | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| AFL | AFL/ | Aflac | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| AFRM | AFRM/ | AFRM | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| AI | AI/ | AI | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| AIG | AIG/ | American International Group | US | 2026-08-02 | 2026-12-16 | unknown | watch |
+| AFL | AFL/ | Aflac | US | 2026-07-29 | 2026-12-17 | unknown | watch |
+| AFRM | AFRM/ | AFRM | US | 2026-07-29 | 2026-12-17 | unknown | watch |
+| AI | AI/ | AI | US | 2026-07-29 | 2026-12-17 | unknown | watch |
+| AIG | AIG/ | American International Group | US | 2026-08-02 | 2026-12-17 | unknown | watch |
 | AIR.PA | AIR.PA/ | Airbus SE | EU | — | 2026-12-16 | unknown | watch |
-| AIZ | AIZ/ | Assurant | US | 2026-08-02 | 2026-12-16 | unknown | watch |
-| AJG | AJG/ | Arthur J. Gallagher & Co. | US | 2026-08-02 | 2026-12-16 | unknown | watch |
-| AKAM | AKAM/ | Akamai Technologies | US | 2026-08-02 | 2026-12-16 | unknown | watch |
-| ALAB | ALAB/ | ALAB | US | 2026-08-02 | 2026-12-16 | unknown | watch |
-| ALB | ALB/ | Albemarle Corporation | US | 2026-08-02 | 2026-12-16 | unknown | watch |
-| ALGN | ALGN/ | Align Technology | US | 2026-08-02 | 2026-12-16 | unknown | watch |
+| AIZ | AIZ/ | Assurant | US | 2026-08-02 | 2026-12-17 | unknown | watch |
+| AJG | AJG/ | Arthur J. Gallagher & Co. | US | 2026-08-02 | 2026-12-17 | unknown | watch |
+| AKAM | AKAM/ | Akamai Technologies | US | 2026-08-02 | 2026-12-17 | unknown | watch |
+| ALAB | ALAB/ | ALAB | US | 2026-08-02 | 2026-12-17 | unknown | watch |
+| ALB | ALB/ | Albemarle Corporation | US | 2026-08-02 | 2026-12-17 | unknown | watch |
+| ALGN | ALGN/ | Align Technology | US | 2026-08-02 | 2026-12-17 | unknown | watch |
 | ALIF-B.ST | ALIF-B.ST/ | AddLife | SE | — | 2026-12-16 | unknown | watch |
-| ALL | ALL/ | Allstate | US | 2026-08-02 | 2026-12-16 | unknown | watch |
-| ALLE | ALLE/ | Allegion | US | 2026-08-05 | 2026-12-16 | unknown | watch |
+| ALL | ALL/ | Allstate | US | 2026-08-02 | 2026-12-17 | unknown | watch |
+| ALLE | ALLE/ | Allegion | US | 2026-08-05 | 2026-12-17 | unknown | watch |
 | ALS.TO | ALS.TO/ | Altius Minerals Corporation | CA | 2026-06-03 | 2026-12-16 | unknown | watch |
-| AMAT | AMAT/ | Applied Materials | US | 2026-08-05 | 2026-12-16 | unknown | watch |
-| AMCR | AMCR/ | Amcor | US | 2026-08-05 | 2026-12-16 | unknown | watch |
-| AMD | AMD/ | Advanced Micro Devices, Inc. | US | 2026-08-05 | 2026-12-16 | unknown | watch |
-| AME | AME/ | Ametek | US | 2026-08-05 | 2026-12-16 | unknown | watch |
-| AMGN | AMGN/ | Amgen | US | 2026-08-05 | 2026-12-16 | unknown | watch |
-| AMKR | AMKR/ | AMKR | US | 2026-08-05 | 2026-12-16 | unknown | watch |
-| AMP | AMP/ | Ameriprise Financial | US | 2026-08-09 | 2026-12-16 | unknown | watch |
-| AMPX | AMPX/ | AMPX | US | 2026-08-09 | 2026-12-16 | unknown | watch |
-| AMR | AMR/ | Alpha Metallurgical Resources, Inc. | US | 2026-08-09 | 2026-12-16 | commodity_cyclical | watch |
-| AMRZ | AMRZ/ | Amrize Ltd | US | 2026-09-08 | 2026-12-16 | unknown | watch |
-| AMT | AMT/ | American Tower | US | 2026-08-09 | 2026-12-16 | unknown | watch |
-| AMZN | AMZN/ | Amazon.com | US | 2026-08-09 | 2026-12-16 | compounder | hold |
-| ANET | ANET/ | Arista Networks | US | 2026-08-09 | 2026-12-16 | unknown | watch |
+| AMAT | AMAT/ | Applied Materials | US | 2026-08-05 | 2026-12-17 | unknown | watch |
+| AMCR | AMCR/ | Amcor | US | 2026-08-05 | 2026-12-17 | unknown | watch |
+| AMD | AMD/ | Advanced Micro Devices, Inc. | US | 2026-08-05 | 2026-12-17 | unknown | watch |
+| AME | AME/ | Ametek | US | 2026-08-05 | 2026-12-17 | unknown | watch |
+| AMGN | AMGN/ | Amgen | US | 2026-08-05 | 2026-12-17 | unknown | watch |
+| AMKR | AMKR/ | AMKR | US | 2026-08-05 | 2026-12-17 | unknown | watch |
+| AMP | AMP/ | Ameriprise Financial | US | 2026-08-09 | 2026-12-17 | unknown | watch |
+| AMPX | AMPX/ | AMPX | US | 2026-08-09 | 2026-12-17 | unknown | watch |
+| AMR | AMR/ | Alpha Metallurgical Resources, Inc. | US | 2026-08-09 | 2026-12-17 | commodity_cyclical | watch |
+| AMRZ | AMRZ/ | Amrize Ltd | US | 2026-09-08 | 2026-12-17 | unknown | watch |
+| AMT | AMT/ | American Tower | US | 2026-08-09 | 2026-12-17 | unknown | watch |
+| AMZN | AMZN/ | Amazon.com | US | 2026-08-09 | 2026-12-17 | compounder | hold |
+| ANET | ANET/ | Arista Networks | US | 2026-08-09 | 2026-12-17 | unknown | watch |
 | ANOD-B.ST | ANOD-B.ST/ | Addnode Group | SE | — | 2026-12-16 | unknown | watch |
-| AON | AON/ | Aon plc | US | 2026-08-09 | 2026-12-16 | unknown | watch |
-| AOS | AOS/ | A. O. Smith | US | 2026-08-09 | 2026-12-16 | unknown | watch |
-| APA | APA/ | APA Corporation | US | 2026-08-12 | 2026-12-16 | unknown | watch |
-| APD | APD/ | Air Products | US | 2026-08-12 | 2026-12-16 | unknown | watch |
+| AON | AON/ | Aon plc | US | 2026-08-09 | 2026-12-17 | unknown | watch |
+| AOS | AOS/ | A. O. Smith | US | 2026-08-09 | 2026-12-17 | unknown | watch |
+| APA | APA/ | APA Corporation | US | 2026-08-12 | 2026-12-17 | unknown | watch |
+| APD | APD/ | Air Products | US | 2026-08-12 | 2026-12-17 | unknown | watch |
 | APG | APG/ | APi Group | US | — | 2026-12-16 | unknown | watch |
-| APH | APH/ | Amphenol | US | 2026-08-12 | 2026-12-16 | unknown | watch |
-| APLD | APLD/ | Applied Digital | US | 2026-08-12 | 2026-12-16 | optionality | watch |
-| APO | APO/ | Apollo Global Management | US | 2026-08-12 | 2026-12-16 | unknown | watch |
-| APP | APP/ | AppLovin | US | 2026-08-12 | 2026-12-16 | unknown | watch |
-| APTV | APTV/ | Aptiv | US | 2026-08-12 | 2026-12-16 | unknown | watch |
-| ARE | ARE/ | Alexandria Real Estate Equities | US | 2026-08-12 | 2026-12-16 | unknown | watch |
-| ARES | ARES/ | Ares Management | US | 2026-08-16 | 2026-12-16 | unknown | watch |
+| APH | APH/ | Amphenol | US | 2026-08-12 | 2026-12-17 | unknown | watch |
+| APLD | APLD/ | Applied Digital | US | 2026-08-12 | 2026-12-17 | optionality | watch |
+| APO | APO/ | Apollo Global Management | US | 2026-08-12 | 2026-12-17 | unknown | watch |
+| APP | APP/ | AppLovin | US | 2026-08-12 | 2026-12-17 | unknown | watch |
+| APTV | APTV/ | Aptiv | US | 2026-08-12 | 2026-12-17 | unknown | watch |
+| ARE | ARE/ | Alexandria Real Estate Equities | US | 2026-08-12 | 2026-12-17 | unknown | watch |
+| ARES | ARES/ | Ares Management | US | 2026-08-16 | 2026-12-17 | unknown | watch |
 | ARKK | ARKK/ | ARKK | US | 2026-08-16 | 2026-12-16 | unknown | watch |
-| ARM | ARM/ | ARM | US | 2026-08-16 | 2026-12-16 | unknown | watch |
+| ARM | ARM/ | ARM | US | 2026-08-16 | 2026-12-17 | unknown | watch |
 | ASHR | ASHR/ | ASHR | US | 2026-08-16 | 2026-12-16 | unknown | watch |
 | ASML | ASML/ | ASML | US | 2026-08-16 | 2026-12-16 | unknown | watch |
-| ASPN | ASPN/ | Aspen Aerogels, Inc. | US | 2026-08-16 | 2026-12-16 | unknown | watch |
+| ASPN | ASPN/ | Aspen Aerogels, Inc. | US | 2026-08-16 | 2026-12-17 | unknown | watch |
 | ASSA-B.ST | ASSA-B.ST/ | Assa Abloy | SE | — | 2026-12-16 | unknown | watch |
-| ASTS | ASTS/ | AST SpaceMobile, Inc. | US | 2026-08-16 | 2026-12-16 | unknown | watch |
+| ASTS | ASTS/ | AST SpaceMobile, Inc. | US | 2026-08-16 | 2026-12-17 | unknown | watch |
 | ASX.AX | ASX.AX/ | ASX Limited | AU | 2026-08-16 | 2026-12-16 | unknown | watch |
 | ATCO-A.ST | ATCO-A.ST/ | Atlas Copco | SE | — | 2026-12-16 | unknown | watch |
 | ATD.TO | ATD.TO/ | Alimentation Couche-Tard | CA | — | 2026-12-16 | unknown | watch |
-| ATO | ATO/ | Atmos Energy | US | 2026-08-19 | 2026-12-16 | unknown | watch |
-| AVAV | AVAV/ | AVAV | US | 2026-08-19 | 2026-12-16 | unknown | watch |
+| ATO | ATO/ | Atmos Energy | US | 2026-08-19 | 2026-12-17 | unknown | watch |
+| AVAV | AVAV/ | AVAV | US | 2026-08-19 | 2026-12-17 | unknown | watch |
 | AVB | AVB/ | AvalonBay Communities | US | 2026-08-19 | 2026-12-16 | unknown | watch |
-| AVGO | AVGO/ | Broadcom | US | 2026-08-19 | 2026-12-16 | unknown | watch |
-| AVY | AVY/ | Avery Dennison | US | 2026-08-19 | 2026-12-16 | unknown | watch |
+| AVGO | AVGO/ | Broadcom | US | 2026-08-19 | 2026-12-17 | unknown | watch |
+| AVY | AVY/ | Avery Dennison | US | 2026-08-19 | 2026-12-17 | unknown | watch |
 | AWK | AWK/ | American Water Works | US | 2026-08-19 | 2026-12-16 | unknown | watch |
 | AXON | AXON/ | Axon Enterprise, Inc. | US | 2026-08-19 | 2026-12-16 | unknown | watch |
 | AXP | AXP/ | American Express | US | 2026-08-19 | 2026-12-16 | unknown | watch |
-| AXR | AXR/ | AMREP Corporation | US | 2026-10-23 | 2026-12-16 | optionality | watch |
+| AXR | AXR/ | AMREP Corporation | US | 2026-10-23 | 2026-12-17 | optionality | watch |
 | AXTI | AXTI/ | AXTI | US | 2026-08-23 | 2026-12-16 | cyclical | watch |
 | AZLCZ | AZLCZ/ | Aztec Land and Cattle Company | US | 2026-08-23 | 2026-12-16 | unknown | watch |
 | AZO | AZO/ | AutoZone | US | 2026-08-23 | 2026-12-16 | unknown | watch |
@@ -196,7 +196,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | CIFR | CIFR/ | CIFR | US | 2026-09-23 | 2026-12-16 | unknown | watch |
 | CIGI.TO | CIGI.TO/ | Colliers International | CA | — | 2026-12-16 | unknown | watch |
 | CINF | CINF/ | Cincinnati Financial | US | 2026-09-23 | 2026-12-16 | unknown | watch |
-| CKX | CKX/ | CKX Lands, Inc. | US | 2026-09-23 | 2026-12-16 | optionality | watch |
+| CKX | CKX/ | CKX Lands, Inc. | US | 2026-09-23 | 2026-12-17 | optionality | watch |
 | CL | CL/ | Colgate-Palmolive | US | 2026-09-23 | 2026-12-16 | unknown | watch |
 | CLNX.MC | CLNX.MC/ | Cellnex Telecom, S.A. | EU | — | 2026-12-16 | unknown | watch |
 | CLS | CLS/ | CLS | US | 2026-09-27 | 2026-12-16 | unknown | watch |
@@ -310,19 +310,19 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | EME | EME/ | Emcor | US | 2026-12-14 | 2026-12-16 | unknown | watch |
 | EMR | EMR/ | Emerson Electric | US | 2026-12-14 | 2026-12-16 | unknown | watch |
 | ENGH.TO | ENGH.TO/ | Enghouse Systems | CA | — | 2026-12-16 | unknown | watch |
-| ENPH | ENPH/ | Enphase Energy, Inc. | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| ENSG | ENSG/ | The Ensign Group | US | — | 2026-12-16 | unknown | watch |
-| ENTG | ENTG/ | ENTG | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| ENX.PA | ENX.PA/ | Euronext N.V. | EU | 2026-07-09 | 2026-12-16 | unknown | watch |
-| EOG | EOG/ | EOG Resources | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| EOSE | EOSE/ | Eos Energy Enterprises, Inc. | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| EQIX | EQIX/ | Equinix | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| EQPT | EQPT/ | EquipmentShare.com Inc | US | 2026-07-29 | 2026-12-16 | unknown | watch |
+| ENPH | ENPH/ | Enphase Energy, Inc. | US | 2026-12-16 | 2026-12-16 | unknown | watch |
+| ENSG | ENSG/ | The Ensign Group | US | 2026-12-16 | 2026-12-16 | unknown | watch |
+| ENTG | ENTG/ | ENTG | US | 2026-12-16 | 2026-12-16 | unknown | watch |
+| ENX.PA | ENX.PA/ | Euronext N.V. | EU | 2026-12-16 | 2026-12-16 | unknown | watch |
+| EOG | EOG/ | EOG Resources | US | 2026-12-16 | 2026-12-16 | unknown | watch |
+| EOSE | EOSE/ | Eos Energy Enterprises, Inc. | US | 2026-12-16 | 2026-12-16 | unknown | watch |
+| EQIX | EQIX/ | Equinix | US | 2026-12-16 | 2026-12-16 | unknown | watch |
+| EQPT | EQPT/ | EquipmentShare.com Inc | US | 2026-12-16 | 2026-12-16 | unknown | watch |
 | EQR | EQR/ | Equity Residential | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | EQS.PA | EQS.PA/ | Equasens | EU | — | 2026-12-16 | unknown | watch |
 | EQT | EQT/ | EQT Corporation | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | ERIE | ERIE/ | Erie Indemnity | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| EROK | EROK/ | EagleRock Land, LLC | US | — | 2026-12-16 | optionality | watch |
+| EROK | EROK/ | EagleRock Land, LLC | US | — | 2026-12-17 | optionality | watch |
 | ES | ES/ | Eversource Energy | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | ESS | ESS/ | Essex Property Trust | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | ETHA | ETHA/ | ETHA | US | 2026-07-29 | 2026-12-16 | unknown | watch |
@@ -534,7 +534,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | L | L/ | Loews Corporation | US | 2026-07-10 | 2026-12-16 | unknown | watch |
 | LAC | LAC/ | LAC | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | LAGR-B.ST | LAGR-B.ST/ | Lagercrantz | SE | — | 2026-12-16 | unknown | watch |
-| LAND | LAND/ | Gladstone Land Corporation | US | 2026-07-09 | 2026-12-16 | infrastructure | watch |
+| LAND | LAND/ | Gladstone Land Corporation | US | 2026-07-09 | 2026-12-17 | infrastructure | watch |
 | LASR | LASR/ | LASR | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | LATO-B.ST | LATO-B.ST/ | Investment AB Latour | SE | — | 2026-12-16 | unknown | watch |
 | LB | LB/ | LandBridge Company LLC | US | 2026-07-09 | 2026-12-16 | unknown | watch |
@@ -666,7 +666,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | ORCL | ORCL/ | Oracle Corporation | US | 2026-07-28 | 2026-12-16 | unknown | watch |
 | ORLY | ORLY/ | O’Reilly Automotive | US | 2026-07-28 | 2026-12-16 | unknown | watch |
 | OSCR | OSCR/ | OSCR | US | 2026-07-28 | 2026-12-16 | unknown | watch |
-| OSS | OSS/ | OSS | US | 2026-07-28 | 2026-12-16 | unknown | watch |
+| OSS | OSS/ | OSS | US | 2026-07-28 | 2026-12-17 | unknown | watch |
 | OTCM | OTCM/ | OTC Markets Group | US | 2026-07-09 | 2026-12-16 | croupier | watch |
 | OTIS | OTIS/ | Otis Worldwide | US | 2026-07-10 | 2026-12-16 | unknown | watch |
 | OTP.BD | OTP.BD/ | OTP Bank | EU | — | 2026-12-16 | unknown | watch |
@@ -791,7 +791,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | SIKA.SW | SIKA.SW/ | Sika | EU | — | 2026-12-16 | unknown | watch |
 | SIMO | SIMO/ | SIMO | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | SJM | SJM/ | J.M. Smucker Company (The) | US | 2026-07-10 | 2026-12-16 | unknown | watch |
-| SJT | SJT/ | San Juan Basin Royalty Trust | US | 2026-07-09 | 2026-12-16 | optionality | watch |
+| SJT | SJT/ | San Juan Basin Royalty Trust | US | 2026-07-09 | 2026-12-17 | optionality | watch |
 | SKHY | SKHY/ | SKHY | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | SLB | SLB/ | Schlumberger | US | 2026-07-10 | 2026-12-16 | unknown | watch |
 | SLV | SLV/ | SLV | US | 2026-07-29 | 2026-12-16 | unknown | watch |
@@ -915,7 +915,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | URA | URA/ | URA | US | 2026-07-29 | 2026-12-16 | unknown | watch |
 | URB.A.TO | URB.A.TO/ | Urbana Corporation (Class A) | CA | — | 2026-12-16 | holding_co | watch |
 | URI | URI/ | United Rentals | US | 2026-07-10 | 2026-12-16 | unknown | watch |
-| UROY | UROY/ | Uranium Royalty Corp. | US | 2026-07-30 | 2026-12-16 | optionality | watch |
+| UROY | UROY/ | Uranium Royalty Corp. | US | 2026-07-30 | 2026-12-17 | optionality | watch |
 | USAR | USAR/ | USAR | US | 2026-07-28 | 2026-12-16 | unknown | watch |
 | USB | USB/ | U.S. Bancorp | US | 2026-07-10 | 2026-12-16 | unknown | watch |
 | USLM | USLM/ | United States Lime & Minerals Inc | US | 2026-09-08 | 2026-12-16 | unknown | watch |
@@ -984,7 +984,7 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-16.
 | XP | XP/ | XP Inc. | US | 2026-07-09 | 2026-12-16 | unknown | watch |
 | XPEV | XPEV/ | XPEV | US | 2026-07-28 | 2026-12-16 | unknown | watch |
 | XRPZ | XRPZ/ | XRPZ | US | 2026-07-29 | 2026-12-16 | unknown | watch |
-| XTIA | XTIA/ | XTI Aerospace, Inc. | US | 2026-07-09 | 2026-12-16 | unknown | watch |
+| XTIA | XTIA/ | XTI Aerospace, Inc. | US | 2026-07-09 | 2026-12-17 | unknown | watch |
 | XYL | XYL/ | Xylem Inc. | US | 2026-07-10 | 2026-12-16 | unknown | watch |
 | XYZ | XYZ/ | Block, Inc. | US | 2026-07-09 | 2026-12-16 | unknown | watch |
 | YUM | YUM/ | Yum! Brands | US | 2026-07-10 | 2026-12-16 | unknown | watch |

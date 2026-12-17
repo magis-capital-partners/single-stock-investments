@@ -15,9 +15,9 @@
 
 **Routine / planned sales (context):**
 
-- BASSETT DAVID GEORGE: 8000 @ $17.64 on 2026-05-26
 - Matz Gregory W: 8000 @ $17.52 on 2026-05-26
 - Herbets Mitchell H: 5000 @ $17.62 on 2026-05-26
+- BASSETT DAVID GEORGE: 8000 @ $17.64 on 2026-05-26
 
 Source: `_system/reference/market-data/insider/OSS_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
