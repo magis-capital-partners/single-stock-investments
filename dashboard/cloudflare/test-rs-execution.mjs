@@ -102,6 +102,15 @@ test("pilot distinguishes idle gates, missing and unrun checks, and watchdog fro
   assert.match(html(), /No active candidate contract/);
   assert.match(html(), /Shared-account safeguards<\/span><strong>Healthy/);
   assert.match(html(), /Watchdog idle<br>Broker recovery disabled by policy/);
+  assert.match(html(), /same-session pilot/);
+  Object.assign(snapshot, {entry_method: "split_open", hold_sessions: 5, watchdog_state: "holding",
+    planned_cover_at: "2026-12-24T17:59:00Z"});
+  snapshot.ticket.shares_short = 17;
+  await host.querySelector("[data-rse-pilot-refresh]").handlers.click();
+  assert.match(html(), /split day through session five/);
+  assert.match(html(), /Target cover/);
+  assert.doesNotMatch(html(), /same-session pilot|same-day round trip/);
+  assert.match(html(), /Watchdog holding/);
   snapshot.candidates.push({ticker: "TEST", identity_check: "pass", halt_check: "stale",
     ssr_check: "missing", borrow_check: "not_run", reason: "Eligibility incomplete"});
   snapshot.ticket.halted = true;

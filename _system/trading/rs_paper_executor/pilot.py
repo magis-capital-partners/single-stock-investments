@@ -9,15 +9,17 @@ import json
 from _system.trading.rs_evidence.identity import duplicate_records
 
 from .book import et_day
+from .carry import carry_receipt, confirm_carry, cover_event, require_claim
 from .engine import TERMINAL
 from .inbox import candidate_proposal, proposals, read_json, require_fresh_operations
 from .operations_feed import read_local
 from .pilot_timing import PRETRADE_SECONDS, latest_start, require_entry_window, require_entry_research
 from .sec_split_terms import SEC_TERMS_BASIS
 from .policy import CANCEL_CONFIRM_SECONDS, SCREEN_VERSION, score_multiplier
+from .split_open import passes_split_screen
 from .probe import require_local_ib_listener
 from .protected_state import require_protected_gateway_listener, require_protected_health
-from .safety import SafetyError, owned_order, timestamp
+from .safety import SafetyError, fresh, owned_order, timestamp
 
 PILOT_NOTIONAL = 10_000
 
@@ -58,6 +60,9 @@ async def wait_order(executor, order, updates, finish_by):
     policy = executor.policy
     ttl = policy.entry_order_ttl_seconds if selling else policy.cover_order_ttl_seconds
     expires = timestamp(json.loads(order["payload"])["at"]) + timedelta(seconds=ttl)
+    if policy.split_five and selling:
+        session = executor.calendar.session(json.loads(order["payload"])["at"])
+        expires = min(expires, timestamp(session["open"]) + timedelta(minutes=1))
     cancel_key = "cancel_requested:" + ref
     while timestamp(broker.now()) < finish_by:
         broker.prove()
@@ -98,7 +103,7 @@ async def wait_order(executor, order, updates, finish_by):
     raise SafetyError("same-day deadline reached with a live order unresolved: " + ref)
 
 
-async def settle_ticket(executor, snapshot, conid, orders_changed, quotes_changed, finish_by, *, signal_id):
+async def settle_ticket(executor, snapshot, conid, orders_changed, quotes_changed, finish_by, *, signal_id, allow_carry=False):
     """Finish the existing order before sizing a cover from confirmed shares."""
     broker, journal = executor.broker, executor.journal
     next_progress = None
@@ -140,6 +145,19 @@ async def settle_ticket(executor, snapshot, conid, orders_changed, quotes_change
 
         quotes_changed.clear()
         now = broker.now()
+        if allow_carry:
+            # Perform the risk checks once while this entry still owns its bounded session.
+            # A safety exit takes priority. A partial cover can never create a new hold.
+            allow_carry = False
+            positions = open_positions(journal)
+            if len(positions) != 1 or positions[0]["signal_id"] != signal_id or positions[0]["conid"] != conid:
+                raise SafetyError("unexpected liability at entry handoff")
+            await executor.protect(snapshot, now, pilot_deadline=finish_by, allow_carry=True)
+            if open_orders(journal):
+                continue
+            publish_book(executor, snapshot, broker.now())
+            confirm_carry(executor, snapshot, positions[0])
+            return
         await executor.protect(snapshot, now, pilot_deadline=finish_by)
         if open_orders(journal):
             continue
@@ -167,7 +185,8 @@ def require_pilot_receipt(meta, automatic):
 
 def require_pilot_screen(row, proposal, policy):
     fundamentals = (row.get("checks") or {}).get("fundamentals") or {}
-    if row.get("result") != "passes_screen" or fundamentals.get("state") != "pass":
+    passed = passes_split_screen(row) if policy.split_five else row.get("result") == "passes_screen"
+    if not passed or fundamentals.get("state") != "pass":
         raise SafetyError("entry requires a verified passing financial screen")
     score = proposal.get("score")
     weight = score_multiplier(score)
@@ -181,8 +200,57 @@ def require_pilot_screen(row, proposal, policy):
             or type(fundamentals.get("multiplier")) not in (int, float) or fundamentals["multiplier"] != weight
             or (row.get("financials") or {}).get("status") != "scored"
             or row.get("metadata_error") or row.get("duplicate_of")
-            or (row.get("checks") or {}).get("timing", {}).get("state") != "pass"):
+            or (not policy.split_five and (row.get("checks") or {}).get("timing", {}).get("state") != "pass")):
         raise SafetyError("verified scored-repeat decision missing or inconsistent")
+
+
+async def run_carry_event(executor, read_evidence, connect, session):
+    """A new contract-specific event can settle one planned liability, never retry a failed ticket."""
+    broker, journal, policy = executor.broker, executor.journal, executor.policy
+    now = broker.now()
+    key = "live_pilot_checked:" + et_day(now)
+    if (open_orders(journal) or journal.get(key) or journal.get("entry_halt")
+            or executor.killed() or not executor.transmit()[0]):
+        return
+    try:
+        receipt = carry_receipt(journal.db, policy, executor.calendar, now)
+        if journal.get("carry_attempt:" + receipt["ref"]):
+            return
+        reason = cover_event(receipt, read_evidence(), policy, now, session)
+        if not reason:
+            return
+        require_claim(executor, receipt["ticker"], receipt["conid"], now)
+        require_protected_health(executor.book.read_root, now)
+        require_protected_gateway_listener(executor.book.read_root, executor.endpoint.port, now)
+        now = broker.now()
+        if (not executor.transmit()[0] or executor.killed()
+                or cover_event(receipt, read_evidence(), policy, now, session) != reason):
+            return
+    except (OSError, AttributeError, KeyError, TypeError, ValueError):
+        return
+    # Both rows commit together under the shared client lock before any network call.
+    attempt = {"id": receipt["id"], "at": now, "launch_mode": "automatic", "purpose": reason}
+    with journal.db:
+        journal.db.executemany("INSERT INTO meta(key,value) VALUES(?,?)",
+                               [(k, json.dumps(attempt)) for k in (key, "carry_attempt:" + receipt["ref"])])
+    finish = min(timestamp(session["close"]), timestamp(now) + timedelta(seconds=90))
+    journal.set("live_ticket_deadline", {"signal_id": receipt["id"], "finish_by": finish.isoformat()})
+    try:
+        async with asyncio.timeout((finish - timestamp(now)).total_seconds()):
+            updates = await connect()
+            snapshot = await executor.reconcile(broker.now())
+            conid = receipt["conid"]
+            if (snapshot.get("foreign_open_conids") is None or conid in snapshot["foreign_open_conids"]
+                    or snapshot["positions"].get(conid) != receipt["broker_shares"]):
+                raise SafetyError("cover quantity or ownership changed")
+            require_claim(executor, receipt["ticker"], conid, broker.now())
+            publish_book(executor, snapshot, broker.now())
+            await settle_ticket(executor, snapshot, conid, *updates, finish, signal_id=receipt["id"])
+    except Exception as exc:
+        executor.halt(broker.now(), "live_cover_requires_attention")
+        if isinstance(exc, OSError):
+            raise SafetyError("cover broker/deadline failure: " + type(exc).__name__) from exc
+        raise
 
 
 async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None, automatic=False, recover_only=False):
@@ -195,12 +263,20 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
             return
         raise SafetyError("no remaining regular session today for a live ticket")
     open_at, close_at = timestamp(session["open"]), timestamp(session["close"])
-    finish_by = close_at - timedelta(minutes=1)
+    finish_by = (open_at + timedelta(minutes=3) if policy.split_five else close_at - timedelta(minutes=1))
     last_entry = latest_start(session, policy)
+
+    def require_watch(evidence, current):
+        if policy.split_five:
+            health = evidence.get("producers", {}).get("eligibility", {})
+            if health.get("held_watch_ready") is not True:
+                raise SafetyError("verified held-contract observation unavailable")
+            fresh(health.get("generated_at"), current, policy.evidence_age_seconds)
 
     def entry_guard(current):
         if not open_at <= timestamp(current) < last_entry:
-            raise SafetyError("no longer enough time for a same-day round trip")
+            raise SafetyError("split-day opening minute closed" if policy.split_five
+                              else "no longer enough time for a same-day round trip")
         if executor.killed() or journal.get("entry_halt"):
             raise SafetyError("live entries halted")
         armed, reason = executor.transmit()
@@ -226,6 +302,8 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
     liabilities = open_orders(journal) + open_positions(journal)
     if liabilities:
         if automatic:
+            if policy.split_five:
+                await run_carry_event(executor, read_evidence, connect, session)
             return
         if not recover_only:
             raise SafetyError("an existing live liability requires --recover-only")
@@ -245,6 +323,8 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
 
     if recover_only:
         raise SafetyError("no outstanding RS order or position in the live journal")
+    if policy.split_five and not automatic:
+        raise SafetyError("five-session entries require the automatic owner arm")
     if not executor.transmit()[0]:
         if automatic:
             return
@@ -269,6 +349,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
         return
     try:
         evidence = read_evidence()
+        require_watch(evidence, now)
         operations, meta = read_local(operations_file)
         require_pilot_receipt(meta, automatic)
         candidates = [row for row in proposals(operations, evidence, now) if automatic or row["id"] == ticket_id]
@@ -308,6 +389,12 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
             eligible.append((candidate, window))
     if not eligible:
         return
+    if policy.split_five:
+        from .watchdog import missing_flat_receipts
+
+        if missing_flat_receipts(journal.db, timestamp(broker.now())):
+            executor.halt(broker.now(), "flat_confirmation_missing")
+            return
     candidate, window = min(eligible, key=lambda item: (
         timestamp(item[0]["first_seen_at"]), timestamp(item[0]["published_at"]), item[0]["id"],
     ))
@@ -323,8 +410,10 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
             if candidate["id"] in duplicate_records(current_rows):
                 raise SafetyError("An earlier detection was found before submission")
             current_evidence = read_evidence()
+            require_watch(current_evidence, current)
             reviewed = candidate_proposal(row, current_evidence, refreshed["generated_at"], current)
             for key in ("expected_conid", "source_sha256", "ratio", "action_day", "identity_verified",
+                        "trading_date", "isin", "split_decision",
                         "conditions_resolved", "identity_known_at", "terms_reviewed_at", "terms_basis",
                         "published_at", "first_seen_at", "publication_clock"):
                 if reviewed[key] != candidate[key]:
@@ -344,7 +433,8 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
             executor.note_blocked(now, candidate, exc)
             return
     journal.set(attempt_key, {"id": candidate["id"], "at": now,
-                              "launch_mode": "automatic" if automatic else "supervised"})
+                              "launch_mode": "automatic" if automatic else "supervised",
+                              **({"purpose": "split_open_five"} if policy.split_five else {})})
     try:
         async with asyncio.timeout(PRETRADE_SECONDS):
             updates = await connect()
@@ -357,7 +447,7 @@ async def run_pilot(executor, operations_file, read_evidence, *, ticket_id=None,
         publish_book(executor, snapshot, broker.now())
         if ref is not None:
             await settle_ticket(executor, snapshot, candidate["expected_conid"], *updates,
-                                finish_by, signal_id=candidate["id"])
+                                finish_by, signal_id=candidate["id"], allow_carry=policy.split_five)
     except (OSError, ValueError) as exc:
         executor.note_blocked(broker.now(), candidate, exc)
         if open_orders(journal) or open_positions(journal):

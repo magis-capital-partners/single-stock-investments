@@ -76,7 +76,7 @@ def bot_summary(report, *, now=None):
     def count(value):
         return value if type(value) is int and value >= 0 else None
     watcher = report.get("watchdog_state")
-    if watcher not in ("idle", "watching_ticket", "recovery_required", "needs_review", "no_current_report"):
+    if watcher not in ("idle", "holding", "watching_ticket", "recovery_required", "needs_review", "no_current_report"):
         watcher = "no_current_report"
     return {
         "schema": "rs_pilot_bot_status.v1",

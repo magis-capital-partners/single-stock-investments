@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from .policy import CANCEL_CONFIRM_SECONDS, entry_cutoff_time
 from .safety import SafetyError, timestamp
+from .split_open import passes_split_screen, require_split_decision
 
 ET = ZoneInfo("America/New_York")
 PRETRADE_SECONDS = 60
@@ -59,6 +60,15 @@ def entry_window(candidate, calendar, policy):
     clock = candidate.get("publication_clock")
     if clock not in (None, "timestamp"):
         raise SafetyError("Original publication time is unverified")
+    if policy.split_five:
+        session = calendar.for_day(candidate.get("trading_date"))
+        if clock != "timestamp" or not session:
+            raise SafetyError("Exact adjusted trading session and publication clock required")
+        opens = timestamp(session["open"])
+        if max(published, received) >= opens - timedelta(minutes=5):
+            raise SafetyError("Split not known strictly before the opening cutoff")
+        calendar.exit_at(opens, 5)  # Reject an entry without fifth-session coverage.
+        return EntryWindow("split_open", opens, opens + timedelta(seconds=60))
     local = published.astimezone(ET)
     session = calendar.for_day(local.date().isoformat())
     outside_regular = not session or published >= timestamp(session["close"]) or local.time() < time(4)
@@ -99,6 +109,11 @@ def entry_research_blocker(candidate, window, now):
     financials = candidate.get("financials") or {}
     if "financial_source_conflict" in (checks.get("fundamentals", {}).get("reason"), financials.get("status")):
         return "Filed financial sources conflict"
+    if window.kind == "split_open":
+        if (candidate.get("trading_date") != window.opens_at.astimezone(ET).date().isoformat()
+                or not passes_split_screen(candidate)):
+            return "Post-split trading date or verified screen missing"
+        return None
     dates = [candidate.get(field) for field in ("effective_date", "legal_effective_date", "trading_date")
              if candidate.get(field)]
     day = window.opens_at.astimezone(ET).date().isoformat()
@@ -134,6 +149,9 @@ def require_entry_research(candidate, proposal, window, now):
     reason = entry_research_blocker(candidate, window, now)
     if reason:
         raise SafetyError(reason)
+    if window.kind == "split_open":
+        require_split_decision(candidate, proposal, window, now)
+        return
     days = [candidate[field] for field in ("effective_date", "legal_effective_date", "trading_date")
             if candidate.get(field)]
     proof = candidate["session_research" if window.kind == "next_session" else "opening_research"]

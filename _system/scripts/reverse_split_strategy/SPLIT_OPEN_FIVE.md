@@ -2,8 +2,9 @@
 
 The December 16, 2026 research selection is `split_day_h5_single_base`.
 The prospective quote study is `rs_split_score_5_mini.v1`. Both have
-`authority=none`. The NY4 client 60 pilot still requires a same-session cover.
-Its existing owner arm does not apply to either study.
+`authority=none`. The old NY4 client 60 arm authorizes only a same-session cover.
+The [separate live agreement](../../trading/rs_paper_executor/NY4_SPLIT_FIVE.md)
+requires the new policy and owner arm. Neither study can transmit orders.
 
 ## Decision and size
 

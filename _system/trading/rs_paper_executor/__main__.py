@@ -16,12 +16,12 @@ from dataclasses import asdict
 import json
 import os
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .arm import arm_state
 from .book import PREFIX as BOOK_PREFIX, BookMargin
-from .claims import ClaimBook
+from .claims import ClaimBook, HELD_WATCH
 from .engine import Executor
 from .ibkr import LiveIBKR, PaperIBKR, ShadowIBKR
 from .inbox import proposals, read_https, read_json, require_fresh_operations
@@ -30,7 +30,7 @@ from .operations_payload import OPERATIONS_FRESH_SECONDS
 from .notify import deliver_alerts
 from .operations_feed import read_local
 from .pilot import run_pilot
-from .policy import Policy
+from .policy import Calendar, Policy, SPLIT_FIVE
 from .probe import probe, require_local_ib_listener
 from .protected_state import FILENAME as PROTECTED_ACCOUNT_FILE
 from .safety import LIVE_APPROVAL, RS_SYSTEM, SafetyError, endpoint_from_config
@@ -64,7 +64,9 @@ def check_live_config(config, endpoint):
         missing.append("spx_book_reserve_fraction")
     if missing:
         raise SafetyError("live config must state: " + ", ".join(missing))
-    if config["policy"].get("pre_action_exit") is not True:
+    if config["policy"].get("version") == SPLIT_FIVE:
+        Policy(**config["policy"]).validate()  # Post-action contracts only.
+    elif config["policy"].get("pre_action_exit") is not True:
         # Holding through the split can change the conid; SPX's ETF stock proof
         # holds entries on unidentified stock rows (2026-11-09 incident shape).
         raise SafetyError("live requires pre_action_exit: true")
@@ -147,7 +149,8 @@ def account_guards(config, endpoint, policy):
     live = config.get("live") or {}
     if not live.get("claims_dir"):
         return None, None
-    claims = ClaimBook(live["claims_dir"], RS_SYSTEM, endpoint.account)
+    claims = ClaimBook(live["claims_dir"], RS_SYSTEM, endpoint.account,
+                       held_watch=HELD_WATCH if endpoint.live and policy.split_five else None)
     book = BookMargin(
         live["book_margin_root"], live["book_publish_root"], policy,
         live["spx_book_reserve_fraction"],
@@ -210,7 +213,14 @@ async def run_session(args, endpoint, policy, config):
         broker = ShadowIBKR(endpoint, with_context)
     else:
         mode = ("automatic" if args.automatic_ticket else "supervised") if role == "live" else None
-        transmit = lambda: arm_state(arm_file, endpoint, policy, broker.now(), required_mode=mode)
+        def transmit():
+            now = broker.now()
+            through = None
+            if policy.split_five and not any(p["shares"] for p in journal.rows("positions")):
+                calendar = Calendar()
+                if calendar.session(now):
+                    through = datetime.fromisoformat(calendar.exit_at(now, 5)) + timedelta(minutes=1)
+            return arm_state(arm_file, endpoint, policy, now, required_mode=mode, required_through=through)
         if role == "live":
             broker = LiveIBKR(endpoint, with_context, max_data_lines=1,
                               max_halt_age=policy.evidence_age_seconds)

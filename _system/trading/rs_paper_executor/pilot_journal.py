@@ -46,6 +46,7 @@ def ticket_view(conn, day):
         "paper_order_submitted": "Order submitted", "order_cancel_requested": "Cancellation requested",
         "submission_uncertain": "Submission unconfirmed", "cover_trigger": "Cover triggered",
         "live_ticket_flat": "Broker position confirmed flat",
+        "live_ticket_carry": "Short confirmed for the fifth-session cover",
     }
     attempt = json.loads(metadata.get(attempt_key, "null"))
     events = []

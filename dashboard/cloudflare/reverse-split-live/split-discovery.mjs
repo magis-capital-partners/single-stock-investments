@@ -114,6 +114,12 @@ export function splitDiscoveryEvidence(db, events, candidates, now) {
     const candidate=byId.get(event.id);
     const target=candidate?announcementSession(event.published_at):null;
     const carried=target?.kind==='next_session'&&reportTime<sessionEntryCutoff(target.session);
+    // A split-day receipt is independent of the original announcement ticket.
+    // Recompute it against any corrections, even for releases many days old.
+    if (candidate && event.trading_date===etDay(now)) {
+      candidate.split_open_sec_terms=receivedAge>=0 && !candidate.duplicate_of
+        ? verifiedSecSplitTerms(event,observedNotices,now,{splitOpen:true}) : null;
+    }
     if (candidate && event.status==='scheduled' && receivedAge>=0 && (received>=dayStart||carried)) {
       candidate.sec_split_terms=verifiedSecSplitTerms(event,observedNotices,now);
     }

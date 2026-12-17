@@ -33,7 +33,7 @@
           <div class="rse-connection"><span class="rse-dot" data-rse-pilot-dot></span><span data-rse-pilot-status role="status">Reading the NY4 pilot report</span></div>
           <div class="rse-tools"><button type="button" data-rse-pilot-refresh>Refresh NY4 report</button></div>
         </div>
-        <p class="rse-note"><strong>NY4 · same-session pilot</strong> The pilot can short a verified announcement before the split and must cover that day. An armed report applies only to this pilot. The split-day, five-session model is available in Backtest and Shadow. It cannot send overnight orders.</p>
+        <p class="rse-note">NY4 reports its installed method and authorization below. Backtest and Shadow never send orders.</p>
         <div data-rse-pilot-content aria-busy="true"><p class="rse-empty">Loading the live pilot.</p></div>
       </section>
       <details class="rse-paper" data-rse-paper>
@@ -143,7 +143,7 @@
       blockers.push(snapshot.watchdog_issue === "flat_confirmation_missing" ? "Flat confirmation missing" : "Watchdog requires review");
     const health = current ? String(state || "unknown").replaceAll("_", " ") : "no current report";
     const recovery = !current || typeof snapshot.broker_recovery_enabled !== "boolean" ? "unconfirmed" : snapshot.broker_recovery_enabled ? "enabled" : "disabled by policy";
-    const healthy = current && ["idle", "watching_ticket"].includes(state) && snapshot.claims_directory_present;
+    const healthy = current && ["idle", "holding", "watching_ticket"].includes(state) && snapshot.claims_directory_present;
     return gate("Shared-account safeguards", blockers.length ? "Blocked" : healthy ? "Healthy" : "Unknown",
       [blockers.join(" · "), "Watchdog " + esc(health), "Broker recovery " + recovery].filter(Boolean).join("<br>"));
   }
@@ -154,16 +154,20 @@
     const shortFills = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "SELL"));
     const covers = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "BUY"));
     const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
-    return `<dl class="rse-metrics">
-      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
+    const five = snapshot.entry_method === "split_open" && snapshot.hold_sessions === 5;
+    const holding = five && snapshot.watchdog_current && snapshot.watchdog_state === "holding" && ticket.shares_short > 0;
+    const note = five ? "<strong>NY4 · split day through session five</strong> Decision before 9:25 ET. Short by limit in the first minute of adjusted trading. Entry counts as session one. Cover by limit in the last minute of session five, including early closes. Emergency exits apply. No routine 20% stop."
+      : "<strong>NY4 · same-session pilot</strong> This report covers the announcement strategy with a same-day cover. It does not authorize overnight trading.";
+    return `<p class="rse-note">${note}</p><dl class="rse-metrics">
+      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), five ? "Score tiers · one name · five sessions" : snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
       ${metric("Ready or waiting", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
       ${metric("Live orders", count(ticket.orders.length), `${count(working.length)} pending · ${count(ticket.fills.length)} recorded fills`)}
-      ${metric("Shares short", count(ticket.shares_short), ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
+      ${metric("Shares short", count(ticket.shares_short), holding ? "Target cover " + date(snapshot.planned_cover_at) : ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
     </dl>
     <p class="rse-note">NY4 · ${esc(snapshot.account)} · Client ${count(snapshot.client_id)} · Session ${esc(snapshot.session_day)}</p>
     <ol class="rse-gates" aria-label="Entry checks at the time of the NY4 report">
       ${gate("Announcement feed", feed.fresh === true ? "Fresh" : "Waiting",
-        snapshot.entry_cutoff_et ? `Latest new entry ${esc(snapshot.entry_cutoff_et)} ET, earlier on shortened sessions` :
+        five ? "Split day only · 9:30 to before 9:31 ET" : snapshot.entry_cutoff_et ? `Latest new entry ${esc(snapshot.entry_cutoff_et)} ET, earlier on shortened sessions` :
         `Qualifying premarket releases have ${count((snapshot.premarket_entry_window_seconds ?? 900) / 60)} minutes from the open`)}
       ${contractGate("Approved identity", "identity_check", snapshot)}
       ${contractGate("Borrow", "borrow_check", snapshot)}
@@ -178,7 +182,7 @@
       snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
         <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}${row.first_pass_at ? `<small>Passed ${date(row.first_pass_at)}</small>` : ""}</td>
         <td>${date(row.pilot_received_at)}${row.pilot_pass_received_at ? `<small>Pass delivered ${date(row.pilot_pass_received_at)}</small>` : ""}</td>
-        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "next_session" ? "Next-session window" : row.window === "premarket" ? "Opening window" : ""}</small></td>
+        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "split_open" ? "Adjusted opening minute" : row.window === "next_session" ? "Next-session window" : row.window === "premarket" ? "Opening window" : ""}</small></td>
         <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}${snapshot.sizing_mode === "score_bands" && Number.isFinite(row.score_multiplier) && Number.isFinite(row.target_ceiling) ? `<small>${row.score_multiplier}× · up to ${valueText(price, row.target_ceiling)}</small>` : ""}</td>
         <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small>
         ${row.late_stage ? `<small>Late · ${esc(row.late_stage.replaceAll("_", " "))}</small>` : ""}</td></tr>`),

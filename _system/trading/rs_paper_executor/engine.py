@@ -249,6 +249,8 @@ class Executor:
         integer(signal.get("signal_count"), "supported factors", minimum=3)
         period = timestamp(signal["period"] + "T00:00:00Z")
         age = (timestamp(now) - period).total_seconds() / 86400
+        if live_pilot and p.split_five:
+            age = (timestamp(signal["trading_date"] + "T00:00:00Z") - period).days
         if not 0 <= age <= p.max_financial_age_days:
             raise SafetyError("financial period stale or future")
         if live_pilot:
@@ -269,7 +271,10 @@ class Executor:
         ) - timedelta(seconds=2):
             raise SafetyError("receipt precedes publication")
         effective = signal.get("action_day")
-        if (
+        if live_pilot and p.split_five:
+            if not effective or effective > signal["trading_date"] or not signal.get("split_decision"):
+                raise SafetyError("post-split proof required")
+        elif (
             not effective
             or effective
             <= timestamp(now)
@@ -453,7 +458,7 @@ class Executor:
             if timestamp(now) >= deadline:
                 await self.request_cancel(row, now)
 
-    async def protect(self, snap, now, *, pilot_deadline=None):
+    async def protect(self, snap, now, *, pilot_deadline=None, allow_carry=False):
         positions = [x for x in self.journal.rows("positions") if x["shares"]]
         cash = sum(
             (1 if o["side"] == "SELL" else -1) * f["shares"] * f["price"]
@@ -495,10 +500,10 @@ class Executor:
                 key, {"price": pos["entry_price"], "apr": signal["entry_borrow_apr"]}
             )
             bound["price"] = max(bound["price"], ask)
-            reason = "pilot_cover" if pilot_deadline is not None else ""
+            reason = "pilot_cover" if pilot_deadline is not None and not allow_carry else ""
             if timestamp(now) >= timestamp(pos["exit_at"]):
                 reason = "time_exit"
-            if ask >= pos["entry_price"] * (1 + self.policy.stop_fraction):
+            if not p.split_five and ask >= pos["entry_price"] * (1 + self.policy.stop_fraction):
                 reason = "stop_trigger"
             if proof.get("recall") is True:
                 reason = "borrow_recall"
@@ -573,7 +578,7 @@ class Executor:
             if pilot_deadline is not None:
                 now = self.broker.now()
                 if timestamp(now) >= pilot_deadline:
-                    raise SafetyError("same-day cover deadline reached")
+                    raise SafetyError("ticket cover deadline reached")
                 if (timestamp(now) - timestamp(snap["at"])).total_seconds() >= p.evidence_age_seconds:
                     # Refresh account position proof only for an actionable
                     # cover. Quote changes alone do not request a snapshot.
@@ -588,7 +593,10 @@ class Executor:
                         self.halt(now, "position_not_currently_protectable:" + str(exc))
                         continue
                     if timestamp(now) >= pilot_deadline:
-                        raise SafetyError("same-day cover deadline reached")
+                        raise SafetyError("ticket cover deadline reached")
+            if p.split_five and (snap.get("foreign_open_conids") is None
+                                 or pos["conid"] in snap["foreign_open_conids"]):
+                raise SafetyError("cover ownership uncertain")
             if snap.get("positions", {}).get(pos["conid"], 0) != -pos["shares"]:
                 raise SafetyError("cover position proof failed")
             self.alert(
@@ -818,7 +826,10 @@ class Executor:
             },
         }
         signal["entry_borrow_apr"] = apr
-        signal["planned_exit_at"] = self.calendar.exit_at(now, 1 if pilot_guard is not None else p.hold_sessions)
+        if p.split_five and pilot_guard is None:
+            raise SafetyError("split-open policy requires the bounded pilot")
+        sessions = 1 if pilot_guard is not None and not p.split_five else p.hold_sessions
+        signal["planned_exit_at"] = self.calendar.exit_at(now, sessions)
         if p.pre_action_exit:
             signal["planned_exit_at"] = min(
                 signal["planned_exit_at"],

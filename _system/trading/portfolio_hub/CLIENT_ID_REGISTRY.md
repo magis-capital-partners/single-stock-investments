@@ -75,8 +75,12 @@ also refuses to draft any SPY, QQQ, TSLA, NVDA or AMZN ticket
 
 reverse-split's `RSLIVE|` orders (client 60, watchdog 140) are foreign by the
 same rule, also with no special case in the bridge (`tests/test_ib_bridge.py`).
-The shared Rule 0 exception `ny4_rs_client60_automatic.v1` applies to the
-reverse-split executor only. Client 91 continues to require a human ticket.
+The Rule 0 exceptions `ny4_rs_client60_automatic.v1` (same session) and
+`ny4_rs_client60_split_open_five.v1` (separate owner arm, post-split entry,
+fifth session cover) apply exclusively to the reverse-split executor.
+The [NY4 operating agreement](../rs_paper_executor/NY4_SPLIT_FIVE.md) binds
+the latter to one shared daily attempt and a confirmed carry. Client 91
+continues to require a human ticket.
 Its positions carry no ref, so RS names them in a symbol-claims file
 (`<IB_ACCOUNT_SYMBOL_CLAIMS_DIR>/reverse-split.json`, default
 `/var/lib/ib-account-claims`, schema `ib_account_symbol_claims.v1`, reader

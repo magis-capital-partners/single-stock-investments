@@ -80,7 +80,7 @@ def candidate_proposal(candidate, evidence, generated_at, now):
     if not action_source or action_source not in {row.get("sha256") for row in candidate.get("source_urls", [])}:
         raise SafetyError("Stock contract mapping lacks a verified announcement binding")
     if identity.get("terms_basis") == SEC_TERMS_BASIS:
-        terms = verified_sec_terms(candidate, now)
+        terms = verified_sec_terms(candidate, now, split_open=bool(identity.get("split_decision")))
         if (not terms or terms != (identity.get("proof") or {}).get("sec_terms")
                 or action_source != terms["source_sha256"] or identity.get("action_id") != candidate.get("id")
                 or identity.get("ratio") != terms["ratio"]
@@ -96,6 +96,9 @@ def candidate_proposal(candidate, evidence, generated_at, now):
         "status": candidate["status"],
         "ratio": identity.get("ratio"),
         "action_day": identity.get("action_day"),
+        "trading_date": candidate.get("trading_date"),
+        "isin": identity.get("isin"),
+        "split_decision": identity.get("split_decision"),
         "instrument_type": identity.get("type"),
         "currency": identity.get("currency"),
         "identity_verified": identity.get("verified") is True,
