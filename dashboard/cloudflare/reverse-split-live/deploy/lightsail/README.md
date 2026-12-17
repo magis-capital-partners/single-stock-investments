@@ -274,8 +274,12 @@ The collector sends only split-related search phrases and time windows to
 the provider. Its conservative defaults allow the [Starter plan](https://newsfilter.io/api-plans)
 delay and response limits. It searches every 20 minutes, 65 minutes behind
 the clock, with 20 minutes of overlap, up to five articles per response and
-95 requests per rolling day including retries. A new collector starts with
+90 requests per rolling day including retries. A new collector starts with
 the last 72 hours. It also revisits open publisher gaps within the last 28 days.
+Each page uses [relative date bounds](https://newsfilter.io/docs/query-syntax)
+with a minute of padding. The collector accepts only articles inside the exact
+UTC window on the receipt. It counts adjacent results in `outside_window` and
+rejects any page more than two minutes outside that window.
 The quota applies per collector, so reserve a dedicated key and check other
 usage against the account allowance. Search errors leave the watermark in
 place. Inspect **Reverse Splits → Shadow → Newsfilter** and the collector’s
