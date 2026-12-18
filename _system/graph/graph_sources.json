@@ -455,16 +455,6 @@
       "freshness_hours": 96
     },
     {
-      "name": "reverse-split-announcement-monitor",
-      "workflow_file": "reverse-split-live.yml",
-      "job": "collect",
-      "work_step": "Detect announcements and analyze every company",
-      "cadence_cron": [
-        "3-58/5 * * * *"
-      ],
-      "freshness_hours": 7
-    },
-    {
       "name": "investor-holdings-history",
       "workflow_file": "investor-history.yml",
       "job": "refresh",
@@ -484,46 +474,6 @@
         "15 23 * * 1-5"
       ],
       "freshness_hours": 84
-    },
-    {
-      "name": "reverse-split-financial-coverage",
-      "workflow_file": "reverse-split-financials.yml",
-      "job": "harvest",
-      "work_step": "Backfill and warm primary financial evidence",
-      "cadence_cron": [
-        "11,41 * * * *"
-      ],
-      "freshness_hours": 7
-    },
-    {
-      "name": "reverse-split-broad-preparation",
-      "workflow_file": "reverse-split-preparation.yml",
-      "job": "prepare",
-      "work_step": "Prepare the SEC-listed financial universe",
-      "cadence_cron": [
-        "17 9 * * *"
-      ],
-      "freshness_hours": 54
-    },
-    {
-      "name": "reverse-split-shadow-review",
-      "workflow_file": "reverse-split-review.yml",
-      "job": "review",
-      "work_step": "Check the independent shadow evidence",
-      "cadence_cron": [
-        "17,47 13-22 * * 1-5"
-      ],
-      "freshness_hours": 70
-    },
-    {
-      "name": "reverse-split-public-market-status",
-      "workflow_file": "reverse-split-market-status.yml",
-      "job": "observe",
-      "work_step": "Capture public exchange evidence without a broker connection",
-      "cadence_cron": [
-        "11 */3 * * *"
-      ],
-      "freshness_hours": 12
     }
   ],
   "unmonitored_workflows": {},

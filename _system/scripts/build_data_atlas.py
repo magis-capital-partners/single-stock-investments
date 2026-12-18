@@ -45,7 +45,8 @@ def catalog():
     lanes = {s["name"]: Path(s["workflow_file"]).stem for s in graph["lanes"] if s.get("workflow_file")}
     cadence = {s["name"]: s["cadence_cron"] for s in graph["lanes"] if s.get("cadence_cron")}
     main = schema("DB", DASH / "cloudflare/migrations")
-    split = schema("RS", DASH / "cloudflare/reverse-split-live/migrations")
+    # Publish table metadata without shipping the private SQL migrations.
+    split = json.loads((ROOT / "_system/reference/atlas-rs-schema.json").read_text(encoding="utf-8"))
     letters = {"code": "FL", "name": "FUND_LETTERS_DB",
                "t": {k: v for k, v in main["t"].items() if k.startswith("fl_")}}
     paths = (ROOT / "_system/reference/atlas-routes.txt").read_text(encoding="utf-8")
