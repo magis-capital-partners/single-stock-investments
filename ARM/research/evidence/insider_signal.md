@@ -16,8 +16,8 @@
 **Routine / planned sales (context):**
 
 - Grisenthwaite Richard Roy: 5762 @ $180.4 on 2026-11-17
-- Child Jason: 10400 @ $189.73 on 2026-11-19 (10b5-1)
 - Bartels Laura Kathleen: 11306 @ $392.7 on 2026-06-02
+- Abbey William: 2644 @ $383.73 on 2026-06-01
 
 Source: `_system/reference/market-data/insider/ARM_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
