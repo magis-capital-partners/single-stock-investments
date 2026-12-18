@@ -1,7 +1,7 @@
 # Core compounder review: DB1.DE
 
 Research only; pending human review.
-Proposal: `tci-16275079b4e9d055b540`
+Proposal: `tci-427bdc1de2ac87f218b6`
 
 ## Evidence and underwriting gaps
 

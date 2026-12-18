@@ -1,7 +1,7 @@
 # Core compounder review: FER
 
 Research only; pending human review.
-Proposal: `tci-503a940c9b78119134b8`
+Proposal: `tci-3f3ee8eb30f3535a8b8e`
 
 ## Evidence and underwriting gaps
 

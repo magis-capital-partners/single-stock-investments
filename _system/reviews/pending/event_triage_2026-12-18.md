@@ -1,12 +1,38 @@
 # Event triage — human review queue
 
-**Date:** 2026-12-16
-**Rows:** 6222
+**Date:** 2026-12-18
+**Rows:** 6221
 
 | Date | Ticker | Source | Tier | Materiality | Rules | Title |
 |------|--------|--------|------|-------------|-------|-------|
-| 2026-12-16 | RCAT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | RCAT INVESTORS: Contact Kirby McInerney LLP About the Securi |
-| 2026-12-16 | DASH | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | DoorDash’s cofounder says San Francisco’s ‘hive mind’ might  |
+| 2026-12-18 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BB Beats Q3 Guidance as QNX Hits Record $93M - GuruFocus |
+| 2026-12-18 | CTAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | What Happened in Cintas' Q2 Earnings? 3 Things to Know |
+| 2026-12-18 | CTAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | What Cintas (CTAS)'s Raised 2027 Guidance Means For Sharehol |
+| 2026-12-18 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry (BB) Q3 Revenue Up 15%, Guidance Raised - GuruFoc |
+| 2026-12-17 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry (BB) Q3 Earnings Beat; FY2027 Outlook Tops Views  |
+| 2026-12-17 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry (BB) Tops Q3 EPS by 4c, offers Guidance - StreetI |
+| 2026-12-17 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry (BB) Q3 Earnings and Revenues Surpass Estimates |
+| 2026-12-17 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BB: QNX-led growth lifted revenue 15% and adjusted EBITDA 81 |
+| 2026-12-17 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BB: Record QNX growth and higher earnings power drive anothe |
+| 2026-12-17 | MP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | MP Materials adds former Valero Energy CEO to its board - In |
+| 2026-12-17 | MP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | MP Materials Corp. (MP) Elects Former Valero CEO to Board -  |
+| 2026-12-17 | MP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Argentine MP rips up Union Jack in Falklands debate - Bangko |
+| 2026-12-17 | CIFR | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Cipher CEO Calls Texas Data Center’s ERCOT Win ‘Extraordinar |
+| 2026-12-17 | WSP.TO | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | WSP Global Inc. (TSX:WSP) | S&P/TSX Composite and TSX Ventur |
+| 2026-12-17 | ZETA | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Zeta Global Stock Surges 91% in Six Months: Is it Still a Bu |
+| 2026-12-17 | SCHW | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Charles Schwab (SCHW) Thinkorswim Outage Sparks Cybersecurit |
+| 2026-12-17 | GE | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Here's Why Alphabet Shares Moved Higher Today |
+| 2026-12-17 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Amazon Is Building Its Own AI Models. Is It Too Late for the |
+| 2026-12-17 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Alphabet Just Unleashed New Gemini Minis -- Here's What It M |
+| 2026-12-17 | BB | news | context | 8 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Tae Kim named CEO of Bb.q Chicken for the Americas - Nation’ |
+| 2026-12-17 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Cruden Financial Services LLC — SC 13G |
+| 2026-12-17 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
+| 2026-12-17 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — DEFA14A |
+| 2026-12-17 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | MFT SH Family Trust — SC 13D |
+| 2026-12-17 | FOXA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Cruden Financial Services LLC — SC 13G |
+| 2026-12-17 | FOXA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
+| 2026-12-17 | FOXA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — DEFA14A |
+| 2026-12-17 | FOXA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | MFT SH Family Trust — SC 13D |
 | 2026-12-16 | FRMI | vic_research | context | 33 | rule_conflict, activist_cross_link, neutral_low_impact | VIC PDF intake - FRMI - FRMI.pdf |
 | 2026-12-16 | FRMI | vic_research | context | 33 | rule_conflict, activist_cross_link, neutral_low_impact | VIC PDF intake - FRMI - FRMI VIC PDF |
 | 2026-12-16 | MSFT | vic_research | context | 33 | rule_conflict, activist_cross_link, neutral_low_impact | MSFT - 06-tencent-holdings |
@@ -87,6 +113,7 @@
 | 2026-12-16 | JOE | vic_research | context | 7 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 01_ICT_International_Container_Terminal_Services_Inc |
 | 2026-12-16 | JOE | vic_research | context | 7 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 02-polypid |
 | 2026-12-16 | WMT | vic_research | context | 7 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | 02-pattern-group |
+| 2026-12-16 | GOOGL | video_research | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Arthur Mensch: Who Will Control Europe's AI? | Podcast | In  |
 | 2026-12-16 | CART | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
 | 2026-12-16 | CART | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | SEQUOIA CAPITAL GLOBAL GROWTH FUND II, L.P. (... — SC 13D/A |
 | 2026-12-16 | RSG | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Cascade (+1) — SC 13D/A |
@@ -178,30 +205,3 @@
 | 2026-12-16 | XOM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Engine (+7) — DEFC14A (proxy solicitation) |
 | 2026-12-16 | XOM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Engine (+7) — DFAN14A (proxy solicitation) |
 | 2026-12-16 | GPGI | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Roman DBDR Tech Sponsor LLC — SC 13D/A |
-| 2026-12-16 | CIFR | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
-| 2026-12-16 | OXY | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | OLCV Net Power, LLC — SC 13D |
-| 2026-12-16 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Cruden Financial Services LLC — SC 13G |
-| 2026-12-16 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
-| 2026-12-16 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — DEFA14A |
-| 2026-12-16 | FOX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | MFT SH Family Trust — SC 13D |
-| 2026-12-16 | RKLB | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Bessemer Venture Partners VIII Institutional ... — SC 13D/A |
-| 2026-12-16 | RKLB | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Khosla Ventures Seed Associates B, LLC — SC 13D/A |
-| 2026-12-16 | TSLA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Strategic Organizing Center — PX14A6G |
-| 2026-12-16 | TSLA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Quintessential Capital — DEFA14A |
-| 2026-12-16 | GOOGL | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Teleios Capital — PX14A6G |
-| 2026-12-16 | LCID | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | The Public Investment Fund — SC 13D/A |
-| 2026-12-16 | AMZN | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Strategic Organizing Center — DEFA14A |
-| 2026-12-16 | AMZN | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Strategic Organizing Center — PX14A6G |
-| 2026-12-16 | WMT | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Walton Enterprises, LLC — SC 13D/A |
-| 2026-12-16 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | James C. Flores — SC 13D/A |
-| 2026-12-16 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Christopher B. Sarofim — SC 13D/A |
-| 2026-12-16 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Saba Capital Management — SC 13G/A |
-| 2026-12-16 | TIPT | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Barnes Michael Gene — SC 13D/A |
-| 2026-12-16 | TIPT | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Third Point — DEFA14A |
-| 2026-12-16 | TIPT | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Veradace Capital Management LLC — SC 13D/A |
-| 2026-12-16 | RKT | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Daniel Gilbert Trust #1 u/a/d 8/23/16 — SC 13D/A |
-| 2026-12-16 | RKT | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | ValueAct Capital — SC 13D/A |
-| 2026-12-16 | BMY | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Starboard Value — DEFC14A (proxy solicitation) |
-| 2026-12-16 | BMY | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Starboard Value — DFAN14A (proxy solicitation) |
-| 2026-12-16 | BG | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | CPP Investment Board Private Holdings (5), Inc — SC 13D |
-| 2026-12-16 | BG | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Glencore (+2) — SC 13D |

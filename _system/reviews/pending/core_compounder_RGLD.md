@@ -1,7 +1,7 @@
 # Core compounder review: RGLD
 
 Research only; pending human review.
-Proposal: `tci-99f2f2b881f30ded8f76`
+Proposal: `tci-7bdb216bf07c08f478be`
 
 ## Evidence and underwriting gaps
 
@@ -11,4 +11,4 @@ Proposal: `tci-99f2f2b881f30ded8f76`
 - Typed moat-impairment falsifiers are missing. — RGLD/research/valuation_contract.json (as of 2026-07-21; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — RGLD/research/latest.json (as of 2026-07-21; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/RGLD.json (as of 2026-12-15; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/RGLD.json (as of 2026-12-18; inference)
