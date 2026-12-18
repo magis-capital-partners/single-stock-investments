@@ -77,9 +77,27 @@ Validation checks full passage reconciliation, unique idea IDs, exact private ev
 
 Owner review controls still expose the in-page original reader, original-letter links, private references/evidence, draft editing, revision selection, explicit editorial checks and issue resolution for the two owners. Saving creates a new revision. Publishing an older revision restores it while retaining the later revisions. Optimistic concurrency rejects publication against a stale published pointer.
 
+## Fund Letters task: before the next batch
+
+Keep the existing permissions, publication schedule and any pause in effect. These are operator checks for the **one** `_system/scripts/auto_fund_letters.py` publisher, not instructions to launch another copy.
+
+1. **Locate the publisher.** Match the service definition to the live process, its working directory, script path and `RESEARCH_VAULT_ROOT`. On the Mac check `com.magis.fund-letters`. If stopped, distinguish the configured checkout from running code. Record both repositories' paths, branches (or detached state), upstreams and HEADs privately. Check for concurrent jobs, local changes, unsent commits and unfinished releases before proceeding. The GitHub Letter Backfill job can write to the vault; it is not the reader publisher.
+2. **Verify SSI.** Confirm `origin` is `magis-capital-partners/single-stock-investments`, run `git fetch origin main`, and read `dashboard/FUND_LETTERS.md` and [DOCS/D1_READ_BUDGET.md](../DOCS/D1_READ_BUDGET.md) at that fetched `origin/main`. Only in your own clean, idle `main` tracking `origin/main`, with no local-only commits, run `git merge --ff-only origin/main`. Preserve detached, off-branch, dirty, diverged, busy or other people's checkouts. Review in a clean isolated checkout and report the live cutover still needed. Never reset, force-push or switch someone else's checkout.
+3. **Check the private push separately.** Verify the vault fetch and push destinations are the private `magis-capital-partners/research-vault`, confirm the intended branch and upstream, and refresh that remote ref. Inspect the index, working tree, untracked files and outgoing history. The workflow commits only `superinvestor-letters/_reader_summaries`, but its push sends branch history. Stop if unrelated work would ride along or the branch has diverged. Preserve a failed push's commit and reconcile upstream separately. Never republish to fix Git.
+4. **Verify the loaded version.** Check for the budgeted sync from [PR #1943](https://github.com/magis-capital-partners/single-stock-investments/pull/1943) or its current replacement: unavailable analytics must defer imports and the next batch must fit the remaining budget. Check the actual sync script and `.github/actions/deploy-cloudflare-dashboard/d1_budget.py`, not just merge ancestry. A changed checkout does not update a running interpreter. If code changed, reload the existing worker only at an authorized idle checkpoint after the vault and release checks pass. Confirm one process on the intended SHA. If that cannot be verified, report it and defer.
+
+Never stage letters, extracts, private summaries, local databases, credentials or release SQL in SSI. Put code changes on a scoped SSI branch and submit a PR.
+
+### Release and verification
+
+- Use only `_system/scripts/sync_fund_letters_release.py` for remote publication. Match the explicit `--remote --target-database-id EXACT_UUID` to both the dedicated production `FUND_LETTERS_DB` and the private config. Never fall back to `DB`. Confirm `PRIVATE_ARTIFACTS` is the intended private R2 bucket. Require the current account budget check before importing and throughout the release.
+- **Resume before exporting.** Compare the immutable manifest ID, target database, `remote-progress.json`, applied-statement and source ledgers, and last verification receipt. A later export can prune older release directories. On a hold, record the release ID and directory privately, preserve all progress and prevent another export. Resume **that same release** through the sync tool only when allowed. No quota retries, full-history replay (`--full`), manual SQL or manual cache changes.
+- Preserve immutable revisions, publication checks, guarded activation and automatic cache invalidation. A zero exit status, `synced` flag or activation attempt is not proof. Check import completion, then use an authorized, budgeted read limited to the changed letter IDs. Compare their published revision pointers (including withdrawals) to the expected changes. Report conflicting online edits separately; if readback is unavailable, report activation as unverified.
+- Report the running SSI SHA (or stopped state), private vault commit and remote push confirmation, D1 release ID and activation or deferral, and any conflicts or pending cutover separately. Confirm the commit on the intended remote branch. Do not print credentials, private content or raw logs.
+
 ## Commands
 
-Run from the repository root. No command uses ThetaData or IB Gateway.
+Run from the repository root. The examples below are for isolated local work, not additional scheduled tasks. No command uses ThetaData or IB Gateway.
 
 ```powershell
 python _system/scripts/fund_letters.py inventory
@@ -113,7 +131,7 @@ Contact details, links and remarks about what a letter leaves out are dropped. T
 
 The lane waits instead of summarizing while the machine is short of memory: critical memory pressure, more than `FUND_LETTERS_MAX_SWAP_GB` (12) of swap in use, or less than `FUND_LETTERS_MIN_FREE_DISK_GB` (8) of free disk. This is checked before every letter. A letter already in progress is put down, to be read again later, when swap passes `FUND_LETTERS_ABORT_SWAP_GB` (18) or the disk floor is reached. While it waits it unloads the model when no other lane is mid-reply (a loaded model holds about 10 GB), and loads it again once there is room. Publishing still runs in that cycle.
 
-The automated lane is `_system/scripts/auto_fund_letters.py`. On this Mac it runs as the launchd agent `com.magis.fund-letters` (KeepAlive, from this repository's `ssi-fund-letters` worktree), so stop it with `launchctl bootout gui/$(id -u)/com.magis.fund-letters` rather than `kill`. Each cycle repairs saved drafts, summarizes the next batch with the local model, imports every verified draft, publishes it on the machine-verified checks, exports a release, syncs that release to D1/private R2 when `--sync-remote` has its config and credentials, and commits the private summaries to the research vault. `publish_state.json` in the summaries directory records every outcome, so a restart resumes instead of repeating work. Quarantined letters are retried with `--retry-failed`, up to the attempt cap. They are never silently published and never wait on a person.
+On this Mac, `com.magis.fund-letters` is a KeepAlive launchd agent configured for the `ssi-fund-letters` worktree. Manage it through launchd, not by killing the process. Each cycle repairs saved drafts, summarizes the next batch with the local model, imports verified drafts, publishes on machine-verified checks and exports changes. With `--sync-remote` it requests sync and activation before the separate private vault commit and push. `publish_state.json` records local outcomes, not remote activation or push success. Quarantined letters are retried with `--retry-failed` up to the attempt cap. They are never silently published.
 
 At startup the lane links every letter to its original PDF in Google Drive, using `superinvestor-letters/drive_import_manifest.json` in the private vault. Releases carry that link to D1 for every letter with a revision. Owners get **Original** on each letter card and **Read original** on the letter page. Both open an in-page reader with the full extracted text, a **PDF** tab that embeds Google Drive's preview (it renders only for a Google account with access to the file), and an **Open in Google Drive** link. The owner-only `action=original` API serves this. Readers get 403, and reader responses never include the link.
 
@@ -121,8 +139,6 @@ At startup the lane links every letter to its original PDF in Google Drive, usin
 $env:RESEARCH_VAULT_ROOT = "PATH_TO_PRIVATE_RESEARCH_VAULT"
 python _system/scripts/summarize_fund_letter_reader.py --fund FUND_ID --period 2011Q1 --limit 1
 python _system/scripts/summarize_fund_letter_reader.py --repair-existing
-python _system/scripts/auto_fund_letters.py --batch 5 --cycles 1
-python _system/scripts/auto_fund_letters.py --batch 5 --cycles 0 --sync-remote
 ```
 
 Publication through the local pipeline can also be run one revision at a time, with no human attestation:
@@ -136,13 +152,13 @@ The owner interface keeps its six explicit editorial checkboxes for manual publi
 
 Export refuses an existing release directory. It creates an immutable content-hashed manifest, append-only `archive.sql`, private source text objects, guarded `activate.sql`, and guarded `rollback.sql`. Full text is stored locally and in private R2, rather than duplicated in the remote D1 database. Sources are required for server-side editing/publication checks. Reader responses use explicit field allowlists and omit URLs, file paths, Drive IDs, raw extracts and evidence.
 
-Apply migrations 0023 and 0026 using the existing deployment’s migration step before importing data. Local import is the release tool’s default:
+The existing deployment's migration step manages the archive (0023), entity resolution (0026) and reader invalidation (0029). Local import is the release tool's default:
 
 ```powershell
 python _system/scripts/sync_fund_letters_release.py _private/fund_letters/releases/RELEASE_NAME --config _cf_project/wrangler.jsonc --max-batches 5
 ```
 
-Remote imports require `--remote --target-database-id EXACT_UUID`, a matching JSON Wrangler config with `DB` and `PRIVATE_ARTIFACTS` bindings, and the account’s existing D1 budget check. The tool uploads source objects needed for revisions, imports bounded SQL batches, and records durable progress. Rerun the same release to resume. Existing online publications are preserved. `--activate` requests compare-and-set activation only after all import batches finish. `--rollback` restores the release’s prior pointers only where no subsequent online edit intervened. Activation attempts are reported; inspect the published pointers before declaring a release complete. A code rollback alone does not roll back data.
+For remote imports follow [Release and verification](#release-and-verification). The tool uploads the required sources, imports bounded batches and records durable progress. `--activate` requests compare-and-set activation only after all import batches finish. Existing online edits are preserved. A code rollback alone does not roll back data.
 
 For interface testing:
 
@@ -173,7 +189,7 @@ Hydrated files contain private material and must be sanitized before public stag
 
 ## Release gates and remaining work
 
-**Remote sync is live and incremental.** The local inventory built by the automated lane contains 19,339 canonical letters across 5,074 fund identities, with 1,050 missing text extracts. Verified batches sync to D1/private R2 through Wrangler OAuth on this Mac (`_cf_project/wrangler.jsonc` with the real D1 UUID and `PRIVATE_ARTIFACTS` bucket). A dedicated Account Analytics API token is optional for the soft D1 budget probe; OAuth alone is enough to upload and activate. The live Fund Letters tab shows activated published revisions as each release lands. Inventory counts are not a claim that the whole corpus has been summarized.
+**Remote sync is incremental.** The local inventory built by the automated lane contains 19,339 canonical letters across 5,074 fund identities, with 1,050 missing text extracts. Verified batches use the private `_cf_project/wrangler.jsonc` on this Mac. Authentication alone does not authorize an import: unavailable analytics or insufficient budget defers the release. The live Fund Letters tab shows activated published revisions as each release lands. Inventory counts are not a claim that the whole corpus has been summarized.
 
 The refined exposure audit examines actual Drive links, letter references, letter extracts and tracked originals. It covers current tracked dashboard assets and letter-related repository data/research. The detailed report is `_private/fund_letters/exposure.json`. Historical public copies cannot be recalled. The audit does not certify forks, git history, external mirrors, other research collections or alternate hosting.
 
@@ -183,6 +199,6 @@ python _system/scripts/audit_fund_letter_exposure.py --strict
 
 The automated lane has published its first verified batch into the local archive and checkpoints each batch to the private research vault. Neither an inventory nor a failed model run counts as backfill completion; the corpus backfill is the resumable lane, and letters with no readable extract stay quarantined with the reason recorded. Remote publication follows the sync step above, one release per batch, so the Fund Letters tab fills incrementally rather than in one cutover.
 
-GitHub Pages publication is disabled in the publishing action because it cannot enforce the application middleware. The GitHub Pages API returned 404 during inspection; that is not a certificate about cached copies or alternate hosting. Before declaring the live site verified, check actual owner, reader, removed and unauthenticated logins and direct requests on primary, preview and alternate hosts; then clear legacy caches and hosting. Do not describe a local role simulation as a live Access-policy validation.
+GitHub Pages publication is disabled in the publishing action because it cannot enforce the application middleware. The GitHub Pages API returned 404 during inspection; that is not a certificate about cached copies or alternate hosting. Before declaring the live site verified, check actual owner, reader, removed and unauthenticated logins and direct requests on primary, preview and alternate hosts. Report legacy caches and hosting for separate remediation outside this task. Do not describe a local role simulation as a live Access-policy validation.
 
 Relevant Cloudflare references: [JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/), [application path precedence](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/), and [Pages middleware](https://developers.cloudflare.com/pages/functions/middleware/).
