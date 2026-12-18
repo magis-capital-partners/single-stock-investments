@@ -1,16 +1,16 @@
-# CRM - Thematic context (2026-12-17)
+# CRM - Thematic context (2026-12-18)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
-| High-yield OAS credit spread (%) | -1.21 | 2026-12-17 | -346.9% | down | no (context) |
-| US Treasury 10Y yield (%) | 4.979000091552734 | 2026-12-17 | +19.9% | up | no (context) |
-| US Treasury 2Y yield (%) | 4.814000129699707 | 2026-12-17 | +30.3% | up | no (context) |
-| Trade-weighted USD index (broad) | 106.15699768066406 | 2026-12-17 | +7.9% | up | no (context) |
-| VIX index level | 20.56999969482422 | 2026-12-17 | +16.7% | up | no (context) |
-| HYG vs TLT 1-month return spread (%) | -1.96 | 2026-12-17 | -196.6% | down | no (context) |
-| SPY 20-day realized vol (annualized %) | 29.31 | 2026-12-17 | +151.8% | up | no (context) |
+| High-yield OAS credit spread (%) | -0.91 | 2026-12-18 | -327.5% | down | no (context) |
+| US Treasury 10Y yield (%) | 4.979000091552734 | 2026-12-18 | +21.0% | up | no (context) |
+| US Treasury 2Y yield (%) | 4.817999839782715 | 2026-12-18 | +31.6% | up | no (context) |
+| Trade-weighted USD index (broad) | 106.2969970703125 | 2026-12-18 | +8.0% | up | no (context) |
+| VIX index level | 17.639999389648438 | 2026-12-18 | +4.6% | up | no (context) |
+| HYG vs TLT 1-month return spread (%) | -0.98 | 2026-12-18 | -155.1% | down | no (context) |
+| SPY 20-day realized vol (annualized %) | 29.08 | 2026-12-18 | +145.2% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 

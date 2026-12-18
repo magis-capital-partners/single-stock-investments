@@ -7,9 +7,9 @@
     "archetype": "compounder"
   },
   "inputs": {
-    "price": 169.42,
-    "price_as_of": "2026-12-10",
-    "price_source": "Yahoo CRM close 2026-12-10",
+    "price": 157.85,
+    "price_as_of": "2026-12-18",
+    "price_source": "Yahoo CRM close 2026-12-18",
     "shares_outstanding": 819000000.0,
     "cash_m": 8935.0,
     "total_debt_m": 39280.0
@@ -406,7 +406,7 @@
     "validation_errors": []
   },
   "context_overlay": {
-    "as_of": "2026-12-17",
+    "as_of": "2026-12-18",
     "disclaimer": "Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].",
     "themes": [
       {
@@ -416,12 +416,12 @@
           {
             "id": "hy_oas",
             "label": "High-yield OAS credit spread (%)",
-            "latest": -1.21,
-            "as_of": "2026-12-17",
-            "yoy_pct": -346.9,
+            "latest": -0.91,
+            "as_of": "2026-12-18",
+            "yoy_pct": -327.5,
             "direction": "down",
             "good_for": "risk_regime",
-            "source": "fred",
+            "source": "spread:HYG-LQD:21d (HYG-LQD 1m spread proxy, not OAS)",
             "stale": false,
             "in_base_irr": false
           },
@@ -429,71 +429,71 @@
             "id": "ust_10y",
             "label": "US Treasury 10Y yield (%)",
             "latest": 4.979000091552734,
-            "as_of": "2026-12-17",
-            "yoy_pct": 19.9,
+            "as_of": "2026-12-18",
+            "yoy_pct": 21.0,
             "direction": "up",
             "good_for": "rates_regime",
-            "source": "fred",
+            "source": "yahoo:^TNX",
             "stale": false,
             "in_base_irr": false
           },
           {
             "id": "ust_2y",
             "label": "US Treasury 2Y yield (%)",
-            "latest": 4.814000129699707,
-            "as_of": "2026-12-17",
-            "yoy_pct": 30.3,
+            "latest": 4.817999839782715,
+            "as_of": "2026-12-18",
+            "yoy_pct": 31.6,
             "direction": "up",
             "good_for": "rates_regime",
-            "source": "fred",
+            "source": "yahoo:^FVX",
             "stale": false,
             "in_base_irr": false
           },
           {
             "id": "dxy_broad",
             "label": "Trade-weighted USD index (broad)",
-            "latest": 106.15699768066406,
-            "as_of": "2026-12-17",
-            "yoy_pct": 7.9,
+            "latest": 106.2969970703125,
+            "as_of": "2026-12-18",
+            "yoy_pct": 8.0,
             "direction": "up",
             "good_for": "dollar_regime",
-            "source": "fred",
+            "source": "yahoo:DX-Y.NYB",
             "stale": false,
             "in_base_irr": false
           },
           {
             "id": "vix_level",
             "label": "VIX index level",
-            "latest": 20.56999969482422,
-            "as_of": "2026-12-17",
-            "yoy_pct": 16.7,
+            "latest": 17.639999389648438,
+            "as_of": "2026-12-18",
+            "yoy_pct": 4.6,
             "direction": "up",
             "good_for": "vol_regime",
-            "source": "fred",
+            "source": "yahoo:^VIX",
             "stale": false,
             "in_base_irr": false
           },
           {
             "id": "credit_impulse_1m",
             "label": "HYG vs TLT 1-month return spread (%)",
-            "latest": -1.96,
-            "as_of": "2026-12-17",
-            "yoy_pct": -196.6,
+            "latest": -0.98,
+            "as_of": "2026-12-18",
+            "yoy_pct": -155.1,
             "direction": "down",
             "good_for": "credit_impulse",
-            "source": "computed_spread",
+            "source": "spread:HYG-TLT:21d",
             "stale": false,
             "in_base_irr": false
           },
           {
             "id": "spy_20d_realized_vol",
             "label": "SPY 20-day realized vol (annualized %)",
-            "latest": 29.31,
-            "as_of": "2026-12-17",
-            "yoy_pct": 151.8,
+            "latest": 29.08,
+            "as_of": "2026-12-18",
+            "yoy_pct": 145.2,
             "direction": "up",
             "good_for": "equity_vol",
-            "source": "computed_realized_vol",
+            "source": "realized_vol:SPY:20d",
             "stale": false,
             "in_base_irr": false
           },
@@ -505,7 +505,7 @@
             "yoy_pct": 0.0,
             "direction": "flat",
             "good_for": "horizon_orientation",
-            "source": "expert_horizon",
+            "source": "expert_horizon:agi",
             "stale": true,
             "in_base_irr": false
           },
@@ -517,7 +517,7 @@
             "yoy_pct": 0.0,
             "direction": "flat",
             "good_for": "horizon_orientation",
-            "source": "expert_horizon",
+            "source": "expert_horizon:robotaxi",
             "stale": true,
             "in_base_irr": false
           }
@@ -528,12 +528,12 @@
   "insider_signal": {
     "as_of": "2026-12-15",
     "disclaimer": "Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].",
-    "processed_at": "2026-12-17",
+    "processed_at": "2026-12-18",
     "constituent_identity_verified": true,
     "score_version": 2,
     "in_base_irr": false,
     "window_days": 365,
-    "ics": 10.0,
+    "ics": 9.14,
     "band": "exceptional",
     "bull_case_support": "moderate",
     "scenario_confidence": {
@@ -544,20 +544,20 @@
       },
       "tilted": {
         "bear": 0.2,
-        "base": 0.4,
-        "bull": 0.4
+        "base": 0.421,
+        "bull": 0.379
       },
-      "bull_delta": 0.15,
+      "bull_delta": 0.129,
       "bear_delta": 0.0,
       "note": "Scenario weights are qualitative confidence only; Lawrence base IRR unchanged."
     },
     "factors": {
-      "buy_score": 10.579,
-      "sell_score": -0.436,
+      "buy_score": 8.386,
+      "sell_score": -0.435,
       "cluster_bonus": 0.0,
-      "net_buy_usd": 2500617.46,
+      "net_buy_usd": 1999895.26,
       "net_sell_usd": 27541133.58,
-      "price_today": 169.42
+      "price_today": 157.85
     },
     "top_buys": [
       {
@@ -567,7 +567,7 @@
         "price": 239.3321,
         "value_usd": 999450.85,
         "shares_owned_after": 18748,
-        "contrib": 2.345
+        "contrib": 2.326
       },
       {
         "insider": "ALBER LAURA",
@@ -586,15 +586,6 @@
         "value_usd": 500178.28,
         "shares_owned_after": 13689,
         "contrib": 2.184
-      },
-      {
-        "insider": "Kirk David Blair",
-        "date": "2025-12-17",
-        "shares": 1936,
-        "price": 258.6375,
-        "value_usd": 500722.2,
-        "shares_owned_after": 10677,
-        "contrib": 2.174
       },
       {
         "insider": "ALBER LAURA",
@@ -654,7 +645,7 @@
       }
     ],
     "narrative_hooks": [],
-    "transaction_count": 15
+    "transaction_count": 14
   },
   "lens_consensus": {
     "as_of": "2026-07-29",
@@ -696,8 +687,8 @@
     "return_currency": "USD",
     "fx_basis": "listing_currency_nominal",
     "history_start": "2004-06-23",
-    "history_end": "2026-12-17",
-    "price_points": 5659,
+    "history_end": "2026-12-18",
+    "price_points": 5660,
     "price_interval": "1d",
     "history_basis": "earliest_available_vendor_trading_history",
     "chart_scale": "logarithmic",
@@ -714,27 +705,27 @@
       "note": "Vendor events are discovery evidence; primary-source completeness has not been established.",
       "ledger_path": null
     },
-    "event_count": 12,
+    "event_count": 13,
     "event_counts": {
       "split": 1,
-      "regular_dividend": 11
+      "regular_dividend": 12
     },
-    "cash_distributions_on_initial_share_path": 4.6208,
+    "cash_distributions_on_initial_share_path": 5.0693,
     "distribution_contribution_by_type": {
-      "regular_dividend": 4.620752
+      "regular_dividend": 5.069302
     },
-    "cumulative_distributions_per_share": 4.6208,
+    "cumulative_distributions_per_share": 5.0693,
     "start_price": 4.3,
-    "end_price": 158.19,
-    "price_index_end": 3678.84,
-    "total_return_index_end": 3750.32,
-    "cumulative_price_return_pct": 3578.84,
-    "cumulative_total_return_pct": 3650.32,
-    "price_only_annualized_pct": 17.39,
+    "end_price": 157.85,
+    "price_index_end": 3670.93,
+    "total_return_index_end": 3752.6,
+    "cumulative_price_return_pct": 3570.93,
+    "cumulative_total_return_pct": 3652.6,
+    "price_only_annualized_pct": 17.38,
     "total_return_annualized_pct": 17.49,
-    "market_cap_m": 138754.98,
+    "market_cap_m": 129279.15,
     "shares_outstanding": 819000000.0,
-    "price_for_market_cap": 169.42,
+    "price_for_market_cap": 157.85,
     "chart": "CRM/research/charts/total_return.svg",
     "panel_json": "CRM/research/total_return_panel.json"
   },
