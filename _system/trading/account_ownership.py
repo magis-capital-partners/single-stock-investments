@@ -36,8 +36,8 @@ import sqlite3
 import sys
 import xml.etree.ElementTree as ET
 
-from _system.trading.rs_paper_executor.claims import _validate as validate_claims
-from _system.trading.rs_paper_executor.claims import active
+from _system.trading.claim_reader import _validate as validate_claims
+from _system.trading.claim_reader import active
 
 
 class OwnershipError(ValueError):

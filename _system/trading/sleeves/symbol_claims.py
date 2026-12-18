@@ -1,6 +1,6 @@
 """Read another system's symbol claims on this shared account. Read-only: it opens files.
 
-reverse-split ("RS", `_system/trading/rs_paper_executor` and its live successor)
+reverse-split ("RS", the private executor and its live successor)
 shorts small-cap stock in the same IBKR account as the hub, ls-algo, spx-0dte and
 etf-0dte. Its orders and executions carry orderRef prefix ``RSLIVE|``
 (`classify_positions.RS_REF_PREFIXES`), but a position carries no orderRef, so the

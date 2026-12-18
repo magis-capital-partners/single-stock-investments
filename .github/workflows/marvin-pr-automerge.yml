@@ -859,7 +859,7 @@ jobs:
           gh api --method POST "repos/$REPO/dispatches" \
             -f event_type=advance-investment-committee
 
-  release-reverse-split:
+  release-dashboard:
     needs: [resolve-pr, merge]
     if: >-
       !cancelled() &&
@@ -876,7 +876,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
-          sparse-checkout: /_system/scripts/reverse_split_release.py
+          sparse-checkout: /_system/scripts/dashboard_after_merge.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
@@ -886,7 +886,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ needs.resolve-pr.outputs.number }}
-        run: python _system/scripts/reverse_split_release.py --repo "$REPO" --pr "$PR"
+        run: python _system/scripts/dashboard_after_merge.py --repo "$REPO" --pr "$PR"
 
   notify:
     # A blocked automerge used to be silent — six green-looking PRs sat open

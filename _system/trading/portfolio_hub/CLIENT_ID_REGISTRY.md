@@ -33,7 +33,7 @@ etf-0dte uses 50/51/52/53/54 (SPY/QQQ/TSLA/NVDA/AMZN executors),
 130/131/132/133/134 (their +80 watchdogs) and 150/151/152/153/154 (their +100
 morning unwinds of delivered shares), with order-ref prefixes `SPY0DTE|` /
 `QQQ0DTE|` / `TSLA0DTE|` / `NVDA0DTE|` / `AMZN0DTE|`;
-reverse-split (small-cap stock shorts, `_system/trading/rs_paper_executor` and its
+reverse-split (small-cap stock shorts, the private executor and its
 live successor) uses 60 (executor) and 140 (reserved dead-executor watchdog), with
 order-ref prefix `RSLIVE|` -- that allocation lands in the canonical JSON through
 its own change, and until it does these two IDs are not allocated;
@@ -78,7 +78,7 @@ same rule, also with no special case in the bridge (`tests/test_ib_bridge.py`).
 The Rule 0 exceptions `ny4_rs_client60_automatic.v1` (same session) and
 `ny4_rs_client60_split_open_five.v1` (separate owner arm, post-split entry,
 fifth session cover) apply exclusively to the reverse-split executor.
-The [NY4 operating agreement](../rs_paper_executor/NY4_SPLIT_FIVE.md) binds
+The private NY4 operating agreement binds
 the latter to one shared daily attempt and a confirmed carry. Client 91
 continues to require a human ticket.
 Its positions carry no ref, so RS names them in a symbol-claims file
