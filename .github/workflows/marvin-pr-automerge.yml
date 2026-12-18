@@ -748,9 +748,10 @@ jobs:
             # The code gate already accepted a change no path filter selects.
             ARGS+=(--allow-no-checks)
           fi
-          # Red fails at once; pending is polled for up to 10 minutes (exit 3).
+          # Red fails at once; pending is polled for up to 25 minutes (exit 3).
+          # Research-quality research-lint routinely exceeds 10 minutes (sparse checkout).
           CODE=0
-          python _system/scripts/verify_pr_checks.py "${ARGS[@]}" --wait-seconds 600 --poll-seconds 30 || CODE=$?
+          python _system/scripts/verify_pr_checks.py "${ARGS[@]}" --wait-seconds 1500 --poll-seconds 30 || CODE=$?
           case "$CODE" in
             0) echo "green=true" >> "$GITHUB_OUTPUT" ;;
             3) echo "pending=true" >> "$GITHUB_OUTPUT" ;;
@@ -783,7 +784,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          MESSAGE="checks on ${GATED_SHA} were still pending after 10 minutes, so this run did not merge. Automerge retries when Research quality or Python tests next completes for this PR, or on the next push; a check from any other workflow needs a push or a re-run."
+          MESSAGE="checks on ${GATED_SHA} were still pending after 25 minutes, so this run did not merge. Automerge retries when Research quality or Python tests next completes for this PR, or on the next push; a check from any other workflow needs a push or a re-run."
           echo "::warning title=Automerge is waiting on PR #${PR}::${MESSAGE}"
           python _system/scripts/automerge_comment.py --repo "$REPO" --pr "$PR" \
             --headline "Automerge is waiting" --message "$MESSAGE" --run-url "$RUN_URL"
