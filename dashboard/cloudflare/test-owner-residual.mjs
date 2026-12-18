@@ -449,7 +449,7 @@ test("a published projection is not replaced by the residual", async () => {
   assert.deepEqual(book.positions.map((row) => row.symbol), ["CSU"]);
   assert.equal(book.positions[0].allocations[0].confidence, "authoritative");
   assert.equal(book.positions[0].allocations[0].quantity_decimal, "300");
-  assert.equal(queries.some((sql) => sql.startsWith("SELECT * FROM portfolio_positions")), false);
+  assert.equal(queries.some((sql) => sql.startsWith("SELECT * FROM portfolio_positions")), true);
 });
 
 test("the whole-account scope stays the full broker book when the projection is absent", async () => {
@@ -466,7 +466,56 @@ test("drew stays empty when the projection is absent", async () => {
   const book = await loadPortfolio(env, "drew");
   assert.equal(book.allocation_status, "upstream_absent");
   assert.equal(book.positions.length, 0);
-  assert.equal(queries.some((sql) => sql.startsWith("SELECT * FROM portfolio_positions")), false);
+  assert.equal(queries.some((sql) => sql.startsWith("SELECT * FROM portfolio_positions")), true);
+});
+
+function nvdaCall(conid, yymmdd, strike, extra = {}) {
+  const occ = `NVDA  ${yymmdd}C${String(strike).padStart(8, "0")}`;
+  return position({
+    conid, symbol: occ, local_symbol: occ, sec_type: "OPT", quantity_decimal: "-1",
+    expiry: `20${yymmdd}`, description: `NVDA ${yymmdd} call`, ...extra,
+  });
+}
+
+test("NVDA shares and five short calls stay on Drew when the projection says otherwise", async () => {
+  const stock = position({ conid: 4815747, symbol: "NVDA", local_symbol: "NVDA", quantity_decimal: "500", market_value_base_decimal: "90000" });
+  const calls = ["270115", "270219", "270320", "270416", "270521"].map((yymmdd, index) => nvdaCall(5000 + index, yymmdd, 160000));
+  const sameDay = nvdaCall(5100, "261007", 160000);
+  const stamped = nvdaCall(5101, "270618", 170000, { order_ref: "NVDA0DTE|ENTRY|test" });
+  const wrapper = position({ conid: 99, symbol: "NVDX", local_symbol: "NVDX", quantity_decimal: "-10", market_value_base_decimal: "-400" });
+  const csu = position({ conid: 1, symbol: "CSU", local_symbol: "CSU", quantity_decimal: "12", market_value_base_decimal: "1200" });
+  const brokerRows = [stock, ...calls, sameDay, stamped, wrapper, csu];
+  const asMichael = (row) => ({
+    ...row, allocation_id: `alloc-${row.conid}`, owner: "michael", strategy: "single_stock",
+    bucket: null, allocated_quantity_decimal: row.quantity_decimal, confidence: "authoritative",
+  });
+  const ids = (rows) => rows.map((row) => row.conid).sort((left, right) => left - right);
+
+  const drew = await loadPortfolio(portfolioDb({ ownerJoinRows: [], brokerRows, allocationCount: 1 }).env, "drew");
+  assert.deepEqual(ids(drew.positions), [5000, 5001, 5002, 5003, 5004, 4815747]);
+  assert.ok(drew.positions.every((row) => row.allocations[0].owner === "drew" && row.allocations[0].confidence === "operator_hold_pin" && row.allocations[0].strategy === "single_stock"));
+  assert.equal(drew.positions.find((row) => row.conid === 4815747).allocations[0].quantity_decimal, "500");
+
+  const michael = await loadPortfolio(portfolioDb({
+    ownerJoinRows: [csu, stock, ...calls, sameDay, stamped].map(asMichael),
+    brokerRows, allocationCount: 1,
+  }).env, "michael");
+  assert.deepEqual(ids(michael.positions), [1, 5100, 5101]);
+  assert.ok(michael.positions.every((row) => row.allocations[0].confidence === "authoritative"));
+
+  const all = await loadPortfolio(portfolioDb({
+    ownerJoinRows: [
+      asMichael(csu), asMichael(stock), ...calls.map(asMichael), asMichael(sameDay), asMichael(stamped),
+      { ...wrapper, allocation_id: "alloc-nvdx", owner: "unallocated", strategy: "letf", bucket: null, allocated_quantity_decimal: "-10", confidence: "authoritative" },
+    ],
+    brokerRows, allocationCount: 1,
+  }).env, "all");
+  const pinned = all.positions.filter((row) => row.allocations.some((lot) => lot.confidence === "operator_hold_pin"));
+  assert.deepEqual(ids(pinned), [5000, 5001, 5002, 5003, 5004, 4815747]);
+  assert.ok(pinned.every((row) => row.allocations.length === 1 && row.allocations[0].owner === "drew"));
+  const nvdx = all.positions.find((row) => row.symbol === "NVDX");
+  assert.equal(nvdx.allocations[0].owner, "unallocated");
+  assert.equal(nvdx.allocations[0].strategy, "letf");
 });
 
 test("a missing sleeve table still drops LS Algo and SPX 0DTE", async () => {
