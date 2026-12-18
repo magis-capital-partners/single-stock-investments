@@ -2,7 +2,7 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 5.29 (moderate) · **Bull case support:** moderate
+**ICS:** 5.24 (moderate) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
@@ -12,8 +12,8 @@
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.802 |
-| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.802 |
+| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.779 |
+| DIXON DONALD R | 2026-12-04 | 50000 | $7.4799 | $373995.0 | 2.779 |
 
 **Routine / planned sales (context):**
 

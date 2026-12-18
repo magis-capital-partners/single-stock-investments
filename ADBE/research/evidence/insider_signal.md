@@ -1,4 +1,4 @@
-# ADBE — Insider conviction (2026-10-15)
+# ADBE — Insider conviction (2026-12-17)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -16,9 +16,9 @@
 
 **Routine / planned sales (context):**
 
-- NARAYEN SHANTANU: 1378 @ $246.0861 on 2026-09-17
-- NARAYEN SHANTANU: 3430 @ $247.3596 on 2026-09-17
-- NARAYEN SHANTANU: 7168 @ $248.1427 on 2026-09-17
+- NARAYEN SHANTANU: 4373 @ $195.7579 on 2026-12-16
+- NARAYEN SHANTANU: 9301 @ $196.6031 on 2026-12-16
+- NARAYEN SHANTANU: 6310 @ $197.5697 on 2026-12-16
 
 Source: `_system/reference/market-data/insider/ADBE_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).

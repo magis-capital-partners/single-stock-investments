@@ -1,4 +1,4 @@
-# AI — Insider conviction (2026-12-03)
+# AI — Insider conviction (2026-12-17)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -18,8 +18,8 @@
 **Routine / planned sales (context):**
 
 - SIEBEL THOMAS M: 17150 @ $10.71 on 2026-12-02
+- Lath Hitesh: 21732 @ $4.41 on 2026-12-17
 - SIEBEL THOMAS M: 22780 @ $10.56 on 2026-09-14
-- SIEBEL THOMAS M: 16890 @ $10.3 on 2026-09-02
 
 Source: `_system/reference/market-data/insider/AI_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
