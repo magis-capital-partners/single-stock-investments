@@ -101,7 +101,7 @@ def test_gate_concurrency_does_not_cancel_the_twin_run():
 def test_checks_still_pending_leave_a_note_instead_of_failing():
     merge = load()["jobs"]["merge"]
     verify = step(merge, "Verify every check")["run"]
-    assert "--wait-seconds 600 --poll-seconds 30 || CODE=$?" in verify
+    assert "--wait-seconds 1500 --poll-seconds 30 || CODE=$?" in verify
     assert '0) echo "green=true"' in verify and '3) echo "pending=true"' in verify
     assert '*) exit "$CODE"' in verify
     note = step(merge, "still pending")
