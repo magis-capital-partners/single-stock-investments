@@ -1,7 +1,7 @@
 # RKLB — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 122 total (0 approved, 0 pending, 122 context)
+**Date:** 2026-12-18
+**Sources:** 123 total (0 approved, 0 pending, 123 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -127,5 +127,6 @@
 | activist_long | acc0001819994 26 000067 | `RKLB/third-party-analyses/activist_reports/long/8-K_20261014_acc0001819994_26_000067.htm` | context | activist/long — local |
 | activist_long | acc0001819994 26 000073 | `RKLB/third-party-analyses/activist_reports/long/8-K_20261109_acc0001819994_26_000073.htm` | context | activist/long — local |
 | activist_long | acc0001753926 26 002424 | `RKLB/third-party-analyses/activist_reports/long/8-K_20261215_acc0001753926_26_002424.htm` | context | activist/long — local |
+| activist_long | acc0001753926 26 002444 | `RKLB/third-party-analyses/activist_reports/long/8-K_20261217_acc0001753926_26_002444.htm` | context | activist/long — local |
 
-Cross-check required: `RKLB/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `RKLB/research/cross_check_third_party_2026-12-18.md`

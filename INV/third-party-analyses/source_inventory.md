@@ -1,7 +1,7 @@
 # INV — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 79 total (0 approved, 0 pending, 79 context)
+**Date:** 2026-12-18
+**Sources:** 80 total (0 approved, 0 pending, 80 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -84,5 +84,6 @@
 | activist_long | acc0002001557 26 000205 | `INV/third-party-analyses/activist_reports/long/8-K_20261112_acc0002001557_26_000205.htm` | context | activist/long — local |
 | activist_long | acc0002001557 26 000209 | `INV/third-party-analyses/activist_reports/long/8-K_20261203_acc0002001557_26_000209.htm` | context | activist/long — local |
 | activist_long | acc0002001557 26 000211 | `INV/third-party-analyses/activist_reports/long/8-K_20261204_acc0002001557_26_000211.htm` | context | activist/long — local |
+| activist_long | acc0002001557 26 000214 | `INV/third-party-analyses/activist_reports/long/8-K_20261217_acc0002001557_26_000214.htm` | context | activist/long — local |
 
-Cross-check required: `INV/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `INV/research/cross_check_third_party_2026-12-18.md`

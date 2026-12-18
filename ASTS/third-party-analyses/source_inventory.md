@@ -1,7 +1,7 @@
 # ASTS — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 167 total (0 approved, 0 pending, 167 context)
+**Date:** 2026-12-18
+**Sources:** 168 total (0 approved, 0 pending, 168 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -172,5 +172,6 @@
 | activist_long | acc0001493152 26 050865 | `ASTS/third-party-analyses/activist_reports/long/8-K_20261110_acc0001493152_26_050865.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 052865 | `ASTS/third-party-analyses/activist_reports/long/8-K_20261117_acc0001493152_26_052865.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 053080 | `ASTS/third-party-analyses/activist_reports/long/8-K_20261118_acc0001493152_26_053080.htm` | context | activist/long — local |
+| activist_long | acc0001493152 26 057290 | `ASTS/third-party-analyses/activist_reports/long/8-K_20261218_acc0001493152_26_057290.htm` | context | activist/long — local |
 
-Cross-check required: `ASTS/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `ASTS/research/cross_check_third_party_2026-12-18.md`

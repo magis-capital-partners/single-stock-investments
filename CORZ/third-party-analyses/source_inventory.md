@@ -1,7 +1,7 @@
 # CORZ — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 198 total (0 approved, 0 pending, 198 context)
+**Date:** 2026-12-18
+**Sources:** 199 total (0 approved, 0 pending, 199 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -203,5 +203,6 @@
 | activist_long | acc0001839341 26 000023 | `CORZ/third-party-analyses/activist_reports/long/8-K_20260910_acc0001839341_26_000023.htm` | context | activist/long — local |
 | activist_long | acc0001839341 26 000028 | `CORZ/third-party-analyses/activist_reports/long/8-K_20261105_acc0001839341_26_000028.htm` | context | activist/long — local |
 | activist_long | acc0001839341 26 000033 | `CORZ/third-party-analyses/activist_reports/long/8-K_20261130_acc0001839341_26_000033.htm` | context | activist/long — local |
+| activist_long | acc0001839341 26 000035 | `CORZ/third-party-analyses/activist_reports/long/8-K_20261217_acc0001839341_26_000035.htm` | context | activist/long — local |
 
-Cross-check required: `CORZ/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `CORZ/research/cross_check_third_party_2026-12-18.md`

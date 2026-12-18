@@ -1,7 +1,7 @@
 # MP — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 93 total (0 approved, 0 pending, 93 context)
+**Date:** 2026-12-18
+**Sources:** 94 total (0 approved, 0 pending, 94 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -98,5 +98,6 @@
 | activist_long | acc0001801368 26 000035 | `MP/third-party-analyses/activist_reports/long/8-K_20260610_acc0001801368_26_000035.htm` | context | activist/long — local |
 | activist_long | acc0001801368 26 000047 | `MP/third-party-analyses/activist_reports/long/8-K_20260806_acc0001801368_26_000047.htm` | context | activist/long — local |
 | activist_long | acc0001801368 26 000056 | `MP/third-party-analyses/activist_reports/long/8-K_20261105_acc0001801368_26_000056.htm` | context | activist/long — local |
+| activist_long | acc0001801368 26 000059 | `MP/third-party-analyses/activist_reports/long/8-K_20261217_acc0001801368_26_000059.htm` | context | activist/long — local |
 
-Cross-check required: `MP/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `MP/research/cross_check_third_party_2026-12-18.md`

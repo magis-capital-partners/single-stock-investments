@@ -1,7 +1,7 @@
 # BB — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 84 total (0 approved, 0 pending, 84 context)
+**Date:** 2026-12-18
+**Sources:** 85 total (0 approved, 0 pending, 85 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -89,5 +89,6 @@
 | activist_long | acc0001070235 26 000110 | `BB/third-party-analyses/activist_reports/long/8-K_20260922_acc0001070235_26_000110.htm` | context | activist/long — local |
 | activist_long | acc0001070235 26 000112 | `BB/third-party-analyses/activist_reports/long/8-K_20260924_acc0001070235_26_000112.htm` | context | activist/long — local |
 | activist_long | acc0001070235 26 000141 | `BB/third-party-analyses/activist_reports/long/8-K_20261027_acc0001070235_26_000141.htm` | context | activist/long — local |
+| activist_long | acc0001070235 26 000164 | `BB/third-party-analyses/activist_reports/long/8-K_20261217_acc0001070235_26_000164.htm` | context | activist/long — local |
 
-Cross-check required: `BB/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `BB/research/cross_check_third_party_2026-12-18.md`

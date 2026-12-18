@@ -1,7 +1,7 @@
 # LVS — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 148 total (0 approved, 0 pending, 148 context)
+**Date:** 2026-12-18
+**Sources:** 149 total (0 approved, 0 pending, 149 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -16,6 +16,7 @@
 | activist_long | SC 13D/A · LVS · 2021-06-09 | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20210609_acc0001300514_21_000093.htm` | context | activist/long — sec_edgar |
 | activist_long | SC 13D/A · LVS · 2021-02-26 | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20210226_acc0001300514_21_000042.htm` | context | activist/long — sec_edgar |
 | activist_long | SC 13D/A · LVS · 2019-02-13 | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20190213_acc0001300514_19_000014.htm` | context | activist/long — sec_edgar |
+| activist_long | ESBT S Trust — SC 13D/A | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20261217_acc0001193125_26_501798.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001300514 18 000003 | `LVS/third-party-analyses/activist_reports/long/8-K_20180124_acc0001300514_18_000003.htm` | context | activist/long — local |
 | activist_long | acc0001300514 18 000026 | `LVS/third-party-analyses/activist_reports/long/8-K_20180308_acc0001300514_18_000026.htm` | context | activist/long — local |
 | activist_long | acc0001300514 18 000034 | `LVS/third-party-analyses/activist_reports/long/8-K_20180319_acc0001300514_18_000034.htm` | context | activist/long — local |
@@ -154,4 +155,4 @@
 | activist_long | acc0001300514 26 000114 | `LVS/third-party-analyses/activist_reports/long/8-K_20261028_acc0001300514_26_000114.htm` | context | activist/long — local |
 | activist_long | acc0001300514 26 000122 | `LVS/third-party-analyses/activist_reports/long/8-K_20261103_acc0001300514_26_000122.htm` | context | activist/long — local |
 
-Cross-check required: `LVS/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `LVS/research/cross_check_third_party_2026-12-18.md`

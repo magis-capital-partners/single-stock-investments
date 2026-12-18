@@ -368,7 +368,7 @@
 | FITB | no_hit | — | — | No activist index hits |
 | FIX | no_hit | — | — | No activist index hits |
 | FLEX | indexed | L1/S0 | 2023-07-11 | 1 long, 0 short indexed; 0 short feed-eligible |
-| FLUX | indexed | L7/S0 | 2023-10-31 | 7 long, 0 short indexed; 0 short feed-eligible |
+| FLUX | indexed | L8/S0 | 2026-12-17 | 8 long, 0 short indexed; 0 short feed-eligible |
 | FLY | no_hit | — | — | No activist index hits |
 | FMCCK | no_hit | — | — | No activist index hits |
 | FMCCL | no_hit | — | — | No activist index hits |
@@ -570,7 +570,7 @@
 | LULU | indexed | L64/S0 | 2026-09-03 | 64 long, 0 short indexed; 0 short feed-eligible |
 | LUNR | indexed | L27/S0 | 2026-07-07 | 27 long, 0 short indexed; 0 short feed-eligible |
 | LUV | indexed | L40/S0 | 2026-04-03 | 40 long, 0 short indexed; 0 short feed-eligible |
-| LVS | indexed | L10/S0 | 2026-08-11 | 10 long, 0 short indexed; 0 short feed-eligible |
+| LVS | indexed | L11/S0 | 2026-12-17 | 11 long, 0 short indexed; 0 short feed-eligible |
 | LYB | indexed | L17/S0 | 2026-11-05 | 17 long, 0 short indexed; 0 short feed-eligible |
 | LYV | indexed | L4/S0 | 2025-12-17 | 4 long, 0 short indexed; 0 short feed-eligible |
 | MA | no_hit | — | — | No activist index hits |
