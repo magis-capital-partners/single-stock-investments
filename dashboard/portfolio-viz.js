@@ -17,19 +17,21 @@
     { key: 'currency', label: 'Currency' },
     { key: 'quality', label: 'Quality' },
   ];
-  const DEFAULT_COLUMNS = COLUMN_DEFS.map((column) => column.key).filter((key) => key !== 'weight');
+  // The positions book as it should open: weight and the research value,
+  // without the ledger columns. Allocation and Quality stay in Columns & views.
+  const DEFAULT_COLUMNS = ['instrument', 'weight', 'identity', 'sec_type', 'quantity_decimal', 'average_cost_decimal', 'mark_decimal', 'research_valuation', 'market_value_decimal', 'daily_pnl_decimal', 'unrealized_pnl_decimal', 'currency'];
   // Michael's book reads as a holdings list: name, weight, size, P&L. The
   // ledger columns (conId, model, allocation, quality) stay one click away.
   const MICHAEL_COLUMNS = ['instrument', 'weight', 'quantity_decimal', 'mark_decimal', 'research_valuation', 'market_value_decimal', 'daily_pnl_decimal', 'unrealized_pnl_decimal'];
   const VIEW_STORAGE = 'portfolio-saved-views';
-  const COLUMN_STORAGE = 'portfolio-visible-columns';
+  const COLUMN_STORAGE = 'portfolio-visible-columns-v2';
   const MICHAEL_COLUMN_STORAGE = 'portfolio-visible-columns-michael';
 
   const state = {
     scope: 'all', section: 'positions', strategySection: 'overview', strategyBucket: 'all', book: null, allBook: null,
     orders: null, paperOrders: null, performance: null, accountPerformance: null, margin: null, risk: null,
     strategy: null, query: '', positionFilter: 'all', pnlView: 'realized', shortView: 'active', sortKey: 'market_value_decimal',
-    sortDirection: 'desc', density: localStorage.getItem('ssi-display-density') || localStorage.getItem('portfolio-density') || 'comfortable', onRoute: null,
+    sortDirection: 'desc', density: localStorage.getItem('portfolio-density-v2') || 'compact', onRoute: null,
     selectedPositionKey: null, lineage: null, showColumns: false, savedViewName: '', orderNotice: null,
     // Guarded order desk. `orderRequests` is the owner's recent tickets from the
     // command channel; `activeRequest` is the one being worked right now.
@@ -555,7 +557,7 @@
       const allocation = (row.allocations || []).map((a) => `${a.owner}/${a.strategy}${a.bucket ? `/${a.bucket}` : ''}`).join(', ') || 'unallocated';
       const scopeDaily = scopedValue(row, 'daily_pnl_decimal');
       const cells = {
-        instrument: `<td><button type="button" class="ph-symbol-link" data-ph-open-row="${esc(positionKey(row))}"><span class="ph-symbol">${esc(row.local_symbol || row.symbol)}</span></button><br><span class="ph-dim">${esc(row.description || row.symbol)}</span>${shortBasis(book, row)}</td>`,
+        instrument: `<td class="ph-instrument"><button type="button" class="ph-symbol-link" data-ph-open-row="${esc(positionKey(row))}" title="${esc(row.local_symbol || row.symbol)}"><span class="ph-symbol">${esc(row.local_symbol || row.symbol)}</span></button><span class="ph-name" title="${esc(row.description || row.symbol)}">${esc(row.description || row.symbol)}</span>${shortBasis(book, row)}</td>`,
         weight: weightCell(row),
         allocation: `<td>${esc(allocation)}</td>`,
         identity: `<td>${row.conid}<br><span class="ph-dim">${esc(row.model_code || 'default')}</span></td>`,
@@ -1521,7 +1523,7 @@
     root.querySelector('[data-ph-search]')?.addEventListener('input', (event) => { state.query = event.target.value; renderPortfolio(); const input = root.querySelector('[data-ph-search]'); input?.focus(); input?.setSelectionRange(state.query.length, state.query.length); });
     root.querySelectorAll('[data-ph-filter]').forEach((button) => button.addEventListener('click', () => { state.positionFilter = button.dataset.phFilter; renderPortfolio(); }));
     root.querySelectorAll('[data-ph-sort]').forEach((button) => button.addEventListener('click', () => { const key = button.dataset.phSort; state.sortDirection = state.sortKey === key && state.sortDirection === 'desc' ? 'asc' : 'desc'; state.sortKey = key; renderPortfolio(); }));
-    root.querySelector('[data-ph-density]')?.addEventListener('click', () => { state.density = state.density === 'compact' ? 'comfortable' : 'compact'; localStorage.setItem('portfolio-density', state.density); window.DashboardDisplay?.setDensity(state.density); renderPortfolio(); });
+    root.querySelector('[data-ph-density]')?.addEventListener('click', () => { state.density = state.density === 'compact' ? 'comfortable' : 'compact'; localStorage.setItem('portfolio-density-v2', state.density); window.DashboardDisplay?.setDensity(state.density); renderPortfolio(); });
     root.querySelector('[data-ph-columns]')?.addEventListener('click', () => { state.showColumns = !state.showColumns; renderPortfolio(); });
     root.querySelectorAll('[data-ph-column]').forEach((input) => input.addEventListener('change', () => {
       const key = input.dataset.phColumn;

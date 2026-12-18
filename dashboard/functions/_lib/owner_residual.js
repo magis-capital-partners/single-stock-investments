@@ -33,7 +33,11 @@ const DREW_REF = "DREW_SLEEVE";
 const DREW_LOTS_OPENED_ON_OR_AFTER = { "3905.T": "20260913" };
 const MICHAEL_REF = "MICHAEL_SLEEVE";
 const DREW_HOLDING_REASONS = new Set(["drew_new", "drew_sleeve_holding", "sleeve_tag", "operator_hold"]);
-const OPERATOR_HOLDS = new Set(["TPL"]);
+// TPL is the configured operator hold. NVDA is Drew's covered-call package on
+// the portfolio page: the shares and every NVDA option that is not a same-day
+// or NVDA0DTE contract. Ref-less NVDA options still classify as etf-0dte so the
+// hub's 0DTE rule is unchanged; applyOperatorHoldPins is what the Drew scope reads.
+const OPERATOR_HOLDS = new Set(["TPL", "NVDA"]);
 const OCC_ROOT = /^([A-Z0-9.]{1,6})\s+\d{6}[CP]\d/;
 // etf-0dte: spx-0dte's SPY / QQQ / TSLA / NVDA / AMZN 0DTE executors (clients 50-54, watchdogs 130-134).
 const ETF_0DTE_ROOTS = new Set(["SPY", "QQQ", "TSLA", "NVDA", "AMZN"]);
@@ -402,4 +406,105 @@ export function michaelResidualPositions(rows, { lsSymbols = lsUniverseSymbols()
     });
   }
   return positions;
+}
+
+function positionIdentity(row) {
+  return `${row.account_alias || ""}:${row.conid}:${row.model_code || ""}`;
+}
+
+function orderRefOf(row) {
+  return String(row.order_ref || row.orderRef || "").trim().toUpperCase();
+}
+
+function contractExpiry(row) {
+  const explicit = String(row.expiry || "").replace(/\D/g, "");
+  if (explicit.length >= 8) return explicit.slice(0, 8);
+  const raw = String(row.local_symbol || row.localSymbol || row.symbol || "").toUpperCase();
+  const spaced = raw.match(/\s(\d{6})[CP]/);
+  return spaced ? `20${spaced[1]}` : "";
+}
+
+function sessionDay(asOf) {
+  const digits = String(asOf || "").replace(/\D/g, "");
+  return digits.length >= 8 ? digits.slice(0, 8) : "";
+}
+
+/**
+ * NVDA shares, and NVDA options that are not today's expiry and not stamped
+ * NVDA0DTE. Same-day and stamped contracts stay with etf-0dte.
+ */
+function coveredCallRoot(row, asOf) {
+  const sec = String(row.sec_type || row.secType || "STK").trim().toUpperCase();
+  const ref = orderRefOf(row);
+  if (sec === "STK") {
+    const ticker = normSym(row.symbol || row.local_symbol || row.localSymbol || "");
+    if (ticker !== "NVDA" || ref.startsWith("NVDA0DTE|")) return "";
+    return ticker;
+  }
+  if (sec !== "OPT" && sec !== "FOP") return "";
+  const under = normSym(row.underlying || row.underlyingSymbol || row.underlying_symbol || "")
+    || occRoot(row.local_symbol || row.localSymbol)
+    || occRoot(row.symbol);
+  if (under !== "NVDA" || ref.startsWith("NVDA0DTE|")) return "";
+  const day = sessionDay(asOf);
+  const expiry = contractExpiry(row);
+  if (day && expiry && day === expiry) return "";
+  return under;
+}
+
+function operatorHoldTicker(row, { lsSymbols, rsClaims }) {
+  const classification = classifyPosition({
+    symbol: row.symbol,
+    conid: row.conid,
+    localSymbol: row.local_symbol || row.localSymbol,
+    secType: row.sec_type || row.secType,
+    underlying: row.underlying || row.underlyingSymbol || row.underlying_symbol,
+    tradingClass: row.trading_class || row.tradingClass,
+    orderRef: row.order_ref || row.orderRef,
+    quantity: row.quantity_decimal ?? row.quantity,
+    expiry: row.expiry,
+  }, { etfLsSymbols: lsSymbols, drewSymbols: OPERATOR_HOLDS, blacklistFamily: [], rsClaims });
+  return classification.reason === "operator_hold" ? classification.ticker : "";
+}
+
+/**
+ * Display correction for Drew's operator holds and the NVDA covered-call
+ * package. A published projection is otherwise left as stored. Same-day NVDA
+ * options and NVDA0DTE stamps are not moved. LETF wrappers are not moved.
+ */
+export function applyOperatorHoldPins(positions, brokerRows, owner, {
+  lsSymbols = lsUniverseSymbols(),
+  asOf = null,
+  rsClaims = null,
+} = {}) {
+  const pinned = new Map();
+  for (const row of brokerRows || []) {
+    const root = coveredCallRoot(row, asOf) || operatorHoldTicker(row, { lsSymbols, rsClaims });
+    if (!root) continue;
+    pinned.set(positionIdentity(row), row);
+  }
+  const rest = (positions || []).filter((row) => !pinned.has(positionIdentity(row)));
+  if (owner !== "all" && owner !== "drew") return rest;
+  const added = [...pinned.values()].map((row) => {
+    const clean = { ...row };
+    delete clean.allocation_id;
+    delete clean.owner;
+    delete clean.strategy;
+    delete clean.bucket;
+    delete clean.allocated_quantity_decimal;
+    delete clean.confidence;
+    const key = positionIdentity(row);
+    return {
+      ...clean,
+      allocations: [{
+        allocation_id: `operator-hold:${key}`,
+        owner: "drew",
+        strategy: "single_stock",
+        bucket: null,
+        quantity_decimal: row.quantity_decimal,
+        confidence: "operator_hold_pin",
+      }],
+    };
+  });
+  return [...rest, ...added];
 }

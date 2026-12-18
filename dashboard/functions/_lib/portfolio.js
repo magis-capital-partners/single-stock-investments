@@ -1,6 +1,6 @@
 import { requireDatabase } from "./http.js";
 import { normalizeMatches, rememberContracts } from "./contracts.js";
-import { RS_SYSTEM, drewSymbolsFromSleeveRows, lsUniverseSymbols, michaelResidualPositions } from "./owner_residual.js";
+import { RS_SYSTEM, applyOperatorHoldPins, drewSymbolsFromSleeveRows, lsUniverseSymbols, michaelResidualPositions } from "./owner_residual.js";
 
 const DECIMAL = /^-?[0-9]+(?:\.[0-9]+)?$/;
 const OWNERS = new Set(["all", "drew", "michael", "unallocated"]);
@@ -455,12 +455,19 @@ export async function loadPortfolio(env, owner = "all", { now = Date.now() } = {
   // matches nothing, so Michael renders as an empty book while the broker
   // count stays positive. His book is the residual of that broker book.
   // A published projection (allocationState complete) is left untouched.
-  if (owner === "michael" && allocationState === "upstream_absent" && !completeness.ownership_required) {
-    const brokerRows = await db.prepare(
+  let brokerRowCache;
+  const loadBrokerRows = async () => {
+    if (brokerRowCache) return brokerRowCache;
+    const payload = await db.prepare(
       "SELECT * FROM portfolio_positions WHERE source_run_id=? ORDER BY symbol, conid, model_code",
     ).bind(run.source_run_id).all();
+    brokerRowCache = payload?.results || [];
+    return brokerRowCache;
+  };
+  if (owner === "michael" && allocationState === "upstream_absent" && !completeness.ownership_required) {
+    const brokerRows = await loadBrokerRows();
     const drewSymbols = drewSymbolsFromSleeveRows(await sleeveOwnerRows(db));
-    positions = michaelResidualPositions(brokerRows?.results || [], {
+    positions = michaelResidualPositions(brokerRows, {
       lsSymbols: lsUniverseSymbols(), drewSymbols,
       // The claims the hub attributed this snapshot against; the edge cannot
       // read reverse-split's file on NY4.
@@ -468,8 +475,17 @@ export async function loadPortfolio(env, owner = "all", { now = Date.now() } = {
     });
     allocationState = "residual_fallback";
   }
+  positions = applyOperatorHoldPins(positions, await loadBrokerRows(), owner, {
+    lsSymbols: lsUniverseSymbols(),
+    asOf: run.as_of,
+    rsClaims: completeness.symbol_claims?.[RS_SYSTEM] || null,
+  });
   if (owner !== "all" && completeness.ownership_required) {
-    positions = positions.map(position => scopeOwnedPosition(position, owner, completeness.ownership));
+    positions = positions.map((position) => (
+      position.allocations?.some((lot) => lot.confidence === "operator_hold_pin")
+        ? position
+        : scopeOwnedPosition(position, owner, completeness.ownership)
+    ));
   }
   return {
     schema_version: "portfolio_read_model.v1",
