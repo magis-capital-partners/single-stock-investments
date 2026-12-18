@@ -123,12 +123,17 @@
       return gate(title, partial ? "Unknown" : "Idle",
         partial ? "Candidate checks unavailable in this report" : "No active candidate contract. Check not run.");
     }
-    const aboveBid = row => key === "ssr_check" && row[key] === "unknown_above_bid_only";
+    const ticks = snapshot.entry_method === "split_open" && snapshot.hold_sessions === 5
+      && snapshot.unknown_ssr_limit === "nbb_plus_tick";
+    const aboveBid = row => key === "ssr_check" && (row[key] === "unknown_above_bid_only"
+      || (ticks && row[key] === "restricted_above_bid_only"));
     const failed = rows.some(row => !aboveBid(row) && !["pass", "not_run"].includes(row[key]));
     const state = failed ? "Blocked" : rows.some(aboveBid) ? "Conditional"
       : rows.every(row => row[key] === "pass") ? "Pass" : "Not run";
     return gate(title, state, rows.map(row => {
       const detail = row[key] === "not_run" ? "Not run · " + (row.reason || "Earlier checks pending")
+        : aboveBid(row) && ticks ? (row[key] === "restricted_above_bid_only" ? "Restricted" : "Unknown")
+          + " · One tick above the national best bid only"
         : aboveBid(row) ? "Unknown · Short limit at national best bid + $0.01 only"
         : String(row[key] || "unknown").replaceAll("_", " ");
       return esc((row.ticker || "Unmapped") + " · " + detail);
@@ -161,7 +166,9 @@
     const holding = five && snapshot.watchdog_current && snapshot.watchdog_state === "holding" && ticket.shares_short > 0;
     const note = five ? "<strong>NY4 · split day through session five</strong> Decision before 9:25 ET. Short by limit in the first minute of adjusted trading. Entry counts as session one. Cover by limit in the last minute of session five, including early closes. Emergency exits apply. No routine 20% stop."
       : "<strong>NY4 · same-session pilot</strong> This report covers the announcement strategy with a same-day cover. It does not authorize overnight trading.";
-    const pricing = five && snapshot.unknown_ssr_limit === "nbb_plus_cent"
+    const pricing = five && snapshot.unknown_ssr_limit === "nbb_plus_tick"
+      ? " With SSR confirmed or unknown, or a price warning, use one valid tick above the national best bid. With verified clearance and no warning, use the bid. Skip if the limit exceeds the ask or the spread exceeds 1%. No retry after rejection."
+      : five && snapshot.unknown_ssr_limit === "nbb_plus_cent"
       ? " Skip confirmed restrictions. With SSR unknown or a price warning, use the national best bid plus $0.01. With verified clearance and no warning, use the bid. Never retry a rejected entry."
       : "";
     return `<p class="rse-note">${note}${pricing}</p><dl class="rse-metrics">

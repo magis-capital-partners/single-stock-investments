@@ -73,7 +73,13 @@ def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clear
         ssrs = []
         for listing in restrictions:
             if ticker in listing["symbols"]:
-                ssrs.append((True, listing["as_of"], "nasdaq_rule201_file"))
+                # A carry decision is dated when the prior trigger is verified
+                # for this exchange session. Preserve the original file clock.
+                carry = listing.get("carry_to")
+                if carry and carry != eastern_day(now):
+                    continue
+                at = listing["observed_at"] if carry else listing["as_of"]
+                ssrs.append((True, at, "nasdaq_rule201_file"))
                 components.append(
                     {
                         "kind": "ssr_listing",
@@ -81,6 +87,7 @@ def build_eligibility(watch, now, *, max_age=30, halt_feed=None, halt_feed_clear
                         "source_url": listing["source_url"],
                         "source_sha256": listing["source_sha256"],
                         "as_of": listing["as_of"],
+                        **({"carry_to": carry, "verified_at": at} if carry else {}),
                     }
                 )
         if status_fresh and status["symbols"].get(ticker, {}).get("ssr") is not None:

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import urllib.request
 import urllib.parse
+from zoneinfo import ZoneInfo
 
 from .operations_payload import MAX_OPERATIONS_BYTES, OPERATIONS_FRESH_SECONDS, decode_operations
 from .safety import SafetyError, fresh, integer, number, timestamp
@@ -158,11 +160,33 @@ def require_entry_eligibility(proof, now, conid, ticker, policy):
             or not isinstance(sources, dict) or not isinstance(sources.get("halted"), list)
             or not sources["halted"] or not all(isinstance(s, str) and s for s in sources["halted"])
             or not isinstance(components, list)
-            or any(not isinstance(c, dict) or c.get("kind") == "ssr_listing" for c in components)
-            or "ssr" not in proof or proof["ssr"] is True):
-        raise SafetyError("verified halt clearance required and listed SSR blocks entry")
-    for clock in ("at", "observed_at", "halt_at"):
+            or any(not isinstance(c, dict) for c in components) or "ssr" not in proof):
+        raise SafetyError("verified halt clearance and SSR evidence required")
+    for clock in ("observed_at", "halt_at"):
         fresh(proof.get(clock), now, policy.evidence_age_seconds)
+    listings = [c for c in components if c.get("kind") == "ssr_listing"]
+    if proof["ssr"] is True and policy.tick_pricing:
+        # Positive listings remain binding all session. Only the independent
+        # halt observation and the assembled row must be fresh to the second.
+        origins = sources.get("ssr")
+        eastern = ZoneInfo("America/New_York")
+        ssr_at = timestamp(proof.get("ssr_at"))
+        if (proof.get("complete") is not True or proof.get("source_verified") is not True
+                or proof.get("missing") != [] or not isinstance(origins, list) or not origins
+                or not all(isinstance(s, str) and s for s in origins)
+                or ("nasdaq_rule201_file" in origins and not listings)
+                or any(not c.get("trigger") or not c.get("source_url")
+                       or not re.fullmatch(r"[a-f0-9]{64}", c.get("source_sha256") or "") for c in listings)
+                or timestamp(proof.get("at")) != min(timestamp(proof["halt_at"]), ssr_at)
+                or ssr_at.astimezone(eastern).date() != timestamp(now).astimezone(eastern).date()
+                or ssr_at > timestamp(now)):
+            raise SafetyError("verified in-session restriction required")
+        if not {"nasdaq_rule201_file", "same_session_restriction"}.intersection(origins):
+            fresh(proof["ssr_at"], now, policy.evidence_age_seconds)
+        return "restricted_above_bid"
+    if listings or proof["ssr"] is True:
+        raise SafetyError("verified halt clearance required and listed SSR blocks entry")
+    fresh(proof.get("at"), now, policy.evidence_age_seconds)
     if proof["ssr"] is False:
         require_eligibility(proof, now, conid, policy.evidence_age_seconds)
         if (not isinstance(sources.get("ssr"), list) or not sources["ssr"] or proof.get("missing") != []

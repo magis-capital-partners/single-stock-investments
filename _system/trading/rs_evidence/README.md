@@ -76,12 +76,16 @@ Watched conids are:
 * `at` is the oldest deciding input.
 * Without a current SSR decision, the row keeps `ssr: null, complete: false`.
   The original policies require a complete row. The [five-session amendment](../rs_paper_executor/NY4_SPLIT_FIVE.md)
-  permits a short limit one cent above the national best bid only with a
-  verified halt-clear component and every other gate satisfied.
+  permits a short limit one valid SMART order tick above the national best
+  bid for unknown or restricted SSR only with fresh independent halt clearance
+  and every other gate satisfied. Keep each status distinct.
 * `python3 -B -m _system.trading.rs_evidence preopen-rule201 --config /etc/rs-feed-check/producers.json`
   reads the current Nasdaq session file once over HTTPS. The evidence
   process revalidates the dated cache and checks the live file again.
-  A listed symbol blocks the entry even if a later refresh fails.
+  The current listing persists through a failed refresh. For a cached file
+  from the previous exchange session, carry only triggers dated that session.
+  Retain the original file time and digest. The one-tick policy keeps a
+  restricted name above the bid. Earlier policies block that entry.
 * Optionally set `eligibility.rule201_prices_file` to an existing, trusted
   local JSON export. Use `schema=rs_rule201_prices.v1`, ISO session dates
   `trading_day`, `prior_day`, `previous_day` in descending order and a

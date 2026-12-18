@@ -15,6 +15,7 @@ CANCEL_CONFIRM_SECONDS = 30
 SCORED_REPEATS = "rs_live_scored_repeats.v2"
 SPLIT_FIVE = "rs_live_split_open_five.v1"
 NBB_PLUS_CENT = "nbb_plus_cent"
+NBB_PLUS_TICK = "nbb_plus_tick"
 FIVE_RULES = "ny4_rs_client60_split_open_five.v1"
 SCREEN_VERSION = "reverse_split_live.v2"
 SCORE_BANDS = ((0, 1), (50, 1.25), (60, 1.5), (70, 2))
@@ -83,7 +84,11 @@ class Policy:
 
     @property
     def price_unknown_ssr(self):
-        return self.split_five and self.unknown_ssr_limit == NBB_PLUS_CENT
+        return self.split_five and self.unknown_ssr_limit in (NBB_PLUS_CENT, NBB_PLUS_TICK)
+
+    @property
+    def tick_pricing(self):
+        return self.split_five and self.unknown_ssr_limit == NBB_PLUS_TICK
 
     @property
     def score_sizing(self):

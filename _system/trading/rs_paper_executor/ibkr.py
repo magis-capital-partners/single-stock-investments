@@ -180,6 +180,17 @@ class PaperIBKR:
             for tick in ticker.ticks:
                 if tick.tickType in names:
                     clocks[names[tick.tickType]] = tick.time.isoformat()
+                # ib_insync's priceSizeTick contains both fields and drops a
+                # duplicate size-only callback. Date only the actual matching
+                # size, never a price-only update or the other side of the book.
+                if tick.tickType in (1, 2) and getattr(ticker, "marketDataType", None) == 1:
+                    side = "bid" if tick.tickType == 1 else "ask"
+                    size = getattr(tick, "size", None)
+                    if (type(size) in (int, float) and math.isfinite(size) and size > 0
+                            and size == getattr(ticker, side + "Size", None)
+                            and getattr(tick, "price", None) is not None
+                            and tick.price == getattr(ticker, side, None)):
+                        clocks[side + "_size_at"] = tick.time.isoformat()
 
             if conid in self.tickers:
                 # The mutable ticker can contain a partial packet when execDetails fires.
@@ -251,6 +262,33 @@ class PaperIBKR:
             "sec_type": "STK",
             "currency": "USD",
         }
+
+    async def smart_price_rule(self, conid):
+        """One bounded lookup on the existing entry ticket, without a quote line."""
+        self.prove()
+        stock = self.contracts.get(conid)
+        if stock is None or stock.conId != conid or stock.exchange != "SMART":
+            raise SafetyError("verified SMART contract required")
+        details = await asyncio.wait_for(self.ib.reqContractDetailsAsync(stock), 4)
+        if not details or len(details) != 1:
+            raise SafetyError("ambiguous SMART contract details")
+        detail = details[0]
+        c = detail.contract
+        if (c.conId, c.symbol, c.currency, c.secType) != (conid, stock.symbol, "USD", "STK"):
+            raise SafetyError("SMART market rule contract mismatch")
+        exchanges = [v.strip() for v in (detail.validExchanges or "").split(",")]
+        ids = (detail.marketRuleIds or "").split(",")
+        if exchanges.count("SMART") != 1 or len(ids) != len(exchanges):
+            raise SafetyError("unambiguous SMART market rule required")
+        selected = ids[exchanges.index("SMART")].strip()
+        if not selected.isdecimal() or not 0 < int(selected) < 2**31:
+            raise SafetyError("SMART market rule ID missing")
+        self.prove()
+        bands = await asyncio.wait_for(self.ib.reqMarketRuleAsync(int(selected)), 2)
+        if not bands:
+            raise SafetyError("SMART price increments unavailable")
+        return {"id": int(selected), "conid": conid,
+                "bands": [[b.lowEdge, b.increment] for b in bands]}
 
     async def quote(self, conid):
         self.prove()

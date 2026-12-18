@@ -1,4 +1,5 @@
 """Offline checks for the opt-in split-day policy. All API edges are fakes."""
+import asyncio
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -31,13 +32,13 @@ def evidence(ssr=None, now=OPEN):
     return rows["1001"]
 
 
-def configure(ticket, monkeypatch, ssr=None):
+def configure(ticket, monkeypatch, ssr=None, policy=POLICY):
     prepare(ticket)
     config, arm = (ticket.root.parent / f for f in ("config.json", "arm_file"))
     obj = json.loads(config.read_text())
-    obj["policy"]["unknown_ssr_limit"] = "nbb_plus_cent"
+    obj["policy"]["unknown_ssr_limit"] = policy.unknown_ssr_limit
     config.write_text(json.dumps(obj))
-    arm.write_text(json.dumps({**json.loads(arm.read_text()), "policy_hash": POLICY.digest, "consolidated_nbbo": True}))
+    arm.write_text(json.dumps({**json.loads(arm.read_text()), "policy_hash": policy.digest, "consolidated_nbbo": True}))
     b = ticket.broker
     b.proof.update(evidence(ssr))
     b.book.update(source="ibkr_stream", min_tick=0.01, adjusted_close=10, low=9.5, last=10.01)
@@ -47,6 +48,13 @@ def configure(ticket, monkeypatch, ssr=None):
     b.max_halt_age = 30
     monkeypatch.setattr(b, "exit_eligibility", lambda conid: PaperIBKR.exit_eligibility(b, conid))
     return b
+
+
+@pytest.mark.parametrize("ssr,expected", [(True, "restricted_above_bid"), (None, "above_bid"), (False, "at_bid")])
+def test_tick_policy_keeps_restricted_unknown_and_clear_distinct(ssr, expected):
+    tick = Policy(**RULES, unknown_ssr_limit="nbb_plus_tick").validate()
+    assert tick.digest != POLICY.digest
+    assert require_entry_eligibility(evidence(ssr), OPEN, 1001, "TEST", tick) == expected
 
 
 def test_policy_is_opt_in_and_rejects_wrong_strategy():
@@ -202,6 +210,145 @@ def test_split_threshold_uses_one_adjustment_and_any_warning_can_only_tighten():
             entry_pricing("above_bid", {**q, **bad})
 
 
+SMART = {"id": 26, "conid": 1001, "bands": [[0, 0.0001], [1, 0.01]]}
+TICK = Policy(**json.loads((BASE / "config.split-five-tick.example.json").read_text())["policy"]).validate()
+
+
+@pytest.mark.parametrize("ssr,expected,check", [(True, .6201, "restricted_above_bid_only"),
+                                                (None, .6201, "unknown_above_bid_only"),
+                                                (False, .62, "pass")])
+def test_tick_ticket_and_fifth_close(ticket, monkeypatch, ssr, expected, check):
+    b = configure(ticket, monkeypatch, ssr, TICK)
+    b.book.update(bid=.62, ask=.622, min_tick=.0001, adjusted_close=.64, last=.62, low=.61)
+    seen = []
+
+    async def grid(conid):
+        seen.append(conid)
+        return SMART
+
+    async def margin(conid, shares, price):
+        seen.append((price, shares))
+        return b.preview
+
+    monkeypatch.setattr(b, "smart_price_rule", grid, raising=False)
+    monkeypatch.setattr(b, "margin", margin)
+    checks = market_checks(1001, ticket.evidence, TICK, OPEN, "TEST")
+    assert checks["ssr_check"] == check and checks["halt_check"] == checks["borrow_check"] == "pass"
+    assert ticket.launch(automatic=True) == 0
+    assert len(b.sent) == 1 and b.sent[0]["limit"] == expected
+    assert seen == [1001, (expected, b.sent[0]["shares"])]
+    assert status(ticket, OPEN)["state"] == "holding"
+    advance(ticket, DUE)
+    b.proof.update(evidence(True, DUE))
+    assert ticket.launch(automatic=True) == 0
+    assert [(o["side"], o["limit"]) for o in b.sent] == [("SELL", expected), ("BUY", .622)]
+    assert status(ticket, DUE)["state"] == "idle"
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("failure", ["no_grid", "contract", "off_grid", "wide", "locked", "stale", "delayed",
+                                     "tick_change", "bid_change", "status_change", "halt", "no_nbbo", "cent_arm"])
+def test_restricted_ticket_never_reprices_or_retries(ticket, monkeypatch, failure):
+    b = configure(ticket, monkeypatch, True, TICK)
+    b.book.update(bid=.62, ask=.622, min_tick=.0001)
+    if failure == "off_grid":
+        b.book["bid"] = .62001
+    if failure == "wide":
+        b.book["ask"] = .63
+    if failure == "locked":
+        b.book["ask"] = .62
+    if failure in ("no_nbbo", "cent_arm"):
+        path = ticket.root.parent / "arm_file"
+        edit = {"consolidated_nbbo": False} if failure == "no_nbbo" else {"policy_hash": POLICY.digest}
+        path.write_text(json.dumps({**json.loads(path.read_text()), **edit}))
+
+    async def grid(conid):
+        if failure == "no_grid":
+            return None
+        return dict(SMART, conid=123 if failure == "contract" else conid)
+
+    async def margin(conid, shares, price):
+        if failure == "status_change":
+            b.proof.update(evidence(None))
+        if failure == "halt":
+            b.proof["halted"] = True
+        if failure == "stale":
+            async def stale_quote(conid):
+                return dict(b.book, bid_at="2026-11-18T14:30:00Z")
+            monkeypatch.setattr(b, "quote", stale_quote)
+        if failure == "delayed":
+            b.book["market_data_type"] = 3
+        if failure == "tick_change":
+            b.book["min_tick"] = .01
+        if failure == "bid_change":
+            b.book["bid"] = .6201
+        return b.preview
+
+    monkeypatch.setattr(b, "smart_price_rule", grid, raising=False)
+    monkeypatch.setattr(b, "margin", margin)
+    local = failure in ("no_nbbo", "cent_arm")
+    assert ticket.launch(automatic=True) == (0 if local else 2)
+    assert ticket.launch(automatic=True) == 0
+    assert b.calls.count("connect") == (0 if local else 1) and not b.sent
+
+
+def test_smart_order_increments_use_only_reviewed_contract_and_routing_exchange():
+    stock = SimpleNamespace(conId=1001, symbol="TEST", currency="USD", secType="STK", exchange="SMART")
+    details = SimpleNamespace(contract=stock, validExchanges="ARCA,SMART,NYSE", marketRuleIds="1,26,72")
+
+    async def get_details(c):
+        assert c is stock
+        return [details]
+
+    async def rule(rule_id):
+        assert rule_id == 26
+        return [SimpleNamespace(lowEdge=0, increment=.0001), SimpleNamespace(lowEdge=1, increment=.01)]
+
+    b = SimpleNamespace(prove=lambda: None, contracts={1001: stock}, ib=SimpleNamespace(
+        reqContractDetailsAsync=get_details, reqMarketRuleAsync=rule))
+    assert asyncio.run(PaperIBKR.smart_price_rule(b, 1001)) == SMART
+    for invalid in ("1,26", "1,,72", "1,0,72"):
+        details.marketRuleIds = invalid
+        with pytest.raises(SafetyError):
+            asyncio.run(PaperIBKR.smart_price_rule(b, 1001))
+    details.marketRuleIds = "1,26,72"
+    details.contract = SimpleNamespace(**{**vars(stock), "conId": 1234})
+    with pytest.raises(SafetyError):
+        asyncio.run(PaperIBKR.smart_price_rule(b, 1001))
+
+
+@pytest.mark.parametrize("bid,ask,expected", [(0.62, 0.622, 0.6201), (0.9999, 1.0, 1.0),
+                                              (1.00, 1.01, 1.01), (10.01, 10.04, 10.02)])
+def test_first_legal_price_above_bid_on_smart(bid, ask, expected):
+    q = dict(bid=bid, ask=ask, source="ibkr_stream", min_tick=0.0001, conid=1001)
+    for route, state in (("restricted_above_bid", "restricted"), ("above_bid", "unknown")):
+        result = entry_pricing(route, q, smart_rule=SMART)
+        assert result["limit"] == expected and result["status"] == state
+        assert result["pricing"] == "nbb_plus_tick"
+    assert entry_pricing("at_bid", q, smart_rule=SMART)["limit"] == bid
+    assert entry_pricing("at_bid", dict(q, low=0.1, adjusted_close=2), smart_rule=SMART)["limit"] == expected
+
+
+def test_combined_price_size_callback_dates_only_exact_received_sizes():
+    # ib_insync suppresses a separate 0/3 event for the same size.
+    stream = SimpleNamespace(components={}, tickers={})
+    ticker = SimpleNamespace(contract=SimpleNamespace(conId=1), marketDataType=1,
+                             bid=.62, ask=.622, bidSize=200, askSize=300)
+    ticker.ticks = [SimpleNamespace(tickType=1, price=.62, size=200, time=timestamp(OPEN)),
+                    SimpleNamespace(tickType=2, price=.622, size=300, time=timestamp(OPEN))]
+    PaperIBKR.receive_ticks(stream, [ticker])
+    first = PaperIBKR._ticker_book(stream, 1, ticker)
+    assert first["bid_size_at"] == first["bid_at"] == first["ask_size_at"] == first["ask_at"]
+    later = timestamp("2026-11-18T14:30:08Z")
+    for value in (None, 0, float("nan"), 199):
+        ticker.ticks = [SimpleNamespace(tickType=1, price=.62, size=value, time=later),
+                        SimpleNamespace(tickType=2, price=.625, size=300, time=later)]
+        PaperIBKR.receive_ticks(stream, [ticker])
+        book = PaperIBKR._ticker_book(stream, 1, ticker)
+        assert book["bid_size_at"] == book["ask_size_at"] == first["bid_at"]
+        assert book["bid_at"] == later.isoformat()
+
+
 def test_existing_stream_exposes_optional_prices_and_ticks():
     stream = SimpleNamespace(components={}, tickers={})
     ticker = SimpleNamespace(contract=SimpleNamespace(conId=1), low=9.0, last=10.0, close=10, minTick=0.01,
@@ -248,6 +395,37 @@ def test_preopen_positive_survives_refresh_and_expires_next_session(tmp_path, mo
     with pytest.raises(SafetyError):
         require_entry_eligibility(rows["1001"], FRIDAY, 1001, "DCX", POLICY)
     assert require_entry_eligibility(rows["1002"], FRIDAY, 1002, "TEST", POLICY) == "above_bid"
+
+
+def test_only_new_triggers_carry_from_the_prior_exchange_session(tmp_path):
+    config = load_config(write_config(tmp_path, entry_policy=SPLIT_FIVE, terms_mode="sec_verified",
+                                      extra_watch={"1001": "DCX", "1002": "TEST"}))
+    thursday = (b"Symbol,Security Name,Market Category,Trigger Time\n"
+                b"DCX,Example,R,12/17/2026 9:30:01 AM\n"
+                b"DCX,Example,R,12/16/2026 9:30:01 AM\n"
+                b"TEST,Example,R,12/16/2026 9:30:01 AM\n20261217163018\n")
+    observed = "2026-12-18T00:15:30Z"
+    preopen(config, observed, lambda *a, **kw: (thursday, observed))
+
+    def offline(url):
+        raise OSError("no Friday download")
+
+    producer = Producers(config, Fetchers(https=offline))
+    producer.state.halt_feed = halt_feed(as_of=FRIDAY)
+    producer.refresh_restriction(FRIDAY)
+    rows, _ = producer.run_eligibility(FRIDAY)
+    proof = rows["1001"]
+    assert proof["ssr"] is True and proof["components"][0]["trigger"].startswith("12/17/")
+    assert rows["1002"]["ssr"] is None
+    assert require_entry_eligibility(proof, FRIDAY, 1001, "DCX", TICK) == "restricted_above_bid"
+    for changes in ({"halt_at": EARLY}, {"observed_at": EARLY}, {"ssr": False}, {"components": []}):
+        with pytest.raises(SafetyError):
+            require_entry_eligibility({**proof, **changes}, FRIDAY, 1001, "DCX", TICK)
+    monday = "2026-12-21T14:30:01Z"
+    producer.state.halt_feed = halt_feed(as_of=monday)
+    producer.refresh_restriction(monday)
+    rows, _ = producer.run_eligibility(monday)
+    assert rows["1001"]["ssr"] is None
 
 
 def test_known_restriction_cannot_fall_back_to_unknown_during_same_session():
