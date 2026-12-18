@@ -1,7 +1,7 @@
 # MKC — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 74 total (0 approved, 0 pending, 74 context)
+**Date:** 2026-12-16
+**Sources:** 75 total (0 approved, 0 pending, 75 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -79,5 +79,6 @@
 | activist_long | acc0000063754 26 000305 | `MKC/third-party-analyses/activist_reports/long/8-K_20260828_acc0000063754_26_000305.htm` | context | activist/long — local |
 | activist_long | acc0000063754 26 000322 | `MKC/third-party-analyses/activist_reports/long/8-K_20260928_acc0000063754_26_000322.htm` | context | activist/long — local |
 | activist_long | acc0000063754 26 000326 | `MKC/third-party-analyses/activist_reports/long/8-K_20261001_acc0000063754_26_000326.htm` | context | activist/long — local |
+| activist_long | acc0000063754 26 000355 | `MKC/third-party-analyses/activist_reports/long/8-K_20261210_acc0000063754_26_000355.htm` | context | activist/long — local |
 
-Cross-check required: `MKC/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MKC/research/cross_check_third_party_2026-12-16.md`

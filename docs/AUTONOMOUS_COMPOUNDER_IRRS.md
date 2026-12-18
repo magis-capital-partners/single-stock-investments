@@ -25,13 +25,18 @@ of provider data whose original publication dates are unavailable. SEC facts
 filed after the supplied date are excluded. Provider retrieval dates and
 economic periods are disclosed separately.
 
-The scheduled GitHub workflow runs at 08:23 and 18:23 New York time on weekdays.
+The full GitHub collection is scheduled for 16:37 New York time on weekdays.
+After Market Close finishes, a recovery job checks the observed price dates
+against the last completed session. It skips a second collection when at
+least 95% of the complete roster already has that close. Otherwise it
+refreshes market inputs and replays the shared forecasts. The morning check
+runs Tuesday through Saturday so that Friday can be recovered.
 It can also receive `refresh-autonomous-compounders` repository dispatches.
 It runs regression tests, collects all names, verifies source-bound replay and
 the served core/detail payloads, then commits through the existing main publisher.
-Collection failures preserve the previous source cache; expired prices or
-invalid economics withdraw the return and retry on the next run. A dashboard
-rebuild also withdraws an expired cached return. No `[HUMAN REVIEW]` parking lot.
+Collection failures preserve the previous source cache. Expired prices and
+invalid economics withdraw the displayed return. The [dashboard guide](research-dashboard.md)
+explains which estimates qualify and how to diagnose missing inputs.
 
 ## Inputs and source acceptance
 

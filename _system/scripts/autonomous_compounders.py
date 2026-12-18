@@ -27,6 +27,7 @@ from pathlib import Path
 
 from atomic_io import semantic_json_sha256, write_json_if_changed, write_text_if_changed
 from sec_client import SecClient
+from underwriting_foreign_financials import bounded_sources
 from tci_return_bridge import number
 from universal_valuation_contract import (
     _cashflow_irr,
@@ -221,11 +222,11 @@ def latest_primary_report(payload, url, as_of):
 
 
 def submission_reports(payload, cik, as_of):
-    """Discover reports independently of whether a particular XBRL tag exists."""
+    """Formal financial reports; a 6-K reportDate is only an event date."""
     recent = (payload.get('filings') or {}).get('recent') or {}
     result = []
     for i, form in enumerate(recent.get('form') or []):
-        if form not in {'10-K', '10-Q', '20-F', '40-F', '6-K', '10-K/A', '10-Q/A', '20-F/A', '40-F/A'}:
+        if form not in {'10-K', '10-Q', '20-F', '40-F', '10-K/A', '10-Q/A', '20-F/A', '40-F/A'}:
             continue
         def value(key):
             rows = recent.get(key) or []
@@ -269,24 +270,74 @@ def primary_observations(payload, url, as_of):
 
 
 def frmo_report_facts(as_of):
-    """Discover the newest issuer report and validate its explicit table scale."""
+    return frmo_report(as_of)['facts']
+
+
+def frmo_report(as_of):
+    """Keep the complete issuer PDF behind the same capture's scaled facts."""
     from io import BytesIO
+    from zoneinfo import ZoneInfo
 
     from pypdf import PdfReader
+    from pypdf.errors import PyPdfError
 
     index = 'https://www.frmocorp.com/10ks.html'
-    with urllib.request.urlopen(index, timeout=30) as response:
-        html = response.read().decode('utf-8')
+    def fetch(url):
+        with urllib.request.urlopen(url, timeout=30) as response:
+            if response.geturl() != url:
+                raise ValueError('FRMO issuer source redirected outside its registered URL')
+            raw = response.read(20_000_001)
+        if len(raw) > 20_000_000:
+            raise ValueError('FRMO primary report exceeds the byte bound')
+        return raw
+    index_raw = fetch(index)
+    html = index_raw.decode('utf-8')
     links = re.findall(r'href=["\']([^"\']*FRMO_Annual_Report_(\d{4})\.pdf)["\']', html, re.IGNORECASE)
     links = [(p, int(y)) for p, y in links if int(y) <= int(as_of[:4])]
     if not links:
         raise ValueError('FRMO annual report discovery layout changed')
     path, year = max(links, key=lambda x: x[1])
     url = urllib.parse.urljoin(index, path)
-    with urllib.request.urlopen(url, timeout=30) as response:
-        raw = response.read()
-    texts = [p.extract_text() or '' for p in PdfReader(BytesIO(raw)).pages]
-    return parse_frmo_report(texts, url, year, as_of, hashlib.sha256(raw).hexdigest())
+    if url != f'https://www.frmocorp.com/_content/10k/FRMO_Annual_Report_{year}.pdf':
+        raise ValueError('FRMO annual report is not bound to the registered issuer URL')
+    raw = fetch(url)
+    if not raw.startswith(b'%PDF'):
+        raise ValueError('FRMO primary report is not a PDF')
+    try:
+        pages = PdfReader(BytesIO(raw)).pages
+        if not 1 <= len(pages) <= 200:
+            raise ValueError('FRMO complete report exceeds the page bound')
+        texts = [p.extract_text() or '' for p in pages]
+    except PyPdfError as exc:
+        raise ValueError('FRMO primary PDF extraction failed') from exc
+    if any(not text.strip() for text in texts):
+        raise ValueError('FRMO primary report contains an unextracted page')
+    body = '\n'.join(f'PDF page {i}: '+ ' '.join(text.split()) for i, text in enumerate(texts, 1))
+    if len(body) > 350000:
+        raise ValueError('FRMO complete report exceeds the evidence text bound')
+    if not all(term in body.lower() for term in ('frmo corporation and subsidiaries',
+            'consolidated balance sheets', 'consolidated statements of operations',
+            'consolidated statements of cash flows', 'notes to consolidated financial statements')):
+        raise ValueError('FRMO complete primary statements, notes or issuer identity unavailable')
+    retrieved = stamp()
+    available = datetime.fromisoformat(retrieved).astimezone(ZoneInfo('America/New_York')).date().isoformat()
+    if available > as_of:
+        raise ValueError('FRMO report availability is later than the requested as-of date')
+    content_hash = hashlib.sha256(raw).hexdigest()
+    facts = parse_frmo_report(texts, url, year, as_of, content_hash)
+    period = f'{year}-05-31'
+    metadata = {'form': 'issuer_annual_report', 'period': period, 'filed': '',
+                'source_url': url, 'available_as_of': available}
+    document = {**metadata, 'id': 'doc_issuer_'+hashlib.sha256(url.encode()).hexdigest()[:16],
+                'source_kind': 'issuer_annual_report', 'issuer_ticker': 'FRMO',
+                'content_hash': content_hash, 'contexts': [body], 'page_count': len(pages),
+                'coverage': 'complete_issuer_annual_report', 'retrieved_at': retrieved,
+                'filing_date_status': 'issuer publication date unknown; not an SEC filing',
+                'extraction': 'pypdf all pages; page markers and normalized whitespace',
+                'extracted_text_sha256': hashlib.sha256(body.encode()).hexdigest()}
+    return {'facts': facts, 'primary_documents': [document], 'latest_report': metadata,
+            'report_discovery': {'status': 'verified', 'source_url': index, 'checked_at': as_of,
+                                 'content_hash': hashlib.sha256(index_raw).hexdigest()}}
 
 
 def parse_frmo_report(texts, url, year, as_of, content_hash):
@@ -316,18 +367,63 @@ def parse_frmo_report(texts, url, year, as_of, content_hash):
     return facts
 
 
-def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
+@bounded_sources
+def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_only=False):
     path = root / inputs_dir / (ticker + '.json')
     prior = read(path)
     result = {'schema_version': '1.0', 'ticker': ticker, 'attempted_at': stamp(),
               'quote': prior.get('quote'), 'facts': prior.get('facts') or [],
               'primary_observations': prior.get('primary_observations') or [], 'primary_documents': [], 'errors': []}
+    prior_report = prior.get('latest_report')
+    unverified = (prior_report if (prior_report or {}).get('form') in ('6-K', '6-K/A')
+                  else prior.get('unverified_prior_report'))
+    if unverified:
+        result['unverified_prior_report'] = unverified
+    if (prior_report or {}).get('form') in ('6-K', '6-K/A'):
+        prior_report = None
     symbol = SYMBOLS.get(ticker, ticker)
-    for kind, fn in [('quote', lambda: quote(symbol, as_of)), ('facts', lambda: frmo_report_facts(as_of) if ticker == 'FRMO' else provider_facts(symbol, as_of))]:
+    from valuation_issuer_facts import ISSUER_HOSTS, report_pair
+    for kind, fn in [('quote', lambda: quote(symbol, as_of)), ('facts', lambda: provider_facts(symbol, as_of))]:
+        if financials_only and kind == 'quote':
+            continue
         try:
-            result[kind] = fn()
+            if ticker in ISSUER_HOSTS and kind == 'facts':
+                report = report_pair(ticker, as_of, result['attempted_at'])
+                result.update(report)
+            elif ticker in ('FRMO', 'DRR.AX') and kind == 'facts':
+                from valuation_issuer_facts import deterra
+                report = frmo_report(as_of) if ticker == 'FRMO' else deterra(as_of, result['attempted_at'])
+                document = report['primary_documents'][0]
+                for old in prior.get('primary_documents') or []:
+                    # A recheck of identical bytes/text does not erase the
+                    # original observed availability or private capture date.
+                    if (all(old.get(k) == document[k] for k in ('source_url', 'content_hash', 'contexts', 'coverage'))
+                            and old.get('available_as_of') and old.get('retrieved_at')
+                            and old['available_as_of'] <= document['available_as_of']):
+                        document.update({k: old[k] for k in ('available_as_of', 'retrieved_at')})
+                        report['latest_report']['available_as_of'] = old['available_as_of']
+                        break
+                result.update(report)
+            else:
+                result[kind] = fn()
+            if kind == 'facts' and (ticker in ISSUER_HOSTS or ticker == 'DRR.AX'):
+                try:
+                    supplemental = fn()
+                except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+                    supplemental = prior.get('facts', [])
+                    result['errors'].append({'collector': 'provider_facts', 'error': str(exc), 'retry': 'next_scheduled_run'})
+                result['facts'].extend(p for p in supplemental if p.get('source_kind') == 'provider_reported')
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
             result['errors'].append({'collector': kind, 'error': f'{type(exc).__name__}: {exc}', 'retry': 'next_scheduled_run'})
+            if ticker in ISSUER_HOSTS and kind == 'facts':
+                result.update(primary_documents=prior.get('primary_documents') or [], latest_report=prior_report,
+                              report_discovery={'status': 'failed', 'checked_at': as_of})
+            if ticker in ('FRMO', 'DRR.AX') and kind == 'facts':
+                from valuation_issuer_facts import DRR_INDEX
+                result['primary_documents'] = prior.get('primary_documents') or []
+                result['latest_report'] = prior.get('latest_report')
+                result['report_discovery'] = {'status': 'failed', 'source_url': DRR_INDEX if ticker == 'DRR.AX' else 'https://www.frmocorp.com/10ks.html',
+                                             'checked_at': as_of}
     cik = (entry.get('download') or {}).get('cik')
     if cik and ticker != 'FRMO':
         url = f'https://data.sec.gov/api/xbrl/companyfacts/CIK{int(cik):010d}.json'
@@ -348,12 +444,12 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
             with _PRIMARY_SEC_LOCK:
                 submissions = _PRIMARY_SEC_CLIENT.get_json(discovery_url, timeout=30)
             reports = submission_reports(submissions, cik, as_of)
-            candidates = reports + [r for r in (result.get('latest_report'), prior.get('latest_report')) if r]
+            candidates = reports + [r for r in (result.get('latest_report'), prior_report) if r]
             if candidates:
                 result['latest_report'] = max(candidates, key=lambda r: (r['period'], r['filed']))
             result['report_discovery'] = {'status': 'verified' if reports else 'no_reports',
                                           'source_url': discovery_url, 'checked_at': as_of}
-            from valuation_earnings import collect_earnings, latest_disclosure
+            from valuation_earnings import collect_earnings, latest_disclosure, latest_foreign_disclosure
             formal_candidates = reports+[r for r in [latest_primary_report(payload, url, as_of)] if r]
             formal = max(formal_candidates, key=lambda r: (r['period'], r['filed'])) if formal_candidates else {}
             disclosure = latest_disclosure(submissions, cik, as_of, formal)
@@ -374,15 +470,54 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     result['report_discovery']['status'] = 'earnings_unresolved'
                     result['errors'].append({'collector': 'sec_earnings', 'error': str(exc), 'retry': 'next_scheduled_run'})
+            # A same-day companyfacts financial period does not classify every
+            # 6-K on that filing date. Inspect current disclosure sources too.
+            foreign_formal = max(reports, key=lambda r: (r['period'], r['filed'])) if reports else formal
+            foreign = latest_foreign_disclosure(submissions, cik, as_of, foreign_formal)
+            current_disclosure = result.get('latest_disclosure') or {}
+            if foreign and (foreign['filed'], foreign['accession']) >= (
+                    current_disclosure.get('filed', ''), current_disclosure.get('accession', '')):
+                # Preserve the disclosure and the hold. Neither an exhibit
+                # number nor a 6-K cover proves financial tables or their period.
+                result['latest_disclosure'] = foreign
+                result['primary_documents'] = result.get('primary_documents') or prior.get('primary_documents') or []
+                result['report_discovery']['status'] = 'earnings_unresolved'
+                result['errors'].append({'collector': 'sec_foreign_disclosure',
+                    'error': 'Foreign disclosure needs verified financial tables and an explicit reporting period; reportDate is not a financial epoch',
+                    'retry': 'next_scheduled_run'})
+                from underwriting_foreign_financials import collect_foreign_financials
+                from valuation_disclosures import apply_sequence, collect_sequence
+                try:
+                    with _PRIMARY_SEC_LOCK:
+                        def fetch_primary(source):
+                            return _PRIMARY_SEC_CLIENT.get_bytes(source, timeout=40)
+                        sequence = collect_sequence(submissions, cik, as_of, fetch_primary)
+                        if sequence:
+                            apply_sequence(result, sequence)
+                            proof = {'status': sequence['status']}
+                        else:
+                            documents, proof = collect_foreign_financials(submissions, cik, as_of, fetch_primary)
+                            result['foreign_financial_discovery'] = proof
+                            result['primary_documents'] = documents
+                    if proof['status'] == 'complete_current_financial_sources':
+                        latest = max(documents, key=lambda d: (d['period'], d['filed']))
+                        financial_report = {k: latest[k] for k in ('period', 'filed', 'accession', 'form', 'source_url')}
+                        result['latest_report'] = max([result.get('latest_report') or financial_report, financial_report],
+                            key=lambda r: (r['period'], r['filed']))
+                        result['report_discovery']['status'] = 'verified'
+                        result['errors'] = [e for e in result['errors'] if e.get('collector') != 'sec_foreign_disclosure']
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    result['errors'].append({'collector': 'sec_foreign_financials',
+                        'error': str(exc), 'retry': 'next_scheduled_run'})
         except (OSError, ValueError, KeyError, TypeError) as exc:
             result['report_discovery'] = {'status': 'failed', 'source_url': discovery_url, 'checked_at': as_of}
-            result['latest_report'] = result.get('latest_report') or prior.get('latest_report')
+            result['latest_report'] = result.get('latest_report') or prior_report
             if prior.get('latest_disclosure'):
                 result['latest_disclosure'] = prior['latest_disclosure']
                 result['primary_documents'] = prior.get('primary_documents') or []
             result['errors'].append({'collector': 'sec_submissions', 'error': str(exc), 'retry': 'next_scheduled_run'})
     currencies = {p['currency'] for p in result['facts'] if p['field'] in {'ocf', 'equity', 'dividends'} and p.get('currency')}
-    if len(currencies) == 1 and result.get('quote'):
+    if not financials_only and len(currencies) == 1 and result.get('quote'):
         source_currency = next(iter(currencies))
         target_currency = result['quote'].get('currency')
         if source_currency != target_currency:
@@ -391,6 +526,11 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS):
                 result['fx'].update({'from_currency': source_currency, 'to_currency': target_currency})
             except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
                 result['errors'].append({'collector': 'fx', 'error': str(exc), 'retry': 'next_scheduled_run'})
+    if financials_only:
+        # The shared publisher writes its own evidence record once, after
+        # comparing the economic period to the previously saved inputs.
+        result.pop('quote', None)
+        return result
     write_json_if_changed(path, result, volatile_keys={'retrieved_at', 'attempted_at'})
     # An unchanged observation keeps its original on-disk retrieval metadata.
     # Every calculation must use that persisted record, not an ephemeral copy

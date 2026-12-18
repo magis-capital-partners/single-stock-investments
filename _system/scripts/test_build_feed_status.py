@@ -18,6 +18,23 @@ import build_feed_status as feeds  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class EvidenceDetailTests(unittest.TestCase):
+    def test_separate_stale_inputs_from_real_thesis_failures(self):
+        counts={"fail":3,"pass":117,"stale":11,"unchecked":2}
+        detail=feeds.evidence_detail("context",{"strip":{"counts":counts}},None)
+        self.assertEqual(detail,"11 stale · 3 outside thresholds · 2 unchecked · 117 passed")
+
+    def test_coverage_denominators_stay_intact(self):
+        coverage={"total_rows":100,"incomplete_rows":30,"complete_rows":70,
+                  "excluded_rows":10,"missing_by_field":{"share_observation_overdue":4}}
+        self.assertIn("4 overdue · 16 need evidence or review · 10 excluded",
+                      feeds.evidence_detail("buyback-radar",{},coverage))
+        coverage["factors"]=[{"status":"current"},{"status":"stale"}]
+        self.assertIn("70/100 scored · 1/2 factors",feeds.evidence_detail("biotech-quant",{},coverage))
+        self.assertEqual(feeds.evidence_detail("darwin",{"quote_source":"Actual source"},coverage),
+                         "70/100 scored · Actual source")
+
+
 class ClassifyTests(unittest.TestCase):
     NOW = datetime(2026, 10, 6, 18, 0, tzinfo=timezone.utc)
 
@@ -47,7 +64,17 @@ class CatalogTests(unittest.TestCase):
         html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
         hashes = feeds.nav_hashes(html)
         self.assertGreaterEqual(len(hashes), 14)
-        covered = {row["hash"] for row in feeds.surface_specs()}
+        specs = feeds.surface_specs()
+        covered = {row["hash"] for row in specs}
+        # A chapter shares its parent's feed only when the display registry
+        # explicitly lists the route and the parent owns that source.
+        display = json.loads((ROOT / "dashboard/display-registry.json").read_text(encoding="utf-8"))
+        parents = {view["path"] for view in display["views"] if view.get("prefix")
+                   and any(row["hash"] == view["path"] and row["id"] in view["sources"] for row in specs)}
+        for case in display["cases"]:
+            parent = case.get("view")
+            if parent in parents and not case.get("alias") and case["route"].startswith(parent + "/"):
+                covered.add(case["route"])
         self.assertTrue(set(hashes) <= covered, sorted(set(hashes) - covered))
         config = json.loads((ROOT / feeds.GRAPH_REL).read_text(encoding="utf-8"))
         lane_names = {lane["name"] for lane in config["lanes"]}
@@ -85,7 +112,7 @@ class FixtureTests(unittest.TestCase):
         graph = {
             "lanes": [
                 {"name": "data-pipeline-intake-full", "freshness_hours": 54},
-                {"name": "valuation", "freshness_hours": 56},
+                {"name": "autonomous-compounder-irrs", "freshness_hours": 56},
                 {"name": "deploy", "freshness_hours": 54},
                 {"name": "data-pipeline-technicals", "freshness_hours": 102},
                 {"name": "ls-algo", "freshness_hours": 54},
@@ -108,10 +135,10 @@ class FixtureTests(unittest.TestCase):
         supervisor = {
             "lanes": {
                 "data-pipeline-intake-full": {"stale": True, "persistent": False, "held": None},
-                "valuation": {"stale": False, "persistent": True, "held": None},
+                "autonomous-compounder-irrs": {"stale": False, "persistent": True, "held": None},
             },
             "issues": {
-                "fp": {"state": "open", "lanes": {"valuation": {"fp": "fp"}}},
+                "fp": {"state": "open", "lanes": {"autonomous-compounder-irrs": {"fp": "fp"}}},
             },
         }
         path = self.root / feeds.SUPERVISOR_REL

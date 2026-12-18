@@ -1,0 +1,145 @@
+/* Atlas shares the dashboard theme, type scale, controls and row density. */
+#atlas-subnav { flex-wrap:wrap; }
+#atlas-panel { display:none; }
+#atlas-panel.active { display:block; }
+#atlas-panel .workspace-heading { margin:0 0 var(--space-4); align-items:flex-start; }
+#atlas-panel .workspace-heading p { max-width:92ch; }
+#atlas-panel .workspace-heading > .row { flex-shrink:0; }
+#atlas-panel .row, #atlas-panel .chips, #atlas-panel .summary {
+  display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2);
+}
+#atlas-panel .spread { justify-content:space-between; }
+#atlas-panel .row > *, #atlas-panel .side > *, #atlas-panel .atlas-detail > * { min-width:0; }
+#atlas-panel a { color:var(--accent-cyan); text-underline-offset:2px; }
+#atlas-panel a:hover { color:var(--text-primary); }
+#atlas-panel :is(a, code, button, h2, h3, td, th, small) { overflow-wrap:anywhere; }
+#atlas-panel :is(button, select, input) {
+  background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border);
+  border-radius:var(--radius-sm); font-size:var(--font-table); padding:7px 12px;
+  max-width:100%; cursor:pointer;
+}
+#atlas-panel button:hover { background:var(--bg-card-hover); }
+#atlas-panel button:disabled { cursor:wait; color:var(--text-muted); }
+#atlas-panel button[aria-pressed="true"], #atlas-panel #atlas-reload:not(:disabled) {
+  color:var(--accent-blue); border-color:var(--accent-blue); background:var(--selection-bg);
+}
+#atlas-panel #atlas-reload { min-height:var(--control-height); }
+#atlas-panel #atlas-reload:not(:disabled):hover { background:var(--bg-card-hover); }
+#atlas-panel p { color:var(--text-secondary); margin:var(--space-1) 0; }
+#atlas-panel > p.sub { margin-top:var(--space-6); }
+#atlas-panel small, #atlas-panel .sub {
+  display:block; color:var(--text-secondary); font-size:var(--font-caption);
+}
+#atlas-panel :is(.mono, code, .trail) {
+  font:var(--font-caption)/1.6 var(--font-mono); overflow-wrap:anywhere;
+}
+#atlas-panel .cap {
+  text-transform:uppercase; color:var(--text-muted); font-size:var(--font-caption);
+  letter-spacing:.08em; font-weight:600;
+}
+#atlas-panel .panel {
+  border:1px solid var(--border); border-radius:var(--radius-md);
+  background:var(--bg-card); padding:var(--space-4); min-width:0;
+}
+#atlas-panel .tip {
+  padding:var(--space-3) var(--space-4); border-left:3px solid var(--warning);
+  background:var(--warning-bg); font-size:var(--font-table); margin:var(--space-4) 0;
+}
+#atlas-error:empty { display:none; }
+#atlas-panel .tip button { margin-left:var(--space-2); }
+#atlas-panel .control { margin:var(--space-4) 0 var(--space-3); gap:var(--space-3); }
+#atlas-panel .control input { cursor:text; flex:1; min-width:160px; }
+#atlas-panel .control input::placeholder { color:var(--text-muted); }
+#atlas-panel .tag {
+  display:inline-block; border-radius:var(--radius-sm); border:1px solid var(--border);
+  padding:3px 8px; font-size:var(--font-caption); font-weight:600; line-height:1.4;
+  background:var(--selection-bg); color:var(--accent-blue); font-variant-numeric:tabular-nums;
+}
+#atlas-panel .tag.bad { background:var(--negative-bg); color:var(--negative); }
+#atlas-panel .tag.warn { background:var(--warning-bg); color:var(--warning); }
+#atlas-panel .tag.ok { background:var(--positive-bg); color:var(--positive); }
+#atlas-panel .tag.dim { background:var(--bg-secondary); color:var(--text-secondary); }
+#atlas-panel button.tag { padding:6px 10px; }
+#atlas-panel button.tag:hover, #atlas-panel button.tag[aria-pressed="true"] { border-color:currentColor; }
+#atlas-panel button.tag[aria-pressed="true"] { box-shadow:inset 0 0 0 1px currentColor; }
+#atlas-panel .table-note { margin-top:var(--space-2); }
+#atlas-panel table { table-layout:fixed; }
+#atlas-panel .summary ~ #atlas-results th:first-child { width:23%; }
+#atlas-panel .summary ~ #atlas-results th:nth-child(2) { width:11%; }
+#atlas-panel .summary ~ #atlas-results th:nth-child(3) { width:25%; }
+#atlas-panel td { vertical-align:top; }
+#atlas-panel td a, #atlas-panel td code { display:block; }
+#atlas-panel td small, #atlas-panel td .row { margin-top:var(--space-1); }
+#atlas-panel tbody tr:last-child { border:0; }
+#atlas-panel .tbl p { padding:var(--space-3); }
+#atlas-panel summary { font-size:var(--font-caption); cursor:pointer; }
+#atlas-panel .source-links button {
+  padding:0; color:var(--accent-cyan); font-size:var(--font-caption); text-decoration:underline;
+  border:0; background:transparent;
+}
+#atlas-panel .source-links details[open] { flex-basis:100%; }
+#atlas-panel .grid, #atlas-panel .cols {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr)); gap:var(--space-4);
+}
+#atlas-panel .chips { margin:var(--space-3) 0; }
+#atlas-panel .chips button { padding:5px 9px; font:var(--font-caption)/1.4 var(--font-mono); }
+#atlas-panel .paper { padding:var(--space-2) 0; border-bottom:1px solid var(--border); }
+#atlas-panel .paper:last-child { border:0; }
+#atlas-panel #atlas-page > .row + .panel, #atlas-panel #atlas-entity { margin-top:var(--space-4); }
+
+/* Follow one feed across its four stages, retaining the same color in Trace a feed. */
+#atlas-panel .flow {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-6);
+  padding:var(--space-2) 0; text-align:left;
+}
+#atlas-panel .flow.labels { padding:0 var(--space-3) var(--space-1); }
+#atlas-panel .lane { width:100%; border:0; background:transparent; }
+#atlas-panel .node {
+  position:relative; display:flex; flex-direction:column; justify-content:center;
+  padding:var(--space-3); border-radius:var(--radius-sm); color:var(--text-primary);
+  background:color-mix(in srgb,var(--flow) 10%,var(--bg-primary));
+}
+#atlas-panel .node:first-child { border-left:3px solid var(--flow); }
+#atlas-panel .node:not(:last-child)::after {
+  content:"→"; color:var(--flow); position:absolute; top:50%; left:100%;
+  width:var(--space-6); text-align:center; transform:translateY(-50%);
+}
+#atlas-panel .lane:hover .node { box-shadow:inset 0 0 0 1px var(--flow); }
+#atlas-panel .side { display:grid; grid-template-columns:240px minmax(0,1fr); gap:var(--space-4); }
+#atlas-panel .stack { max-height:72vh; overflow:auto; padding:5px; }
+#atlas-panel .stack .cap { margin-top:var(--space-3); }
+#atlas-panel .stack button { display:block; width:100%; text-align:left; margin-top:var(--space-1); }
+#atlas-panel .atlas-detail { display:grid; grid-template-columns:1.3fr 1fr; gap:var(--space-6); margin-top:var(--space-6); }
+#atlas-panel .links { border-left:1px solid var(--border); padding-left:var(--space-4); }
+#atlas-panel .links a { display:block; font-size:var(--font-table); margin:var(--space-2) 0; }
+#atlas-panel .step { display:grid; grid-template-columns:32px minmax(0,1fr); gap:var(--space-3); padding-bottom:var(--space-4); }
+#atlas-panel .step i {
+  text-align:center; border:1px solid var(--flow); border-radius:50%; height:32px; color:var(--flow);
+  font:600 var(--font-table)/30px var(--font-mono);
+}
+#atlas-panel .step h3, #atlas-panel .cols h3 { font-size:var(--font-body-size); font-weight:600; }
+@media (max-width:1000px) {
+  #atlas-panel .atlas-detail { grid-template-columns:1fr; }
+  #atlas-panel .links { padding:0; border:0; }
+  #atlas-panel .workspace-heading { flex-wrap:wrap; gap:var(--space-2); }
+}
+@media (max-width:768px) {
+  #atlas-subnav { gap:2px; padding:5px; }
+  #atlas-subnav .view-tab { padding:8px; border-radius:var(--radius-sm); flex:auto; justify-content:center; }
+  #atlas-subnav .view-tab.active { margin:0; border:1px solid var(--border); }
+  #atlas-panel .side, #atlas-panel .flow { grid-template-columns:minmax(0,1fr); }
+  #atlas-panel .stack { max-height:160px; }
+  #atlas-panel .flow.labels { display:none; }
+  #atlas-panel .node:not(:last-child)::after {
+    content:"↓"; top:100%; left:var(--space-3); transform:none; line-height:var(--space-6);
+  }
+  #atlas-panel .workspace-heading > .row { width:100%; justify-content:space-between; }
+  #atlas-panel .control select { width:100%; }
+  #atlas-panel .tbl :is(table,tbody,tr,td) { display:block; }
+  #atlas-panel .tbl thead { display:none; }
+  #atlas-panel .tbl tr { padding:var(--cell-y) var(--cell-x); content-visibility:visible; }
+  #atlas-panel .tbl td { padding:var(--space-1) 0; }
+  #atlas-panel .tbl td::before {
+    content:attr(data-label); display:block; color:var(--text-muted); font-size:var(--font-caption);
+  }
+}

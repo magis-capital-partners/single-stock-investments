@@ -1,22 +1,91 @@
 {
-  "ticker": "ELE",
-  "schema_version": "3.0",
   "base_irr_pct": -4.55,
   "base_irr_unit": "percent_per_year",
-  "irr_label": "7yr IRR (total synthesis)",
-  "returns": {
-    "base_irr_pct": -4.55,
-    "unit": "percent_per_year",
-    "label": "7yr IRR (total synthesis)",
-    "display": "-4.55% (total synthesis)"
+  "classification": {
+    "archetype": "optionality",
+    "cycle": "mid",
+    "dhando": "partial",
+    "lawrence_bucket": "other",
+    "moat": "narrow",
+    "payoff_lens": "asset"
   },
+  "evidence_citations": [
+    "ELE/research/adversarial_2026-10-27.md"
+  ],
+  "filing_digest": null,
+  "generated_at": "2026-12-15T20:31:38+00:00",
+  "irr_label": "7yr IRR (total synthesis)",
+  "key_assumptions": [
+    {
+      "input": "Price today",
+      "source": "Yahoo Finance ELE, 2026-10-27 14:20 UTC",
+      "value": "$15.60"
+    },
+    {
+      "input": "Starting operating cash per share",
+      "source": "$30,811,000 / 63,829,995 shares. Form 40-F accession 0001628280-26-020856",
+      "value": "$0.482704"
+    },
+    {
+      "input": "Share count used",
+      "source": "Same filing. Not the 29,975,215 weighted average",
+      "value": "63,829,995 ending shares"
+    },
+    {
+      "input": "Growth in years 1 through 5",
+      "source": "**[Assumption]**",
+      "value": "0%"
+    },
+    {
+      "input": "Growth in years 6 through 7",
+      "source": "**[Assumption]**",
+      "value": "0%"
+    },
+    {
+      "input": "Selling multiple in year 7",
+      "source": "**[Assumption]**",
+      "value": "15 times that year's operating cash"
+    },
+    {
+      "input": "Debt",
+      "source": "Same filing. Not subtracted again",
+      "value": "$0 at 31 December 2025"
+    },
+    {
+      "input": "Net cash",
+      "source": "Not added on top of operating cash",
+      "value": "$53.143 million"
+    }
+  ],
   "last_verified": {
     "deep_dive": "2026-10-27",
     "human_approved": null,
     "valuation_as_of": "2026-10-27"
   },
   "open_questions": [
-    "ISIN and CUSIP are unconfirmed.",
-    "2026 interim exhibits and the later portfolio purchase are not in the 2025 operating cash."
-  ]
+    "Confirm ISIN, CUSIP, and the SEDAR issuer number.",
+    "Extract the 2026 interim exhibits and the later portfolio purchase before anyone treats -4.55% as a decision.",
+    "The 15 times sale and the zero growth rates are assumptions. They are not guidance."
+  ],
+  "returns": {
+    "base_irr_pct": -4.55,
+    "display": "-4.55% (total synthesis)",
+    "label": "7yr IRR (total synthesis)",
+    "scenarios_pct": {
+      "base": -6.1,
+      "bear": -13.6,
+      "bull": -0.5
+    },
+    "unit": "percent_per_year"
+  },
+  "scenarios": {
+    "base": -6.1,
+    "bear": -13.6,
+    "bull": -0.5
+  },
+  "schema_version": "2.0",
+  "stance": null,
+  "thesis": "Elemental Royalty Corp collects royalties on gold and silver mines. **[Fact]** For 2025, royalty revenue was $43.359 million of $43.643 million total revenue, and cash from operating activities was $30.811 million. **[Fact]** Borrowings were zero and cash and equivalents were $53.143 million at 31 December 2025. **[Fact]** Shares outstanding were 63,829,995 at that date, against a weighted average of 29,975,215, because the EMX combination closed during the year. **[Fact]** The SEC lists the former name Elemental Altus Royalties Corp. from 8 October 2025 to 25 November 2025. This is a royalty company, not a mine operator.",
+  "ticker": "ELE",
+  "why_market_wrong": "The 2025 cash figure is a stub year of the combined company, so a buyer who treats it as a normal full year can be either too optimistic or too harsh. **[Inference]** Price today is $15.60. That is about 32 times 2025 operating cash per ending share. The multiple only makes sense if the combined portfolio produces more cash than 2025 reported. The September 2026 portfolio transaction is not in these statements. **[Fact]** Those later exhibits were not extracted for this pass."
 }

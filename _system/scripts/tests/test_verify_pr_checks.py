@@ -9,6 +9,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,16 @@ spec.loader.exec_module(vpc)
 QUALITY = "Research quality"
 AUTOMERGE = "Auto - Agent PR Merge"
 QUALITY_ID, AUTOMERGE_ID = 101, 202
+
+
+def _freeze_dispatch_now(monkeypatch, when: str = "2026-12-17T22:00:00Z") -> datetime:
+    fixed = datetime.fromisoformat(when.replace("Z", "+00:00"))
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed.astimezone(tz or timezone.utc)
+    monkeypatch.setattr(vpc, "datetime", _FixedDatetime)
+    return fixed
 
 
 def run(name, suite, *, number, status="completed", conclusion="success",
@@ -232,24 +243,55 @@ def test_cli_reports_api_errors_as_usage_errors(monkeypatch):
     assert vpc.main(["--repo", "o/r", "--sha", "abc"]) == vpc.EXIT_API
 
 
-def test_dispatch_lookup_is_bounded_by_the_server_recorded_pr_creation(monkeypatch):
-    requested = []
+def test_dispatch_lookup_uses_recent_window_when_no_workflows_on_sha(monkeypatch):
+    _freeze_dispatch_now(monkeypatch)
+    captured = []
+
     def lines(path, jq):
-        requested.append(path)
-        return [{'created_at':'2026-10-28T05:00:00Z'}] if '/pulls?' in path else []
-    monkeypatch.setattr(vpc,'_gh_lines',lines)
+        if "head_sha=" in path:
+            return []
+        return []
+
     def page(path):
-        assert 'event=repository_dispatch' in path and 'created=%3E%3D2026-10-28T05%3A00%3A00Z' in path
-        return {'total_count':0,'workflow_runs':[]}
-    monkeypatch.setattr(vpc,'_gh_page',page,raising=False)
-    vpc.fetch('o/r','a'*40)
-    assert any('/pulls?' in p for p in requested)
-    assert not any('/actions/runs?per_page=50' in p for p in requested)
+        captured.append(path)
+        assert "event=repository_dispatch" in path
+        assert "created=2026-12-17T10%3A00%3A00Z..2026-12-19T22%3A00%3A00Z" in path
+        return {"total_count": 0, "workflow_runs": []}
+
+    monkeypatch.setattr(vpc, "_gh_lines", lines)
+    monkeypatch.setattr(vpc, "_gh_page", page, raising=False)
+    vpc.fetch("o/r", "a" * 40)
+    assert captured
+    assert not any("/pulls?" in p for p in captured)
+
+
+def test_dispatch_lookup_prefers_workflow_on_sha_over_stale_pr_open(monkeypatch):
+    sha = 'a' * 40
+    captured = []
+
+    def lines(path, jq):
+        if f'head_sha={sha}' in path:
+            return [{'created_at': '2026-12-17T20:00:00Z', 'id': 1}]
+        if '/pulls?' in path:
+            # Stale PR-open time must not widen the dispatch window when SHA runs exist.
+            return [{'created_at': '2026-10-28T05:00:00Z'}]
+        return []
+
+    def page(path):
+        captured.append(path)
+        assert 'created=2026-12-17T14%3A00%3A00Z..2026-12-19T20%3A00%3A00Z' in path
+        return {'total_count': 0, 'workflow_runs': []}
+
+    monkeypatch.setattr(vpc, '_gh_lines', lines)
+    monkeypatch.setattr(vpc, '_gh_page', page, raising=False)
+    assert vpc.dispatch_runs('o/r', sha, [{'created_at': '2026-12-17T20:00:00Z'}]) == []
+    assert captured
 
 
 def test_all_dispatch_pages_are_checked_and_an_older_red_run_cannot_disappear(monkeypatch):
     sha = 'c'*40
-    monkeypatch.setattr(vpc,'_gh_lines',lambda *a:[{'created_at':'2026-10-28T00:00:00Z'}])
+    _freeze_dispatch_now(monkeypatch)
+    monkeypatch.setattr(vpc,'_gh_lines',lambda *a:[])
     rows = [{'id':i,'display_title':'Another unrelated run'} for i in range(100)]
     red = {**run(QUALITY,1,number=1,conclusion='failure'),'id':101,'display_title':f'research-quality-pr 12 {sha}'}
     monkeypatch.setattr(vpc,'_gh_page',lambda path:{'total_count':101,'workflow_runs':[red] if '&page=2' in path else rows})
@@ -260,7 +302,8 @@ def test_all_dispatch_pages_are_checked_and_an_older_red_run_cannot_disappear(mo
 
 @pytest.mark.parametrize('total,rows',[(1001,[]),(2,[{'id':1}]),(2,[{'id':1},{'id':1}])])
 def test_incomplete_dispatch_history_fails_closed(monkeypatch,total,rows):
-    monkeypatch.setattr(vpc,'_gh_lines',lambda *a:[{'created_at':'2026-10-28T00:00:00Z'}])
+    _freeze_dispatch_now(monkeypatch)
+    monkeypatch.setattr(vpc,'_gh_lines',lambda *a:[])
     monkeypatch.setattr(vpc,'_gh_page',lambda path:{'total_count':total,'workflow_runs':rows})
     with pytest.raises(RuntimeError):
         vpc.dispatch_runs('o/r','a'*40,[])

@@ -87,16 +87,25 @@ class Collector:
         self.as_of=as_of;self.write=write;self.refresh=refresh
         self.complete=True;self.errors=[];self.documents_read=0
         self.cik_to_ticker={}
+        coverage = read(self.folder/"refresh_results.json")
+        self.retry_facts = {row["ticker"] for row in coverage.get("gaps", [])
+                            if row.get("ticker") and row.get("reason") in
+                            {"share_observation_overdue","companyfacts_unavailable"}}
+        self.retry_facts.update(row["ticker"] for row in (coverage.get("collection") or {}).get("errors", [])
+                                if row.get("ticker") and row.get("reason")=="companyfacts_fetch_failed")
         policy=read(self.root/"_system/scripts/buyback_policy.json")
         self.policy=policy;self.company_contexts={}
         cached_map=read(self.folder/"ticker_map.json")
+        self.directory=cached_map
         self.cik_map=cached_map.get("by_ticker",cached_map)
         if self.refresh or not cached_map.get("checked_at") or (date.fromisoformat(self.as_of)-date.fromisoformat(cached_map["checked_at"])).days>=7:
             mapping=request("https://www.sec.gov/files/company_tickers.json")
             if isinstance(mapping,dict):
                 self.cik_map={r["ticker"]:str(r["cik_str"]).zfill(10) for r in mapping.values() if isinstance(r,dict) and r.get("ticker") and r.get("cik_str")}
-                if self.write:write_json_if_changed(self.folder/"ticker_map.json",{"checked_at":self.as_of,"as_of":self.as_of,"source":"https://www.sec.gov/files/company_tickers.json","by_ticker":self.cik_map})
-        universe=normalize_universe(read(self.root/"_system/portfolio/registry.json"),self.cik_map,policy.get("aliases"))
+                self.directory={"checked_at":self.as_of,"as_of":self.as_of,"source":"https://www.sec.gov/files/company_tickers.json","by_ticker":self.cik_map}
+                if self.write:write_json_if_changed(self.folder/"ticker_map.json",self.directory)
+        universe=normalize_universe(read(self.root/"_system/portfolio/registry.json"),self.cik_map,policy.get("aliases"),
+                                    reviews=policy.get("listing_reviews"),directory=self.directory,as_of=self.as_of)
         for r in universe:
             if r.get("cik"):self.cik_to_ticker[str(int(r["cik"]))]=r["ticker"]
 
@@ -110,7 +119,11 @@ class Collector:
         forms={"10-Q","10-K","10-Q/A","10-K/A","20-F","20-F/A","40-F","40-F/A","6-K"}
         since=(date.fromisoformat(self.as_of)-timedelta(days=6*366)).isoformat()
         policy=getattr(self,"policy",{})
-        class_sensitive=bool(policy.get("issuers",{}).get(entry["cik"],{}).get("class_weights"))
+        issuer=policy.get("issuers",{}).get(entry["cik"],{})
+        class_sensitive=bool(issuer.get("class_weights"))
+        # Filings before the reviewed basis cannot supply comparable shares.
+        if class_sensitive and issuer.get("cover_from"):
+            since=max(since,issuer["cover_from"])
         failures=[]
         def rows(columns):
             result=[]
@@ -170,7 +183,9 @@ class Collector:
         newest=latest[0]["accessionNumber"] if latest else None
         current=cached
         state="unchanged"
-        if self.refresh or not cached or previous.get("latest_accession")!=newest or previous.get("facts_digest")!=snapshot_id(cached):
+        retry_due = (entry["ticker"] in getattr(self, "retry_facts", set())
+                     and previous.get("checked_at") != self.as_of)
+        if self.refresh or retry_due or not cached or previous.get("latest_accession")!=newest or previous.get("facts_digest")!=snapshot_id(cached):
             current=request(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json")
             if not current or not current.get("facts"):
                 self.errors.append({"ticker":entry["ticker"],"reason":"companyfacts_fetch_failed"})

@@ -1,7 +1,7 @@
 # BN — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 139 total (0 approved, 4 pending, 135 context)
+**Date:** 2026-12-16
+**Sources:** 140 total (0 approved, 4 pending, 136 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -144,5 +144,6 @@
 | activist_long | BAM PARTNERS TRUST — SC 13D/A | `BN/third-party-analyses/activist_reports/long/SC-13D/A_20241227_acc0000950170_24_140858.xml` | context | activist/long — sec_edgar |
 | activist_long | BROOKFIELD Corp /ON/ — SC 13D/A | `BN/third-party-analyses/activist_reports/long/SC-13D/A_20241227_acc0000950170_24_140855.xml` | context | activist/long — sec_edgar |
 | activist_long | BROOKFIELD Corp /ON/ — SC 13D/A | `BN/third-party-analyses/activist_reports/long/SC-13D/A_20241227_acc0001104659_24_132178.xml` | context | activist/long — sec_edgar |
+| activist_long | Partners Value Investments L.P — SC 13D/A | `BN/third-party-analyses/activist_reports/long/SC-13D/A_20261203_acc0001104659_26_134395.xml` | context | activist/long — sec_edgar |
 
-Cross-check required: `BN/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `BN/research/cross_check_third_party_2026-12-16.md`

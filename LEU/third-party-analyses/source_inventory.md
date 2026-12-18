@@ -1,7 +1,7 @@
 # LEU — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 163 total (0 approved, 0 pending, 163 context)
+**Date:** 2026-12-16
+**Sources:** 169 total (0 approved, 0 pending, 169 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -168,5 +168,11 @@
 | activist_long | acc0001104659 26 107103 | `LEU/third-party-analyses/activist_reports/long/8-K_20260911_acc0001104659_26_107103.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 062535 | `LEU/third-party-analyses/activist_reports/long/8-K_20260917_acc0001628280_26_062535.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 066212 | `LEU/third-party-analyses/activist_reports/long/8-K_20261019_acc0001628280_26_066212.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 068047 | `LEU/third-party-analyses/activist_reports/long/8-K_20261029_acc0001628280_26_068047.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 070229 | `LEU/third-party-analyses/activist_reports/long/8-K_20261104_acc0001628280_26_070229.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 072824 | `LEU/third-party-analyses/activist_reports/long/8-K_20261110_acc0001628280_26_072824.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 073175 | `LEU/third-party-analyses/activist_reports/long/8-K_20261112_acc0001628280_26_073175.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 075756 | `LEU/third-party-analyses/activist_reports/long/8-K_20261124_acc0001628280_26_075756.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 077542 | `LEU/third-party-analyses/activist_reports/long/8-K_20261207_acc0001628280_26_077542.htm` | context | activist/long — local |
 
-Cross-check required: `LEU/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `LEU/research/cross_check_third_party_2026-12-16.md`

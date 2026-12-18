@@ -44,7 +44,7 @@ def test_private_preservation_public_redaction_idempotence_and_new_versions(work
     assert assets.hydrate(source) == 1
     journal = vault / "dashboard-private/migration-journal.jsonl"
     previous_journal = journal.read_bytes()
-    migration.migrate(root, paths=[])
+    assert migration.migrate(root, paths=[])["migrated_or_updated_assets"] == 0
     assert journal.read_bytes() == previous_journal
     assets.hydrate(source)
     original["count"] = 4
@@ -274,6 +274,25 @@ def test_repository_jsonl_and_source_linked_research_restore_exactly(workspace):
     assert all(p.read_bytes() == content for p, content in original.items())
 
 
+def test_financial_explorer_partitions_remain_lazy_private_inputs(workspace):
+    root,source,vault=workspace
+    normal=root/'_system/data/normal.json'
+    write(normal,{'source_file':'_system/reference/superinvestor-letters/report.txt','text':'private evidence'})
+    original=normal.read_bytes()
+    migration.migrate(root,paths=[normal.relative_to(root).as_posix()])
+    manifest=assets.overlay_manifest(source)
+    lazy=['_system/reference/stock-research/explorer/part-000.json','_system/reference/stock-research/share-basis.json']
+    for relative in lazy:
+        write(root/relative,{'private_snapshot':True})
+        manifest['repository_assets'][relative]={'private_sha256':'a'*64,'public_sha256':assets.digest(root/relative)}
+    write(source/'private-assets.json',manifest)
+    before={p.relative_to(vault).as_posix():p.read_bytes() for p in vault.rglob('*') if p.is_file()}
+    assert assets.hydrate_repository(root)==1
+    assert normal.read_bytes()==original
+    assert all(json.loads((root/p).read_text())=={'private_snapshot':True} for p in lazy)
+    assert {p.relative_to(vault).as_posix():p.read_bytes() for p in vault.rglob('*') if p.is_file()}==before
+
+
 def test_git_line_ending_conversion_cannot_change_snapshot_checksums(workspace):
     root, source, vault = workspace
     path = source / "data/letter.json"
@@ -294,3 +313,31 @@ def test_git_line_ending_conversion_cannot_change_snapshot_checksums(workspace):
     assert private.read_bytes() == original
     assert assets.digest(private) == entry["private_sha256"]
     assert assets.digest(csv_path) == assets.overlay_manifest(source)["assets"]["data/letters.csv"]["public_sha256"]
+
+
+def test_sparse_excluded_object_is_read_from_the_vault_commit(tmp_path, monkeypatch):
+    import hashlib
+    import os
+
+    vault = tmp_path / "vault"
+    raw = b'{"events":[{"id":"e1"}]}\n'
+    sha = hashlib.sha256(raw).hexdigest()
+    obj = vault / "dashboard-private" / "objects" / sha
+    obj.parent.mkdir(parents=True)
+    obj.write_bytes(raw)
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
+    subprocess.run(["git", "init", "-q"], cwd=vault, check=True)
+    subprocess.run(["git", "add", "--", f"dashboard-private/objects/{sha}"], cwd=vault, check=True, env=env)
+    subprocess.run(["git", "commit", "-q", "-m", "snapshot"], cwd=vault, check=True, env=env)
+    obj.unlink()
+    monkeypatch.setattr(assets, "research_vault_root", lambda: vault)
+    restored = assets.private_object(vault, sha)
+    assert restored.is_file()
+    assert restored.read_bytes() == raw
+    assert not obj.exists()

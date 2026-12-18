@@ -130,7 +130,7 @@
       const fx = p.currency && p.currency !== 'USD' ? ` ${p.currency}` : '';
       return `<div class="sleeve-book-row">
         <div>
-          <div class="sleeve-ticker mono">${esc(p.contract_label || p.ticker)}</div>
+          <div class="sleeve-ticker mono"><a class="sleeve-ticker" href="#/research/coverage/${encodeURIComponent(p.ticker)}">${esc(p.contract_label || p.ticker)}</a></div>
           <div class="sleeve-name">${esc(p.name || p.ticker)}</div>
           <div class="sleeve-tags">
             ${reason ? `<span class="sleeve-mini">${esc(reason)}</span>` : ''}
@@ -162,7 +162,7 @@
     const ideaRows = ideas.filter((i) => !['filled', 'closed'].includes(i.status) && !allPositions.some((p) => p.ticker === i.ticker)).map((i) => `
       <div class="sleeve-book-row sleeve-idea-row">
         <div>
-          <div class="sleeve-ticker mono">${esc(i.ticker)}</div>
+          <div class="sleeve-ticker mono"><a class="sleeve-ticker" href="#/research/coverage/${encodeURIComponent(i.ticker)}">${esc(i.ticker)}</a></div>
           <div class="sleeve-name">Watching · not in the IB book yet</div>
         </div>
         <div class="sleeve-num">—</div>

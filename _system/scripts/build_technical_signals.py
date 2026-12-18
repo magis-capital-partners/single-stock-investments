@@ -161,7 +161,7 @@ def fetch_stooq_history(symbol: str) -> tuple[list[dict], str]:
     return rows, f"stooq:{symbol.lower()}"
 
 
-def fetch_yahoo_history(symbol: str) -> tuple[list[dict], str]:
+def fetch_yahoo_history(symbol: str, *, require_us=False) -> tuple[list[dict], str]:
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=LOOKBACK_DAYS)
     encoded = urllib.parse.quote(symbol, safe="")
@@ -178,6 +178,12 @@ def fetch_yahoo_history(symbol: str) -> tuple[list[dict], str]:
     )
     payload = json.loads(_request(url))
     result = payload["chart"]["result"][0]
+    if require_us:
+        meta = result.get("meta") or {}
+        if (meta.get("symbol") != symbol or meta.get("currency") != "USD"
+                or meta.get("exchangeTimezoneName") != "America/New_York"
+                or meta.get("instrumentType") != ("ETF" if symbol == "SPY" else "EQUITY")):
+            raise ValueError("Unconfirmed US listing")
     timestamps = result.get("timestamp") or []
     quote = ((result.get("indicators") or {}).get("quote") or [{}])[0]
     opens = quote.get("open") or []
@@ -1259,6 +1265,18 @@ def _linear(cfg: dict, features: dict) -> float:
     return float(cfg["intercept"]) + sum(float(c) * features[k] for k, c in cfg["coef"].items())
 
 
+def calibrated_risk(x: dict, spy_panic: float, config: dict) -> dict | None:
+    """Risk is pointwise. Breadth and cross-sectional ranks affect rebound only."""
+    features = _risk_features(x, spy_panic)
+    if features is None:
+        return None
+    vol = math.exp(_linear(config["vol21"], features))
+    z = _linear(config["drop15_63d"], features)
+    p = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+    band = "low" if p < 0.10 else "normal" if p < 0.20 else "elevated" if p < 0.35 else "high"
+    return {"expected_vol_21d_pct": _round(vol * 100, 1), "p_drop15_63d": _round(p, 3), "band": band}
+
+
 def apply_outlook(current: dict[str, dict], market_context: dict, config: dict | None = None) -> dict:
     """v3 post-pass: calibrated risk for every stock, rebound score across US stocks.
 
@@ -1300,19 +1318,10 @@ def apply_outlook(current: dict[str, dict], market_context: dict, config: dict |
     # calibrated risk -- every stock with complete inputs
     risk_count = 0
     for ticker, x in inputs.items():
-        features = _risk_features(x, spy_panic)
-        if features is None:
-            continue
-        vol = math.exp(_linear(config["vol21"], features))
-        z = _linear(config["drop15_63d"], features)
-        p = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
-        band = "low" if p < 0.10 else "normal" if p < 0.20 else "elevated" if p < 0.35 else "high"
-        current[ticker].setdefault("outlook", {})["risk"] = {
-            "expected_vol_21d_pct": _round(vol * 100, 1),
-            "p_drop15_63d": _round(p, 3),
-            "band": band,
-        }
-        risk_count += 1
+        risk = calibrated_risk(x, spy_panic, config)
+        if risk is not None:
+            current[ticker].setdefault("outlook", {})["risk"] = risk
+            risk_count += 1
     # rebound score -- US cross-section
     reb = config["rebound21"]
     stock_features = reb["transform"]["stock_features"]

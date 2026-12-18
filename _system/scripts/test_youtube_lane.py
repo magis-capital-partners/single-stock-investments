@@ -46,7 +46,7 @@ def _configure(repo: Path) -> None:
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 class PushVaultTests(unittest.TestCase):
@@ -268,6 +268,54 @@ class PushMainTests(unittest.TestCase):
         self.assertIn("main: nothing to commit", self.lines)
 
 
+class SelfUpdateTests(unittest.TestCase):
+    """A podcast publish that fails before its commit leaves derived files behind.
+
+    The lane pulls main with an autostash before every publish, and CI rewrites
+    the same catalog files and receipt on main. Carrying the lane's copies
+    across that pull turns a skipped publish into a stash that cannot be put back.
+    """
+
+    EPISODES = "dashboard/data/insights/podcast_episodes"
+    CATALOG = "dashboard/data/insights/podcasts.json"
+    RECEIPT = "dashboard/private-assets.json"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.origin, self.repo, self.ci = base / "origin.git", base / "lane", base / "ci"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
+        _configure(self.repo)
+        _git(self.repo, "remote", "add", "origin", str(self.origin))
+        for rel in (*lane.PODCAST_PATHS, self.RECEIPT):
+            _write(self.repo / rel, '{"seed":true}\n')
+        _write(self.repo / self.EPISODES / "kept.json", '{"episode_id":"kept"}\n')
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-qm", "seed")
+        _git(self.repo, "push", "-q", "origin", "main")
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.ci)], check=True)
+        _configure(self.ci)
+        for rel in (self.CATALOG, self.RECEIPT):
+            _write(self.ci / rel, '{"from":"ci"}\n')
+        _git(self.ci, "commit", "-qam", "chore(podcasts): weekly refresh")
+        _git(self.ci, "push", "-q", "origin", "main")
+        for patch in (mock.patch.object(lane, "ROOT", self.repo), mock.patch.object(lane, "log")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_failed_podcast_publish_does_not_strand_the_next_pull(self):
+        for rel in (self.CATALOG, self.RECEIPT):
+            _write(self.repo / rel, '{"from":"failed lane publish"}\n')
+        _write(self.repo / self.EPISODES / "unpublished.json", '{"episode_id":"new"}\n')
+        self.assertIs(lane.self_update(), True)
+        for rel in (self.CATALOG, self.RECEIPT):
+            self.assertEqual((self.repo / rel).read_text(encoding="utf-8"), '{"from":"ci"}\n')
+        self.assertFalse((self.repo / self.EPISODES / "unpublished.json").exists())
+        self.assertEqual(_git(self.repo, "status", "--porcelain"), "")
+
+
 class DescribeFailureTests(unittest.TestCase):
     def test_the_reason_survives_a_long_preamble(self):
         preamble = [f" * branch main -> FETCH_HEAD ({i})" for i in range(30)]
@@ -432,6 +480,19 @@ class InsightManifestSyncTests(unittest.TestCase):
             self.assertEqual(manifest["provenance"]["other"], "keep")
             self.assertEqual(manifest["shards"]["video_details"], "data/insights/video_details/")
             self.assertEqual(manifest["shards"]["podcasts"], "data/insights/podcasts.json")
+
+    def test_sealed_media_source_contributes_its_fields_without_replacing_the_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = Path(tmp) / "source.json", Path(tmp) / "destination.json"
+            src.write_text('{"private_snapshot":true}', encoding="utf-8")
+            current = {"event_count": 1, "letter_count": 17, "source_health": {"filings": {"items": 7}}}
+            media = {"event_count": 88, "letter_count": 99, "source_health": {"videos": {"items": 3}}}
+            with mock.patch.object(lane, "_resolved_manifest", side_effect=lambda p: media if p == src else current), \
+                    mock.patch.object(lane, "_events_beside", return_value=[{}]):
+                lane._sync_insight_manifest(src, dst, videos=True, podcasts=False)
+            result = json.loads(dst.read_text(encoding="utf-8"))
+            self.assertEqual(result["source_health"], {"filings": {"items": 7}, "videos": {"items": 3}})
+            self.assertEqual((result["letter_count"], result["event_count"]), (17, 1))
 
     def test_sync_refuses_to_publish_onto_a_stub(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -647,6 +708,172 @@ class InPlaceManagedManifestTests(unittest.TestCase):
                 self.assertEqual(stored["source_health"]["podcasts"]["note"], "SECRET")
                 self.assertEqual(stored["letter_count"], 12)
                 self.assertEqual(stored["event_count"], 2)
+
+
+class _MemoryObjects:
+    def __init__(self):
+        self.data = {}
+
+    def put(self, raw):
+        import private_storage
+
+        identity = private_storage.sha(raw)
+        self.data[identity] = raw
+        return identity
+
+    def get(self, identity, size):
+        raw = self.data.get(identity)
+        if raw is not None and len(raw) != size:
+            raise AssertionError("stored size changed")
+        return raw
+
+
+class _MemoryCatalog:
+    def __init__(self):
+        self.records = {}
+
+    def fetch(self):
+        return "c" * 40
+
+    def read(self, _commit):
+        return json.loads(json.dumps(self.records))
+
+    def publish(self, updates, expected):
+        self.records.update(json.loads(json.dumps(updates)))
+        return "d" * 40
+
+
+class PrivateStoragePublishTests(unittest.TestCase):
+    """Private storage is on, and research-vault refuses every push (its size quota).
+
+    9826d3fdc78, 5dd6115a436, f260661023a and 34b5c1af950 replaced the public
+    insights manifest without a receipt CI could resolve. A publish has to put
+    the new snapshot where CI reads it, R2 behind the private catalog, before
+    the receipt naming it reaches main.
+    """
+
+    def setUp(self):
+        import hashlib
+
+        import migrate_dashboard_sources as migration
+        from private_dashboard_assets import private_object
+
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.origin, self.repo = base / "origin.git", base / "ops"
+        self.vault_origin, self.vault = base / "vault.git", base / "vault"
+        for bare in (self.origin, self.vault_origin):
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+        for clone, remote in ((self.repo, self.origin), (self.vault, self.vault_origin)):
+            subprocess.run(["git", "init", "-q", "-b", "main", str(clone)], check=True)
+            _configure(clone)
+            _git(clone, "remote", "add", "origin", str(remote))
+        self.env = mock.patch.dict(os.environ, {"RESEARCH_VAULT_ROOT": str(self.vault)})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.addCleanup(self._tmp.cleanup)
+
+        private_doc = {
+            "generated_at": "2026-10-20T09:30:36Z",
+            "event_count": 2,
+            "letter_count": 12,
+            "source_health": {"filing_facts": {"status": "ok"}, "videos": {"items": 1}},
+            "provenance": {"event_triage_summary": {"retained_event_count": 2}},
+            "shards": {"events": "data/insights/events.json"},
+        }
+        private_text = json.dumps(private_doc, separators=(",", ":")) + "\n"
+        self.private_hash = hashlib.sha256(private_text.encode()).hexdigest()
+        _write(private_object(self.vault, self.private_hash), private_text)
+        self.placeholder = json.dumps(migration.public_snapshot(private_doc), separators=(",", ":")) + "\n"
+        self.manifest_rel = "dashboard/data/insights/manifest.json"
+        _write(self.repo / self.manifest_rel, self.placeholder)
+        _write(self.repo / "dashboard/data/insights/events.json", json.dumps({"events": [
+            {"observed_at": "2026-01-01", "tier": "signal", "feed_eligible": True},
+            {"observed_at": "2026-01-02", "tier": "context", "feed_eligible": True},
+        ]}))
+        _write(self.repo / "dashboard/data/insights/videos.json", "{}\n")
+        _write(self.repo / "dashboard/private-assets.json", json.dumps({"assets": {
+            "data/insights/manifest.json": {
+                "private_sha256": self.private_hash,
+                "public_sha256": hashlib.sha256(self.placeholder.encode()).hexdigest(),
+            },
+        }}, sort_keys=True, separators=(",", ":")) + "\n")
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-qm", "seed")
+        _git(self.repo, "push", "-q", "origin", "main")
+        _git(self.vault, "add", "-A")
+        _git(self.vault, "commit", "-qm", "seed vault")
+        _git(self.vault, "push", "-q", "origin", "main")
+        hook = self.vault_origin / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\necho 'repository size quota exceeded' >&2\nexit 1\n")
+        hook.chmod(0o755)
+        self.vault_head = _git(self.vault_origin, "rev-parse", "main")
+
+        import private_storage
+
+        self.storage = private_storage.PrivateStorage(
+            config={}, objects=_MemoryObjects(), catalog=_MemoryCatalog())
+        self.lines: list[str] = []
+        for patch in (mock.patch.object(lane, "ROOT", self.repo),
+                      mock.patch.object(lane, "log", side_effect=self.lines.append),
+                      mock.patch.object(lane, "_private_storage_enabled", return_value=True),
+                      mock.patch.object(lane, "_private_storage", return_value=self.storage)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _publish_update(self) -> None:
+        path = self.repo / self.manifest_rel
+        updated = lane._resolved_manifest(path)
+        updated["source_health"]["videos"] = {"items": 2, "note": "SECRET"}
+        lane.write_sealed_manifest(path, updated, videos=True, podcasts=False)
+
+    def test_publish_stores_the_snapshot_in_r2_and_never_pushes_the_vault(self):
+        self._publish_update()
+        pushed = lane.push_main("chore(videos): publish admitted research test")
+        self.assertIs(pushed, True, self.lines)
+        published = _git(self.origin, "show", "main:" + self.manifest_rel)
+        self.assertNotIn("SECRET", published)
+        self.assertEqual(published + "\n", self.placeholder)
+        receipt = json.loads(_git(self.origin, "show", "main:dashboard/private-assets.json"))
+        new_hash = receipt["assets"]["data/insights/manifest.json"]["private_sha256"]
+        self.assertNotEqual(new_hash, self.private_hash)
+        stored = self.storage.restore("dashboard-private/objects/" + new_hash)
+        self.assertEqual(json.loads(stored)["source_health"]["videos"]["note"], "SECRET")
+        self.assertEqual(json.loads(stored)["letter_count"], 12)
+        self.assertEqual(_git(self.vault_origin, "rev-parse", "main"), self.vault_head)
+        self.assertTrue(any("preserved 1 dashboard snapshot" in line for line in self.lines), self.lines)
+
+    def test_a_snapshot_r2_did_not_accept_keeps_the_receipt_off_main(self):
+        import private_storage
+
+        before = _git(self.origin, "rev-parse", "main")
+        self._publish_update()
+        with mock.patch.object(self.storage, "publish",
+                               side_effect=private_storage.StorageError("Private storage PUT failed: HTTP 403")):
+            pushed = lane.push_main("chore(videos): publish admitted research test")
+        self.assertIs(pushed, False)
+        self.assertEqual(_git(self.origin, "rev-parse", "main"), before)
+        self.assertTrue(any("not preserved" in line for line in self.lines), self.lines)
+
+    def test_an_unsealed_managed_file_is_never_committed(self):
+        before = _git(self.origin, "rev-parse", "main")
+        full = json.loads(json.dumps(lane._resolved_manifest(self.repo / self.manifest_rel)))
+        full["source_health"]["videos"] = {"note": "SECRET"}
+        _write(self.repo / self.manifest_rel, json.dumps(full) + "\n")
+        with mock.patch.object(lane, "_seal_in_place_publish"):
+            pushed = lane.push_main("chore(videos): publish admitted research test")
+        self.assertIs(pushed, False)
+        self.assertEqual(_git(self.origin, "rev-parse", "main"), before)
+        self.assertEqual(_git(self.repo, "diff", "--cached", "--name-only"), "")
+
+    def test_a_failed_seal_puts_the_previous_bytes_back(self):
+        path = self.repo / self.manifest_rel
+        updated = lane._resolved_manifest(path)
+        updated["source_health"]["videos"] = {"note": "SECRET"}
+        with mock.patch.object(lane, "seal_insights_manifest", side_effect=RuntimeError("no vault")):
+            with self.assertRaises(SystemExit):
+                lane.write_sealed_manifest(path, updated, videos=True, podcasts=False)
+        self.assertEqual(path.read_text(encoding="utf-8"), self.placeholder)
 
 
 if __name__ == "__main__":

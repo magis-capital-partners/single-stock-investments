@@ -1,7 +1,7 @@
 # HSIC — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 108 total (0 approved, 0 pending, 108 context)
+**Date:** 2026-12-16
+**Sources:** 110 total (0 approved, 0 pending, 110 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -113,5 +113,7 @@
 | activist_long | acc0001000228 26 000043 | `HSIC/third-party-analyses/activist_reports/long/8-K_20260804_acc0001000228_26_000043.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 397208 | `HSIC/third-party-analyses/activist_reports/long/8-K_20260922_acc0001193125_26_397208.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 417409 | `HSIC/third-party-analyses/activist_reports/long/8-K_20261008_acc0001193125_26_417409.htm` | context | activist/long — local |
+| activist_long | acc0001000228 26 000059 | `HSIC/third-party-analyses/activist_reports/long/8-K_20261103_acc0001000228_26_000059.htm` | context | activist/long — local |
+| activist_long | acc0001000228 26 000067 | `HSIC/third-party-analyses/activist_reports/long/8-K_20261116_acc0001000228_26_000067.htm` | context | activist/long — local |
 
-Cross-check required: `HSIC/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `HSIC/research/cross_check_third_party_2026-12-16.md`

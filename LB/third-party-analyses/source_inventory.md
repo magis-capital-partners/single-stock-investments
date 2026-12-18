@@ -1,7 +1,7 @@
 # LB — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 38 total (0 approved, 0 pending, 38 context)
+**Date:** 2026-12-16
+**Sources:** 40 total (0 approved, 0 pending, 40 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -16,6 +16,7 @@
 | activist_long | HORIZON KINETICS ASSET MANAGEMENT LLC — SC 13D/A | `LB/third-party-analyses/activist_reports/long/SC-13D/A_20240712_acc0001056823_24_000015.xml` | context | activist/long — sec_edgar |
 | activist_long | HORIZON KINETICS ASSET MANAGEMENT LLC — SC 13D | `LB/third-party-analyses/activist_reports/long/SC-13D_20240711_acc0001056823_24_000014.xml` | context | activist/long — sec_edgar |
 | activist_long | LandBridge Holdings LLC — SC 13D | `LB/third-party-analyses/activist_reports/long/SC-13D_20240703_acc0001193125_24_175109.htm` | context | activist/long — sec_edgar |
+| activist_long | LandBridge Holdings LLC — SC 13D/A | `LB/third-party-analyses/activist_reports/long/SC-13D/A_20261209_acc0001193125_26_492407.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 24 175094 | `LB/third-party-analyses/activist_reports/long/8-K_20240703_acc0001193125_24_175094.htm` | context | activist/long — local |
 | activist_long | acc0001193125 24 179719 | `LB/third-party-analyses/activist_reports/long/8-K_20240716_acc0001193125_24_179719.htm` | context | activist/long — local |
 | activist_long | acc0000950170 24 092892 | `LB/third-party-analyses/activist_reports/long/8-K_20240807_acc0000950170_24_092892.htm` | context | activist/long — local |
@@ -43,5 +44,6 @@
 | activist_long | acc0001193125 26 397278 | `LB/third-party-analyses/activist_reports/long/8-K_20260922_acc0001193125_26_397278.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 398048 | `LB/third-party-analyses/activist_reports/long/8-K_20260922_acc0001193125_26_398048.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 410656 | `LB/third-party-analyses/activist_reports/long/8-K_20261001_acc0001193125_26_410656.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 447285 | `LB/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_447285.htm` | context | activist/long — local |
 
-Cross-check required: `LB/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `LB/research/cross_check_third_party_2026-12-16.md`

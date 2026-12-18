@@ -1,7 +1,7 @@
 # MKL — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 88 total (0 approved, 0 pending, 88 context)
+**Date:** 2026-12-16
+**Sources:** 90 total (0 approved, 0 pending, 90 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -93,5 +93,7 @@
 | activist_long | acc0001096343 26 000046 | `MKL/third-party-analyses/activist_reports/long/8-K_20260520_acc0001096343_26_000046.htm` | context | activist/long — local |
 | activist_long | acc0001096343 26 000050 | `MKL/third-party-analyses/activist_reports/long/8-K_20260522_acc0001096343_26_000050.htm` | context | activist/long — local |
 | activist_long | acc0001096343 26 000074 | `MKL/third-party-analyses/activist_reports/long/8-K_20260908_acc0001096343_26_000074.htm` | context | activist/long — local |
+| activist_long | acc0001096343 26 000082 | `MKL/third-party-analyses/activist_reports/long/8-K_20261028_acc0001096343_26_000082.htm` | context | activist/long — local |
+| activist_long | acc0001096343 26 000088 | `MKL/third-party-analyses/activist_reports/long/8-K_20261118_acc0001096343_26_000088.htm` | context | activist/long — local |
 
-Cross-check required: `MKL/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `MKL/research/cross_check_third_party_2026-12-16.md`

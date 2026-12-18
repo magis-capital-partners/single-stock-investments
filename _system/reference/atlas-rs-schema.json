@@ -1,0 +1,32 @@
+{
+  "code": "RS",
+  "name": "REVERSE_SPLITS",
+  "t": {
+    "rs_alerts": {"cols":[["id","TEXT",1,0],["event_id","TEXT",0,1],["created_at","TEXT",0,1],["kind","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_announcement_quote_archives": {"cols":[["id","TEXT",1,0],["recorded_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_announcement_quote_samples": {"cols":[["id","TEXT",1,0],["ticker","TEXT",0,1],["observed_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_announcement_watches": {"cols":[["event_id","TEXT",1,0],["ticker","TEXT",0,0],["first_seen_at","TEXT",0,1],["registered_at","TEXT",0,1],["watch_until","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_borrow_observations": {"cols":[["id","TEXT",1,0],["ticker","TEXT",0,1],["day","TEXT",0,1],["kind","TEXT",0,1],["as_of","TEXT",0,0],["observed_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_decisions": {"cols":[["id","TEXT",1,0],["event_id","TEXT",0,1],["recorded_at","TEXT",0,1],["policy","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_documents": {"cols":[["sha256","TEXT",1,0],["url","TEXT",0,1],["object_key","TEXT",0,1],["captured_at","TEXT",0,1],["bytes","INTEGER",0,1],["content_type","TEXT",0,0]],"refs":[]},
+    "rs_events": {"cols":[["id","TEXT",1,0],["cik","TEXT",0,0],["ticker","TEXT",0,0],["company","TEXT",0,0],["effective_date","TEXT",0,0],["published_at","TEXT",0,0],["first_seen_at","TEXT",0,1],["analyzed_at","TEXT",0,0],["result","TEXT",0,1],["score","REAL",0,0],["ordinal_min","INTEGER",0,0],["revision","INTEGER",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_execution_daily": {"cols":[["id","TEXT",1,0],["policy_id","TEXT",0,1],["day","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_execution_policies": {"cols":[["id","TEXT",1,0],["registered_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_execution_records": {"cols":[["id","TEXT",1,0],["track_id","TEXT",0,1],["recorded_at","TEXT",0,1],["kind","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_execution_tracks": {"cols":[["id","TEXT",1,0],["event_id","TEXT",0,1],["policy_id","TEXT",0,1],["ticker","TEXT",0,0],["state","TEXT",0,1],["updated_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_filings": {"cols":[["accession","TEXT",1,0],["cik","TEXT",0,1],["form","TEXT",0,0],["published_at","TEXT",0,0],["first_seen_at","TEXT",0,1],["source_url","TEXT",0,1],["source_sha256","TEXT",0,0],["state","TEXT",0,1],["event_id","TEXT",0,0]],"refs":[]},
+    "rs_history": {"cols":[["id","TEXT",1,0],["cik","TEXT",0,1],["effective_date","TEXT",0,1],["known_at","TEXT",0,1],["verified","INTEGER",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_issuers": {"cols":[["cik","TEXT",1,0],["ticker","TEXT",0,0],["company","TEXT",0,0],["cache_key","TEXT",0,0],["facts_captured_at","TEXT",0,0],["submissions_key","TEXT",0,0],["refreshed_at","TEXT",0,0],["history_status","TEXT",0,1]],"refs":[]},
+    "rs_jobs": {"cols":[["id","TEXT",1,0],["kind","TEXT",0,1],["payload","TEXT",0,1],["priority","INTEGER",0,1],["state","TEXT",0,1],["attempts","INTEGER",0,1],["available_at","INTEGER",0,1],["lease_until","INTEGER",0,1],["token","TEXT",0,0],["error","TEXT",0,0],["created_at","TEXT",0,1],["updated_at","TEXT",0,1]],"refs":[]},
+    "rs_shadow_daily": {"cols":[["id","TEXT",1,0],["policy_id","TEXT",0,1],["day","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_shadow_enrollments": {"cols":[["event_id","TEXT",1,0],["event_at","TEXT",0,1],["processed_at","TEXT",0,1]],"refs":[]},
+    "rs_shadow_evidence": {"cols":[["id","TEXT",1,0],["event_id","TEXT",0,1],["kind","TEXT",0,1],["observed_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_shadow_policies": {"cols":[["id","TEXT",1,0],["registered_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_shadow_quotes": {"cols":[["id","TEXT",1,0],["ticker","TEXT",0,1],["quote_at","TEXT",0,1],["observed_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_shadow_records": {"cols":[["id","TEXT",1,0],["track_id","TEXT",0,1],["event_id","TEXT",0,1],["kind","TEXT",0,1],["recorded_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_shadow_tracks": {"cols":[["id","TEXT",1,0],["event_id","TEXT",0,1],["policy_id","TEXT",0,1],["cik","TEXT",0,0],["ticker","TEXT",0,0],["enrolled_at","TEXT",0,1],["signal_at","TEXT",0,0],["due_at","TEXT",0,0],["state","TEXT",0,1],["reason","TEXT",0,1],["updated_at","TEXT",0,1],["payload","TEXT",0,1]],"refs":[]},
+    "rs_source_gaps": {"cols":[["id","TEXT",1,0],["source_id","TEXT",0,1],["start_at","TEXT",0,1],["end_at","TEXT",0,1],["created_at","TEXT",0,1],["resolved_at","TEXT",0,0]],"refs":[]},
+    "rs_sources": {"cols":[["id","TEXT",1,0],["kind","TEXT",0,1],["url","TEXT",0,1],["last_attempt","TEXT",0,0],["last_success","TEXT",0,0],["watermark","TEXT",0,0],["status","TEXT",0,1],["error","TEXT",0,0],["failures","INTEGER",0,1],["next_attempt","INTEGER",0,1],["coverage_gap","INTEGER",0,1],["items","INTEGER",0,1]],"refs":[]},
+    "rs_state": {"cols":[["key","TEXT",1,0],["value","TEXT",0,1],["updated_at","TEXT",0,1]],"refs":[]}
+  }
+}

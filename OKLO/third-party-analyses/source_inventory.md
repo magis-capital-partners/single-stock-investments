@@ -1,7 +1,7 @@
 # OKLO — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 41 total (0 approved, 0 pending, 41 context)
+**Date:** 2026-12-16
+**Sources:** 42 total (0 approved, 0 pending, 42 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -46,5 +46,6 @@
 | activist_long | acc0001849056 26 000028 | `OKLO/third-party-analyses/activist_reports/long/8-K_20260608_acc0001849056_26_000028.htm` | context | activist/long — local |
 | activist_long | acc0001849056 26 000039 | `OKLO/third-party-analyses/activist_reports/long/8-K_20260728_acc0001849056_26_000039.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 106897 | `OKLO/third-party-analyses/activist_reports/long/8-K_20260911_acc0001104659_26_106897.htm` | context | activist/long — local |
+| activist_long | acc0001849056 26 000055 | `OKLO/third-party-analyses/activist_reports/long/8-K_20261117_acc0001849056_26_000055.htm` | context | activist/long — local |
 
-Cross-check required: `OKLO/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `OKLO/research/cross_check_third_party_2026-12-16.md`

@@ -1,7 +1,7 @@
 # BMY — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 137 total (0 approved, 0 pending, 137 context)
+**Date:** 2026-12-16
+**Sources:** 140 total (0 approved, 0 pending, 140 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -142,5 +142,8 @@
 | activist_long | acc0000014272 26 000008 | `BMY/third-party-analyses/activist_reports/long/8-K_20260430_acc0000014272_26_000008.htm` | context | activist/long — local |
 | activist_long | acc0001140361 26 020036 | `BMY/third-party-analyses/activist_reports/long/8-K_20260508_acc0001140361_26_020036.htm` | context | activist/long — local |
 | activist_long | acc0000014272 26 000018 | `BMY/third-party-analyses/activist_reports/long/8-K_20260730_acc0000014272_26_000018.htm` | context | activist/long — local |
+| activist_long | acc0000014272 26 000022 | `BMY/third-party-analyses/activist_reports/long/8-K_20261029_acc0000014272_26_000022.htm` | context | activist/long — local |
+| activist_long | acc0001140361 26 045300 | `BMY/third-party-analyses/activist_reports/long/8-K_20261123_acc0001140361_26_045300.htm` | context | activist/long — local |
+| activist_long | acc0001140361 26 047053 | `BMY/third-party-analyses/activist_reports/long/8-K_20261204_acc0001140361_26_047053.htm` | context | activist/long — local |
 
-Cross-check required: `BMY/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `BMY/research/cross_check_third_party_2026-12-16.md`

@@ -110,6 +110,11 @@ def stage(site, *, vault=None, receipt=None, cache=None):
         vault / "dashboard-private/public-holdings",
         receipt.parent / "public_sources_receipt.json",
     )
+    # Only the archive observation time belongs in the atlas.
+    atlas = site / "atlas"
+    if atlas.is_dir():
+        observed = max((d.get("observed_at") or "" for d in public["disclosures"]), default="")
+        (atlas / "public-observation.json").write_text(json.dumps(observed), encoding="utf-8")
     disclosures["disclosures"] = global_disclosures.merge_disclosure_snapshots(
         disclosures["disclosures"], public["disclosures"]
     )

@@ -1,7 +1,7 @@
 # AMT — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 223 total (0 approved, 0 pending, 223 context)
+**Date:** 2026-12-16
+**Sources:** 230 total (0 approved, 0 pending, 230 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -228,5 +228,12 @@
 | activist_long | acc0001053507 26 000141 | `AMT/third-party-analyses/activist_reports/long/8-K_20260909_acc0001053507_26_000141.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 390605 | `AMT/third-party-analyses/activist_reports/long/8-K_20260914_acc0001193125_26_390605.htm` | context | activist/long — local |
 | activist_long | acc0001053507 26 000145 | `AMT/third-party-analyses/activist_reports/long/8-K_20260918_acc0001053507_26_000145.htm` | context | activist/long — local |
+| activist_long | acc0001053507 26 000154 | `AMT/third-party-analyses/activist_reports/long/8-K_20261027_acc0001053507_26_000154.htm` | context | activist/long — local |
+| activist_long | acc0001053507 26 000163 | `AMT/third-party-analyses/activist_reports/long/8-K_20261109_acc0001053507_26_000163.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 460610 | `AMT/third-party-analyses/activist_reports/long/8-K_20261113_acc0001193125_26_460610.htm` | context | activist/long — local |
+| activist_long | acc0001053507 26 000167 | `AMT/third-party-analyses/activist_reports/long/8-K_20261116_acc0001053507_26_000167.htm` | context | activist/long — local |
+| activist_long | acc0001053507 26 000169 | `AMT/third-party-analyses/activist_reports/long/8-K_20261123_acc0001053507_26_000169.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 478472 | `AMT/third-party-analyses/activist_reports/long/8-K_20261125_acc0001193125_26_478472.htm` | context | activist/long — local |
+| activist_long | acc0001053507 26 000175 | `AMT/third-party-analyses/activist_reports/long/8-K_20261204_acc0001053507_26_000175.htm` | context | activist/long — local |
 
-Cross-check required: `AMT/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `AMT/research/cross_check_third_party_2026-12-16.md`

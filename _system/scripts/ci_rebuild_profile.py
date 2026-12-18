@@ -47,9 +47,10 @@ PROFILES: dict[str, list[list[str]]] = {
     "insights": [
         ["_system/scripts/enrich_cusip_ticker_map.py", "--skip-fetch"],
         ["_system/scripts/build_specialist_13f_signals.py"],
-        ["_system/scripts/build_biotech_spend_value.py"],
+        ["_system/scripts/build_biotech_spend_value.py", "--offline"],
         ["_system/scripts/build_biotech_insider_scores.py"],
-        ["_system/scripts/build_biotech_peer_short_stub.py"],
+        ["_system/scripts/build_biotech_short_interest.py", "--offline"],
+        ["_system/scripts/build_biotech_clinical_profiles.py", "--offline"],
         ["_system/scripts/build_biotech_composite.py"],
         ["_system/scripts/build_biotech_strategy.py", "--record-paper"],
         ["_system/scripts/repair_letter_dates.py", "--apply"],
@@ -68,7 +69,8 @@ PROFILES: dict[str, list[list[str]]] = {
         ["_system/scripts/build_document_registry.py"],
         ["_system/scripts/clean_activist_indexes.py"],
         ["_system/scripts/cleanup_activist_false_positives.py"],
-        ["_system/scripts/activist_triage.py", "--apply", "--fetch-sec"],
+        # The rotating SEC phase already acquired the evidence. Keep triage local.
+        ["_system/scripts/activist_triage.py", "--apply"],
         ["_system/scripts/build_activist_feed.py"],
         ["_system/scripts/auto_resolve_filing_events.py"],
         ["_system/scripts/build_letter_drive_links.py"],
@@ -98,15 +100,20 @@ PROFILES: dict[str, list[list[str]]] = {
         # issuer operating series. A blocked source keeps the last file.
         ["_system/scripts/fetch_operating_kpis.py"],
         ["_system/scripts/build_kpi_trends.py"],
+        ["_system/scripts/build_compounder_roster.py"],
+        ["_system/scripts/check_roster_sources.py"],
         ["_system/scripts/repair_letter_dates.py", "--apply"],
         ["_system/scripts/build_superinvestor_insights.py"],
         ["_system/scripts/build_index_membership.py"],
         ["_system/scripts/build_insights.py"],
         ["_system/scripts/enrich_cusip_ticker_map.py", "--skip-fetch"],
         ["_system/scripts/build_specialist_13f_signals.py"],
-        ["_system/scripts/build_biotech_spend_value.py"],
+        ["_system/scripts/biotech_spend_evidence.py"],
+        ["_system/scripts/biotech_form4.py"],
+        ["_system/scripts/build_biotech_spend_value.py", "--offline"],
         ["_system/scripts/build_biotech_insider_scores.py"],
-        ["_system/scripts/build_biotech_peer_short_stub.py"],
+        ["_system/scripts/build_biotech_short_interest.py"],
+        ["_system/scripts/build_biotech_clinical_profiles.py", "--max-fetch", "32", "--fetch-returns"],
         ["_system/scripts/build_biotech_composite.py"],
         ["_system/scripts/build_biotech_strategy.py", "--record-paper"],
         ["_system/scripts/build_research_memory.py"],
@@ -126,15 +133,18 @@ PROFILES: dict[str, list[list[str]]] = {
         ["_system/scripts/fetch_theme_panel.py"],
         ["_system/scripts/fetch_crypto_panel.py", "--skip-snowball"],
         ["_system/scripts/build_hk_snowball_model.py"],
+        ["_system/scripts/validate_btc_model.py", "--require-fresh"],
         ["_system/scripts/refresh_energy_model.py", "--optional"],
         ["_system/scripts/refresh_commodity_models.py", "--optional"],
         ["_system/scripts/build_compounder_roster.py"],
+        ["_system/scripts/check_roster_sources.py"],
         ["_system/scripts/scaffold_industry_kpi_ledgers.py", "--write"],
         ["_system/scripts/resolve_linkages.py", "--update-ledgers"],
         [
             "_system/scripts/check_kpi_ledger.py",
             "--write",
             "--mark-auto",
+            "--refresh-filings",
             "--queue-reviews",
         ],
         # After mark-auto, so a null actual is not left as the Sunday status,
@@ -207,10 +217,26 @@ EXTERNAL_STEP_POLICY: dict[str, tuple[int, int]] = {
     "_system/scripts/fetch_theme_panel.py": (3, 5 * 60),
     "_system/scripts/fetch_crypto_panel.py": (3, 5 * 60),
     "_system/scripts/refresh_cvr_universe.py": (2, 15 * 60),
-    "_system/scripts/refresh_warrant_universe.py": (2, 15 * 60),
 }
 DEFAULT_STEP_TIMEOUT_SEC = 50 * 60
 DASHBOARD_STEP = "_system/scripts/build_dashboard_data.py"
+# Unix time by which the whole profile must stop. The workflow sets it inside
+# its own step timeout, so a slow script fails here with a named source and the
+# partial-progress commit still has its budget, instead of the runner killing
+# the job with nothing attributed.
+DEADLINE_ENV = "CI_REBUILD_DEADLINE_EPOCH"
+# A script started with less than this left would only be killed mid-write.
+MIN_STEP_BUDGET_SEC = 60
+
+
+def rebuild_deadline(env: dict[str, str]) -> float | None:
+    raw = (env.get(DEADLINE_ENV) or "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise SystemExit(f"{DEADLINE_ENV} must be a Unix timestamp, got {raw!r}") from exc
 
 
 def step_policy(script: str) -> tuple[int, int]:
@@ -232,13 +258,28 @@ def github_output(key: str, value: str) -> None:
         handle.write(f"{key}={value}\n")
 
 
-def run_step(step: list[str], env: dict[str, str], *, sleep_fn=time.sleep) -> None:
+def run_step(
+    step: list[str], env: dict[str, str], *, sleep_fn=time.sleep, clock=time.time
+) -> None:
     script = step[0]
     source = Path(script).name
-    attempts, timeout = step_policy(script)
+    attempts, policy_timeout = step_policy(script)
+    deadline = rebuild_deadline(env)
     cmd = [sys.executable, *step]
     detail = "failed"
+    ran = 0
     for attempt in range(1, attempts + 1):
+        timeout = policy_timeout
+        budget_bound = False
+        if deadline is not None:
+            remaining = int(deadline - clock())
+            if remaining < MIN_STEP_BUDGET_SEC:
+                detail = f"rebuild budget exhausted ({max(remaining, 0)}s left)"
+                break
+            if remaining < timeout:
+                timeout = remaining
+                budget_bound = True
+        ran = attempt
         print(
             f"+ {' '.join(cmd)} (attempt {attempt}/{attempts}, timeout {timeout}s)",
             flush=True,
@@ -248,6 +289,9 @@ def run_step(step: list[str], env: dict[str, str], *, sleep_fn=time.sleep) -> No
             return
         except subprocess.TimeoutExpired:
             detail = f"timed out after {timeout}s"
+            if budget_bound:
+                detail += " (rebuild budget exhausted)"
+                break
         except subprocess.CalledProcessError as exc:
             detail = f"exit {exc.returncode}"
         if attempt >= attempts:
@@ -261,7 +305,7 @@ def run_step(step: list[str], env: dict[str, str], *, sleep_fn=time.sleep) -> No
         sleep_fn(delay)
     message = (
         f"intake rebuild failed on source {source} ({script}) "
-        f"after {attempts} attempt(s): {detail}"
+        f"after {ran} attempt(s): {detail}"
     )
     print(f"::error::{message}", flush=True)
     raise SourceFailure(source, message)
@@ -282,17 +326,8 @@ def expand_steps(steps: list[list[str]]) -> list[list[str]]:
                 ]
             )
             out.append(["_system/scripts/check_cvr_universe.py"])
-            # Contract terms are immutable; this refresh only updates delayed
-            # marks, point-in-time cohorts, matured outcomes, and the serving
-            # artifact. Vendor failures preserve the last-known-good state.
-            out.append(
-                [
-                    "_system/scripts/refresh_warrant_universe.py",
-                    "--refresh-market",
-                    "--capture-cohort",
-                ]
-            )
-            out.append(["_system/scripts/resolve_warrant_outcomes.py"])
+            # The close job owns delayed warrant quotes and monthly cohorts.
+            # General dashboard builds only render the existing local ledger.
             out.append(["_system/scripts/build_warrant_dashboard.py"])
             # Warn-only here: this lane rebuilds the warrant artifact, it does
             # not own the registry. The warrant-discover job sweeps expiries
@@ -313,8 +348,8 @@ def expand_steps(steps: list[list[str]]) -> list[list[str]]:
             out.append(["_system/scripts/build_special_situations.py"])
             # Desk briefs arrive by PR; the nightly rebuild only re-validates and
             # re-joins them so the Inbox shows the latest file per desk.
-            out.append(["_system/scripts/check_desk_briefs.py", "--warn-only"])
             out.append(["_system/scripts/build_desk_briefs.py"])
+            out.append(["_system/scripts/check_desk_briefs.py", "--warn-only"])
             # Warn-only: a quiet discovery list or a catalog pointer with an old
             # stamp would otherwise fail intake-full. The strict command is what
             # a desk run uses. Activism calls the same script for activist_feed.

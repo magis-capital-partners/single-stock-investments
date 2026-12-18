@@ -6,6 +6,7 @@
   'use strict';
 
   function decisionOf(t) {
+    if (global.ResearchData) return global.ResearchData.decision(t);
     const d = t.valuation_decision || {};
     if (d.calculation_status && d.research_return_available === true) {
       const expiry = Date.parse(d.market_sync?.valid_until || '');
@@ -114,6 +115,8 @@
   function forecastGapLabel(reason) {
     const labels = {
       economic_review_required:'Economic assumptions need the updated independent review.',
+      new_economic_evidence_after_underwriting:'New evidence requires a fresh independent review.',
+      underwriting_revision_required:'Update the issuer analysis and resolve the review findings.',
       realization_timing_missing:'Asset or business cash flows need a realization date.',
       annual_operating_cash_flow_missing:'Annual operating cash flow is unavailable.',
       annual_capex_missing:'Annual capital spending is unavailable.',
@@ -135,6 +138,8 @@
       corporate_action_history_invalid:'The corporate-action source needs reconciliation.',
       source_share_basis_unverified:'The source share basis needs verification.',
       pre_listing_share_basis_unverified:'Pre-listing shares need reconciliation with the listed security.',
+      share_history_anchor_missing:'The source period for the share count is missing. Verify it before checking listing history.',
+      issuer_succession_unreconciled:'Reconcile the successor security and its outside claims before using the new price.',
       share_basis_date_outside_verified_history:'Split history does not yet cover every model input.',
       completed_session_quote_missing:'The latest completed market close is being refreshed.',
       market_sync_expiry_unverified:'Price freshness is being verified.',
@@ -351,11 +356,32 @@
   }
 
   function renderEconomicDiagnostics(t, helpers) {
+    const timing = t.shared_forecast?.timing_review;
+    if (timing && t.shared_forecast.model_basis === 'legacy_issuer_cashflow_forecast' &&
+        Number.isInteger(timing.source_year) && Number.isInteger(timing.scheduled_year)) {
+      return `<div class="card"><h3>Check the sale date</h3>
+        <p>The exit multiple is labeled for year ${timing.source_year}. The cash schedule applies it in year ${timing.scheduled_year}.
+        Confirm the intended sale year and the growth assumed through that date.</p></div>`;
+    }
+    const screen = t.shared_forecast?.screen_expectations;
+    if (screen && t.shared_forecast.status === 'available' && displayReturn(t).pct != null &&
+        ['solved', 'below_range', 'above_range'].includes(screen.status)) {
+      const inputs = [screen.exit_multiple, screen.base_pct, screen.three_turns_lower_pv_change_pct,
+        screen.status === 'solved' ? screen.implied_pct : screen.status === 'below_range' ? screen.minimum_pct : screen.maximum_pct];
+      if (!inputs.every(Number.isFinite)) return '';
+      const fmt = n => Number(n).toFixed(2);
+      const implied = screen.status === 'solved' ? fmt(screen.implied_pct)+'%' :
+        screen.status === 'below_range' ? 'below '+fmt(screen.minimum_pct)+'%' : 'above '+fmt(screen.maximum_pct)+'%';
+      return `<div class="card"><h3>Screening assumptions</h3>
+        <p>At a ${fmt(screen.exit_multiple)}× exit multiple, the price implies annual cash growth of <strong>${implied}</strong>. The screen assumes ${fmt(screen.base_pct)}%.</p>
+        <p class="tier-sub">Reducing the exit multiple to ${fmt(screen.exit_multiple-3)}× changes present value by ${fmt(screen.three_turns_lower_pv_change_pct)}% with other assumptions fixed. These are mechanical sensitivities.</p></div>`;
+    }
     const d = t.shared_forecast?.economic_diagnostics;
     if (!d || t.shared_forecast?.economic_review_status !== 'passed') return '';
     const esc = helpers.escapeHtml;
     const number = (v) => v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(2);
-    const pricing = displayReturn(t).pct == null ? {} : d.pricing || {};
+    const current = t.shared_forecast.status === 'available' && displayReturn(t).pct != null;
+    const pricing = current ? d.pricing || {} : {};
     const base = pricing.cases?.base || {};
     const bridge = base.flat_cash_return_pct == null ? '' : `<table class="workbench-table"><tbody>
       <tr><th>Flat cash, unchanged valuation</th><td>${number(base.flat_cash_return_pct)}%</td></tr>
@@ -373,8 +399,10 @@
     const commitments = (d.forecast_commitments || []).map(x => `<tr><td>${esc(x.observation_field)}</td><td>${esc(x.period)}</td><td>${number(x.values?.low)} / ${number(x.values?.base)} / ${number(x.values?.high)} ${esc(x.unit)}</td></tr>`).join('');
     const allocations = (d.annual_bridges || []).map(x => { const b=x.cases?.base||{}; return `<tr><td>${esc(x.component_id)} · ${Number(x.year)}</td>${['cash_generation','maintenance','organic_growth','acquisitions','sbc_funding','distributions','retained_cash'].map(k=>`<td>${number(b[k] == null ? null : b[k]/1e6)}</td>`).join('')}</tr>`; }).join('');
     return `<div class="card" data-economic-review="passed"><h3>Economic assumptions and return drivers</h3>
-      <p>Cash sources, capital allocation and liquidity reconcile across ${Number(d.bridges_reconciled || 0)} annual component bridges. Independent economic review passed; forecasts remain uncertain.</p>
+      <p>${current ? 'Independent economic review passed. Forecasts remain uncertain.' : '<strong>Historical review only.</strong> The current return is withheld until the model and price checks pass.'}
+      Cash sources, capital allocation and liquidity reconcile across ${Number(d.bridges_reconciled || 0)} annual component bridges.</p>
       ${bridge}${expectations}${outcomes}
+      ${(d.realization || []).filter(r => r.cases?.base).map(r => `<p class="tier-sub"><strong>${esc(r.component)} · Base case</strong> ${number(r.cases.base.after_holding_pct)}% of present value comes after year ${Number(r.holding)}. This includes ${number(r.cases.base.intervening_pct)}% in the intervening years and ${number(r.cases.base.mature_pct)}% from the perpetuity beyond year ${Number(r.maturity)}.</p>`).join('')}
       ${failures ? `<details><summary>Financing failure paths</summary><p class="tier-sub">Amounts in ${esc(d.currency)}.</p><ul>${failures}</ul></details>` : ''}
       ${allocations ? `<details><summary>Annual cash allocation</summary><p class="tier-sub">Base case, millions of ${esc(d.currency)}. Compensation funding includes only amounts not already deducted from cash generation.</p><div style="overflow-x:auto"><table class="workbench-table"><thead><tr><th>Year</th><th>Cash generated</th><th>Maintenance</th><th>Organic growth</th><th>Acquisitions</th><th>Compensation</th><th>Distributions</th><th>Retained</th></tr></thead><tbody>${allocations}</tbody></table></div></details>` : ''}
       ${tests ? `<details><summary>Structural alternatives</summary><table class="workbench-table"><thead><tr><th>Alternative</th><th>Base value per share</th><th>Cases with equity loss from financing failure</th></tr></thead><tbody>${tests}</tbody></table></details>` : ''}
@@ -502,11 +530,11 @@
     const decisionPage = `${renderEconomicDiagnostics(t, helpers)}
       <div class="metric-grid metric-grid-3">
         <div class="metric"><div class="k">Model readiness</div><div class="v"><span class="badge ${readiness.cls}">${escapeHtml(readiness.label)}</span></div></div>
-        <div class="metric"><div class="k">Price / PV today</div><div class="v mono">${fmtQuote(published.price_per_share ?? decision.price_per_share)} / ${fmtQuote(published.present_value_today_per_share?.base ?? published.value_per_share?.base ?? decision.value_per_share?.base)}</div></div>
+        <div class="metric"><div class="k">Price / PV today</div><div class="v mono">${fmtQuote(published.price_per_share)} / ${fmtQuote(published.present_value_today_per_share?.base ?? published.value_per_share?.base)}</div></div>
         <div class="metric"><div class="k">Forward return</div><div class="v mono">${escapeHtml(publishedReturnText)}<div class="tier-sub">${escapeHtml(publishedReturn.sub)}</div></div></div>
       </div>
       <div class="metric-grid metric-grid-3" style="margin-top:9px">
-        <div class="metric"><div class="k">PV today low / high</div><div class="v mono">${fmtQuote(published.value_per_share?.low ?? decision.value_per_share?.low)} / ${fmtQuote(published.value_per_share?.high ?? decision.value_per_share?.high)}</div></div>
+        <div class="metric"><div class="k">PV today low / high</div><div class="v mono">${fmtQuote(published.value_per_share?.low)} / ${fmtQuote(published.value_per_share?.high)}</div></div>
         <div class="metric"><div class="k">Unvalued components</div><div class="v mono">${Number(decision.unvalued_component_count || 0)}</div></div>
         <div class="metric"><div class="k">Evidence blockers</div><div class="v mono">${Number(decision.unresolved_evidence_count || 0)}</div></div>
       </div>
@@ -532,8 +560,8 @@
     const valuationPage = `
       <div class="metric-grid metric-grid-3">
         <div class="metric"><div class="k">Market cap</div><div class="v mono">${valuation.market?.market_cap_m == null ? '—' : fmtQuote(valuation.market.market_cap_m) + 'm'}</div></div>
-        <div class="metric"><div class="k">Base PV today</div><div class="v mono">${fmtQuote(published.present_value_today_per_share?.base ?? valuation.valuation?.present_value_today_per_share?.base ?? valuation.valuation?.value_per_share?.base)}</div></div>
-        <div class="metric"><div class="k">Base margin of safety</div><div class="v mono">${fmtPct(published.margin_of_safety_pct?.base ?? valuation.valuation?.margin_of_safety_pct?.base)}</div></div>
+        <div class="metric"><div class="k">Base PV today</div><div class="v mono">${fmtQuote(published.present_value_today_per_share?.base)}</div></div>
+        <div class="metric"><div class="k">Base margin of safety</div><div class="v mono">${fmtPct(published.margin_of_safety_pct?.base)}</div></div>
       </div>
       <div class="tier-sub" style="margin-top:7px">Output basis: ${escapeHtml(String(published.output_basis || valuation.valuation?.output_basis || 'not declared').replace(/_/g, ' '))} · required return ${published.required_return_pct == null ? '—' : fmtPct(published.required_return_pct)}</div>
       <div class="workbench-callout">${escapeHtml(valuation.scenario_contract?.rule || '')}</div>
@@ -731,6 +759,7 @@
   }
 
   function renderQueuePanel(queue, helpers) {
+    const { tickerLookup } = helpers;
     const { escapeHtml, fmtNum, fmtPct } = helpers;
     // The queue mixes listings, so each row resolves its own units.
     const fmtQuote = (v, row, d) => helpers.fmtQuote(v, helpers.quoteUnitsOf(row), d);
@@ -742,7 +771,8 @@
     const waves = queue.expansion_waves || {};
     const rows = (queue.items || []).map((row) => {
       const meta = modelLevelMeta(row.model_level, row.decision_status);
-      const values = row.value_per_share || {};
+      const current = typeof tickerLookup === 'function' ? decisionOf(tickerLookup(row.ticker) || {}) : {};
+      const values = current.value_per_share || {};
       const valuationTier = row.valuation_tier || {};
       const tier = String(row.next_gap_progress_tier || '');
       const tierBadge = tier === 'partially_met'
@@ -772,7 +802,7 @@
       const freshnessText = row.queue_scope === 'tier_1'
         ? `price ${priceFreshness.age_days == null ? 'missing' : `${priceFreshness.age_days}d`} · facts ${factFreshness.age_days == null ? 'missing' : `${factFreshness.age_days}d`}`
         : 'curated follow-up';
-      const margin = row.margin_of_safety_pct?.base;
+      const margin = current.margin_of_safety_pct?.base;
       const committee = row.committee || {};
       const committeeText = committee.required
         ? `${Number(committee.completed || 0)}/${Number(committee.required || 0)}`
@@ -784,7 +814,7 @@
         <td><span class="badge ${priorityClass}">${escapeHtml(readinessLabel)}</span><div class="tier-sub">${escapeHtml(String(priority.bucket || '').replace(/_/g, ' '))} · ${escapeHtml(freshnessText)}</div></td>
         <td class="mono">${Number(row.critical_gap_count || 0)} / ${Number(row.open_gap_count || 0)}<div class="tier-sub">${Number((row.blocker_codes || []).length)} blockers</div></td>
         <td>${escapeHtml(row.next_action || row.next_gap_question || row.next_gap_id || '—')}${progress}</td>
-        <td class="mono">${row.price_per_share == null ? '—' : fmtQuote(row.price_per_share, row, 0)} / ${values.base == null ? '—' : fmtQuote(values.base, row, 0)}</td>
+        <td class="mono">${current.price_per_share == null ? '—' : fmtQuote(current.price_per_share, tickerRow || row, 2)} / ${values.base == null ? '—' : fmtQuote(values.base, tickerRow || row, 2)}</td>
         <td class="mono ${margin == null ? '' : Number(margin) >= 0 ? 'irr-pass' : 'irr-fail'}">${margin == null ? '—' : `${Number(margin) > 0 ? '+' : ''}${fmtPct(margin)}`}</td>
         <td><span class="mono">${committeeText}</span><div class="tier-sub">${escapeHtml(String(committee.current_phase || committee.status || 'pending').replace(/_/g, ' '))}</div></td>
         <td>${technical}</td>
@@ -832,7 +862,128 @@
     return true;
   }
 
+  // Derive progress from the same rows and expiry gate as the stock page.
+  // Group by the most substantive blocker so a quote outage cannot mask missing economics.
+  const work = [
+    ['ready','Current IRR','--positive'],
+    ['pricing','Quote only','--accent-cyan'],
+    ['reports','Update financials','--warning'],
+    ['basis','Verify listing or shares','--accent-purple'],
+    ['model','Model or review','--text-muted']
+  ];
+
+  function progressRow(t) {
+    const d = decisionOf(t);
+    const ret = displayReturn(t);
+    const issues = [...new Set(String(d.calculation_reason || '').split(';').map(x=>x.trim()).filter(Boolean))];
+    const ready = d.calculation_status === 'available' && d.research_return_available === true
+      && ret.source === 'shared_valuation_forecast' && Number.isFinite(ret.pct) && Number.isFinite(d.value_per_share?.base);
+    const quote = /^(completed_session_quote_missing|market_sync_expiry_unverified|quote_expired)$/;
+    const basis = /identity|issuer_succession|share_basis|share_history_anchor|listing|split_|corporate_action|diluted_share|currency/;
+    const filing = /new_financial_report|financial_inputs_expired|newer_balance_sheet|new_earnings|disclosure|report_discovery/;
+    const key = ready ? 'ready'
+      : d.calculation_status === 'identity_gap' || issues.some(v=>basis.test(v)) ? 'basis'
+      : issues.some(v=>filing.test(v)) ? 'reports'
+      : issues.length && issues.every(v=>quote.test(v)) ? 'pricing' : 'model';
+    const reason = ready ? 'Current research estimate' : forecastGapLabel(issues.join(';'))
+      || d.next_action || 'Review the forecast inputs.';
+    // A prior pass and a dated estimate are independent facts. Re-check
+    // expiry before presenting an earlier pass as a current forecast.
+    const passed = d.economic_review_status === 'passed';
+    const review = passed ? (ready ? 'reviewed' : 'stale')
+      : !ready ? 'withheld' : d.model_level === 'screening_grade' ? 'automatic' : 'other';
+    return {t, d, key, reason, review, irr:ready ? ret.pct : null};
+  }
+
+  const reviewLabels = {
+    reviewed:'Independently reviewed', automatic:'Automatic estimate',
+    stale:'Prior review · update due', withheld:'Withheld', other:'Other current estimate'
+  };
+
+  function mountCoverage(host, tickers, esc) {
+    const pageSize = 40;
+    let selected = 'all', page = 0;
+    const latest = tickers.map(t=>t.valuation_decision?.dates?.calculation_as_of).filter(Boolean).sort().at(-1);
+    host.innerHTML = `<header class="vc-head"><div><h2>Valuation coverage</h2>
+      <p data-vc-summary></p></div>
+      <small>Latest calculation · ${esc(latest || 'Unavailable')}</small></header>
+      <div class="vc-band" aria-hidden="true"></div>
+      <div class="vc-filters" role="group" aria-label="Valuation status">
+      ${[['all','All stocks',null],...work].map(([id,label,color])=>`
+        <button type="button" data-vc-key="${id}" aria-pressed="${id==='all'}">${color?`<i style="--bucket:var(${color})"></i>`:''}${label}<strong></strong></button>`).join('')}</div>
+      <div class="vc-tools"><input type="search" aria-label="Search valuation coverage" placeholder="Search ticker, company or issue">
+        <select aria-label="Coverage universe"><option value="">All tiers</option><option value="1">Tier 1</option><option value="2">Tier 2</option><option value="3">Tier 3</option><option value="owned">Holdings</option></select>
+        <select aria-label="Review stage" data-vc-review><option value="">All review stages</option>
+          ${Object.entries(reviewLabels).map(([id,label])=>`<option value="${id}">${esc(label)}</option>`).join('')}
+        </select>
+        <output role="status"></output>
+      </div>
+      <div data-vc-body></div>
+      <p class="vc-caption">Each stock appears once. Listing and share checks take priority over financial updates. Quote only means no other blocker was reported. Estimates use the stock’s own currency and require a current close. A published IRR does not imply investment approval.</p>`;
+    const input = host.querySelector('input'), select = host.querySelector('select');
+    const review = host.querySelector('[data-vc-review]');
+    function show() {
+      const q = input.value.toLowerCase().trim();
+      const scoped = tickers.map(progressRow).filter(({t,reason,review:stage}) =>
+        (!review.value || stage === review.value) &&
+        (!select.value || (select.value==='owned' ? t.owned?.role === 'long' : String(t.valuation_tier?.tier)===select.value))
+        && (!q || [t.ticker,t.company,reason,reviewLabels[stage]].some(v=>String(v || '').toLowerCase().includes(q))));
+      const counts = {all:scoped.length};
+      for (const {key,review} of scoped) {
+        counts[key]=(counts[key] || 0)+1;
+        counts[review]=(counts[review] || 0)+1;
+      }
+      host.querySelector('[data-vc-summary]').textContent = scoped.length
+        ? `${counts.ready || 0} of ${scoped.length} stocks have a current research estimate. ${counts.reviewed || 0} independently reviewed · ${counts.automatic || 0} automatic${counts.other ? ' · '+counts.other+' other' : ''}.`
+        : 'No stocks match these filters.';
+      host.querySelector('.vc-band').innerHTML = work.filter(([key])=>counts[key])
+        .map(([key,,color])=>`<span style="flex:${counts[key]};background:var(${color})"></span>`).join('');
+      host.querySelectorAll('[data-vc-key]').forEach(b=>{
+        b.querySelector('strong').textContent = counts[b.dataset.vcKey] || 0;
+      });
+      const matches = scoped.filter(row => selected==='all' || selected===row.key);
+      const start = page * pageSize;
+      host.querySelector('output').textContent = matches.length ? (start+1) + '–' + Math.min(matches.length, start+pageSize) + ' of ' + matches.length : 'No matches';
+      host.querySelector('[data-vc-body]').innerHTML = matches.length ? `
+        <div class="vc-scroll"><table aria-label="Stock valuation status"><thead><tr>
+        <th>Stock</th><th>Model</th><th>Price date</th><th>Model date</th><th class="vc-number">Base value</th><th class="vc-number">Forward IRR</th><th>Evidence and next step</th>
+        </tr></thead><tbody>${matches.slice(start,start+pageSize).map(({t,d,key,reason,review,irr}) => {
+          const price = key==='ready' ? (d.quote_currency || '') + ' ' + d.value_per_share.base.toLocaleString('en-US',{maximumFractionDigits:2}) : '—';
+          return `<tr><td><a href="#/research/coverage/${encodeURIComponent(t.ticker)}?section=valuation">${esc(t.ticker)}</a>
+            <small>${esc(t.company || '')}</small></td>
+            <td>${esc(reviewLabels[review])}<small>${esc(String(d.model_level || 'Unmodeled').replaceAll('_',' '))}</small></td>
+            <td>${esc(d.dates?.price_as_of || '—')}</td><td>${esc(d.dates?.model_as_of || '—')}</td>
+            <td class="vc-number">${esc(price)}</td><td class="vc-number">${irr===null?'—':irr.toFixed(1)+'%'}</td>
+            <td>${esc(reason)}</td></tr>`;
+        }).join('')}</tbody></table></div>
+        ${matches.length>pageSize?`<footer><button type="button" data-vc-page="-1" ${page?'':'disabled'}>Previous</button>Page ${page+1} of ${Math.ceil(matches.length/pageSize)}
+        <button type="button" data-vc-page="1" ${start+pageSize>=matches.length?'disabled':''}>Next</button></footer>`:''}` : '<p>No matching stocks. Change the group or clear the search.</p>';
+    }
+    function reset() { page=0; show(); }
+    input.addEventListener('input', reset);
+    select.addEventListener('change', reset);
+    review.addEventListener('change', reset);
+    host.addEventListener('click', event=>{
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.vcKey) {
+        selected=button.dataset.vcKey;
+        host.querySelectorAll('[data-vc-key]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+        reset();
+      }
+      if (button.dataset.vcPage) {
+        page+=Number(button.dataset.vcPage);
+        show();
+        host.querySelector('.vc-scroll a')?.focus();
+      }
+    });
+    show();
+  }
+
   global.ValuationViz = {
+    mountCoverage,
+    progressRow,
+    reviewLabels,
     decisionOf,
     statusMeta,
     modelLevelMeta,

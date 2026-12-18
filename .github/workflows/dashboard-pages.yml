@@ -4,9 +4,8 @@ on:
   repository_dispatch:
     types: [market-risk-source-ready]
   # Recovery path after the 00:00 UTC D1 quota reset: retries D1 stages that a
-  # deploy deferred, and guarantees one retention pass per UTC day. Cheap when
-  # there is nothing to do: the deploy gate skips it unless the deploy inputs
-  # changed, a D1 stage is owed, or today's retention has not run. An off-peak
+  # deploy deferred. Standalone D1 maintenance normally prunes before this;
+  # the deploy gate also lets this run cover an outstanding retention pass. An off-peak
   # minute, because top-of-hour crons queue for hours here (00:15 fired ~04:45).
   schedule:
     - cron: "37 1 * * *"
@@ -20,6 +19,41 @@ on:
       - "_system/scripts/fetch_float_adv.py"
       - "_system/scripts/build_technical_signals.py"
       - "_system/scripts/build_cloudflare_pages_site.py"
+      - "_system/scripts/build_data_atlas.py"
+      - "_system/scripts/prepare_stock_research_publication.py"
+      - "_system/scripts/stock_summary.py"
+      - "_system/scripts/publish_stock_summary.py"
+      - "_system/scripts/stock_summary_sources.json"
+      - "_system/scripts/stock_summary_calendars.json"
+      - "_system/scripts/financial_changes.py"
+      - "_system/scripts/financial_change_sources.json"
+      - "*.CVR/research/cvr_terms.json"
+      - "_system/reference/market-data/fundamentals/_sic_map.json"
+      - "_system/portfolio/registry.json"
+      - "_system/scripts/stock_one_pagers.py"
+      - "_system/scripts/stock_research_explorer.py"
+      - "_system/scripts/stock_research_share_basis.py"
+      - "_system/scripts/build_stock_research_explorer.py"
+      - "_system/scripts/stock_valuation_models.py"
+      - "_system/scripts/stock_valuation_identity.py"
+      - "_system/scripts/stock_valuation_aliases.py"
+      - "_system/scripts/valuation_forecast.py"
+      - "_system/scripts/build_stock_research_history.py"
+      - "_system/scripts/source_links.py"
+      - "_system/scripts/document_store.py"
+      - "_system/scripts/ci_sparse_checkout_paths.py"
+      - "_system/scripts/ci_checkout_workspace.sh"
+      - "_system/reference/stock-research/**"
+      - "CPRT/research/valuation_contract.json"
+      - "CPRT/research/thesis_card.json"
+      - "CPRT/research/falsifier_specs.json"
+      - "TBBK/research/valuation_contract.json"
+      - "TBBK/research/thesis_card.json"
+      - "TBBK/research/falsifier_specs.json"
+      - "FRMO/research/valuation_contract.json"
+      - "FRMO/research/thesis_card.json"
+      - "CPRT/research/evidence/sec_companyfacts.json"
+      - "TBBK/research/evidence/sec_companyfacts.json"
       - "_system/scripts/build_company_research.py"
       - "_system/scripts/company_sources.py"
       - "_system/scripts/company_research_themes.json"
@@ -288,15 +322,21 @@ jobs:
         needs.deploy-gate.outputs.should_deploy == 'true'
       )
     # One deploy at a time, never killed mid-flight (a D1 import or Pages
-    # upload cut in half helps nobody). A newer queued build replaces an older
-    # queued one, which is cancelled and never deploys.
+    # upload cut in half helps nobody). Share the queue with D1 maintenance.
+    # The queue serves the oldest first and every build deploys the tip of
+    # main, so a build that reaches the front first stands down when a newer
+    # run's build is queued behind it, then re-checks its inputs.
     concurrency:
       group: dashboard-deploy
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
-    # The initial complete archive index is cold; later builds reuse private caches.
-    timeout-minutes: 120
+    # Allow a cold restore of research and financial shards before D1 and Pages.
+    # Per-file, startup-payload, privacy and source-integrity guards stay strict.
+    timeout-minutes: 240
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}
       RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
       RESEARCH_VAULT_ROOT: _external/research-vault
@@ -312,15 +352,27 @@ jobs:
             _system/scripts/ci_resolve_checkout_ref.sh
             _system/scripts/ci_sparse_checkout_paths.py
             _system/scripts/ci_dashboard_deploy_mode.sh
+            _system/scripts/workflow_run_deploy_gate.py
           sparse-checkout-cone-mode: false
           fetch-depth: ${{ github.event_name == 'push' && 2 || 1 }}
+      # First, before the disk cleanup and the workspace checkout: 48 runs
+      # queued behind one another 2026-12-10..11, each spending ~3 hours on a
+      # tip of main that the newest queued run would ship anyway.
+      - name: Stand down for a newer queued deploy
+        id: supersede
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python _system/scripts/workflow_run_deploy_gate.py superseded | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Resolve deploy mode
         id: mode
+        if: steps.supersede.outputs.superseded != 'true'
         run: |
           bash _system/scripts/ci_dashboard_deploy_mode.sh
           echo "Deploy mode: $(cat "$GITHUB_OUTPUT")"
       # The complete private research cache expands during every deploy mode.
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        if: steps.supersede.outputs.superseded != 'true'
         with:
           tool-cache: false
           android: true
@@ -329,15 +381,19 @@ jobs:
           docker-images: true
           swap-storage: true
       - name: Checkout workspace (deploy mode)
+        if: steps.supersede.outputs.superseded != 'true'
         run: bash _system/scripts/ci_checkout_workspace.sh "${{ steps.mode.outputs.checkout_profile }}"
       # Re-check after queueing behind another deploy: when that deploy
       # already shipped exactly this content, there is nothing left to do.
+      # Pushes too: the gate fingerprints them, and without these restores a
+      # queued push always read "differs from what the site last shipped".
       - name: Fingerprint what this job would deploy
         id: fingerprint
+        if: steps.supersede.outputs.superseded != 'true'
         run: python _system/scripts/workflow_run_deploy_gate.py fingerprint
       - name: Re-check the last fully synced deploy's fingerprint
         id: last
-        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.event_name == 'push')
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-last
@@ -345,7 +401,7 @@ jobs:
           restore-keys: dashboard-deploy-last-v1-
       - name: Re-check the last shipped deploy's fingerprint
         id: shipped
-        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.event_name == 'push')
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-shipped
@@ -353,7 +409,7 @@ jobs:
           restore-keys: dashboard-deploy-shipped-v1-
       - name: Re-check for a D1 deferral of these inputs today
         id: deferred
-        if: github.event_name == 'workflow_run' || github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.event_name == 'push')
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-marker
@@ -361,7 +417,7 @@ jobs:
           lookup-only: true
       - name: Re-check today's D1 retention
         id: pruned
-        if: github.event_name == 'schedule'
+        if: steps.supersede.outputs.superseded != 'true' && github.event_name == 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: .deploy-gate-marker
@@ -369,6 +425,7 @@ jobs:
           lookup-only: true
       - name: Decide whether this job still has work
         id: proceed
+        if: steps.supersede.outputs.superseded != 'true'
         env:
           EVENT: ${{ github.event_name }}
           FINGERPRINT: ${{ steps.fingerprint.outputs.hash }}
@@ -391,6 +448,12 @@ jobs:
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
           OAUTH_PROXY_URL: ${{ vars.OAUTH_PROXY_URL }}
+      - name: Verify the published stock Summary coverage
+        if: steps.proceed.outputs.should_deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python _system/scripts/publish_stock_summary.py --verify | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Deploy dashboard to Cloudflare Pages and D1
         id: cloudflare
         if: steps.proceed.outputs.should_deploy == 'true'
@@ -398,6 +461,8 @@ jobs:
         with:
           project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'single-stock-investments' }}
           database-name: ${{ vars.CLOUDFLARE_D1_DATABASE || 'single-stock-investments' }}
+          fund-letters-database-name: ${{ vars.CLOUDFLARE_FUND_LETTERS_D1_DATABASE }}
+          d1-cutover: ${{ vars.SSI_D1_CUTOVER }}
           full-resync: ${{ github.event_name == 'workflow_dispatch' && inputs.d1_full_resync || false }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -405,6 +470,7 @@ jobs:
           MARKET_RISK_INGEST_TOKEN: ${{ secrets.MARKET_RISK_INGEST_TOKEN }}
           SLEEVE_INGEST_TOKEN: ${{ secrets.SLEEVE_INGEST_TOKEN }}
           PORTFOLIO_INGEST_TOKEN: ${{ secrets.PORTFOLIO_INGEST_TOKEN }}
+          RS_EXECUTION_PUBLISH_KEY: ${{ secrets.RS_EXECUTION_PUBLISH_KEY }}
           CF_ACCESS_TEAM_DOMAIN: ${{ secrets.CF_ACCESS_TEAM_DOMAIN }}
           CF_ACCESS_AUD: ${{ secrets.CF_ACCESS_AUD }}
           CF_ACCESS_REVOKED_EMAILS: ${{ secrets.CF_ACCESS_REVOKED_EMAILS }}
@@ -464,5 +530,5 @@ jobs:
           python .github/actions/deploy-cloudflare-dashboard/d1_alert.py \
             --stages "$STAGES" --reason "$REASON" --utc-date "$UTC_DATE" \
             --rows-read "$ROWS_READ" --rows-written "$ROWS_WRITTEN"
-          echo "::error::The static site deployed, but D1 stage(s) were deferred: ${STAGES}. ${REASON}. The first deploy after 00:00 UTC retries them."
+          echo "::error::The static site deployed with deferred D1 stages: ${STAGES}. ${REASON}. A later deployment can retry those stages."
           exit 1

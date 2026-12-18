@@ -11,57 +11,62 @@
     "predictive_attribute": "land_optionality_entitlements"
   },
   "evidence_citations": [
-    "TRC/third-party-analyses/source_inventory_2026-06-03.md",
-    "TRC/INDEX.csv",
-    "investor-documents/sec-edgar/10-K_20260319_rpt20251231_acc0001628280_26_019685.htm",
-    "investor-documents/sec-edgar/10-Q_20260511_rpt20260331_acc0001628280_26_033234.htm",
-    "investor-documents/sec-edgar/DEF 14A_20260403_rpt20260513_acc0001628280_26_023519.htm"
+    "TRC/research/adversarial_2026-10-27.md"
   ],
   "filing_digest": "TRC/research/evidence/filing_digest.md",
-  "generated_at": "2026-10-16T20:26:10+00:00",
+  "generated_at": "2026-12-15T20:31:39+00:00",
   "irr_label": "annualized return",
   "key_assumptions": [
     {
       "input": "Price today",
-      "source": "Stooq TRC.US close 2026-06-03",
-      "value": "**$18.84**"
+      "source": "Yahoo Finance TRC, 2026-10-27 14:00 UTC. Not written back",
+      "value": "$16.36"
     },
     {
-      "input": "GAAP book per share",
-      "source": "Filing equity ÷ shares",
-      "value": "**$17.65**"
+      "input": "Model price",
+      "source": "Valuation file, Stooq close 2026-06-03",
+      "value": "$18.84"
     },
     {
-      "input": "Payoff price (Year 7)",
-      "source": "Sum of parts / catalyst path in IRR steps",
-      "value": "**$28.0**"
+      "input": "Dated payoff",
+      "source": "Stored base scenario",
+      "value": "$28.00 a share"
     },
     {
-      "input": "Horizon (years)",
-      "source": "Model choice in valuation.json (not company guidance)",
-      "value": "**7**"
+      "input": "Years",
+      "source": "Stored base scenario",
+      "value": "7"
     },
     {
-      "input": "Operating / distribution path uplift",
-      "source": "[Assumption]; see scenario notes in valuation.json",
-      "value": "**+$5.17/sh**"
+      "input": "Book anchor inside the payoff",
+      "source": "Stored sum of parts",
+      "value": "$17.65"
     },
     {
-      "input": "Catalyst or terminal re-rate uplift",
-      "source": "[Assumption]; see scenario notes in valuation.json",
-      "value": "**+$5.18/sh**"
+      "input": "Operating-path uplift",
+      "source": "Stored sum of parts. **[Assumption]** in that file",
+      "value": "$5.17"
+    },
+    {
+      "input": "Catalyst uplift",
+      "source": "Stored sum of parts. **[Assumption]** in that file",
+      "value": "$5.18"
+    },
+    {
+      "input": "Fiscal 2025 operating cash",
+      "source": "Form 10-K. Not the input to the 5.8% path",
+      "value": "$6.132 million"
     }
   ],
   "last_verified": {
-    "deep_dive": "2026-06-03",
+    "deep_dive": "2026-10-27",
     "human_approved": null,
     "valuation_as_of": "2026-06-03"
   },
   "open_questions": [
-    "Onboard CIK corrected **96835 → 96869** (SEC downloads were failing).",
-    "Acre NAV marks (**$8k–$12k/acre**) are **[Assumption]** pending human comps and conservancy-adjusted developable acreage.",
-    "Management alignment and litigation status: confirm from proxy and 10-K legal proceedings.",
-    "No approved third-party sources in base IRR."
+    "The registry classification is still unknown and pending. This dive quotes the valuation file. The registry was not edited.",
+    "Do not mark the model from $18.84 to $16.36 inside this gap-fill.",
+    "The $5.17 and $5.18 uplifts are stored assumptions. They are not a new appraisal of the 270,000 acres."
   ],
   "returns": {
     "base_irr_pct": 5.8,
@@ -81,7 +86,7 @@
   },
   "schema_version": "2.0",
   "stance": null,
-  "thesis": "Tejon Ranch Co. owns and manages roughly **270,000** contiguous acres in California between Los Angeles and Bakersfield. **[Fact]** The company runs five reporting segments: commercial/industrial real estate, resort/residential (entitled land, pre-revenue in recent periods), mineral resources, farming, and ranch operations. **[Fact]** FY2025 revenue was **$49.6 million** (+18% versus **$41.9 million** in FY2024); net income **$0.08 million**; cash from operations **$6.1 million** (down from **$14.3 million** in FY2024); stockholders' equity **$475.2 million** (**~$17.65** per share on **26.9 million** shares). **[Fact]** The stock traded at **~$18.84** on June 3, 2026 (Stooq), near GAAP book. This is a land and water bank with operating tolls, not a commodity producer.",
+  "thesis": "Tejon Ranch owns a large contiguous ranch in California and runs several businesses on it, including farming, commercial and industrial property, a mineral line, and long-dated residential entitlements. The mineral line is small. **[Fact]** For the six months ended 30 June 2026, total revenues were $23.762 million, cash from operating activities was $4.610 million, and mineral-segment operating income was $1.944 million. Diluted shares were 27,069,691. **[Fact]** For fiscal 2025, cash from operating activities was $6.132 million, net income was $75,000, and shares outstanding were 26,916,837 at 31 December 2025. The stored valuation cites about 270,000 acres from that annual report, carried at historical cost.",
   "ticker": "TRC",
-  "why_market_wrong": "The market may treat TRC as a sleepy farmland REIT at book value, or as a discounted call on Centennial/Grapevine homebuilding without a timeline. **[Inference]** At **~$18.84**, price roughly equals GAAP book while **~270,000** acres and long-dated entitlements are carried at historical cost. **[Fact]** FY2025 investing outflows included **~$46.6 million** for real-estate acquisitions and **~$10.1 million** to develop real-estate assets, while reported cash from operations fell sharply. **[Inference]** Predictive attribute: **land optionality and entitlements** (equity yield curve on dated NAV convergence, not run-rate earnings yield)."
+  "why_market_wrong": "Operating cash is thin next to the land. Fiscal 2025 operating cash was $6.132 million on about 26.9 million shares. **[Fact]** The stored model does not turn that run rate into the base return. It uses a dated payoff of $28.00 a share against a model price of $18.84, over seven years. Price today is $16.36. A buyer who values only the mineral royalty will miss the land, and a buyer who treats the dated payoff as cash in the bank will overstate what the ranch earned."
 }

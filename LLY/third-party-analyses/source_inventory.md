@@ -1,7 +1,7 @@
 # LLY — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 55 total (0 approved, 0 pending, 55 context)
+**Date:** 2026-12-16
+**Sources:** 57 total (0 approved, 0 pending, 57 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -60,5 +60,7 @@
 | activist_long | acc0000059478 26 000048 | `LLY/third-party-analyses/activist_reports/long/8-K_20260507_acc0000059478_26_000048.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 232707 | `LLY/third-party-analyses/activist_reports/long/8-K_20260520_acc0001193125_26_232707.htm` | context | activist/long — local |
 | activist_long | acc0000059478 26 000077 | `LLY/third-party-analyses/activist_reports/long/8-K_20260805_acc0000059478_26_000077.htm` | context | activist/long — local |
+| activist_long | acc0000059478 26 000104 | `LLY/third-party-analyses/activist_reports/long/8-K_20261029_acc0000059478_26_000104.htm` | context | activist/long — local |
+| activist_long | acc0000059478 26 000127 | `LLY/third-party-analyses/activist_reports/long/8-K_20261207_acc0000059478_26_000127.htm` | context | activist/long — local |
 
-Cross-check required: `LLY/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `LLY/research/cross_check_third_party_2026-12-16.md`

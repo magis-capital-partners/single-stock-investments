@@ -1,11 +1,10 @@
 # INV — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 75 total (0 approved, 1 pending, 74 context)
+**Date:** 2026-12-18
+**Sources:** 80 total (0 approved, 0 pending, 80 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
-| research_note | 2026-04-17_Accelsius.pdf | `INV/investor-documents/research-notes/2026-04-17_Accelsius.pdf` | pending | investor-documents/research-notes |
 | activist_long | WE-INN LLC — SC 13D | `INV/third-party-analyses/activist_reports/long/SC-13D_20241007_acc0001140361_24_042991.htm` | context | activist/long — sec_edgar |
 | activist_long | Ascent Capital Partners LLC — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20260505_acc0002041777_26_000004.xml` | context | activist/long — sec_edgar |
 | activist_long | WE-INN LLC — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20260423_acc0001140361_26_016478.xml` | context | activist/long — sec_edgar |
@@ -21,6 +20,7 @@
 | activist_long | Otworth Michael — SC 13D | `INV/third-party-analyses/activist_reports/long/SC-13D_20250818_acc0001847082_25_000002.xml` | context | activist/long — sec_edgar |
 | activist_long | Ascent Capital Partners LLC — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20261020_acc0002041777_26_000006.xml` | context | activist/long — sec_edgar |
 | activist_long | Ascent Capital Partners LLC — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20261019_acc0002041777_26_000005.xml` | context | activist/long — sec_edgar |
+| activist_long | COMMONWEALTH ASSET MANAGEMENT LP — SC 13D/A | `INV/third-party-analyses/activist_reports/long/SC-13D/A_20261204_acc0000921895_26_003312.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001140361 24 043179 | `INV/third-party-analyses/activist_reports/long/8-K_20241009_acc0001140361_24_043179.htm` | context | activist/long — local |
 | activist_long | acc0001140361 24 044030 | `INV/third-party-analyses/activist_reports/long/8-K_20241023_acc0001140361_24_044030.htm` | context | activist/long — local |
 | activist_long | acc0001140361 24 046318 | `INV/third-party-analyses/activist_reports/long/8-K_20241113_acc0001140361_24_046318.htm` | context | activist/long — local |
@@ -80,5 +80,10 @@
 | activist_long | acc0002001557 26 000194 | `INV/third-party-analyses/activist_reports/long/8-K_20261013_acc0002001557_26_000194.htm` | context | activist/long — local |
 | activist_long | acc0002001557 26 000196 | `INV/third-party-analyses/activist_reports/long/8-K_20261020_acc0002001557_26_000196.htm` | context | activist/long — local |
 | activist_long | acc0002001557 26 000198 | `INV/third-party-analyses/activist_reports/long/8-K_20261023_acc0002001557_26_000198.htm` | context | activist/long — local |
+| activist_long | acc0002001557 26 000202 | `INV/third-party-analyses/activist_reports/long/8-K_20261102_acc0002001557_26_000202.htm` | context | activist/long — local |
+| activist_long | acc0002001557 26 000205 | `INV/third-party-analyses/activist_reports/long/8-K_20261112_acc0002001557_26_000205.htm` | context | activist/long — local |
+| activist_long | acc0002001557 26 000209 | `INV/third-party-analyses/activist_reports/long/8-K_20261203_acc0002001557_26_000209.htm` | context | activist/long — local |
+| activist_long | acc0002001557 26 000211 | `INV/third-party-analyses/activist_reports/long/8-K_20261204_acc0002001557_26_000211.htm` | context | activist/long — local |
+| activist_long | acc0002001557 26 000214 | `INV/third-party-analyses/activist_reports/long/8-K_20261217_acc0002001557_26_000214.htm` | context | activist/long — local |
 
-Cross-check required: `INV/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `INV/research/cross_check_third_party_2026-12-18.md`

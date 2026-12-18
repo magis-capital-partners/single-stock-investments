@@ -1,7 +1,7 @@
 # MIAX — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 27 total (0 approved, 0 pending, 27 context)
+**Date:** 2026-12-16
+**Sources:** 28 total (0 approved, 0 pending, 28 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -32,5 +32,6 @@
 | activist_long | acc0001438472 26 000036 | `MIAX/third-party-analyses/activist_reports/long/8-K_20260622_acc0001438472_26_000036.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 049014 | `MIAX/third-party-analyses/activist_reports/long/8-K_20260721_acc0001628280_26_049014.htm` | context | activist/long — local |
 | activist_long | acc0001438472 26 000040 | `MIAX/third-party-analyses/activist_reports/long/8-K_20260805_acc0001438472_26_000040.htm` | context | activist/long — local |
+| activist_long | acc0001438472 26 000044 | `MIAX/third-party-analyses/activist_reports/long/8-K_20261029_acc0001438472_26_000044.htm` | context | activist/long — local |
 
-Cross-check required: `MIAX/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MIAX/research/cross_check_third_party_2026-12-16.md`

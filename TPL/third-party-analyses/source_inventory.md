@@ -1,7 +1,7 @@
 # TPL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 58 total (58 approved, 0 pending, 0 context)
+**Date:** 2026-12-16
+**Sources:** 60 total (60 approved, 0 pending, 0 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -63,5 +63,7 @@
 | activist_long | acc0001811074 26 000045 | `TPL/third-party-analyses/activist_reports/long/8-K_20260623_acc0001811074_26_000045.htm` | approved | activist/long — local |
 | activist_long | acc0001811074 26 000056 | `TPL/third-party-analyses/activist_reports/long/8-K_20260805_acc0001811074_26_000056.htm` | approved | activist/long — local |
 | activist_long | acc0001104659 26 111009 | `TPL/third-party-analyses/activist_reports/long/8-K_20260925_acc0001104659_26_111009.htm` | approved | activist/long — local |
+| activist_long | acc0001811074 26 000075 | `TPL/third-party-analyses/activist_reports/long/8-K_20261104_acc0001811074_26_000075.htm` | approved | activist/long — local |
+| activist_long | acc0001193125 26 472518 | `TPL/third-party-analyses/activist_reports/long/8-K_20261123_acc0001193125_26_472518.htm` | approved | activist/long — local |
 
-Cross-check required: `TPL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `TPL/research/cross_check_third_party_2026-12-16.md`

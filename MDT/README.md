@@ -1,10 +1,11 @@
-# Medtronic (MDT)
+# Medtronic plc  (MDT)  (CIK 0001613103) contingent / CVR candidate (MDT)
 
-**Ticker:** MDT | **Market:** US
-**Last updated:** 2026-07-10
+**Ticker:** MDT | **Market:** US  
+**Last updated:** 2026-12-01  
+**Stage:** pre-close stub (discovery)
 
-## Download
+## Next actions
 
-```powershell
-python MDT/investor-documents/download_mdt_investor_docs.py
-```
+1. Pull merger 8-K / DEFM14A / CVR agreement into `investor-documents/sec/`.
+2. Fill `research/cvr_terms.json` (set `stub=false`, `terms_complete=true`).
+3. Nightly sync will sleeve onto the CVRs filter.

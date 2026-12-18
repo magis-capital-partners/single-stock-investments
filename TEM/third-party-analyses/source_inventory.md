@@ -1,7 +1,7 @@
 # TEM — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 30 total (0 approved, 0 pending, 30 context)
+**Date:** 2026-12-16
+**Sources:** 34 total (0 approved, 0 pending, 34 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -35,5 +35,9 @@
 | activist_long | acc0001193125 26 309073 | `TEM/third-party-analyses/activist_reports/long/8-K_20260720_acc0001193125_26_309073.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 326083 | `TEM/third-party-analyses/activist_reports/long/8-K_20260730_acc0001193125_26_326083.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 429533 | `TEM/third-party-analyses/activist_reports/long/8-K_20261023_acc0001193125_26_429533.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 442619 | `TEM/third-party-analyses/activist_reports/long/8-K_20261102_acc0001193125_26_442619.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 466240 | `TEM/third-party-analyses/activist_reports/long/8-K_20261118_acc0001193125_26_466240.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 478564 | `TEM/third-party-analyses/activist_reports/long/8-K_20261125_acc0001193125_26_478564.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 483808 | `TEM/third-party-analyses/activist_reports/long/8-K_20261201_acc0001193125_26_483808.htm` | context | activist/long — local |
 
-Cross-check required: `TEM/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `TEM/research/cross_check_third_party_2026-12-16.md`

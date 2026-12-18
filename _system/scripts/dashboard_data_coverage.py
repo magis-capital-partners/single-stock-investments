@@ -68,9 +68,14 @@ def surface_coverage(surface: str, doc: dict) -> dict | None:
         c=doc.get("counts") or {}
         if "companies" not in c or "verified" not in c:
             return None
-        return result(c["companies"],c["verified"],{"unverified":c.get("gaps",c["companies"]-c["verified"])},
-                      "Verified buyback evidence / declared company universe",
-                      "Reconcile diluted shares and repurchase filings; discovery events remain under review.",kind="verification")
+        missing = c.get("gap_reasons") or {"unverified": c.get("gaps", c["companies"] - c["verified"])}
+        out = result(c["companies"], c["verified"], missing,
+                     "Verified buyback evidence / declared company universe",
+                     "Retry overdue issuer facts. Review unresolved listings, share classes and discontinuities.",
+                     kind="verification", excluded=c.get("source_exclusions", 0))
+        if "source_exclusions" in c:
+            out["supported_rows"] = c["companies"] - c["source_exclusions"]
+        return out
     if surface == "short-alpha":
         s=doc.get("summary") or {}
         if "candidate_count" not in s or "research_complete_count" not in s:

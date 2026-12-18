@@ -20,48 +20,48 @@
     "AXR/investor-documents/sec-edgar/10-K_20240723_rpt20240430_acc0001410578_24_001102.htm"
   ],
   "filing_digest": "AXR/research/evidence/filing_digest.md",
-  "generated_at": "2026-10-23T00:25:35+00:00",
+  "generated_at": "2026-12-15T20:31:38+00:00",
   "irr_label": "",
   "key_assumptions": [
     {
       "input": "Price today",
-      "source": "NYSE close via Yahoo Finance chart API, 2026-10-22 20:00 UTC",
-      "value": "**$20.91**"
+      "source": "NYSE close, October 22, 2026",
+      "value": "$20.91"
     },
     {
-      "input": "Normalized owner earnings",
-      "source": "IX fact NetCashProvidedByUsedInOperatingActivities; extracted line n/a",
-      "value": "**$12,776,000M**"
+      "input": "Shares issued",
+      "source": "Q1 FY2027 10-Q, July 31, 2026. Deferred stock units can make the earnings share count higher. They are not added here",
+      "value": "5,324,849"
     },
     {
-      "input": "Cash",
-      "source": "IX fact CashAndCashEquivalentsAtCarryingValue; extracted line n/a",
-      "value": "**$52,327,000M**"
+      "input": "Cash and cash equivalents",
+      "source": "Q1 FY2027 10-Q. Includes short Treasury securities classified as cash equivalents. Not the April 30 total of $52.327 million",
+      "value": "$48.684 million"
     },
     {
-      "input": "Debt",
-      "source": "IX fact LongTermDebt; extracted line n/a",
-      "value": "**$18,000M**"
+      "input": "Restricted cash",
+      "source": "$366 thousand is inside the 401(k) from the terminated pension. [Assumption] exclude it",
+      "value": "$0 in the build"
     },
     {
-      "input": "Diluted shares",
-      "source": "IX fact EntityCommonStockSharesOutstanding; extracted line n/a",
-      "value": "**5.3M**"
+      "input": "Deferred tax asset",
+      "source": "July 31 balance is management's number after a state allowance. [Assumption] take half because a stalled year earns little taxable income. Federal loss carryforward was $20.620 million at April 30",
+      "value": "$2.882 million (half of $5.763 million)"
     },
     {
-      "input": "Reinvestment rate",
-      "source": "Versioned initial bounds; refresh from the issuer reinvestment ledger.",
-      "value": "**35.0%**"
+      "input": "Other assets",
+      "source": "Office, equipment, and deposits. [Assumption] half are not sale proceeds",
+      "value": "$1.924 million (half of $3.848 million)"
     },
     {
-      "input": "Incremental after-tax ROIC",
-      "source": "Conservative bounded starting cases pending a longer primary-source capital bridge.",
-      "value": "**18.0%**"
+      "input": "Liabilities",
+      "source": "Q1 FY2027 10-Q. Includes the $17 thousand note",
+      "value": "$4.545 million"
     },
     {
-      "input": "Discount rate",
-      "source": "Approved risk bounds for the automated first pass.",
-      "value": "**10.0%**"
+      "input": "Houses and rented houses",
+      "source": "April 30: finished and model homes $8.675 million, construction $3.038 million, leased homes net $7.692 million. July totals are higher and not split. [Assumption] do not add the July increase, to avoid counting the same land twice",
+      "value": "$19.405 million at cost"
     }
   ],
   "last_verified": {
@@ -73,16 +73,16 @@
     "The 900-acre active-project residual and the $3,500 and $40,000 land prices are judgments. The 10-K does not publish a dollar split of land inventory between raw acres and lots in process.",
     "July 31 inventory and investment assets are higher than April 30 and are not split. The house figure may be stale.",
     "Half credit for the deferred tax asset needs a view on taxable income over the next several years.",
-    "Dahl's 2026 trade prices were not recomputed from Form 4s.",
+    "Dahl's 2026 Form 4 prints are listed in the insider file. They are not averaged into the return.",
     "High-contiguity versus low-contiguity acres are not quantified. A county rollup cited in the pending pitch was not checked against assessor records.",
     "Intel employment is outside context from Intel's New Mexico page, not from AMREP's filings."
   ],
   "returns": {
     "base_irr_pct": 3.6,
-    "unit": "percent_per_year",
-    "label": null,
     "display": "3.6%",
-    "scenarios_pct": {}
+    "label": "",
+    "scenarios_pct": {},
+    "unit": "percent_per_year"
   },
   "scenarios": {},
   "schema_version": "2.0",

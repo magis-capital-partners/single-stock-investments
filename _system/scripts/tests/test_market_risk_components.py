@@ -181,3 +181,32 @@ class MarketRiskComponentsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_publish_criticality_requires_complete_us_session_and_verified_receipt():
+    import pytest
+    from criticality_universe import UNIVERSE
+    from build_market_risk_components import publish_criticality
+    from urllib.error import HTTPError
+
+    day = "2026-12-14"
+    doc = {"generated_at": "2026-12-15T06:00:00Z", "by_symbol": {
+        k: {"symbol": k, "scope": v["scope"], "as_of": day} for k, v in UNIVERSE.items()}}
+    doc["by_symbol"]["^N225"]["as_of"] = "2026-12-15"
+    attempts, waits = [], []
+
+    def send(url, token, body):
+        attempts.append(body)
+        if len(attempts) == 1:
+            raise HTTPError(url, 503, "unavailable", {}, None)
+        return {"accepted": {"criticality": len(body["criticality"])}}
+
+    result = publish_criticality("https://example.test", "test", doc, day, send=send, sleep=waits.append)
+    assert result["accepted"] == len(UNIVERSE) and waits == [5]
+    assert attempts[0]["components"] == []
+    with pytest.raises(ValueError, match="accepted"):
+        publish_criticality("x", "x", doc, day, send=lambda *args: {"accepted": {"criticality": 0}})
+    del doc["by_symbol"]["XLE"]
+    with pytest.raises(ValueError, match="XLE"):
+        publish_criticality("x", "x", doc, day, send=send)
+    assert len(attempts) == 2

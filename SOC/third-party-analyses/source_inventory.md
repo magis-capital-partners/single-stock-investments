@@ -1,7 +1,7 @@
 # SOC — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 105 total (0 approved, 0 pending, 105 context)
+**Date:** 2026-12-16
+**Sources:** 107 total (0 approved, 0 pending, 107 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -26,6 +26,7 @@
 | activist_long | HoldCo Asset Management — DEFA14A | `SOC/third-party-analyses/activist_reports/long/DEFA14A_20230630_acc0001193125_23_180544.htm` | context | activist/long — sec_edgar |
 | activist_long | HoldCo Asset Management — DEFA14A | `SOC/third-party-analyses/activist_reports/long/DEFA14A_20230616_acc0001193125_23_169004.htm` | context | activist/long — sec_edgar |
 | activist_long | HoldCo Asset Management — DEFA14A | `SOC/third-party-analyses/activist_reports/long/DEFA14A_20221102_acc0001193125_22_275907.htm` | context | activist/long — sec_edgar |
+| activist_long | Two Seas Capital — SC 13G/A | `SOC/third-party-analyses/activist_reports/long/SC-13G/A_20261116_acc0001011438_26_000734.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001564590 21 010269 | `SOC/third-party-analyses/activist_reports/long/8-K_20210302_acc0001564590_21_010269.htm` | context | activist/long — local |
 | activist_long | acc0001564590 21 011326 | `SOC/third-party-analyses/activist_reports/long/8-K_20210308_acc0001564590_21_011326.htm` | context | activist/long — local |
 | activist_long | acc0001564590 21 019438 | `SOC/third-party-analyses/activist_reports/long/8-K_20210419_acc0001564590_21_019438.htm` | context | activist/long — local |
@@ -110,5 +111,6 @@
 | activist_long | acc0001831481 26 000105 | `SOC/third-party-analyses/activist_reports/long/8-K_20260810_acc0001831481_26_000105.htm` | context | activist/long — local |
 | activist_long | acc0001831481 26 000108 | `SOC/third-party-analyses/activist_reports/long/8-K_20260824_acc0001831481_26_000108.htm` | context | activist/long — local |
 | activist_long | acc0001831481 26 000113 | `SOC/third-party-analyses/activist_reports/long/8-K_20260929_acc0001831481_26_000113.htm` | context | activist/long — local |
+| activist_long | acc0001831481 26 000121 | `SOC/third-party-analyses/activist_reports/long/8-K_20261109_acc0001831481_26_000121.htm` | context | activist/long — local |
 
-Cross-check required: `SOC/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `SOC/research/cross_check_third_party_2026-12-16.md`

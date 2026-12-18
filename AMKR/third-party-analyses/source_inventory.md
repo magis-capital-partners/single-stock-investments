@@ -1,7 +1,7 @@
 # AMKR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 70 total (0 approved, 0 pending, 70 context)
+**Date:** 2026-12-16
+**Sources:** 71 total (0 approved, 0 pending, 71 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -75,5 +75,6 @@
 | activist_long | acc0001047127 26 000033 | `AMKR/third-party-analyses/activist_reports/long/8-K_20260519_acc0001047127_26_000033.htm` | context | activist/long — local |
 | activist_long | acc0001047127 26 000036 | `AMKR/third-party-analyses/activist_reports/long/8-K_20260521_acc0001047127_26_000036.htm` | context | activist/long — local |
 | activist_long | acc0001047127 26 000043 | `AMKR/third-party-analyses/activist_reports/long/8-K_20260727_acc0001047127_26_000043.htm` | context | activist/long — local |
+| activist_long | acc0001047127 26 000049 | `AMKR/third-party-analyses/activist_reports/long/8-K_20261026_acc0001047127_26_000049.htm` | context | activist/long — local |
 
-Cross-check required: `AMKR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `AMKR/research/cross_check_third_party_2026-12-16.md`

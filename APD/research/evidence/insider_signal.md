@@ -1,4 +1,4 @@
-# APD — Insider conviction (2026-05-04)
+# APD — Insider conviction (2026-12-07)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -15,6 +15,7 @@
 
 **Routine / planned sales (context):**
 
+- Schaeffer Melissa N.: 2383 @ $320.151 on 2026-12-04
 - Mantle Ridge LP: 70175 @ $284.21 on 2026-02-12
 - Schaeffer Melissa N.: 2714 @ $303.76 on 2026-05-01
 

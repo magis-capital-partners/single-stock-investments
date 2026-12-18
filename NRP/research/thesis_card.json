@@ -11,61 +11,62 @@
     "predictive_attribute": "market_structure_discount"
   },
   "evidence_citations": [
-    "NRP/third-party-analyses/source_inventory_2026-06-11.md",
-    "NRP/investor-documents/sec-edgar/10-K_20260227_rpt20251231_acc0001437749_26_006147.htm",
-    "NRP/investor-documents/sec-edgar/10-Q_20260506_rpt20260331_acc0001437749_26_015150.htm",
-    "NRP/INDEX.csv",
-    "investor-documents/sec-edgar/10-K_20260227_rpt20251231_acc0001437749_26_006147.htm"
+    "NRP/research/adversarial_2026-10-27.md"
   ],
   "filing_digest": "NRP/research/evidence/filing_digest.md",
-  "generated_at": "2026-10-16T20:26:09+00:00",
+  "generated_at": "2026-12-15T20:31:39+00:00",
   "irr_label": "7yr IRR (total synthesis)",
   "key_assumptions": [
     {
       "input": "Price today",
-      "source": "Yahoo NRP close 2026-06-11",
-      "value": "**$106.995**"
+      "source": "Yahoo Finance NRP, 2026-10-27 14:00 UTC. Not written back",
+      "value": "$117.06"
     },
     {
-      "input": "GAAP book per share",
-      "source": "GAAP book; not fair-value floor",
-      "value": "**$47.7**"
+      "input": "Model price",
+      "source": "Valuation file, Yahoo close 2026-06-11",
+      "value": "$106.995"
     },
     {
-      "input": "Starting free cash flow per share",
-      "source": "Recurring quarterly distribution $0.75/unit × 4 (FY2025 run rate; excludes March 2025 $1.21 special tax distribution), `10-K_20260227`",
-      "value": "**$3.0**"
+      "input": "Starting owner cash per unit",
+      "source": "$0.75 quarterly distribution times four. Valuation file. Not the $165.863 million operating cash",
+      "value": "$3.00"
+    },
+    {
+      "input": "Units",
+      "source": "Form 10-K, 13 February 2026. The file uses 13.25 million",
+      "value": "13,250,412 on the annual cover"
     },
     {
       "input": "Growth in years 1 through 5",
-      "source": "Flat $3.00/unit recurring distributions; debt service on ~$60M revolver; soda ash option not in base cash",
-      "value": "**0.0%** per year"
+      "source": "Stored base scenario",
+      "value": "0%"
     },
     {
       "input": "Growth in years 6 through 7",
-      "source": "Scenario base",
-      "value": "**0.0%** per year"
+      "source": "Stored base scenario",
+      "value": "0%"
     },
     {
-      "input": "Selling multiple in year 10",
-      "source": "Scenario base",
-      "value": "**11 times cash flow**"
+      "input": "Selling multiple in year 7",
+      "source": "Stored base scenario, mineral rights",
+      "value": "11 times"
     },
     {
-      "input": "Time horizon",
-      "source": "7-year owner-cash model",
-      "value": "**7 years**"
+      "input": "Credit facility borrowings",
+      "source": "Form 10-Q. Not subtracted again from the $3.00",
+      "value": "$13.1 million at 30 June 2026"
     }
   ],
   "last_verified": {
-    "deep_dive": "2026-06-11",
+    "deep_dive": "2026-10-27",
     "human_approved": null,
     "valuation_as_of": "2026-06-11"
   },
   "open_questions": [
-    "Confirm live price and recurring vs special distribution treatment in base case",
-    "GP alignment and incentive compensation review",
-    "Sisecam Wyoming recovery timeline and fair-value mark"
+    "Do not replace the $3.00 distribution input with fiscal 2025 operating cash.",
+    "An August 2026 distribution, if one was declared, was not in the extracted 10-Q. Confirm it before updating the run rate.",
+    "The registry classification is still the sentinel unknown and pending. This dive quotes the valuation file. The registry was not edited."
   ],
   "returns": {
     "base_irr_pct": -9.91,
@@ -85,7 +86,7 @@
   },
   "schema_version": "2.0",
   "stance": null,
-  "thesis": "Natural Resource Partners L.P. is a Houston-based master limited partnership that owns mineral interests and other subsurface rights across the United States and collects royalties, overriding royalties, and lease fees from third-party operators. **[Fact]** The partnership does not mine, drill, or produce minerals; it leases acreage and receives cash from lessees (`NRP/investor-documents/sec-edgar/10-K_20260227_rpt20251231_acc0001437749_26_006147.htm`, Business). **[Fact]** As of May 6, 2026, **13,250,412** common units were outstanding (`NRP/investor-documents/sec-edgar/10-Q_20260506_rpt20260331_acc0001437749_26_015150.htm`). **[Fact]** The partnership reports two operating segments: **Mineral Rights** (~**99%** of FY2025 revenues) and **Soda Ash** (a **49%** non-controlling equity interest in Sisecam Wyoming) (`same 10-K`). **[Fact]** FY2025 total revenues and other income were **$207.3 million**, down from **$268.0 million** in 2024 and **$370.0 million** in 2023 (`same 10-K`).",
+  "thesis": "Natural Resource Partners is a publicly traded partnership that leases mineral rights, mostly coal, and owns 49% of Sisecam Wyoming, a soda ash business. **[Fact]** Fiscal 2025 cash from operating activities was $165.863 million. Long-term debt was $33.082 million at 31 December 2025. Common units on the annual-report cover were 13,250,412 at 13 February 2026. **[Fact]** For the six months ended 30 June 2026, mineral rights revenues were $100.152 million and the Sisecam equity-method result was a loss of $12.733 million. Credit facility borrowings were $13.1 million at 30 June 2026. The partnership declared a $0.75 per unit distribution in February 2026 for the fourth quarter of 2025, a $0.12 special distribution in March 2026, and a $0.75 distribution in May 2026 for the first quarter of 2026.",
   "ticker": "NRP",
-  "why_market_wrong": "Yield-focused investors may treat NRP as a simple coal royalty bond and miss the breadth of the **~13 million acre** mineral footprint, including oil and gas, aggregates, and emerging carbon-sequestration and renewable lease opportunities. **[Inference]** K-1 partnership tax reporting and MLP structure can exclude the name from dividend screeners despite meaningful asset backing. **[Inference]** The market may be pricing Sisecam Wyoming's soda ash weakness as permanent, while the partnership's **$276 million** equity-method carrying value and Q1 2026 capital contribution suggest management still sees long-term option value (`10-Q_20260506`). **[Inference]** Post-2023 debt refinancing and distribution cuts to **$0.75** per quarter may look like peak-cycle normalization rather than a trough with bounded downside given **$30 million** cash and a **~0.4x** leverage ratio at March 31, 2026 (`10-Q_20260506` debt footnote)."
+  "why_market_wrong": "The stored owner-cash input is $3.00 per unit. That is the $0.75 quarterly distribution times four. It is not the $165.863 million of fiscal 2025 operating cash. **[Fact]** A buyer who capitalizes operating cash will invent a cash yield the distribution does not pay. Price today is $117.06. The model is still on $106.995 from 11 June 2026. This pass does not reset it. The stored base case is already negative."
 }

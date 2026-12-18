@@ -1,7 +1,7 @@
 # SHC — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 84 total (0 approved, 0 pending, 84 context)
+**Date:** 2026-12-16
+**Sources:** 87 total (0 approved, 0 pending, 87 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -89,5 +89,8 @@
 | activist_long | acc0001822479 26 000034 | `SHC/third-party-analyses/activist_reports/long/8-K_20260522_acc0001822479_26_000034.htm` | context | activist/long — local |
 | activist_long | acc0001822479 26 000044 | `SHC/third-party-analyses/activist_reports/long/8-K_20260806_acc0001822479_26_000044.htm` | context | activist/long — local |
 | activist_long | acc0001822479 26 000050 | `SHC/third-party-analyses/activist_reports/long/8-K_20260814_acc0001822479_26_000050.htm` | context | activist/long — local |
+| activist_long | acc0001822479 26 000055 | `SHC/third-party-analyses/activist_reports/long/8-K_20261103_acc0001822479_26_000055.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 133603 | `SHC/third-party-analyses/activist_reports/long/8-K_20261202_acc0001104659_26_133603.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 134573 | `SHC/third-party-analyses/activist_reports/long/8-K_20261204_acc0001104659_26_134573.htm` | context | activist/long — local |
 
-Cross-check required: `SHC/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `SHC/research/cross_check_third_party_2026-12-16.md`

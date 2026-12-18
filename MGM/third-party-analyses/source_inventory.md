@@ -1,7 +1,7 @@
 # MGM — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 121 total (0 approved, 0 pending, 121 context)
+**Date:** 2026-12-16
+**Sources:** 124 total (0 approved, 0 pending, 124 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -16,6 +16,7 @@
 | activist_long | IAC/InterActiveCorp — SC 13D/A | `MGM/third-party-analyses/activist_reports/long/SC-13D/A_20210111_acc0001104659_21_002802.htm` | context | activist/long — sec_edgar |
 | activist_long | IAC/InterActiveCorp — SC 13D/A | `MGM/third-party-analyses/activist_reports/long/SC-13D/A_20200820_acc0001104659_20_097307.htm` | context | activist/long — sec_edgar |
 | activist_long | IAC/InterActiveCorp — SC 13D | `MGM/third-party-analyses/activist_reports/long/SC-13D_20200810_acc0001104659_20_092462.htm` | context | activist/long — sec_edgar |
+| activist_long | PEOPLE INCORPORATED — SC 13D/A | `MGM/third-party-analyses/activist_reports/long/SC-13D/A_20261028_acc0001104659_26_119439.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001564590 19 026133 | `MGM/third-party-analyses/activist_reports/long/8-K_20190725_acc0001564590_19_026133.htm` | context | activist/long — local |
 | activist_long | acc0001193125 19 220072 | `MGM/third-party-analyses/activist_reports/long/8-K_20190813_acc0001193125_19_220072.htm` | context | activist/long — local |
 | activist_long | acc0001193125 19 261734 | `MGM/third-party-analyses/activist_reports/long/8-K_20191003_acc0001193125_19_261734.htm` | context | activist/long — local |
@@ -126,5 +127,7 @@
 | activist_long | acc0000789570 26 000037 | `MGM/third-party-analyses/activist_reports/long/8-K_20260508_acc0000789570_26_000037.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 224106 | `MGM/third-party-analyses/activist_reports/long/8-K_20260514_acc0001193125_26_224106.htm` | context | activist/long — local |
 | activist_long | acc0000789570 26 000075 | `MGM/third-party-analyses/activist_reports/long/8-K_20260729_acc0000789570_26_000075.htm` | context | activist/long — local |
+| activist_long | acc0000789570 26 000104 | `MGM/third-party-analyses/activist_reports/long/8-K_20261028_acc0000789570_26_000104.htm` | context | activist/long — local |
+| activist_long | acc0000789570 26 000106 | `MGM/third-party-analyses/activist_reports/long/8-K_20261028_acc0000789570_26_000106.htm` | context | activist/long — local |
 
-Cross-check required: `MGM/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `MGM/research/cross_check_third_party_2026-12-16.md`

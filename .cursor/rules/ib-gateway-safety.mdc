@@ -6,7 +6,8 @@ alwaysApply: true
 # IB Gateway safety — SPX 0DTE is the protected party
 
 One IB Gateway on the NY4 box (`spx-ny4`, FXVPS374628) is shared by **spx-0dte**,
-**ls-algo**, and **this repo's portfolio hub**. spx-0dte runs a **live money**
+**ls-algo**, **this repo's portfolio hub**, **etf-0dte**, and **reverse-split**
+(this repo's small-cap stock-short executor, `_system/trading/rs_paper_executor`). spx-0dte runs a **live money**
 options executor on it. Nothing here may cost it a connection, a client ID, a
 market-data line, or a CPU core.
 
@@ -28,13 +29,93 @@ one such action is not approval for the next.
 
 Off-hours work is fine, and after 16:15 ET on a weekday is the normal window.
 
+**NY4 reverse-split exception (`ny4_rs_client60_automatic.v1`).** The owner
+may arm the deployed reverse-split executor for automatic entry on the configured
+account using registered client 60. One verified local candidate event may
+start a bounded session for one specific ticket, subject to the existing
+entry window, with 15:30 ET as the latest cutoff. Require the current
+owner arm, a shared client lock, and one durable Gateway attempt per ET
+trading day. Apply the complete pretrade checks, the $10,000 per-name and total
+entry sizing cap, the one-name limit, `RSLIVE|` ownership, and the same-session
+cover rules. Consume the attempt before connecting. Release the session when
+that work ends. Gateway polling, scheduled or standing sessions, automatic
+reconnect and automatic recovery are prohibited. The exception confers no
+authority on any other NY4 process or client.
+
+**NY4 split-day exception (`ny4_rs_client60_split_open_five.v1`).** This
+separate rule applies only to the deployed reverse-split executor on client
+60 with the matching owner-written `rs_live_arm.v3` and five-session policy.
+The previous arms retain only their existing authority. Require matching
+SSI, SPX and ls-algo rules before activation. Never combine the two policies.
+
+One verified local decision strictly before 09:25 ET may authorize one
+bounded opening-minute ticket on the first adjusted trading session only.
+Keep all pretrade checks, one name, $10,000 per name and gross, score-based
+size limits, and account, contract, client and `RSLIVE|` ownership. Confirm
+terminal entry and actual shares, retain the symbol claim and margin reserve,
+record the fifth exchange session deadline (entry is one), then disconnect.
+A matching short occupies the entire slot until broker-confirmed flat.
+
+Only a fresh, verified local event for that recorded liability may admit a
+bounded BUY-only ticket in the last minute of session five, including early
+closes, or for a verified earlier safety event. Reconcile the exact short
+before covering. Never increase exposure. A missing receipt, change in
+ownership, missed deadline, halt, unresolved order or residual short requires
+containment and operator reconciliation. Keep the shared lock and one durable
+Gateway attempt per ET day across entry and cover, consumed before connecting.
+No timer-triggered Gateway access, polling, standing session, automatic
+reconnect or automatic recovery. No change to any other process or client.
+
+**NY4 two-name exception (`ny4_rs_client60_portfolio_five.v1`).** This
+separate exception applies only to the deployed reverse-split executor on
+registered client 60 with policy `rs_live_portfolio_five.v1`. Require a
+separately reviewed immutable release, matching installed SSI, SPX and
+ls-algo rules and registry, and a fresh owner-written `rs_live_arm.v4`
+bound to the configured account, policy hash, inclusive ET entry dates
+and coverage through each fifth close. Never combine or inherit arms.
+Keep SPX protected. No other system or client gains authority.
+
+One verified, frozen local decision strictly before 09:25 ET may admit
+one bounded opening-minute entry ticket. For a documented repeat, use
+only the first split-adjusted session and verified new contract. For a
+first-observed split, require verified history and the current contract,
+use the first eligible opening after disclosure, and require the fifth
+close strictly before the earliest split date. Never roll a missed entry.
+Round first entries down to whole shares after adjustment. Reconcile any
+partial fill using actual broker shares. Never infer adjusted quantities.
+
+Keep all pretrade checks and score limits. Allow at most two distinct
+names and $10,000 per name and combined at entry. Count held exposure
+at the higher of entry and current ask. Require verified SEC terms and
+cap eligible incomplete foreign 6-K or 6-K/A assessments at $5,000.
+For confirmed or unknown SSR or a price warning use one valid increment
+above the current consolidated bid with reduced depth. Never chase a
+rejection. Limit stock quotes to two lines inside the authorized ticket
+and release both when it ends. Require account, contract, client 60 and
+`RSLIVE|` ownership. Record terminal fills, a separate claim, margin
+reserve and deadline per name until independently confirmed flat.
+
+Reserve due days for exits. Only a fresh verified local event for a
+specific recorded short may admit a bounded BUY-only ticket in the last
+minute of exchange session five (entry counts as one), including early
+closes, or for a verified earlier safety event. Reconcile the exact short
+and preserve the other liability. Never increase exposure. A changed
+contract, missing receipt, unresolved order, halt, missed deadline or
+residual short requires containment and operator reconciliation.
+
+Use the shared client lock and consume one durable Gateway attempt per
+ET trading day across the entire book before connecting, including
+failed attempts, entries and covers. Disconnect when that ticket ends.
+No polling, timer-triggered Gateway access, standing session, automatic
+reconnect or automatic recovery. No change to any other process or client.
+
 ## Never, under any circumstances
 
 | Forbidden | Why |
 |---|---|
 | `reqGlobalCancel()` | Cancels every working order account-wide, including SPX's. **Test-enforced**: `test_ib_bridge.py` asserts no call site exists. |
 | `reqAutoOpenOrders(True)` | Binds TWS-created orders to this client — how a hub session ends up owning an SPX order. **Test-enforced.** |
-| Reusing another system's client ID | The hazard is grabbing an ID while its owner is mid-reconnect. Reserved: `{0, 17, 18, 19, 41, 77, 87, 90, 197, 207, 71, 72, 73, 82}` plus ls-algo worker ranges 241–273, 341–373, 551, 1041+. |
+| Reusing another system's client ID | The hazard is grabbing an ID while its owner is mid-reconnect. The canonical registry `_system/trading/ib_gateway_client_registry.v1.json` is the only allocation authority; the map below is a summary. |
 | Stopping/restarting the Gateway, or flipping its global Read-Only toggle | SPX rides through IBKR's daily restart by design. The **only** carve-out is spx-0dte's own `ibc_guard`. |
 | Adding a streaming market-data subscription | Lines are one account-wide pool shared with SPX's option NBBO stream. The hub uses `snapshot=True` only and cancels in `finally`. Leak-tested. |
 | Cancelling an order you cannot prove you own | Requires a `MAGIS|` orderRef **and** `clientId == 91`. |
@@ -43,9 +124,12 @@ Off-hours work is fine, and after 16:15 ET on a weekday is the normal window.
 
 | System | IDs |
 |---|---|
-| spx-0dte | 17 (live executor), 18 (ibc_guard probe), 19 (market-data line probe, off-hours only), 87 (ES/SPX basis sampler) |
-| ls-algo | 0, 41, 77, 90, 197/207, workers 241–273, 341–373, 551, 1041+ |
-| this repo | 71/72/73 (sleeves), 81 (collector, read-only), 82 (observer, reserved), **91** (order bridge, sole transmitter) |
+| spx-0dte | 17 (live executor), 18 (ibc_guard probe), 19 (market-data line probe, off-hours only), 87 (ES/SPX basis sampler), 88 (off-hours what-if), 97 (emergency watchdog) |
+| ls-algo | 0 (disabled-reserved), 41 (rebalance), 77 (flow), 83 (read-only stale-order interlock), 90 (screener), 198 (contract probe), leased pool 100–123 (124–129 freed 2026-11-30; process ceiling 16) |
+| this repo — portfolio hub | 71/72/73 (legacy sleeves / sync), 81 (collector, disabled-reserved), 82 (observer, reserved), **91** (order bridge, sole hub transmitter) |
+| etf-0dte | 50–54 (SPY/QQQ/TSLA/NVDA/AMZN live executors), 130–134 (their dead-executor watchdogs), 150–154 (their morning unwinds of delivered shares) |
+| this repo — reverse-split | **60** (live stock-short executor, prefix `RSLIVE|`, shadow until owner arm, ≤8 streaming stock lines), 140 (watchdog, reserved, not built) |
+| Retired | 92, 197, 207, 551, 241–273, 341–373, 1041–1568 |
 | Operator TWS | manual only |
 
 New IDs go in this table, in `CLAUDE.md`, and in `CLIENT_ID_REGISTRY.md` **before
@@ -85,7 +169,7 @@ never by touching `ibc.service`.
 
 Anything long-running deployed to NY4 runs `Nice>=15` + a `CPUQuota` +
 `IOSchedulingClass=idle`, so the SPX executor never waits for a core. The box has
-**4 cores**. Enforced via systemd drop-ins at
+**2 vCPU / 4 GB**. Enforced via systemd drop-ins at
 `~/.config/systemd/user/<unit>.service.d/10-spx-coexistence.conf`.
 
 Retry loops need a real backoff. At the stock `RestartSec=5` the collector

@@ -1,4 +1,4 @@
-# FICO — World Model context (2026-10-11)
+# FICO — World Model context (2026-12-16)
 
 > Context only. World Model fails and Superorg gaps open diligence; they do not rewrite universal contracts, IC packets, or human_decision.json. Magis claim class: P3_oriented. Promotion template: _system/reviews/pending/world_model_promote_{TICKER}_{date}.md.
 
@@ -14,4 +14,4 @@
 - `software_growth_pct` → `stance-only` [HUMAN REVIEW]
 - `net_debt_to_annualized_operating_income` → `stance-only` [HUMAN REVIEW]
 
-**Review queue:** see `_system/reviews/pending/world_model_review_FICO_2026-10-11.md` if queued.
+**Review queue:** see `_system/reviews/pending/world_model_review_FICO_2026-12-16.md` if queued.

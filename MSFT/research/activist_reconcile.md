@@ -1,8 +1,8 @@
 # MSFT — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-10
-**Reports processed:** 9
-**Human review:** 9
+**Date:** 2026-12-16
+**Reports processed:** 10
+**Human review:** 10
 
 ## Summary
 
@@ -17,6 +17,7 @@
 | Unresolved SEC filer | long | 2024-07-26 | activist_proxy | human_review | needs_human | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20240726_acc0001096906_24_001598.htm` |
 | Unresolved SEC filer | long | 2023-11-13 | activist_proxy | human_review | needs_human | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20231113_acc0001096906_23_002137.htm` |
 | Unresolved SEC filer | long | 2023-11-08 | activist_proxy | human_review | needs_human | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20231108_acc0001096906_23_002107.htm` |
+| Unresolved SEC filer | long | 2026-10-28 | activist_proxy | human_review | needs_human | `MSFT/third-party-analyses/activist_reports/long/PX14A6G_20261028_acc0000921895_26_002869.htm` |
 
 ## Notes (human review)
 
@@ -124,6 +125,19 @@
 <HTML>
 <!-- Produced by EDGARsuite software, Advanced Computer Innovations, Inc., Copyright (C) 2008-2023 [PPXK5GW761L0VDSCX747]. www.edgarsuite.com -->
 …
+
+**Unresolved SEC filer** (2026-10-28): <DOCUMENT>
+<TYPE>PX14A6G
+<SEQUENCE>1
+<FILENAME>px14a6g14098012_10282026.htm
+<TEXT>
+<HTML>
+<HEAD>
+     <TITLE></TITLE>
+</HEAD>
+<BODY STYLE="font: 10pt Times New Roman, Times, Serif">
+
+<P STYLE="font: 10pt/115% Arial, Helvetica, Sans-Serif; margin: 0; text-align: center; background…
 
 ## [HUMAN REVIEW]
 

@@ -1,11 +1,12 @@
 # CLSK — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 174 total (0 approved, 0 pending, 174 context)
+**Date:** 2026-12-16
+**Sources:** 176 total (0 approved, 0 pending, 176 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
 | activist_long | D.E. (+2) — SC 13G | `CLSK/third-party-analyses/activist_reports/long/SC-13G_20260717_acc0001104659_26_084631.xml` | context | activist/long — sec_edgar |
+| activist_long | D.E. (+2) — SC 13G/A | `CLSK/third-party-analyses/activist_reports/long/SC-13G/A_20261116_acc0001104659_26_128322.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001663577 18 000162 | `CLSK/third-party-analyses/activist_reports/long/8-K_20180402_acc0001663577_18_000162.htm` | context | activist/long — local |
 | activist_long | acc0001663577 18 000212 | `CLSK/third-party-analyses/activist_reports/long/8-K_20180508_acc0001663577_18_000212.htm` | context | activist/long — local |
 | activist_long | acc0001663577 18 000300 | `CLSK/third-party-analyses/activist_reports/long/8-K_20180703_acc0001663577_18_000300.htm` | context | activist/long — local |
@@ -179,5 +180,6 @@
 | activist_long | acc0001193125 26 393758 | `CLSK/third-party-analyses/activist_reports/long/8-K_20260917_acc0001193125_26_393758.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 395727 | `CLSK/third-party-analyses/activist_reports/long/8-K_20260918_acc0001193125_26_395727.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 402944 | `CLSK/third-party-analyses/activist_reports/long/8-K_20260925_acc0001193125_26_402944.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 475677 | `CLSK/third-party-analyses/activist_reports/long/8-K_20261124_acc0001193125_26_475677.htm` | context | activist/long — local |
 
-Cross-check required: `CLSK/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `CLSK/research/cross_check_third_party_2026-12-16.md`

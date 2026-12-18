@@ -1,6 +1,11 @@
 import { onRequestPost } from "../functions/api/v1/market-risk/ingest.js";
 
+import { refreshPublicQuotes } from "./public-quotes.js";
+
 export default {
+  async scheduled(controller, env) {
+    await refreshPublicQuotes(env, controller.scheduledTime);
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname !== "/api/v1/market-risk/ingest") {

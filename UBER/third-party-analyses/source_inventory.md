@@ -1,7 +1,7 @@
 # UBER — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 97 total (0 approved, 0 pending, 97 context)
+**Date:** 2026-12-16
+**Sources:** 98 total (0 approved, 0 pending, 98 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -102,5 +102,6 @@
 | activist_long | acc0001543151 26 000027 | `UBER/third-party-analyses/activist_reports/long/8-K_20260805_acc0001543151_26_000027.htm` | context | activist/long — local |
 | activist_long | acc0001552781 26 000414 | `UBER/third-party-analyses/activist_reports/long/8-K_20260807_acc0001552781_26_000414.htm` | context | activist/long — local |
 | activist_long | acc0001552781 26 000486 | `UBER/third-party-analyses/activist_reports/long/8-K_20260915_acc0001552781_26_000486.htm` | context | activist/long — local |
+| activist_long | acc0001543151 26 000039 | `UBER/third-party-analyses/activist_reports/long/8-K_20261104_acc0001543151_26_000039.htm` | context | activist/long — local |
 
-Cross-check required: `UBER/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `UBER/research/cross_check_third_party_2026-12-16.md`

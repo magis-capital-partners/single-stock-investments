@@ -8,7 +8,7 @@
 //
 // Deploy (manual, like market-risk-ingest-worker.js):
 //   wrangler deploy dashboard/cloudflare/quotes-ingest-worker.js \
-//     --name magis-quotes-ingest --triggers "*/5 13-21 * * 1-5"
+//     --name magis-quotes-ingest --triggers "*/5 13-21 * * mon-fri"
 // Secrets / vars: DASHBOARD_URL (Pages origin), QUOTES_INGEST_TOKEN,
 // QUOTES_SYMBOLS (optional, comma list; default SPY,QQQ).
 
@@ -28,15 +28,17 @@ export function parseStooqCsv(text, fetchedAt = new Date()) {
     const cells = line.split(",");
     const rawSymbol = (cells[column("symbol")] || "").trim().toUpperCase();
     const close = Number(cells[column("close")]);
-    if (!rawSymbol || !Number.isFinite(close)) continue;
+    if (!rawSymbol || !Number.isFinite(close) || close <= 0) continue;
     const date = (cells[column("date")] || "").trim();
     const time = (cells[column("time")] || "").trim();
-    const asOf = date && time ? new Date(`${date}T${time}Z`) : fetchedAt;
+    if (!date || !time) continue;
+    const asOf = new Date(date + "T" + time + "Z");
+    if (!Number.isFinite(asOf.getTime())) continue;
     rows.push({
       symbol: rawSymbol.replace(/\.US$/, ""),
       price: close,
       previous_close: null,
-      as_of: (Number.isFinite(asOf.getTime()) ? asOf : fetchedAt).toISOString(),
+      as_of: asOf.toISOString(),
       source: "stooq",
     });
   }

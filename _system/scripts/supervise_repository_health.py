@@ -27,7 +27,8 @@ What changed on 2026-09-24 (healer v2), and why:
   Every alert is deduplicated through this script's committed state file,
   so a condition is announced once.
 
-Without ``--act`` the script only plans: no GitHub writes, no dispatches, no
+The default is plan only. The overdue feed mode can request bounded public data
+refreshes. Without ``--act`` there are no issue writes, no
 Slack, no Cloudflare call. Output is ASCII (Windows cp1252 console trap).
 """
 from __future__ import annotations
@@ -75,8 +76,29 @@ D1_THRESHOLDS = (60, 80)
 # re-run with. Only events and dispatch inputs that exist today belong here:
 # repository_dispatch and workflow_dispatch are different APIs, and a type no
 # workflow listens to would burn the lane's daily budget doing nothing.
+# A completed scheduled producer may cover a missed timer. Keep this subset
+# explicit, excluding downstream deployments, broker systems and issue writers.
+FEED_RECOVERY_EVENTS = frozenset({
+    "heal-market-close", "heal-market-risk", "heal-stock-summaries",
+    "heal-activist", "heal-portfolio-news", "heal-intake", "heal-world-model",
+    "heal-buyback-radar", "heal-public-borrow",
+})
+
+
+def overdue(state: dict, now: datetime) -> bool:
+    last = lr.parse_iso(state.get("checked_at"))
+    return last is None or now - last >= timedelta(hours=4)
+
+
 P3_LANE_HEALERS = {
-    "letters": {"workflow": "letter-backfill.yml", "fields": {}},
+    "letters": {"event_type": "heal-letters-publish"},
+    "market-close": {"event_type": "heal-market-close"},
+    "reverse-split-borrow-history": {"event_type": "heal-public-borrow"},
+    "stock-summaries": {"event_type": "heal-stock-summaries"},
+    "data-pipeline-activist": {"event_type": "heal-activist"},
+    "data-pipeline-news": {"event_type": "heal-portfolio-news"},
+    "data-pipeline-intake-full": {"event_type": "heal-intake"},
+    "data-pipeline-world-model": {"event_type": "heal-world-model"},
     "market-risk": {"event_type": "heal-market-risk"},
     "memory-digest": {"event_type": "memory-triage-run"},
     "falsifier": {"event_type": "falsifier-resolution-run"},
@@ -86,8 +108,6 @@ P3_LANE_HEALERS = {
     "data-pipeline-separation-discover": {"event_type": "heal-separations"},
     "data-pipeline-buyback-radar": {"event_type": "heal-buyback-radar"},
     "data-pipeline-reverse-splits": {"event_type": "heal-reverse-splits"},
-    "podcasts": {"workflow": "podcast-refresh.yml",
-                 "fields": {"backfill": "false", "whisper_batch": "0"}},
     "ls-algo": {"event_type": "sync-ls-algo-universe"},
     "valuation": {"event_type": "refresh-power-zones"},
     "deploy": {"workflow": "dashboard-pages.yml",
@@ -114,7 +134,10 @@ P6_FEED_LANES = {
     "short_alpha": "data-pipeline-intake-full",
     "special_situations": "data-pipeline-intake-full",
     "market_risk_components_committed": "market-risk",
-    "podcast_catalog": "podcasts",
+    # Published by the Mac media lane, which no CI lane can watch. Intake has
+    # no healer, so a stale catalog alerts without dispatching a CI rebuild
+    # that would overwrite the Mac's reader summaries.
+    "podcast_catalog": "data-pipeline-intake-full",
     # Rebuilt by forced-flow-daily and by the technicals job; only the latter
     # has an on-demand trigger (heal-technicals).
     "capitulation_daily": "data-pipeline-technicals",
@@ -692,7 +715,10 @@ def week_alert_kinds(alerts: dict, now: datetime) -> list[str]:
 
 class Supervisor:
     def __init__(self, root: Path, now: datetime, github=None, slack=None, d1=None,
-                 act: bool = False):
+                 act: bool = False, *, feeds_only: bool = False):
+        if act and feeds_only:
+            raise ValueError("Feed recovery cannot enable issue or alert actions")
+        self.feeds_only = feeds_only
         self.root = root
         self.now = now
         self.github = github
@@ -720,7 +746,8 @@ class Supervisor:
 
     # -- supervisor gap ----------------------------------------------------- #
     def check_gap(self):
-        previous = lr.parse_iso(self.prior.get("checked_at"))
+        previous = lr.parse_iso(self.prior.get("previous_checked_at") if self.prior.get("validation") == "pending"
+                                else self.prior.get("checked_at"))
         gap = hours_between(self.now, previous)
         if gap is not None and gap > SUPERVISOR_GAP_HOURS:
             key = f"gap:{iso(previous)}"
@@ -1093,9 +1120,34 @@ class Supervisor:
         healer = P3_LANE_HEALERS.get(name)
         if not healer:
             return False, "no healer registered"
+        if name == "reverse-split-borrow-history":
+            # Do not spend the shared D1 write allowance outside the file
+            # publisher's schedule, or while a normal run may still start.
+            slots = ((row or {}).get("lane") or {}).get("cadence_cron", [])
+            now = self.now.astimezone(timezone.utc)
+            recent = [stamp for cron in slots for stamp in
+                      lr.cron_fire_times(cron, now - timedelta(hours=3), now)]
+            if (self.prior.get("validation") != "pending" or not recent
+                    or now - max(recent) < timedelta(minutes=30)):
+                return False, "outside public file catch-up window"
+        if self.feeds_only:
+            if self.prior.get("validation") != "pending" or healer.get("event_type") not in FEED_RECOVERY_EVENTS:
+                return False, "outside validated Atlas recovery"
+            if not row or (row.get("latest_outcome") in lr.FAILING_OUTCOMES
+                           and not row.get("fingerprint")):
+                return False, "incomplete failure evidence"
+            if len(self.dispatches) >= 2:
+                return False, "two feed requests already considered in this sweep"
         wired, why = healer_wired(self.root, (row or {}).get("lane"), healer)
         if not wired:
             return False, why
+        if self.prior.get("validation") == "pending":
+            if not row or not row["judged"] or not row.get("receipt") or name in self.prior.get("unavailable", []):
+                return False, "incomplete receipt evidence"
+            if int(self.prior.get("verified_sweeps", 0)) < 2:
+                return False, "observing the first two successful validation sweeps"
+            if row.get("workflow_state") != "active":
+                return False, "workflow state unavailable or inactive"
         if row is not None:
             if row["in_flight"]:
                 return False, "a run is already queued or in progress"
@@ -1116,7 +1168,9 @@ class Supervisor:
         log = self.state["dispatch_log"].get(name) or {}
         count = int(log.get("count") or 0) if log.get("date") == self.today else 0
         sent = False
-        if self.act and self.github is not None:
+        if self.feeds_only and self.github is not None and healer.get("event_type") in FEED_RECOVERY_EVENTS:
+            sent = bool(self.github.dispatch_event(healer["event_type"]))
+        elif self.act and self.github is not None:
             if healer.get("event_type"):
                 sent = bool(self.github.dispatch_event(healer["event_type"]))
             else:
@@ -1235,6 +1289,26 @@ class Supervisor:
             lane = P6_FEED_LANES.get(feed)
             if lane:
                 wanted.setdefault(lane, f"P6 feed {feed}")
+        if self.prior.get("validation") == "pending":
+            # Allow delivery time after a missed scheduled ingest. The warning
+            # threshold and the normal evidence, duplicate and retry guards still apply.
+            for name, row in lanes.items():
+                after = row["lane"].get("recovery_after_hours")
+                if (after and row["judged"] and row["age_hours"] is not None
+                        and 0 < after <= row["age_hours"]):
+                    wanted.setdefault(name, "missed scheduled refresh")
+            # An on-time no-op receipt does not establish that a close was published.
+            from dashboard_close import plan as close_plan
+            due = close_plan(self.root / "dashboard/data", self.now)
+            if due["missing"]:
+                wanted.setdefault("market-close", "missing completed session " + due["session"])
+            # One public close build serves all five dated risk series.
+            if "market-close" in wanted and wanted.get("data-pipeline-technicals", "").startswith("P6 feed "):
+                wanted.pop("data-pipeline-technicals")
+            # Podcast summaries are curated separately. A stalled mirror cannot
+            # request a full nightly rebuild or replace the reviewed summaries.
+            if wanted.get("data-pipeline-intake-full") == "P6 feed podcast_catalog":
+                wanted.pop("data-pipeline-intake-full")
         held = {}
         for name, reason in wanted.items():
             if name in blocked:
@@ -1439,7 +1513,10 @@ class Supervisor:
         payload = {
             "schema_version": STATE_SCHEMA,
             "checked_at": iso(self.now),
-            "previous_checked_at": self.prior.get("checked_at"),
+            "previous_checked_at": self.prior.get("previous_checked_at") if self.prior.get("validation") == "pending"
+                                   else self.prior.get("checked_at"),
+            "validation": "complete",
+            "verified_sweeps": min(3, int(self.prior.get("verified_sweeps", 0)) + 1),
             "git_head": _head(self.root),
             "hard_violation_count": sum(1 for r in lanes.values() if r["stale"]) + len(violated),
             "lanes": {name: {"stale": row["stale"], "last_success_at": row["last_success_at"],
@@ -1508,13 +1585,61 @@ def clients_from_env(repository: str | None):
     return github, slack, d1
 
 
+def checkpoint(root: Path, report: Path, now: datetime) -> None:
+    """Persist the receipt sweep before any private IO, without clearing previous findings."""
+    state = _load_state(root)
+    if not state and (root / STATE_REL).exists():
+        raise ValueError("Supervisor state is unreadable. Preserve the previous dispatch budget.")
+    summary = json.loads(report.read_text(encoding="utf-8"))
+    if not (summary["written"] or summary["unchanged"]):
+        raise ValueError("No workflow histories were available")
+    state.update(previous_checked_at=state.get("checked_at"), checked_at=iso(now),
+                 validation="pending", unavailable=summary["unavailable"],
+                 verified_sweeps=state.get("verified_sweeps", 0) if state.get("validation") == "complete" else 0)
+    (root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+
+
+def verified_sweep(root: Path, now: datetime, *, recovery_client=None) -> dict:
+    """Record a validated observation and preserve the normal alert state."""
+    supervisor = Supervisor(root, now, github=recovery_client, feeds_only=recovery_client is not None)
+    if supervisor.prior.get("validation") != "pending":
+        raise ValueError("Sweep requires a receipt checkpoint")
+    result = supervisor.run()
+    # Planning may modify nested issue records. Only persist checks and the
+    # shared daily dispatch budget. No alert or issue was delivered.
+    state = _load_state(root)
+    state.update(validation="complete", verified_sweeps=min(3, state.get("verified_sweeps", 0) + 1),
+                 last_report_at=iso(now), feeds_stale=sorted(result["feeds_stale"]))
+    if recovery_client is not None:
+        state.update(dispatch_log=supervisor.state["dispatch_log"], last_recovery_at=iso(now),
+                     recovery_requests=[d["lane"] for d in supervisor.dispatches if d["sent"]])
+    (root / STATE_REL).write_text(json.dumps(state, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--repository")
-    parser.add_argument("--act", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--act", action="store_true",
                         help="dispatch healers, write issues and send Slack (default: plan only)")
+    modes.add_argument("--checkpoint", type=Path, help="Persist a receipt-only heartbeat from build_lane_receipts")
+    modes.add_argument("--report-sweep", action="store_true", help="Persist verified checks without writes to other services")
+    modes.add_argument("--check-overdue", action="store_true")
+    modes.add_argument("--recover-feeds", action="store_true")
     args = parser.parse_args()
+    if args.checkpoint:
+        checkpoint(args.root, args.checkpoint, datetime.now(timezone.utc))
+        return 0
+    if args.check_overdue:
+        print("overdue=" + str(overdue(_load_state(args.root), datetime.now(timezone.utc))).lower())
+        return 0
+    if args.report_sweep or args.recover_feeds:
+        client = GhCli(args.repository or os.environ["GITHUB_REPOSITORY"]) if args.recover_feeds else None
+        result = verified_sweep(args.root, datetime.now(timezone.utc), recovery_client=client)
+        print(json.dumps(result, indent=2))
+        return 0
     github = slack = d1 = None
     if args.act:
         github, slack, d1 = clients_from_env(args.repository)

@@ -1,7 +1,7 @@
 # LAC — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 32 total (0 approved, 0 pending, 32 context)
+**Date:** 2026-12-16
+**Sources:** 34 total (0 approved, 0 pending, 34 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -37,5 +37,7 @@
 | activist_long | acc0001193125 26 347834 | `LAC/third-party-analyses/activist_reports/long/8-K_20260813_acc0001193125_26_347834.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 349161 | `LAC/third-party-analyses/activist_reports/long/8-K_20260813_acc0001193125_26_349161.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 388629 | `LAC/third-party-analyses/activist_reports/long/8-K_20260911_acc0001193125_26_388629.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 456875 | `LAC/third-party-analyses/activist_reports/long/8-K_20261112_acc0001193125_26_456875.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 461851 | `LAC/third-party-analyses/activist_reports/long/8-K_20261116_acc0001193125_26_461851.htm` | context | activist/long — local |
 
-Cross-check required: `LAC/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `LAC/research/cross_check_third_party_2026-12-16.md`

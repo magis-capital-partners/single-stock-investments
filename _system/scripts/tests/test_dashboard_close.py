@@ -1,0 +1,117 @@
+"""A publication is current only if its data covers the right market session."""
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dashboard_close import plan, valuation_current
+from market_sessions import NEW_YORK
+from criticality_universe import US_SYMBOLS
+
+
+@pytest.mark.parametrize("time,expected", [
+    ("2026-12-11T16:19", "2026-12-10"),
+    ("2026-12-11T16:20", "2026-12-11"),
+    ("2026-12-12T06:13", "2026-12-11"),
+    ("2026-12-14T08:05", "2026-12-11"),
+    ("2026-11-27T13:19", "2026-11-25"),
+    ("2026-11-27T13:20", "2026-11-27"),
+    ("2026-12-25T16:43", "2026-12-24"),
+])
+def test_after_close_cutoff_in_exchange_time(tmp_path, time, expected):
+    result = plan(tmp_path, datetime.fromisoformat(time).replace(tzinfo=NEW_YORK))
+    assert result['session'] == expected
+    assert result['due'] and result['warrants'] and result['spac']
+
+
+def test_recover_just_the_missing_feeds(tmp_path):
+    day = '2026-12-11'
+    now = datetime(2026, 12, 12, 6, 13, tzinfo=NEW_YORK)
+    files = {
+        'spx_surface_latest': {'session_date': day},
+        'vol_metrics_latest': {'session_date': day},
+        'capitulation_daily': {'as_of': day},
+        'criticality_summary': {'by_symbol': {s: {'as_of': day} for s in US_SYMBOLS}},
+        'technical_summary': {'market_context': {'internal': {'as_of': day}}},
+        'spac_tracker': {'health': {'prices': {'session': day, 'responses': 3}}},
+        'warrants': {'rows': [{'lifecycle': 'active', 'market': {
+            'common': {'quote_date': day}, 'warrant': {'quote_date': day}}}, {'lifecycle': 'expired'}]},
+    }
+    def publish():
+        for key, value in files.items():
+            (tmp_path / (key+'.json')).write_text(json.dumps(value))
+        return plan(tmp_path, now)
+    assert publish()['missing'] == []
+    prices = files['spac_tracker']['health']['prices']
+    prices['errors'] = 1
+    retry = publish()
+    assert retry['spac'] and not retry['due'] and not retry['warrants']
+    assert retry['missing'] == []
+    prices['recovery_attempted'] = True
+    assert not publish()['spac']
+    symbols = files['criticality_summary']['by_symbol']
+    symbols['^N225'] = {'as_of': '2026-12-10'}
+    assert publish()['missing'] == []
+    symbols['XLF'] = {'as_of': '2026-12-10'}
+    assert publish()['missing'] == ['criticality']
+    del symbols['XLF']
+    assert publish()['missing'] == ['criticality']
+    symbols['XLF'] = {'as_of': day}
+    files['spac_tracker']['health']['prices']['responses'] = 0
+    files['warrants']['rows'][0]['market']['warrant'] = {}
+    result = publish()
+    assert result['spac'] and result['warrants'] and not result['due']
+    files['technical_summary']['market_context']['internal']['as_of'] = '2026-12-10'
+    assert publish()['due']
+
+
+def test_valuation_uses_market_observations_and_expected_roster():
+    day = '2026-12-11'
+    report = {'companies': {str(i): {'market_sync': {'price_as_of': day}}
+                            for i in range(20)}, 'summary': {'companies': 20}}
+    assert valuation_current(report, day)
+    assert not valuation_current(report, '2026-12-14')
+    report['companies']['1'] = {}
+    assert valuation_current(report, day)
+    report['companies']['2'] = {}
+    assert not valuation_current(report, day)
+    del report['companies']['2']
+    assert not valuation_current(report, day)
+    assert not valuation_current({}, day)
+
+
+def test_registry_checks_sessions_instead_of_weekend_wall_time():
+    from build_feed_status import session_status
+    now = datetime(2026, 12, 14, 8, tzinfo=NEW_YORK)
+    assert session_status("2026-12-11", now) == "fresh"
+    assert session_status("2026-12-10", now) == "stale"
+    assert session_status("2026-12-12", now) == "unreadable"
+    assert session_status(None, now) == "unreadable"
+
+
+def test_roster_check_retains_dates_and_flags_reassigned_ids():
+    from check_roster_sources import listing_check
+    source = {"source_updated": "2026-11-12", "companies": [
+        {"source_id": "one", "source_ticker": "AAA"},
+        {"source_id": "two", "source_ticker": "BBB"}]}
+    data = {"updated": "2026-11-12", "companies": [
+        {"id": "two", "ticker": "BBB"}, {"id": "one", "ticker": "AAA"}]}
+    assert listing_check(source, data)["matches"]
+    data["companies"][0]["ticker"] = "CCC"
+    data["companies"][1]["id"] = "three"
+    diff = listing_check(source, data)
+    assert not diff["matches"] and diff["changed"] == ["two"]
+    assert diff["added"] == ["three"] and diff["removed"] == ["one"]
+
+
+def test_buyback_total_and_supported_coverage_are_separate():
+    from dashboard_data_coverage import surface_coverage
+    doc = {"counts": {"companies": 8, "verified": 4, "source_exclusions": 2,
+                      "gap_reasons": {"unsupported_market_source": 2, "share_observation_overdue": 2}}}
+    result = surface_coverage("buyback-radar", doc)
+    assert result["total_rows"] == 8 and result["complete_rows"] == 4
+    assert result["supported_rows"] == 6 and result["excluded_rows"] == 2
+    assert result["missing_by_field"] == doc["counts"]["gap_reasons"]

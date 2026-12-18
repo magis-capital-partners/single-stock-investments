@@ -9,6 +9,10 @@ inputs:
     description: Run validate_dashboard_data.py
     required: false
     default: "false"
+  reuse-checked-vault:
+    description: Use the verified checkout already prepared in the same job.
+    required: false
+    default: "false"
   vault-publication-only:
     description: Forwarded to checkout-vault. true checks out private snapshot objects instead of the whole vault.
     required: false
@@ -17,6 +21,10 @@ inputs:
     description: Forwarded to checkout-vault extra-paths.
     required: false
     default: ""
+  vault-include-source-archive:
+    description: Forwarded to checkout-vault include-source-archive. false skips restoring the company source archive parts for profiles that never read them.
+    required: false
+    default: "true"
 
 outputs:
   failed_source:
@@ -30,11 +38,12 @@ runs:
   using: composite
   steps:
     - name: Checkout research vault (when configured)
-      if: env.RESEARCH_VAULT_CLONE_TOKEN != '' && inputs.profile != 'none'
+      if: env.RESEARCH_VAULT_CLONE_TOKEN != '' && inputs.reuse-checked-vault != 'true' && inputs.profile != 'none'
       uses: ./.github/actions/checkout-vault
       with:
         publication-only: ${{ inputs.vault-publication-only }}
         extra-paths: ${{ inputs.vault-extra-paths }}
+        include-source-archive: ${{ inputs.vault-include-source-archive }}
 
     - name: Install rebuild dependencies
       # Full profiles run the Power Zone decision pipeline, which needs numpy.
@@ -59,13 +68,16 @@ runs:
       run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
     - name: Install base dependencies
+      # world-model-weekly ends in build_dashboard_data like the others, and
+      # the reverse-split slice that runs before it imports numpy.
       if: >
         inputs.profile == 'intake-full' ||
         inputs.profile == 'full' ||
         inputs.profile == 'activist' ||
         inputs.profile == 'pages-fast' ||
         inputs.profile == 'insights' ||
-        inputs.profile == 'minimal'
+        inputs.profile == 'minimal' ||
+        inputs.profile == 'world-model-weekly'
       shell: bash
       run: pip install -r _system/scripts/requirements.txt
 

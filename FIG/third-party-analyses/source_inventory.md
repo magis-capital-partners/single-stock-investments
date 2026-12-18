@@ -1,7 +1,7 @@
 # FIG — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 10 total (0 approved, 0 pending, 10 context)
+**Date:** 2026-12-16
+**Sources:** 11 total (0 approved, 0 pending, 11 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -15,5 +15,6 @@
 | activist_long | acc0001628280 26 035087 | `FIG/third-party-analyses/activist_reports/long/8-K_20260514_acc0001628280_26_035087.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 040792 | `FIG/third-party-analyses/activist_reports/long/8-K_20260604_acc0001628280_26_040792.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 053331 | `FIG/third-party-analyses/activist_reports/long/8-K_20260805_acc0001628280_26_053331.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 070133 | `FIG/third-party-analyses/activist_reports/long/8-K_20261104_acc0001628280_26_070133.htm` | context | activist/long — local |
 
-Cross-check required: `FIG/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `FIG/research/cross_check_third_party_2026-12-16.md`

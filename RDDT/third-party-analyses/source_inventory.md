@@ -1,10 +1,11 @@
 # RDDT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 20 total (0 approved, 0 pending, 20 context)
+**Date:** 2026-12-16
+**Sources:** 22 total (0 approved, 0 pending, 22 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
+| vic | 03_RDDT_6069205899_beb3 | `RDDT/third-party-analyses/vic/03_RDDT_6069205899_beb3.pdf` | context | Value Investors Club (licensed corpus; variant view, not base IRR) |
 | activist_long | Steven Huffman — SC 13D/A | `RDDT/third-party-analyses/activist_reports/long/SC-13D/A_20240822_acc0001193125_24_205536.htm` | context | activist/long — sec_edgar |
 | activist_long | Steven Huffman — SC 13D | `RDDT/third-party-analyses/activist_reports/long/SC-13D_20240503_acc0001193125_24_130868.htm` | context | activist/long — sec_edgar |
 | activist_long | Steve Ladd Huffman — SC 13D/A | `RDDT/third-party-analyses/activist_reports/long/SC-13D/A_20260506_acc0001827011_26_000020.xml` | context | activist/long — sec_edgar |
@@ -25,5 +26,6 @@
 | activist_long | acc0001713445 26 000088 | `RDDT/third-party-analyses/activist_reports/long/8-K_20260610_acc0001713445_26_000088.htm` | context | activist/long — local |
 | activist_long | acc0001713445 26 000098 | `RDDT/third-party-analyses/activist_reports/long/8-K_20260730_acc0001713445_26_000098.htm` | context | activist/long — local |
 | activist_long | acc0001713445 26 000107 | `RDDT/third-party-analyses/activist_reports/long/8-K_20260812_acc0001713445_26_000107.htm` | context | activist/long — local |
+| activist_long | acc0001713445 26 000114 | `RDDT/third-party-analyses/activist_reports/long/8-K_20261029_acc0001713445_26_000114.htm` | context | activist/long — local |
 
-Cross-check required: `RDDT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `RDDT/research/cross_check_third_party_2026-12-16.md`

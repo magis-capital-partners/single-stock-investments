@@ -1,7 +1,7 @@
 # COHR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 164 total (0 approved, 0 pending, 164 context)
+**Date:** 2026-12-16
+**Sources:** 168 total (0 approved, 0 pending, 168 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -169,5 +169,9 @@
 | activist_long | acc0001193125 26 208972 | `COHR/third-party-analyses/activist_reports/long/8-K_20260506_acc0001193125_26_208972.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 346860 | `COHR/third-party-analyses/activist_reports/long/8-K_20260812_acc0001193125_26_346860.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 375462 | `COHR/third-party-analyses/activist_reports/long/8-K_20260831_acc0001193125_26_375462.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 447200 | `COHR/third-party-analyses/activist_reports/long/8-K_20261104_acc0001193125_26_447200.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 467737 | `COHR/third-party-analyses/activist_reports/long/8-K_20261119_acc0001193125_26_467737.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 470356 | `COHR/third-party-analyses/activist_reports/long/8-K_20261120_acc0001193125_26_470356.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 489658 | `COHR/third-party-analyses/activist_reports/long/8-K_20261207_acc0001193125_26_489658.htm` | context | activist/long — local |
 
-Cross-check required: `COHR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `COHR/research/cross_check_third_party_2026-12-16.md`

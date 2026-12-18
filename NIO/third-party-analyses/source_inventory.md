@@ -1,7 +1,7 @@
 # NIO — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 11 total (0 approved, 0 pending, 11 context)
+**Date:** 2026-12-16
+**Sources:** 12 total (0 approved, 0 pending, 12 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -16,5 +16,6 @@
 | activist_long | CYVN Investments RSC Ltd — SC 13D | `NIO/third-party-analyses/activist_reports/long/SC-13D_20230724_acc0001011438_23_000444.htm` | context | activist/long — sec_edgar |
 | activist_long | CYVN Investments RSC Ltd — SC 13D/A | `NIO/third-party-analyses/activist_reports/long/SC-13D/A_20260113_acc0001011438_26_000021.xml` | context | activist/long — sec_edgar |
 | activist_long | CYVN Investments RSC Ltd — SC 13D/A | `NIO/third-party-analyses/activist_reports/long/SC-13D/A_20260108_acc0001011438_26_000010.xml` | context | activist/long — sec_edgar |
+| activist_long | CYVN Investments RSC Ltd — SC 13D/A | `NIO/third-party-analyses/activist_reports/long/SC-13D/A_20261203_acc0001104659_26_134376.xml` | context | activist/long — sec_edgar |
 
-Cross-check required: `NIO/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `NIO/research/cross_check_third_party_2026-12-16.md`

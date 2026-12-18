@@ -6,10 +6,8 @@ account-wide. A deploy that starts its write stages above 70% of either limit
 defers them until the quota resets, instead of discovering the limit mid-stage
 (code 7500) with a partial retention pass behind it.
 
-Analytics may lag real usage by a few minutes; the 30% headroom covers that
-and one incremental seed. When the API token cannot read analytics, or the API
-does not answer, the guard is UNAVAILABLE: the deploy warns once and proceeds,
-and the quota error remains the backstop.
+Analytics may lag. Leave room for essential work and count projected batch
+costs before discretionary writes. Callers defer these when usage is unavailable.
 """
 from __future__ import annotations
 
@@ -62,6 +60,12 @@ class Budget:
             f"of {WRITE_LIMIT:,}), {self.rows_read:,} rows read (defer above "
             f"{READ_THRESHOLD:,} of {READ_LIMIT:,})"
         )
+
+    def permits(self, *, reads: int, writes: int) -> bool:
+        if reads < 0 or writes < 0:
+            raise ValueError("Expected row counts cannot be negative")
+        return (self.available and self.rows_read + reads < READ_THRESHOLD
+                and self.rows_written + writes < WRITE_THRESHOLD)
 
 
 def sync_blocked(budget: Budget, *, reserve: int = 0) -> str | None:
@@ -129,8 +133,13 @@ def _parse(status: int, text: str) -> Budget:
     if not accounts:
         return Budget(False, reason="the API token cannot see this account's analytics")
     rows_read = rows_written = 0
-    for group in accounts[0].get("d1AnalyticsAdaptiveGroups") or []:
+    groups = accounts[0].get("d1AnalyticsAdaptiveGroups")
+    if not isinstance(groups, list) or len(groups) >= 10000:
+        return Budget(False, reason="incomplete daily usage")
+    for group in groups:
         totals = group.get("sum") or {}
-        rows_read += int(totals.get("rowsRead") or 0)
-        rows_written += int(totals.get("rowsWritten") or 0)
+        if not all(type(totals.get(key)) is int and totals[key] >= 0 for key in ("rowsRead", "rowsWritten")):
+            return Budget(False, reason="incomplete daily row counts")
+        rows_read += totals["rowsRead"]
+        rows_written += totals["rowsWritten"]
     return Budget(True, rows_read=rows_read, rows_written=rows_written)

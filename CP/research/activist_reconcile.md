@@ -1,7 +1,7 @@
 # CP — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-25
-**Reports processed:** 4
+**Date:** 2026-12-16
+**Reports processed:** 3
 **Human review:** 3
 
 ## Summary
@@ -11,7 +11,6 @@
 | Unresolved SEC filer | long | 2021-08-10 | activist_proxy | human_review | needs_human | `CP/third-party-analyses/activist_reports/long/DFAN14A_20210810_acc0001193125_21_241299.htm` |
 | Unresolved SEC filer | long | 2021-08-04 | activist_proxy | human_review | needs_human | `CP/third-party-analyses/activist_reports/long/DFAN14A_20210804_acc0001193125_21_235974.htm` |
 | Unresolved SEC filer | long | 2021-07-30 | activist_proxy | human_review | needs_human | `CP/third-party-analyses/activist_reports/long/DFAN14A_20210730_acc0001193125_21_229577.htm` |
-| Spruce Point Capital | short | 2019-12-05 | publisher_report | auto_signal | campaign_active | `_system/reference/activist-reports/spruce_point/spruce_point_2019-12-05_canadian-tire-corporation-ltd.html` |
 
 ## Notes (human review)
 

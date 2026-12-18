@@ -240,3 +240,24 @@ test("an EOD snapshot without a readable session date is labelled with where its
   const html = await openPortfolio(page);
   assert.match(html, /EOD snapshot as of 2026-09-24 \(statement date unreadable; ingest date used\)/);
 });
+
+test("Michael's All filter shows the matched P&L, keeps pending fees distinct, and isolates other books", async () => {
+  const line = { supported_net: '188', supported_gross: '200', supported_borrow: '12', pending: 0, borrow: '12', net: '188' };
+  const lines = { total: line, long: line, short: line, option: line, other: line };
+  const short = { symbol: 'TEST', shares: '40', adjusted: '49.7', currency: 'USD', net: '188' };
+  const bookBody = { ...eodBook(), scope: 'michael', borrow: {
+    realized: lines, open: lines, combined: null, from: '2026-01-01', through: '2026-09-24',
+    fee_through: '2026-09-23', unposted: [], checked_months: 8, active: [short], covered: [],
+  } };
+  const page = loadScripts(SCRIPTS, { routes: routesFor({ bookBody }) });
+  const html = await openPortfolio(page, 'positions', 'michael');
+  assert.match(html, /Trading P&amp;L after borrow/);
+  assert.match(html, /\$49\.70/);
+  assert.match(html, /Earlier history required/);
+  page.window.PortfolioViz.state.positionFilter = 'short';
+  assert.doesNotMatch(await openPortfolio(page, 'positions', 'michael'), /data-pnl-view/);
+  page.window.PortfolioViz.state.positionFilter = 'all';
+  assert.doesNotMatch(await openPortfolio(page, 'positions', 'all'), /data-pnl-view/);
+  delete bookBody.borrow;
+  assert.match(await openPortfolio(page, 'positions', 'michael'), /Waiting for matching IBKR/);
+});

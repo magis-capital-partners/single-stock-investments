@@ -1,7 +1,7 @@
 # LCID — Third-party source inventory
 
-**Date:** 2026-10-27
-**Sources:** 139 total (0 approved, 0 pending, 139 context)
+**Date:** 2026-12-16
+**Sources:** 141 total (0 approved, 0 pending, 141 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -144,5 +144,7 @@
 | activist_long | acc0001628280 26 061541 | `LCID/third-party-analyses/activist_reports/long/8-K_20260911_acc0001628280_26_061541.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 064910 | `LCID/third-party-analyses/activist_reports/long/8-K_20261005_acc0001628280_26_064910.htm` | context | activist/long — local |
 | activist_long | acc0001628280 26 065525 | `LCID/third-party-analyses/activist_reports/long/8-K_20261009_acc0001628280_26_065525.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 072158 | `LCID/third-party-analyses/activist_reports/long/8-K_20261109_acc0001628280_26_072158.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 077925 | `LCID/third-party-analyses/activist_reports/long/8-K_20261208_acc0001628280_26_077925.htm` | context | activist/long — local |
 
-Cross-check required: `LCID/research/cross_check_third_party_2026-10-27.md`
+Cross-check required: `LCID/research/cross_check_third_party_2026-12-16.md`

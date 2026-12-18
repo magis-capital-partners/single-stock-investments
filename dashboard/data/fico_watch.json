@@ -1,20 +1,20 @@
 {
   "schema": "fico_watch.v1",
-  "generated_at": "2026-10-27T09:19:03Z",
+  "generated_at": "2026-12-18T11:09:13Z",
   "ticker": "FICO",
   "banner": {
     "tone": "fail",
-    "text": "FICO · Software is not an offset · Debt is above 3× operating income",
+    "text": "FICO · Newer filing unread · Mortgage exclusivity is gone · Software is not an offset · Debt is above 3× operating income",
     "action": "Open FICO"
   },
   "verdict": {
     "tone": "fail",
-    "title": "Software is not an offset. Debt is above 3× operating income",
-    "detail": "These lines are the watch. A holding pill means that particular gate has not broken. It does not mean the mortgage toll is safe."
+    "title": "A newer SEC filing is unread",
+    "detail": "Latest 10-K filed 2026-11-06 (period 2026-09-30, accession 0000814547-26-000042) is newer than the filing these segment rows were read from (10-Q filed 2026-07-29). Check the date on each segment metric. The quarterly narrative and bureau share still require review."
   },
   "freshness": {
-    "state": "current",
-    "detail": "Segment rows match 10-Q filed 2026-07-29 (period 2026-06-30). Automatic debt, cash, and revenue rows were read from the SEC companyfacts feed on this run.",
+    "state": "unread_filing",
+    "detail": "Latest 10-K filed 2026-11-06 (period 2026-09-30, accession 0000814547-26-000042) is newer than the filing these segment rows were read from (10-Q filed 2026-07-29). Check the date on each segment metric. The quarterly narrative and bureau share still require review.",
     "pinned": {
       "form": "10-Q",
       "accession": "0000814547-26-000030",
@@ -23,15 +23,31 @@
       "source_path": "FICO/research/deep_dive_2026-09-29.md"
     },
     "latest": {
-      "form": "10-Q",
-      "accession": "0000814547-26-000030",
-      "filed": "2026-07-29",
-      "period_end": "2026-06-30"
+      "form": "10-K",
+      "accession": "0000814547-26-000042",
+      "filed": "2026-11-06",
+      "period_end": "2026-09-30"
     },
     "sec_error": null,
     "reused_auto": false
   },
-  "trust": "Debt, cash, revenue, operating income, buybacks, and interest refresh from the SEC companyfacts feed on the nightly dashboard build and again on Sunday. The Scores split, bureau share, margin, unit-price sentence, lenders, and the policy grid stay at the last filing a person read. None of these gates are in the base return.",
+  "policy_evidence": {
+    "single_llpa_grid": {
+      "as_of": "2026-12-10",
+      "source": "https://singlefamily.fanniemae.com/media/9391/display",
+      "checked_at": "2026-12-18",
+      "sha256": "4412afd5fcd720415064105f88b8571b70e63550afad023acf1c7cc12ec058ba",
+      "verified": true
+    },
+    "manual_underwrite": {
+      "as_of": "2026-11-04",
+      "source": "https://singlefamily.fanniemae.com/originating-underwriting/credit-score-models",
+      "checked_at": "2026-12-18",
+      "sha256": "b3053cf8a46fe3358e9bd1cfa38a62a7ae8a44d298b55af97e3594e08c22db71",
+      "verified": true
+    }
+  },
+  "trust": "Debt, cash, revenue, operating income, buybacks, and interest refresh from the SEC companyfacts feed on the nightly dashboard build and again on Sunday. Fannie Mae publishes the pricing matrix and manual underwriting rules. Bureau mix, mortgage unit prices and lender commentary require separate review. These checks do not enter the base return.",
   "groups": [
     {
       "id": "gates",
@@ -39,30 +55,30 @@
       "rows": [
         {
           "id": "mortgage_exclusivity",
-          "label": "Only Classic FICO on the mortgage price grid",
-          "display": "One grid. Classic FICO and VantageScore are both allowed.",
-          "note": "The watch wanted Classic FICO alone. On September 28, 2026 the 20-point markdown on VantageScore came off, and both scores sit on one price grid. Classic FICO is still allowed, and still required when a loan is underwritten by hand.",
-          "as_of": "2026-09-28",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "label": "Shared mortgage price grid",
+          "display": "One grid. Classic FICO and VantageScore 4.0 are both listed.",
+          "note": "A value of 1 means the two scores share the grid for purchases and refinances.",
+          "as_of": "2026-12-10",
+          "source": "https://singlefamily.fanniemae.com/media/9391/display",
+          "status": "fail",
+          "pill": "Broken"
         },
         {
           "id": "software_growth_pct",
           "label": "Software revenue growth",
-          "display": "3% in fiscal 2025",
-          "note": "Watch line is 8% a year, set here so a low-single-digit software result cannot be read as a replacement for Scores. Fiscal 2025 operating income in Software fell $9.8 million.",
-          "as_of": "2025-09-30",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
+          "display": "7.34% in fiscal 2026",
+          "note": "Year-over-year Software segment revenue growth.",
+          "as_of": "2026-09-30",
+          "source": "https://www.sec.gov/Archives/edgar/data/814547/000081454726000042/fico-20260930.htm",
           "status": "fail",
           "pill": "Broken"
         },
         {
           "id": "net_debt_to_annualized_operating_income",
           "label": "Net debt / annualized operating income",
-          "display": "3.98×",
-          "note": "Net debt $5,333.9 million ($5,282.4 million plus $300.0 million minus $248.4 million) divided by $1,340.8 million of operating income stretched to a year. Not a company-reported EBITDA multiple.",
-          "as_of": "2026-06-30",
+          "display": "3.97×",
+          "note": "Net debt $5,041.5 million ($4,921.6 million plus $337.5 million minus $217.6 million) divided by $1,269.2 million of operating income stretched to a year. Not a company-reported EBITDA multiple.",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "fail",
           "pill": "Broken"
@@ -81,19 +97,19 @@
           "id": "bureau_revenue_share_pct",
           "label": "Bureau share of revenue",
           "display": "63% of the June quarter",
-          "note": "54% a year earlier and 51% for fiscal 2025. Holding means it has not crossed 70%. It is already the majority of revenue, and the same three firms own the rival score.",
+          "note": "A newer SEC filing is unread. 54% a year earlier and 51% for fiscal 2025. Holding means it has not crossed 70%. It is already the majority of revenue, and the same three firms own the rival score.",
           "as_of": "2026-06-30",
           "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "pass",
-          "pill": "Holding"
+          "status": "stale",
+          "pill": "Recheck"
         },
         {
           "id": "scores_operating_margin_pct",
           "label": "Scores operating margin",
-          "display": "88% in fiscal 2025",
-          "note": "Last reported Scores margin. The June quarter does not restate it. Holding means it has not fallen through 80%.",
-          "as_of": "2025-09-30",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
+          "display": "90.17% in fiscal 2026",
+          "note": "Scores operating income divided by Scores segment revenue.",
+          "as_of": "2026-09-30",
+          "source": "https://www.sec.gov/Archives/edgar/data/814547/000081454726000042/fico-20260930.htm",
           "status": "pass",
           "pill": "Holding"
         },
@@ -116,9 +132,9 @@
         {
           "id": "debt_noncurrent",
           "label": "Long-term debt, excluding the portion due within a year",
-          "display": "$5,282.4 million",
+          "display": "$4,921.6 million",
           "note": "SEC companyfacts, LongTermDebtNoncurrent.",
-          "as_of": "2026-06-30",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "context",
           "pill": "SEC feed"
@@ -126,9 +142,9 @@
         {
           "id": "debt_current",
           "label": "Long-term debt due within a year",
-          "display": "$300.0 million",
+          "display": "$337.5 million",
           "note": "SEC companyfacts, LongTermDebtCurrent. Included in the net-debt figure.",
-          "as_of": "2026-06-30",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "context",
           "pill": "SEC feed"
@@ -136,9 +152,9 @@
         {
           "id": "cash",
           "label": "Cash",
-          "display": "$248.4 million",
+          "display": "$217.6 million",
           "note": "SEC companyfacts, cash and cash equivalents.",
-          "as_of": "2026-06-30",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "context",
           "pill": "SEC feed"
@@ -146,9 +162,9 @@
         {
           "id": "operating_income",
           "label": "Operating income used for the multiple",
-          "display": "$999.1 million",
-          "note": "272 days in the span. Stretched to a year this is $1,340.8 million. Basis: year-to-date.",
-          "as_of": "2026-06-30",
+          "display": "$1,265.7 million",
+          "note": "364 days in the span. Stretched to a year this is $1,269.2 million. Basis: year-to-date.",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "context",
           "pill": "SEC feed"
@@ -166,9 +182,9 @@
         {
           "id": "revenue_ytd",
           "label": "Revenue, year to date",
-          "display": "$1,877.8 million",
-          "note": "SEC companyfacts. Span 272 days.",
-          "as_of": "2026-06-30",
+          "display": "$2,534.9 million",
+          "note": "SEC companyfacts. Span 364 days.",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "context",
           "pill": "SEC feed"
@@ -187,8 +203,8 @@
           "id": "buybacks_ytd",
           "label": "Stock repurchase payments, year to date",
           "display": "$3,046.0 million",
-          "note": "SEC companyfacts. Span 272 days. This is cash spent, not a statement that the price was wise.",
-          "as_of": "2026-06-30",
+          "note": "SEC companyfacts. Span 364 days. This is cash spent, not a statement that the price was wise.",
+          "as_of": "2026-09-30",
           "source": "sec:companyfacts",
           "status": "context",
           "pill": "SEC feed"
@@ -203,57 +219,57 @@
           "id": "scores_quarter",
           "label": "Scores revenue, June quarter",
           "display": "$459 million",
-          "note": "Up from $324 million. Management tied the business-to-business increase to a higher mortgage origination score unit price. The filing does not split mortgage origination scores out of that book.",
+          "note": "A newer SEC filing is unread. Up from $324 million. Management tied the business-to-business increase to a higher mortgage origination score unit price. The filing does not split mortgage origination scores out of that book.",
           "as_of": "2026-06-30",
           "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "context",
-          "pill": "Last read"
+          "status": "stale",
+          "pill": "Unread"
         },
         {
           "id": "scores_nine_months",
           "label": "Scores revenue, nine months",
           "display": "$1.24 billion",
-          "note": "Already above the full prior year. Fiscal 2025 Scores were $1.17 billion.",
+          "note": "A newer SEC filing is unread. Already above the full prior year. Fiscal 2025 Scores were $1.17 billion.",
           "as_of": "2026-06-30",
           "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "context",
-          "pill": "Last read"
+          "status": "stale",
+          "pill": "Unread"
         },
         {
           "id": "scores_b2b",
           "label": "Business-to-business Scores, fiscal 2025",
           "display": "$949 million",
-          "note": "81% of Scores that year. This is the toll the mortgage grid can contest. Fiscal 2026 split is not in the June quarterly report.",
+          "note": "A newer SEC filing is unread. 81% of Scores that year. This is the toll the mortgage grid can contest. Fiscal 2026 split is not in the June quarterly report.",
           "as_of": "2025-09-30",
           "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "context",
-          "pill": "Last read"
+          "status": "stale",
+          "pill": "Unread"
         },
         {
           "id": "scores_b2c",
           "label": "Direct-to-consumer Scores, fiscal 2025",
           "display": "$220 million",
-          "note": "myFICO. The mortgage grid does not set this price.",
+          "note": "A newer SEC filing is unread. myFICO. The mortgage grid does not set this price.",
           "as_of": "2025-09-30",
           "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "context",
-          "pill": "Last read"
+          "status": "stale",
+          "pill": "Unread"
         },
         {
           "id": "software_revenue",
           "label": "Software revenue, fiscal 2025",
           "display": "$822 million",
-          "note": "Grew 3%. Software operating income fell $9.8 million. That is not an offset if Scores weaken.",
+          "note": "A newer SEC filing is unread. Grew 3%. Software operating income fell $9.8 million. That is not an offset if Scores weaken.",
           "as_of": "2025-09-30",
           "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "context",
-          "pill": "Last read"
+          "status": "stale",
+          "pill": "Unread"
         },
         {
           "id": "interest_nine_months",
           "label": "Interest expense, nine months",
-          "display": "$146.5 million",
-          "note": "SEC companyfacts year-to-date interest, same order of magnitude as the last human read. Up from $94 million. The quarterly report ties the increase to a higher average debt balance: notes issued in May 2025 and March 2026, and a term loan used to buy back stock.",
+          "display": "$223.3 million",
+          "note": "The last human read recorded $146 million. The SEC feed says $223.3 million. This row follows the feed. Up from $94 million. The quarterly report ties the increase to a higher average debt balance: notes issued in May 2025 and March 2026, and a term loan used to buy back stock.",
           "as_of": "2026-06-30",
           "source": "sec:companyfacts",
           "status": "context",
@@ -294,22 +310,22 @@
         {
           "id": "single_llpa_grid",
           "label": "FHFA mortgage price grid",
-          "display": "One grid. Classic FICO and VantageScore 4.0 are both allowed.",
-          "note": "Past the recheck window. Confirm this before trusting it. On September 28, 2026 the 20-point markdown on VantageScore was removed. Classic FICO is still allowed. A borrower at 780 on either model can reach the same top band.",
-          "as_of": "2026-09-28",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "display": "Classic FICO and VantageScore 4.0 share the price grid.",
+          "note": "Fannie Mae lists both scores on its purchase and refinance pricing tables.",
+          "as_of": "2026-12-10",
+          "source": "https://singlefamily.fanniemae.com/media/9391/display",
+          "status": "context",
+          "pill": "Context"
         },
         {
           "id": "manual_underwrite",
           "label": "Loans underwritten by hand",
-          "display": "Classic FICO is still required",
-          "note": "Past the recheck window. Confirm this before trusting it. The grid change does not remove FICO from manual underwriting.",
-          "as_of": "2026-09-28",
-          "source": "FICO/research/deep_dive_2026-09-29.md",
-          "status": "stale",
-          "pill": "Recheck"
+          "display": "Both scores are eligible at Fannie Mae.",
+          "note": "Fannie Mae permits either Classic FICO or VantageScore 4.0 on manually underwritten loans.",
+          "as_of": "2026-11-04",
+          "source": "https://singlefamily.fanniemae.com/originating-underwriting/credit-score-models",
+          "status": "context",
+          "pill": "Context"
         },
         {
           "id": "fha_10t",
@@ -371,38 +387,38 @@
     }
   ],
   "auto": {
-    "leverage": 3.98,
-    "leverage_as_of": "2026-06-30",
-    "leverage_note": "Net debt $5,333.9 million ($5,282.4 million plus $300.0 million minus $248.4 million) divided by $1,340.8 million of operating income stretched to a year. Not a company-reported EBITDA multiple.",
-    "interest_ytd_millions": 146.5,
+    "leverage": 3.97,
+    "leverage_as_of": "2026-09-30",
+    "leverage_note": "Net debt $5,041.5 million ($4,921.6 million plus $337.5 million minus $217.6 million) divided by $1,269.2 million of operating income stretched to a year. Not a company-reported EBITDA multiple.",
+    "interest_ytd_millions": 223.3,
     "lines": [
       {
         "id": "debt_noncurrent",
         "label": "Long-term debt, excluding the portion due within a year",
-        "display": "$5,282.4 million",
-        "as_of": "2026-06-30",
+        "display": "$4,921.6 million",
+        "as_of": "2026-09-30",
         "note": "SEC companyfacts, LongTermDebtNoncurrent."
       },
       {
         "id": "debt_current",
         "label": "Long-term debt due within a year",
-        "display": "$300.0 million",
-        "as_of": "2026-06-30",
+        "display": "$337.5 million",
+        "as_of": "2026-09-30",
         "note": "SEC companyfacts, LongTermDebtCurrent. Included in the net-debt figure."
       },
       {
         "id": "cash",
         "label": "Cash",
-        "display": "$248.4 million",
-        "as_of": "2026-06-30",
+        "display": "$217.6 million",
+        "as_of": "2026-09-30",
         "note": "SEC companyfacts, cash and cash equivalents."
       },
       {
         "id": "operating_income",
         "label": "Operating income used for the multiple",
-        "display": "$999.1 million",
-        "as_of": "2026-06-30",
-        "note": "272 days in the span. Stretched to a year this is $1,340.8 million. Basis: year-to-date."
+        "display": "$1,265.7 million",
+        "as_of": "2026-09-30",
+        "note": "364 days in the span. Stretched to a year this is $1,269.2 million. Basis: year-to-date."
       },
       {
         "id": "revenue_quarter",
@@ -414,9 +430,9 @@
       {
         "id": "revenue_ytd",
         "label": "Revenue, year to date",
-        "display": "$1,877.8 million",
-        "as_of": "2026-06-30",
-        "note": "SEC companyfacts. Span 272 days."
+        "display": "$2,534.9 million",
+        "as_of": "2026-09-30",
+        "note": "SEC companyfacts. Span 364 days."
       },
       {
         "id": "operating_income_quarter",
@@ -429,27 +445,27 @@
         "id": "buybacks_ytd",
         "label": "Stock repurchase payments, year to date",
         "display": "$3,046.0 million",
-        "as_of": "2026-06-30",
-        "note": "SEC companyfacts. Span 272 days. This is cash spent, not a statement that the price was wise."
+        "as_of": "2026-09-30",
+        "note": "SEC companyfacts. Span 364 days. This is cash spent, not a statement that the price was wise."
       }
     ],
-    "checked_at": "2026-10-27T09:19:03Z"
+    "checked_at": "2026-12-18T11:09:13Z"
   },
   "gate_status": [
     {
       "kpi_id": "mortgage_exclusivity",
-      "status": "stale",
-      "display": "One grid. Classic FICO and VantageScore are both allowed."
+      "status": "fail",
+      "display": "One grid. Classic FICO and VantageScore 4.0 are both listed."
     },
     {
       "kpi_id": "software_growth_pct",
       "status": "fail",
-      "display": "3% in fiscal 2025"
+      "display": "7.34% in fiscal 2026"
     },
     {
       "kpi_id": "net_debt_to_annualized_operating_income",
       "status": "fail",
-      "display": "3.98×"
+      "display": "3.97×"
     },
     {
       "kpi_id": "preferred_lender_count",
@@ -458,13 +474,13 @@
     },
     {
       "kpi_id": "bureau_revenue_share_pct",
-      "status": "pass",
+      "status": "stale",
       "display": "63% of the June quarter"
     },
     {
       "kpi_id": "scores_operating_margin_pct",
       "status": "pass",
-      "display": "88% in fiscal 2025"
+      "display": "90.17% in fiscal 2026"
     },
     {
       "kpi_id": "mortgage_unit_price",

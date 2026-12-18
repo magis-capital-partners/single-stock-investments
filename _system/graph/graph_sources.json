@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "updated": "2026-09-24",
+  "updated": "2026-11-21",
   "notes": [
     "Config for _system/scripts/graph_build.py, graph_invariants.py (P3 lane contract, P8 lane freshness), build_lane_receipts.py and supervise_repository_health.py.",
     "Lanes (schema 2.0, 2026-09-24): each lane is one workflow JOB. build_lane_receipts.py advances a lane's receipt only when that job concluded success on main and, if work_step is set, that step concluded success too; a job killed by timeout-minutes counts as a failure; skipped and no-op runs never refresh a receipt. job is the Actions display name (the job name: if set, else its id; 'caller / callee' for a reusable-workflow job; fnmatch patterns for matrix jobs). work_step is only needed where an if: can skip the real work while the job still succeeds.",
@@ -12,6 +12,24 @@
     "enforced_by entries may be validator scripts (five-prefix) or test suites; whether any CI job actually invokes them is projected separately (INVOKED_BY) and judged by invariant P2."
   ],
   "lanes": [
+    {
+      "name": "stock-summaries",
+      "workflow_file": "stock-research-refresh.yml",
+      "job": "summaries",
+      "work_step": "Refresh descriptions and daily closes",
+      "cadence_cron": ["23 3 * * 2-6"],
+      "freshness_hours": 102
+    },
+    {
+      "name": "stock-financial-research",
+      "workflow_file": "stock-research-refresh.yml",
+      "job": "refresh",
+      "work_step": "Refresh sourced charts and switch verified private release",
+      "cadence_cron": [
+        "23 3 * * 2-6"
+      ],
+      "freshness_hours": 102
+    },
     {
       "name": "supervisor",
       "workflow_file": "repository-health-supervisor.yml",
@@ -37,7 +55,7 @@
       "workflow_file": "data-pipeline.yml",
       "job": "technicals",
       "cadence_cron": [
-        "17 2 * * 1-5"
+        "17 2 * * 2-6"
       ],
       "freshness_hours": 102,
       "subject_regex": "^chore: refresh technical fear signals"
@@ -78,6 +96,8 @@
       "name": "data-pipeline-news",
       "workflow_file": "data-pipeline.yml",
       "job": "news",
+      "work_step": "Ingest portfolio news",
+      "recovery_after_hours": 8,
       "cadence_cron": [
         "47 */6 * * *"
       ],
@@ -171,10 +191,30 @@
       "workflow_file": "dashboard-pages.yml",
       "job": "build",
       "cadence_cron": [
-        "15 0 * * *"
+        "37 1 * * *"
       ],
       "freshness_hours": 54,
       "subject_regex": "^(chore|feat|fix)\\(dashboard\\)|^(Rebuild|Refresh) dashboard"
+    },
+    {
+      "name": "dashboard-d1-usage",
+      "workflow_file": "dashboard-d1-usage.yml",
+      "job": "snapshot",
+      "work_step": "Refresh private aggregate counters outside D1",
+      "cadence_cron": [
+        "7,27,47 * * * *"
+      ],
+      "freshness_hours": 7
+    },
+    {
+      "name": "dashboard-d1-maintenance",
+      "workflow_file": "dashboard-d1-maintenance.yml",
+      "job": "maintenance",
+      "work_step": "Check capacity and retain dashboard history",
+      "cadence_cron": [
+        "17 0 * * *"
+      ],
+      "freshness_hours": 54
     },
     {
       "name": "backfill",
@@ -290,16 +330,6 @@
       "subject_regex": "Refresh ValueLine and Expert Call labels|Ingest ValueLine and Expert Call text"
     },
     {
-      "name": "podcasts",
-      "workflow_file": "podcast-refresh.yml",
-      "job": "refresh",
-      "cadence_cron": [
-        "7 21 * * 1"
-      ],
-      "freshness_hours": 342,
-      "subject_regex": "^chore\\(podcasts\\)"
-    },
-    {
       "name": "security-scan",
       "workflow_file": "security-weekly.yml",
       "job": "analyze-*",
@@ -359,8 +389,10 @@
       "name": "reverse-split-borrow-history",
       "workflow_file": "reverse-split-borrow-history.yml",
       "job": "archive",
+      "recovery_after_hours": 3,
       "cadence_cron": [
-        "0 13 * * 1-5"
+        "0 13 * * 1-5",
+        "5 15,17,19,21 * * 1-5"
       ],
       "freshness_hours": 102,
       "subject_regex": "^chore: archive reverse-split borrow indications"
@@ -381,8 +413,8 @@
       "workflow_file": "market-close.yml",
       "job": "refresh",
       "cadence_cron": [
-        "13,43 13,16 * * 1-5",
-        "19 18 * * 1-5"
+        "43 16 * * 1-5",
+        "13 6 * * 2-6"
       ],
       "timezone": "America/New_York",
       "freshness_hours": 102,
@@ -405,11 +437,10 @@
       "job": "refresh",
       "work_step": "Verify every served PV and IRR against the same model",
       "cadence_cron": [
-        "23 8,18 * * 1-5",
-        "37 16,20 * * 1-5"
+        "37 16 * * 1-5"
       ],
       "timezone": "America/New_York",
-      "freshness_hours": 96,
+      "freshness_hours": 102,
       "subject_regex": "^chore\\(research\\): refresh autonomous compounder IRRs"
     },
     {
@@ -422,16 +453,6 @@
       ],
       "timezone": "America/New_York",
       "freshness_hours": 96
-    },
-    {
-      "name": "reverse-split-announcement-monitor",
-      "workflow_file": "reverse-split-live.yml",
-      "job": "collect",
-      "work_step": "Detect announcements and analyze every company",
-      "cadence_cron": [
-        "3-58/5 * * * *"
-      ],
-      "freshness_hours": 7
     },
     {
       "name": "investor-holdings-history",
@@ -697,13 +718,13 @@
       "path": "dashboard/data/insights/podcasts.json",
       "stamp_field": "generated_at",
       "max_age_hours": 240,
-      "healer": "python _system/scripts/podcast_cloud_refresh.py --date YYYY-MM-DD (podcast-refresh.yml, cron 0 7 * * 1)"
+      "healer": "The Mac media lane publishes this shard after its reader-summary phase (media_lane_supervisor.py, publish_podcast_dashboard.py). podcast-refresh.yml rebuilds it from the GitHub vault on manual dispatch only."
     },
     "warrant_monitor": {
       "path": "dashboard/data/warrants.json",
       "stamp_field": "generated_at",
       "max_age_hours": 100,
-      "healer": "python _system/scripts/refresh_warrant_universe.py --refresh-market --capture-cohort && python _system/scripts/build_warrant_dashboard.py (data-pipeline nightly + Monday discovery)",
+      "healer": "Market Close updates common and warrant prices and resolves outcomes. Check contract discovery separately in Data Pipeline.",
       "assert_fields": {
         "health.status": {
           "not_in": [

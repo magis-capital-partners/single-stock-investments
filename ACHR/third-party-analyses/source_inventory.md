@@ -1,7 +1,7 @@
 # ACHR — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 123 total (0 approved, 0 pending, 123 context)
+**Date:** 2026-12-16
+**Sources:** 128 total (0 approved, 0 pending, 128 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -32,6 +32,7 @@
 | activist_long | HoldCo Asset Management — SC 13D | `ACHR/third-party-analyses/activist_reports/long/SC-13D_20230509_acc0001605484_23_000052.htm` | context | activist/long — sec_edgar |
 | activist_long | HoldCo Asset Management — SC 13D/A | `ACHR/third-party-analyses/activist_reports/long/SC-13D/A_20260106_acc0001605484_26_000002.xml` | context | activist/long — sec_edgar |
 | activist_long | HoldCo Asset Management — SC 13D/A | `ACHR/third-party-analyses/activist_reports/long/SC-13D/A_20241219_acc0001605484_24_000155.xml` | context | activist/long — sec_edgar |
+| activist_long | The Boeing Company — SC 13D | `ACHR/third-party-analyses/activist_reports/long/SC-13D_20261208_acc0001193125_26_491269.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001213900 20 034540 | `ACHR/third-party-analyses/activist_reports/long/8-K_20201102_acc0001213900_20_034540.htm` | context | activist/long — local |
 | activist_long | acc0001213900 20 035287 | `ACHR/third-party-analyses/activist_reports/long/8-K_20201105_acc0001213900_20_035287.htm` | context | activist/long — local |
 | activist_long | acc0001213900 20 043286 | `ACHR/third-party-analyses/activist_reports/long/8-K_20201217_acc0001213900_20_043286.htm` | context | activist/long — local |
@@ -128,5 +129,9 @@
 | activist_long | acc0001824502 26 000068 | `ACHR/third-party-analyses/activist_reports/long/8-K_20260904_acc0001824502_26_000068.htm` | context | activist/long — local |
 | activist_long | acc0001824502 26 000075 | `ACHR/third-party-analyses/activist_reports/long/8-K_20260924_acc0001824502_26_000075.htm` | context | activist/long — local |
 | activist_long | acc0001824502 26 000078 | `ACHR/third-party-analyses/activist_reports/long/8-K_20261002_acc0001824502_26_000078.htm` | context | activist/long — local |
+| activist_long | acc0001824502 26 000087 | `ACHR/third-party-analyses/activist_reports/long/8-K_20261109_acc0001824502_26_000087.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 133615 | `ACHR/third-party-analyses/activist_reports/long/8-K_20261202_acc0001104659_26_133615.htm` | context | activist/long — local |
+| activist_long | acc0001824502 26 000092 | `ACHR/third-party-analyses/activist_reports/long/8-K_20261204_acc0001824502_26_000092.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 136573 | `ACHR/third-party-analyses/activist_reports/long/8-K_20261211_acc0001104659_26_136573.htm` | context | activist/long — local |
 
-Cross-check required: `ACHR/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `ACHR/research/cross_check_third_party_2026-12-16.md`

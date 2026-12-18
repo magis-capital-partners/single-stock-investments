@@ -210,6 +210,11 @@ def _proof_rows(component, case):
     return rows, expected, rate, sources
 
 
+def economic_inputs(valuation):
+    """Only exclude the two daily commentary fields. Retain the full source hash separately."""
+    return {k: v for k, v in valuation.items() if k not in ('context_overlay', 'insider_signal')}
+
+
 def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, evaluated_at=None):
     """Compile all additive components; never fall back around an issuer model."""
     inputs = valuation.get('inputs') or {}
@@ -274,7 +279,8 @@ def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, e
     result['assumptions_as_of'] = assumptions_day.isoformat() if assumptions_day else None
     if components and assumptions_day and today and not 0 <= (today-assumptions_day).days <= MAX_ASSUMPTION_AGE_DAYS:
         sync_gaps.append('model_assumptions_expired')
-    if components and latest_report.get('filed') and assumptions_day and _day(latest_report['filed']) > assumptions_day:
+    available_day = _day(latest_report.get('filed') or latest_report.get('available_as_of'))
+    if components and available_day and assumptions_day and available_day > assumptions_day:
         sync_gaps.append('new_financial_report_after_model')
     latest_period = _day(latest_report.get('period'))
     balance_dates = [_day((p.get('source') or {}).get('as_of')) for c in components
@@ -285,7 +291,10 @@ def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, e
     if latest_period and any(d is None or d < latest_period for d in balance_dates):
         sync_gaps.append('newer_balance_sheet_inputs_available')
     try:
-        validate_market(market, quote, history_start(valuation, {}))
+        start = history_start(valuation, {})
+        if not components and (market or {}).get('history_start'):
+            start = market['history_start']
+        validate_market(market, quote, start)
         if market.get('normalization_error'):
             raise BasisGap(market['normalization_error'])
         valuation, adjustments = normalize_model(valuation, market, quote)
@@ -295,7 +304,12 @@ def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, e
             'actions': market['events'], 'adjustments': adjustments,
             'source_url': market['source_url'], 'coverage_start': market['coverage_start']})
     except BasisGap as exc:
-        sync_gaps.append(str(exc))
+        gap = str(exc)
+        if (gap == 'pre_listing_share_basis_unverified' and not components
+                and start == '2000-01-01' and not valuation.get('as_of')
+                and not valuation.get('share_basis') and not (valuation.get('inputs') or {}).get('fcf_as_of')):
+            gap = 'share_history_anchor_missing'
+        sync_gaps.append(gap)
     # A quotation date or a successful refresh is never a new financial period.
     source_days = [(p.get('source') or {}).get('as_of') for c in components
                    for p in (c.get('calculation_proof') or {}).get('inputs') or []
@@ -313,7 +327,7 @@ def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, e
         result['gaps'] = [{'code': c} for c in dict.fromkeys(sync_gaps)]
         result['status'] = 'identity_gap' if quote.get('identity_status') == 'mismatch' else 'sync_gap'
         result['next_action'] = 'automatic_source_refresh'
-        result['calculation_id'] = fingerprint({'model': valuation, 'quote': quote, 'market': market,
+        result['calculation_id'] = fingerprint({'model': economic_inputs(valuation), 'quote': quote, 'market': market,
                                                  'as_of': result['as_of'], 'version': VERSION})
         return result
     result['market_sync']['status'] = 'verified'
@@ -422,6 +436,24 @@ def build_forecast(valuation, *, quote=None, as_of=None, fx=None, market=None, e
     return result
 
 
+def project_research_fields(decision, forecast):
+    """Copy dated facts and the reconciled hurdle from this exact publication only."""
+    calculation = forecast.get('calculation_id') or forecast.get('forecast_hash')
+    if not calculation or decision.get('forecast_id') != calculation:
+        return
+    if decision.get('calculation_status') != forecast.get('status'):
+        return
+    report = (forecast.get('market_sync') or {}).get('latest_report') or {}
+    if report.get('filed') and forecast.get('status') != 'identity_gap':
+        decision.setdefault('dates', {})['report_filed'] = report['filed']
+    if (forecast.get('status') == 'available' and decision.get('research_return_available')
+            and (forecast.get('reconciliation') or {}).get('passed')):
+        for zone in forecast.get('buy_prices') or []:
+            if zone.get('hurdle_pct') == 12:
+                decision['entry_price_12pct'] = (zone.get('prices') or {}).get('base')
+                break
+
+
 def attach_forecast(row, forecast, *, detailed=True):
     """Publish PV, IRR and quote together, independently of committee metadata."""
     if not forecast:
@@ -464,6 +496,9 @@ def attach_forecast(row, forecast, *, detailed=True):
                                             'calculation_as_of': forecast.get('as_of'), 'financial_period': forecast.get('financial_period'),
                                             'assumptions_as_of': forecast.get('assumptions_as_of'),
                                             'share_basis_as_of': (forecast.get('market_sync') or {}).get('share_basis_as_of')})
+    decision.pop('entry_price_12pct', None)
+    decision['dates'].pop('report_filed', None)
+    project_research_fields(decision, forecast)
     if forecast.get('model_as_of'):
         decision['dates']['model_as_of'] = forecast['model_as_of']
     if forecast['status'] != 'available':

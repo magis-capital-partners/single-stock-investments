@@ -18,6 +18,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 
+from datetime import date
+from biotech_spend_evidence import PATH as EVIDENCE, verified_inputs
+from market_sessions import completed_session
 from build_fundamental_series import (  # noqa: E402
     extract_metric_series,
     fetch_json,
@@ -168,6 +171,8 @@ def build(*, fetch_missing: bool = True, max_fetch: int = 80) -> dict:
             or m.get("biotech_watchlist")
         ]
 
+    inputs = load_json(EVIDENCE, {}).get("by_ticker", {})
+    session = date.fromisoformat(completed_session())
     previous = load_json(FUNDAMENTALS_PATH, {})
     by_ticker: dict[str, dict] = {t: dict(r) for t, r in (previous.get("by_ticker") or {}).items()}
     spend_values: dict[str, float] = {}
@@ -182,6 +187,23 @@ def build(*, fetch_missing: bool = True, max_fetch: int = 80) -> dict:
         base = by_ticker.setdefault(ticker, {"ticker": ticker})
         base.update(spend_value=None, spend_value_quintile=None,
                     spend_status="missing", spend_missing_reason="Aligned revenue and cash-flow periods, issuer capitalization and dates are required.")
+        for key in ("spend_evidence", "observed_at", "revenue_ttm", "cfo_ttm", "spend_ttm",
+                    "cumulative_spend", "market_cap_proxy", "spend_value_diagnostic"):
+            base.pop(key, None)
+        receipt = inputs.get(ticker)
+        if verified_inputs(receipt, ticker, signals.get("by_ticker", {}).get(ticker, {}).get("company"), session):
+            ratio = receipt["market_cap"] / receipt["cumulative_spend"]
+            base.update({k: receipt[k] for k in ("observed_at", "revenue_ttm", "cfo_ttm",
+                                                "spend_ttm", "cumulative_spend", "source_ref")})
+            base.update(spend_value=round(ratio, 6), market_cap_proxy=receipt["market_cap"],
+                        spend_status="verified", spend_missing_reason=None,
+                        spend_evidence={k: receipt[k] for k in ("cik", "session", "price_at", "shares_as_of",
+                                                               "shares_accession", "shares_filed", "price_source")})
+            if "share_cover" in receipt:
+                cover = receipt["share_cover"]
+                base["spend_evidence"].update(shares_source=cover["url"], shares_sha256=cover["sha256"])
+            spend_values[ticker] = ratio
+            continue
         do_fetch = fetch_missing and fetched < max_fetch
         series, newly = ensure_series(ticker, cik_map, fetch=do_fetch)
         if newly:

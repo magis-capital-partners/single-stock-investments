@@ -1,8 +1,8 @@
 # GTX — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-25
-**Reports processed:** 66
-**Human review:** 66
+**Date:** 2026-12-17
+**Reports processed:** 67
+**Human review:** 67
 
 ## Summary
 
@@ -74,6 +74,7 @@
 | Honeywell International Inc. | long | 2020-10-29 | activist_13d | human_review | needs_human | `GTX/third-party-analyses/activist_reports/long/SC-13D_20201029_acc0001193125_20_280206.htm` |
 | Unresolved SEC filer | long | 2021-05-13 | activist_13d | human_review | needs_human | `GTX/third-party-analyses/activist_reports/long/SC-13D_20210513_acc0001193125_21_160613.htm` |
 | Unresolved SEC filer | long | 2021-05-14 | activist_13d | human_review | needs_human | `GTX/third-party-analyses/activist_reports/long/SC-13D_20210514_acc0001193125_21_161983.htm` |
+| Cyrus Capital Partners, L.P | long | 2025-12-16 | activist_13d | human_review | needs_human | `GTX/third-party-analyses/activist_reports/long/SC-13D/A_20251216_acc0000902664_25_005309.xml` |
 
 ## Notes (human review)
 
@@ -1053,6 +1054,9 @@
 
 <Center><DIV STYLE="width:8.5in" align="left">
  <P STYLE="line-height:1.0pt;margin-top:0pt;margin-bottom:0pt;border-bott…
+
+**Cyrus Capital Partners, L.P** (2025-12-16): <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><…
 
 ## [HUMAN REVIEW]
 

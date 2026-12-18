@@ -1,7 +1,7 @@
 # SRPT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 93 total (0 approved, 0 pending, 93 context)
+**Date:** 2026-12-16
+**Sources:** 94 total (0 approved, 0 pending, 94 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -98,5 +98,6 @@
 | activist_long | acc0001193125 26 316995 | `SRPT/third-party-analyses/activist_reports/long/8-K_20260727_acc0001193125_26_316995.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 335056 | `SRPT/third-party-analyses/activist_reports/long/8-K_20260805_acc0001193125_26_335056.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 399416 | `SRPT/third-party-analyses/activist_reports/long/8-K_20260923_acc0001193125_26_399416.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 449822 | `SRPT/third-party-analyses/activist_reports/long/8-K_20261105_acc0001193125_26_449822.htm` | context | activist/long — local |
 
-Cross-check required: `SRPT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `SRPT/research/cross_check_third_party_2026-12-16.md`

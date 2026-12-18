@@ -610,6 +610,8 @@ jobs:
 
   merge:
     needs: [resolve-pr, gate, code-gate, data-guard]
+    outputs:
+      merged: ${{ steps.squash.outputs.merged }}
     # Exactly one lane gate runs per PR; merge only the SHA that gate passed.
     # A data PR needs both the data guard and every CI check green.
     if: >-
@@ -746,9 +748,10 @@ jobs:
             # The code gate already accepted a change no path filter selects.
             ARGS+=(--allow-no-checks)
           fi
-          # Red fails at once; pending is polled for up to 10 minutes (exit 3).
+          # Red fails at once; pending is polled for up to 25 minutes (exit 3).
+          # Research-quality research-lint routinely exceeds 10 minutes (sparse checkout).
           CODE=0
-          python _system/scripts/verify_pr_checks.py "${ARGS[@]}" --wait-seconds 600 --poll-seconds 30 || CODE=$?
+          python _system/scripts/verify_pr_checks.py "${ARGS[@]}" --wait-seconds 1500 --poll-seconds 30 || CODE=$?
           case "$CODE" in
             0) echo "green=true" >> "$GITHUB_OUTPUT" ;;
             3) echo "pending=true" >> "$GITHUB_OUTPUT" ;;
@@ -781,7 +784,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          MESSAGE="checks on ${GATED_SHA} were still pending after 10 minutes, so this run did not merge. Automerge retries when Research quality or Python tests next completes for this PR, or on the next push; a check from any other workflow needs a push or a re-run."
+          MESSAGE="checks on ${GATED_SHA} were still pending after 25 minutes, so this run did not merge. Automerge retries when Research quality or Python tests next completes for this PR, or on the next push; a check from any other workflow needs a push or a re-run."
           echo "::warning title=Automerge is waiting on PR #${PR}::${MESSAGE}"
           python _system/scripts/automerge_comment.py --repo "$REPO" --pr "$PR" \
             --headline "Automerge is waiting" --message "$MESSAGE" --run-url "$RUN_URL"
@@ -855,6 +858,35 @@ jobs:
         run: |
           gh api --method POST "repos/$REPO/dispatches" \
             -f event_type=advance-investment-committee
+
+  release-dashboard:
+    needs: [resolve-pr, merge]
+    if: >-
+      !cancelled() &&
+      needs.merge.result == 'success' &&
+      needs.merge.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          sparse-checkout: /_system/scripts/dashboard_after_merge.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Explicitly queue deployment after a bot merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.resolve-pr.outputs.number }}
+        run: python _system/scripts/dashboard_after_merge.py --repo "$REPO" --pr "$PR"
 
   notify:
     # A blocked automerge used to be silent — six green-looking PRs sat open

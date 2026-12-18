@@ -1,0 +1,607 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns:p="http://www.sec.gov/edgar/schedule13D" xmlns:p1="http://www.sec.gov/edgar/common"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><link rel="stylesheet" type="text/css" href="/css/SDR_print.css"><style type="text/css">
+					.fakeTextBox {
+					border-top: 2px solid #999;
+					border-right: 1px solid #ccc;
+					border-bottom: 1px solid #ccc;
+					border-left: 2px solid #999;
+					padding: 2px;
+					_width: 800px;
+					height: auto;
+					min-width: 200px;
+					min-height: 50px;
+					word-wrap: break-word;
+					font-size: 0.9em;
+					color: blue;
+					}
+					table.tableClass { border: solid black;
+					border-top-width: 1;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 1;
+					table-layout:fixed;
+					}
+					table.innerTableClass { border: solid black;
+					border-top-width: 0;
+					border-right-width: 0;
+					border-bottom-width: 0;
+					border-left-width: 0;
+					table-layout:fixed;
+					}
+					th.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					th.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					padding: 2px;
+					}
+					th.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					padding: 2px;
+					}
+					td.tableClassLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClassRight { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 0.9em;
+					color: blue;
+					word-wrap: break-word;
+					}
+					td.tableClass { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+					td.tableClassNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerNoBorderBlue { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 1.4em;
+					font-weight:bold;
+					color: blue;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					text-align: left;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.signature {
+					padding: 4px 8px;
+					}
+
+					td.tableClassInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignNoBorder { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassValignInner { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValign { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.innerTableClassRightValignBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 1px;
+					border-bottom-width: 0px;
+					border-left-width: 0;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					vertical-align: middle;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeft { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassInnerLeftBottomLess { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 1px;
+					font-size: 1em;
+					font-weight:bold;
+					color: black;
+					word-wrap: break-word;
+					}
+
+					td.tableClassNoBorderAlignCenter { border: solid black;
+					border-top-width: 0px;
+					border-right-width: 0px;
+					border-bottom-width: 0px;
+					border-left-width: 0px;
+					font-size: 0.9em;
+					font-weight:bold;
+					color: black;
+					text-align: center;
+					word-wrap: break-word;
+					}
+
+					tr.tableClass { border: solid black;
+					border-top-width: 1px;
+					border-right-width: 1px;
+					border-bottom-width: 1px;
+					border-left-width: 1px;
+					}
+					tr.tableClassWithBg { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #e0e0ff
+					}
+
+					tr.tableClassWithBgBlack { border: solid black;
+					border-top-width: 0;
+					border-right-width: 1;
+					border-bottom-width: 1;
+					border-left-width: 0;
+					background-color: #D3D3D3
+					}
+
+					hr.header {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 6px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separatorThin {
+					position: relative;
+					top: 2px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 2px;
+					}
+
+					hr.headerThin {
+					position: relative;
+					top: 10px;
+					border: none;
+					height: 2px;
+					background: black;
+					margin-bottom: 10px;
+					}
+
+					hr.separator {
+					position: relative;
+					top: 20px;
+					border: none;
+					height: 4px;
+					background: black;
+					margin-bottom: 5px;
+					}
+
+					div.text {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+
+					div.information {
+					background-color: #ffffff;
+					color: black;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					}
+
+					#scheader {
+					font-size: 0.9em;
+					border: 0px solid #404040;
+					border-spacing: 2px;
+					}
+
+					div.largetext {
+					background-color: #ffffff;
+					color: blue;
+					font-size: 1em;
+					font-weight:normal;
+					text-align:justify;
+					white-space: pre-wrap;
+					word-break: normal;
+					}
+
+				</style></head><body lang="en-US" text="#000000" bgcolor="#ffffff"><hr class="header"><br><hr class="headerThin"><div class="contentwrapper"><table role="presentation" id="scheader"><tr><td class="tableClassNoBorderAlignCenter" style="font-size:2em;">
+						SECURITIES AND EXCHANGE COMMISSION
+						<br>
+						Washington, D.C. 20549
+					</td></tr><tr><td class="tableClassNoBorderAlignCenter"><br><br><div style="font-size:1.5em;">
+									SCHEDULE 13D
+								</div><br><div style="font-size:1.2em;">
+							Under the Securities Exchange Act of 1934
+						</div><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Flux Power Holdings, Inc.</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name of Issuer)</div><br><br></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Common Stock, par value $0.001 per share</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Title of Class of Securities)</div><br><br></td></tr><table border="1"><tr><td><div class="information" style="text-align:center; font-weight:bold; color:blue;">344057302</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(CUSIP Number)</div></td></tr><br><br></table><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">Wade Massad<br>c/o Cleveland Capital Management, L.L.C.,
+								1250 Linda St., Suite 304<br>Rocky River,
+								OH,
+								44116<br>440-333-4925</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Name, Address and Telephone Number of Person Authorized to
+									Receive Notices and Communications)</div></td></tr><tr><td class="center"><div class="information" style="text-align:center; font-weight:bold; color:blue;">12/10/2026</div><div class="information" style="text-align:center; font-weight:bold;"><hr class="separatorThin">(Date of Event Which Requires Filing of This Statement)</div></td></tr></table><br><br><div class="information" style="text-align:justify">
+				If the filing person has previously filed a statement on Schedule 13G to report the acquisition that is the subject of this Schedule 13D, and is filing this schedule because of §§ 240.13d-1(e), 240.13d-1(f) or 240.13d-1(g), check the following box.
+				<img src="/Images/box-checked.jpg" alt="Checkbox checked"></div><br><div class="information" style="text-align:justify">
+				The information required on the remainder of this cover page shall not be deemed to be “filed” for the purpose of Section 18 of the
+				Securities Exchange Act of 1934 (“Act”) or otherwise subject to the liabilities of that section of the Act but shall be subject to all other
+				provisions of the Act (however, see the Notes).
+			</div></div><hr class="headerThin"><hr class="header"><br><br>
+  <div style="display:none">
+			schemaVersion:
+			</div>
+<div class="content"><div class="form1"></div></div>
+  <div class="content"><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">344057302</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Cleveland Capital Management, L.L.C.</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">4,973,714.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">4,973,714.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">4,973,714.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">19.51 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">IA, OO</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Rows 8 and 10: Includes (i) 1,272,522 shares of common stock ("Common Stock") of Flux Power Holdings, Inc. (the "Issuer") held by Cleveland LP (defined below), (ii) 178,214 shares of Common Stock held by Rocky River (defined below), (iii) Series A Warrants (defined below) to purchase an aggregate of 519,131 shares of Common Stock, which Series A Warrants are held by Cleveland LP, (iv) Series B Warrants (defined below) to purchase an aggregate of 3,333,333 shares of Common Stock, which Series B Warrants are held by Cleveland LP, (v) Series A Pre-Funded Warrants (defined below) to purchase an aggregate of 89,323 shares of Series A Preferred Stock (defined below), which are eligible for conversion into an aggregate of 840,669 shares of Common Stock within 60 days of the date hereof, which Series A Pre-Funded Warrants are held by Cleveland LP, and (vi) 4,000 shares of Series B Preferred Stock  (defined below), which are eligible for conversion into 19,492,719 shares of Common Stock within 60 days of the date hereof, which shares of Series B Preferred Stock are held by Cleveland LP.  As a result of the Blockers (defined below), beneficial ownership of the Reporting Persons (as defined herein), in the aggregate, is capped at 19.99% of the outstanding Common Stock of the Issuer, representing 5,094,787 shares of Common Stock calculated as described herein as of December 10, 2026. Of that amount, 4,973,714 shares of Common Stock are attributable to Cleveland Capital Management, L.L.C.; the remaining 121,073 shares are held personally by Wade Massad and John Shiry.
+
+Row 13: Based on (i) 21,963,702 shares of Common Stock issued and outstanding as of December 9, 2026, according to information obtained from the Issuer, and (ii) an aggregate of 3,522,978 shares of Common Stock issuable upon conversion or exercise of the Series B Preferred Stock, Series A Pre-Funded Warrants, Series A Preferred Stock, Series B Warrants, and Series A Warrants held by Cleveland LP, subject to the applicable Blockers.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">344057302</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Cleveland Capital, L.P.</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">4,795,500.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">4,795,500.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">4,795,500.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">18.82 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">PN</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Rows 8 and 10: Includes (i) 1,272,522 shares of Common Stock held by Cleveland LP, (ii) Series A Warrants to purchase an aggregate of 519,131 shares of Common Stock, which Series A Warrants are held by Cleveland LP, (iii) Series B Warrants to purchase an aggregate of 3,333,333 shares of Common Stock, which Series B Warrants are held by Cleveland LP, (iv) Series A Pre-Funded Warrants to purchase an aggregate of 89,323 shares of Series A Preferred Stock, which are eligible for conversion into an aggregate of 840,669 shares of Common Stock within 60 days of the date hereof, which Series A Pre-Funded Warrants are held by Cleveland LP, and (v) 4,000 shares of Series B Preferred Stock, which are eligible for conversion into 19,492,719 shares of Common Stock within 60 days of the date hereof, which shares of Series B Preferred Stock are held by Cleveland LP.  As a result of the Blockers, beneficial ownership of the Reporting Persons, in the aggregate, is capped at 19.99% of the outstanding Common Stock of the Issuer, representing 5,094,787 shares of Common Stock calculated as described herein as of December 10, 2026. Of that amount, 4,795,500 shares of Common Stock are attributable to Cleveland LP; the remaining 299,287 shares are held by Rocky River, Wade Massad, and John Shiry.
+
+Row 13: Based on (i) 21,963,702 shares of Common Stock issued and outstanding as of December 9, 2026, according to information obtained from the Issuer, and (ii) an aggregate of 3,522,978 shares of Common Stock issuable upon conversion or exercise of the Series B Preferred Stock, Series A Pre-Funded Warrants, Series A Preferred Stock, Series B Warrants, and Series A Warrants held by Cleveland LP, subject to the applicable Blockers.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">344057302</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Rocky River Specific Opportunities Fund LLC</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				DELAWARE
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">178,214.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">0.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">178,214.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">178,214.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">0.81 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">HC</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Rows 8 and 10: Includes 178,214 shares of Common Stock held by Rocky River.
+
+Row 13: Based on 21,963,702 shares of Common Stock issued and outstanding as of December 9, 2026, according to information obtained from the Issuer.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">344057302</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">Wade Massad</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">PF, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				UNITED STATES
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">71,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">4,973,714.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">71,073.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">4,973,714.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">5,044,787.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">19.79 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">IN, HC</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Rows 7 and 9: Includes 71,073 shares of Common Stock held by Wade Massad.
+
+Rows 8 and 10: Includes (i) 1,272,522 shares of Common Stock held by Cleveland LP, (ii) 178,214 shares of Common Stock held by Rocky River, (iii) Series A Warrants to purchase an aggregate of 519,131 shares of Common Stock, which Series A Warrants are held by Cleveland LP, (iv) Series B Warrants to purchase an aggregate of 3,333,333 shares of Common Stock, which Series B Warrants are held by Cleveland LP, (v) Series A Pre-Funded Warrants to purchase an aggregate of 89,323 shares of Series A Preferred Stock, which are eligible for conversion into an aggregate of 840,669 shares of Common Stock within 60 days of the date hereof, which Series A Pre-Funded Warrants are held by Cleveland LP, and (vi) 4,000 shares of Series B Preferred Stock, which are eligible for conversion into 19,492,719 shares of Common Stock within 60 days of the date hereof, which shares of Series B Preferred Stock are held by Cleveland LP.  As a result of the Blockers, beneficial ownership of the Reporting Persons, in the aggregate, is capped at 19.99% of the outstanding Common Stock of the Issuer, representing 5,094,787 shares of Common Stock calculated as described herein as of December 10, 2026. Of that amount, Wade Massad shares voting and dispositive power over 4,973,714 shares of Common Stock described above and has sole voting and dispositive power over 71,073 shares of Common Stock described in footnote (1), for aggregate beneficial ownership of 5,044,787 shares of Common Stock; the remaining 50,000 shares are held personally by John Shiry.
+
+Row 13: Based on (i) 21,963,702 shares of Common Stock issued and outstanding as of December 9, 2026, according to information obtained from the Issuer, and (ii) an aggregate of 3,522,978 shares of Common Stock issuable upon conversion or exercise of the Series B Preferred Stock, Series A Pre-Funded Warrants, Series A Preferred Stock, Series B Warrants, and Series A Warrants held by Cleveland LP, subject to the applicable Blockers.</div></div><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" class="tableClass" id="cusipNumber"><tr class="tableClass"><td width="7%" style="font-weight:bold;">CUSIP Number(s):</td><td width="75%"><div style="font-size:.9em; color:#000000">344057302</div></td></tr></table><br><br><table role="presentation" class="tableClass" id="reportingPersonDetails"><tr class="tableClass"><td width="8%" class="tableClassValign">1</td><td width="92%" class="tableClass">
+					Name of reporting person
+					<br><br><div class="text">John Shiry</div></td></tr><tr><td width="8%" class="tableClassValign">2</td><td width="92%" class="tableClass">Check the appropriate box if a member of a Group (See Instructions)
+				<br><br><div class="text"><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked">  (a)
+					<br><img src="/Images/box-checked.jpg" alt="Checkbox checked">  (b)	
+				</div></td></tr><tr class="tableClassWithBgBlack"><td width="8%" class="tableClassValign">3</td><td width="92%" class="tableClass">SEC use only</td></tr><tr><td width="8%" class="tableClassValign">4</td><td width="92%" class="tableClass">
+					Source of funds (See Instructions)
+					<br><br><div class="text">PF, OO</div></td></tr><tr><td width="8%" class="tableClassValign">5</td><td width="92%" class="tableClass">
+					Check if disclosure of legal proceedings is required pursuant to Items 2(d) or 2(e)
+					<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">6</td><td width="92%" class="tableClass">Citizenship or place of organization
+				<br><br><div class="text">
+				UNITED STATES
+			</div></td></tr><tr><td width="8%" class="tableClassValign">Number of Shares Beneficially Owned by Each Reporting Person With:</td><td width="92%" class="tableClass"><table class="innerTableClass"><tr><td width="8%" class="innerTableClassRightValign">7</td><td width="92%" class="tableClassInnerLeft">Sole Voting Power
+							<br><br><div class="text">50,000.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">8</td><td width="92%" class="tableClassInnerLeft">Shared Voting Power
+							<br><br><div class="text">4,973,714.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValign">9</td><td width="92%" class="tableClassInnerLeft">Sole Dispositive Power
+							<br><br><div class="text">50,000.00</div></td></tr><tr><td width="8%" class="innerTableClassRightValignBottomLess">10</td><td width="92%" class="tableClassInnerLeftBottomLess">Shared Dispositive Power
+							<br><br><div class="text">4,973,714.00</div></td></tr></table></td></tr><tr><td width="8%" class="tableClassValign">11</td><td width="92%" class="tableClass">Aggregate amount beneficially owned by each reporting person
+				<br><br><div class="text">5,023,714.00</div></td></tr><tr><td width="8%" class="tableClassValign">12</td><td width="92%" class="tableClass">Check if the aggregate amount in Row (11) excludes certain shares (See Instructions)
+				<br><br><img src="/Images/box-unchecked.jpg" alt="Checkbox not checked"></td></tr><tr><td width="8%" class="tableClassValign">13</td><td width="92%" class="tableClass">Percent of class represented by amount in Row (11)
+				<br><br><div class="text">19.71 % </div></td></tr><tr><td width="8%" class="tableClassValign">14</td><td width="92%" class="tableClass">Type of Reporting Person (See Instructions)
+				<br><br><div class="text">IN, HC</div></td></tr></table><br><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+					Comment for Type of Reporting Person:
+				</div><div class="largetext" style="text-align:justify">Rows 7 and 9: Includes 50,000 shares of Common Stock held by John Shiry.
+
+Rows 8 and 10: Includes (i) 1,272,522 shares of Common Stock held by Cleveland LP, (ii) 178,214 shares of Common Stock held by Rocky River, (iii) Series A Warrants to purchase an aggregate of 519,131 shares of Common Stock, which Series A Warrants are held by Cleveland LP, (iv) Series B Warrants to purchase an aggregate of 3,333,333 shares of Common Stock, which Series B Warrants are held by Cleveland LP, (v) Series A Pre-Funded Warrants to purchase an aggregate of 89,323 shares of Series A Preferred Stock, which are eligible for conversion into an aggregate of 840,669 shares of Common Stock within 60 days of the date hereof, which Series A Pre-Funded Warrants are held by Cleveland LP, and (vi) 4,000 shares of Series B Preferred Stock, which are eligible for conversion into 19,492,719 shares of Common Stock within 60 days of the date hereof, which shares of Series B Preferred Stock are held by Cleveland LP.  As a result of the Blockers, beneficial ownership of the Reporting Persons, in the aggregate, is capped at 19.99% of the outstanding Common Stock of the Issuer, representing 5,094,787 shares of Common Stock calculated as described herein as of December 10, 2026. Of that amount, John Shiry shares voting and dispositive power over 4,973,714 shares of Common Stock described above and has sole voting and dispositive power over 50,000 shares of Common Stock described in footnote (1), for aggregate beneficial ownership of 5,023,714 shares of Common Stock; the remaining 71,073 shares are held personally by Wade Massad.
+
+Row 13: Based on (i) 21,963,702 shares of Common Stock issued and outstanding as of December 9, 2026, according to information obtained from the Issuer, and (ii) an aggregate of 3,522,978 shares of Common Stock issuable upon conversion or exercise of the Series B Preferred Stock, Series A Pre-Funded Warrants, Series A Preferred Stock, Series B Warrants, and Series A Warrants held by Cleveland LP, subject to the applicable Blockers.</div></div></div><div class="form1"><table><tr><td class="center"><br><br><p><div align="center" style="font-size:1.2em;">
+									SCHEDULE 13D
+								</div></p></td></tr></table><table role="presentation" id="item1to7"><tr><td width="8%" class="tableClassValignNoBorder">Item 1.</td><td width="92%" class="tableClassNoBorder">Security and Issuer</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder">Title of Class of Securities:
+							<br><br><div class="text">Common Stock, par value $0.001 per share</div></td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder">Name of Issuer:
+							<br><br><div class="text">Flux Power Holdings, Inc.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder">Address of Issuer's Principal Executive Offices:
+							<br><br><div class="text">2685 S. MELROSE DRIVE, VISTA, 
+				CALIFORNIA
+			, 92081.</div></td></tr><tr><td colspan="3"><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+									Item 1 Comment:
+								</div><div class="largetext" style="text-align:justify">The class of equity security to which this statement on Schedule 13D relates is the common stock, par value $0.001 per share (the "Common Stock"), of Flux Power Holdings, Inc., a corporation organized under the laws of the state of Nevada (the "Issuer"). The address of the principal executive offices of the Issuer is 2685 S. Melrose Drive, Vista, CA 92081. Information given in response to each item shall be deemed incorporated by reference in all other items, as applicable.</div></div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 2.</td><td width="92%" class="tableClassNoBorder">Identity and Background</td></tr><tr></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">This Schedule 13D is filed by the following persons (collectively, the "Reporting Persons"):
+
+1. Cleveland Capital Management, L.L.C. ("Cleveland Capital")
+2. Cleveland Capital, L.P. ("Cleveland LP")
+3. Rocky River Specific Opportunities Fund LLC ("Rocky River" and, together with Cleveland LP, the "Funds")
+4. Wade Massad
+5. John Shiry</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The business address of each of the Reporting Persons is:
+
+c/o Cleveland Capital Management, L.L.C.
+1250 Linda Street, Suite 304
+Rocky River, OH 44116</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Cleveland Capital is engaged in the business of providing investment management services to its advisory clients, including the Funds. Cleveland Capital is the general partner of Cleveland LP and  Rocky River. The principal business of each of the Funds is investment activities. Wade Massad and John Shiry are the principal owners and co-managing members of Cleveland Capital. Through these relationships, Cleveland Capital, Wade Massad, and John Shiry may be deemed to share voting and dispositive power over the securities of the Issuer held by the Funds, as described in Item 5(b).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the past five years, none of the Reporting Persons has been (i) convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors) or (ii) a party to a civil proceeding of a judicial or administrative body of competent jurisdiction and as a result of such proceeding was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">During the past five years, none of the Reporting Persons has been (i) convicted in a criminal proceeding (excluding traffic violations or similar misdemeanors) or (ii) a party to a civil proceeding of a judicial or administrative body of competent jurisdiction and as a result of such proceeding was or is subject to a judgment, decree or final order enjoining future violations of, or prohibiting or mandating activities subject to, federal or state securities laws or finding any violation with respect to such laws.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(f)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Cleveland Capital and Rocky River are limited liability companies organized under the laws of the State of Delaware. Cleveland LP is a limited partnership organized under the laws of the State of Delaware. The citizenship of each of Wade Massad and John Shiry is the United States of America.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 3.</td><td width="92%" class="tableClassNoBorder">Source and Amount of Funds or Other Consideration</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The securities of the Issuer reported herein were purchased with working capital of Cleveland Capital and the Funds, as applicable. Pursuant to the December 2026 Securities Purchase Agreement described in Item 4, Cleveland LP purchased 4,000 shares of Series B Preferred Stock and accompanying Series B Warrants to purchase 3,333,333 shares of Common Stock for an aggregate purchase price of $4,000,000, using its working capital. The aggregate purchase price of all securities of the Issuer reported herein was approximately $10,143,246.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 4.</td><td width="92%" class="tableClassNoBorder">Purpose of Transaction</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The disclosure in Item 3 and in Item 6 below is incorporated herein by reference.
+
+December 2026 Securities Purchase Agreement
+
+On December 10, 2026, the Issuer entered into a Securities Purchase Agreement (the "December 2026 Securities Purchase Agreement") with Cleveland LP (together with its affiliates, "Cleveland LP Parties") and other accredited investors (collectively with Cleveland LP, the "Investors"), pursuant to which the Issuer agreed to issue and sell to the Investors, in a private placement (the "Private Placement"), (i) an aggregate of 6,000 shares of the Issuer's newly designated Series B Convertible Perpetual Preferred Stock, par value $0.001 per share, with an initial liquidation preference of $1,000 per share (the "Series B Preferred Stock"), and (ii) accompanying warrants (each, a "Series B Warrant" and, collectively, the "Series B Warrants") to purchase an aggregate of 5,000,000 shares of Common Stock at an initial exercise price of $0.3000 per share (the "Initial Exercise Price"), subject to adjustment. The purchase price per share of Series B Preferred Stock and accompanying Series B Warrant was $1,000. Each Investor received a Series B Warrant to purchase a number of shares of Common Stock (the "Series B Warrant Shares") equal to twenty-five percent (25%) of the aggregate purchase price paid by such Investor for shares of Series B Preferred Stock in the Private Placement divided by the Initial Exercise Price, rounded as set forth in the December 2026 Securities Purchase Agreement. The Series B Preferred Stock is initially convertible at a conversion rate of 4,697.0409 shares of Common Stock per share of Series B Preferred Stock, corresponding to an initial conversion price of $0.2129 per share (as adjusted from time to time, the "Conversion Price"), into approximately 28,182,245 shares of Common Stock, subject to adjustment as set forth in the Series B Certificate of Designation (as defined below) (the shares issuable upon conversion, the "Conversion Shares"), subject to the limitations described below.
+
+Under the December 2026 Securities Purchase Agreement, the Issuer agreed to use its reasonable best efforts to obtain stockholder approval of the issuance of the Conversion Shares and Series B Warrant Shares in excess of the limitations imposed by the rules of The Nasdaq Stock Market LLC ("Nasdaq"), including Nasdaq Listing Rules 5635(b) and 5635(d) (the "Nasdaq Rules"), at an annual or special meeting of stockholders (the "Stockholder Meeting" and such approval, the "Stockholder Approval") on or prior to March 1, 2027. If Stockholder Approval is not obtained at the Stockholder Meeting, the Issuer has agreed to hold an additional meeting of the Issuer's stockholders every 90 days thereafter until it is obtained. Before the applicable Stockholder Approval is obtained or an applicable exception applies, conversions of the Series B Preferred Stock and exercises of the Series B Warrants are permitted only to the extent they comply with the applicable ownership, voting, and issuance limitations described below (the "Nasdaq Limitations"). There can be no assurances if or when Stockholder Approval will be obtained.
+
+In addition to the foregoing, the Issuer agreed that, effective as of the Closing and so long as the Cleveland LP Parties beneficially own any shares of Series B Preferred Stock or Conversion Shares (the "Governance Rights Period"), Cleveland LP will have the right, but not the obligation, to designate one director (the "Cleveland Designee") to be appointed to the Issuer's Board of Directors (the "Board"), subject to applicable Nasdaq rules and the qualification requirements in the December 2026 Securities Purchase Agreement. The Issuer also agreed that, if at any time during the Governance Rights Period, the Issuer receives a written request from Cleveland LP, the Issuer will no later than ten (10) business days following receipt of such request, appoint a special committee of the Board (the "Special Committee") comprised of non-management independent directors, one of whom will be the Cleveland Designee to the extent independent under Nasdaq and SEC rules, to evaluate strategic alternatives for the Issuer. Neither the Issuer, the Board nor the Special Committee may engage, replace, terminate or materially amend the compensation of or scope of engagement with respect to any financial or investment banking advisor in connection with such evaluation without the prior written consent of Cleveland LP, which may not be unreasonably withheld, conditioned or delayed. The Board and Special Committee retain their fiduciary judgment and exclusive authority to determine whether to pursue any transaction. During the Governance Rights Period, Cleveland LP also has certain information rights under the December 2026 Securities Purchase Agreement, which include delivery by the Issuer of unaudited monthly financial statements and weekly thirteen (13) week cash forecasts. In addition, so long as Cleveland LP holds any shares of Series B Preferred Stock, the Issuer may not take any of the actions under "Voting Rights" below without the prior written consent of Cleveland LP.
+
+Series B Warrants
+
+The Series B Warrants have an Initial Exercise Price of $0.3000 per share and a term of five years from the date of issuance, subject to extension as described below, and may be exercised on a cashless basis. Cashless exercise is required if a registration statement registering the issuance of the Series B Warrant Shares is not effective at the time of exercise. The Series B Warrants are exercisable upon issuance, subject to the Nasdaq Limitations until the applicable Stockholder Approval is obtained or a contractual exception applies (the "Series B Warrants Blocker"). The exercise price and the number of Series B Warrant Shares are subject to adjustment for stock splits, stock dividends, combinations and similar events.
+
+Registration Rights Agreement
+
+In connection with the Private Placement, on December 10, 2026, the Issuer entered into a Registration Rights Agreement with the Investors (the "Registration Rights Agreement"). The Issuer agreed to file a registration statement covering resale of the Conversion Shares and the Series B Warrant Shares within 30 calendar days following the Closing, to use its reasonable best efforts to obtain effectiveness by the earlier of (a) the 90th calendar day following the Closing (or, in the event of a "full review" by the SEC, the 120th calendar day following the Closing) and (b) the fifth trading day following the date on which the Issuer is notified (orally or in writing, whichever is earlier) by the SEC that such registration statement will not be "reviewed" or will not be subject to further review, and (iii) to keep it effective until the Registrable Securities (as defined therein) have been sold or may be sold without volume or manner-of-sale limitations or restrictions pursuant to Rule 144 under the Securities Act of 1933, as amended (the "Securities Act"), and without the requirement for the Issuer to be in compliance with the current public information requirement under Rule 144. If at any time the number of Registrable Securities exceeds the number of shares of Common Stock then registered on an effective registration statement, the Issuer has agreed, to the extent necessary and permissible, to promptly amend such registration statement or file an additional registration statement covering the resale of all such Registrable Securities as soon as reasonably practicable, but in any event not later than ten (10) trading days after the necessity arises.
+
+Series B Certificate of Designation
+
+On December 10, 2026, the Issuer filed a Certificate of Designation of Series B Convertible Perpetual Preferred Stock (the "Series B Certificate of Designation") with the Secretary of State of the State of Nevada, which became effective upon filing. The Series B Certificate of Designation designates 6,000 shares of the Issuer's authorized preferred stock as Series B Preferred Stock. The principal terms of the Series B Preferred Stock are as follows:
+
+Ranking. The Series B Preferred Stock ranks senior to the Issuer's Series A Convertible Preferred Stock, par value $0.001 per share (the "Series A Preferred Stock"), and the Common Stock, and junior to all existing and future indebtedness of the Issuer, as to distributions upon a liquidation.
+
+Dividends. Dividends on the Series B Preferred Stock ("Series B Preferred Dividends") will accrue daily at the rate of 15.0% per annum of the Base Amount (as defined in the Series B Certificate of Designation), compound quarterly, and be paid quarterly in arrears, on each March 31, June 30, September 30 and December 31 of each year (each, a "Quarterly Dividend Date"), or the next business day if such date is not a business day, commencing on the first Quarterly Dividend Date immediately following the issuance of the Series B Preferred Stock, solely by increasing the liquidation preference of the Series B Preferred Stock. The Base Amount is the Liquidation Preference (as defined in the Series B Certificate of Designation) plus unpaid dividends as of the preceding preferred dividend payment date, as specified in the Series B Certificate of Designation. The Issuer may not elect to pay Series B Preferred Dividends in cash.
+
+Liquidation Preference. Upon a liquidation, dissolution or winding-up of the Issuer, after payment of the Issuer's debts and other liabilities, the holders of Series B Preferred Stock are entitled to receive, before any distribution to the holders of the Series A Preferred Stock, the Common Stock or other Junior Stock (as defined in the Series B Certificate of Designation), an amount per share equal to the Liquidation Preference (as defined in the Series B Certificate of Designation), plus any Accrued Dividends (as defined in the Series B Certificate of Designation) for the Series B Preferred Stock or, if greater, the amount that would be payable had the Series B Preferred Stock been converted into Common Stock immediately prior to the liquidation.
+
+Conversion Rights. Each share of the Series B Preferred Stock shall be convertible in accordance with the terms of the Series B Certificate of Designation into that number of shares of Common Stock determined by dividing the sum of the Liquidation Preference and the Accrued Dividends with respect to such share of Series B Preferred Stock by the Conversion Price then in effect. The Conversion Price is subject to adjustment for stock splits, stock dividends, combinations and similar events as well as upon issuances or deemed issuances of Common Stock, options to purchase Common Stock and securities convertible into Common Stock without consideration or at a price per share less than the Conversion Price in effect immediately prior thereto, subject to certain exceptions. In addition, on each of the six (6)-month anniversary and the twelve (12)-month anniversary of the original issuance date of the Series B Preferred Stock, the conversion rate will be adjusted to the greater of (i) the conversion rate then in effect and (ii) $1,000 divided by the higher of (1) the closing price of the Common Stock on such anniversary and (2) $0.0426. In addition, upon the occurrence of a Change of Control (as defined in the Series B Certificate of Designation), each holder of Series B Preferred Stock has the right, but not the obligation, to (i) convert its Series B Preferred Stock at the Change of Control Conversion Price (as defined in the Series B Certificate of Designation), equal to 95% of the then-applicable Conversion Price before the fifth anniversary of original issuance and 99% thereafter, or (ii) require the Issuer to redeem all or a portion of its Series B Preferred Stock for cash at the Change of Control Redemption Price (as defined in the Series B Certificate of Designation), equal to 105% of the sum of Liquidation Preference and Accrued Dividends before that anniversary and 101% thereafter.
+
+Limitations on Conversion. Unless and until the applicable Stockholder Approval is obtained or is no longer required, the Series B Preferred Stock may not be converted to Common Stock to the extent that such conversion would result in a holder or a "person" or "group" (within the meaning of Section 13(d)(3) of the Securities Exchange Act of 1934, as amended (the "Exchange Act")) beneficially owning in excess of 19.99% of the then-outstanding Stockholder Voting Power (as defined in the Series B Certificate of Designation) or result in an issuance of Common Stock in violation of Nasdaq Listing Rule 5635(d) (the "Series B Preferred Stock Blocker").
+
+Voting Rights. The holders of the Series B Preferred Stock are entitled to vote with holders of the Common Stock on an as-converted basis, calculated subject to the applicable Nasdaq Limitations until the applicable Stockholder Approval is obtained or no longer required and the separate beneficial ownership limitations while effective. Separate-series voting is determined under Section 12(d) of the Series B Certificate of Designation. So long as any shares of Series B Preferred Stock are outstanding, the Issuer may not, and may not permit its subsidiaries to, without the consent of the Majority Holders (as defined in the Series B Certificate of Designation), (i) amend, alter, repeal or otherwise modify any provision of the Issuer's Second Amended and Restated Articles of Incorporation, including the Series B Certificate of Designation, in a manner that would adversely affect the Series B Preferred Stock, subject to specified exceptions for capitalization changes and required Series A Preferred Stock actions, (ii) authorize, create, increase the authorized amount of, or issue any class or series of Senior Stock or Parity Stock (each as defined in the Series B Certificate of Designation) or any security convertible into, or exchangeable or exercisable for any of the foregoing, or reclassify any security into, any Senior Stock or Parity Stock, (iii) increase or decrease the authorized number of shares of Series B Preferred Stock or issue additional shares of Series B Preferred Stock, except specified retirement and cancellation, (iv) consummate any binding share exchange or reclassification involving the Series B Preferred Stock, or any merger or consolidation of the Issuer with another entity, subject to certain exceptions, (v) create, incur, assume or guarantee any indebtedness, or enter into any agreement or commitment to do so, if the aggregate outstanding indebtedness of the Issuer and its subsidiaries, on a consolidated basis and without duplication, would exceed $16,000,000 on a pro forma basis, subject to certain exceptions, (vi) acquire any business, assets or entity, or sell, transfer, lease, exclusively license or otherwise dispose of any business, assets, entity or subsidiary, or enter into any binding agreement to effect any of the foregoing involving aggregate consideration or a fair market value of greater than $250,000 in a single transaction or series of related transactions, subject to specified ordinary-course and wholly owned intercompany exceptions, (vii) hire, appoint, remove, dismiss or terminate the employment or service of the Chief Executive Officer or Chief Financial Officer of the Issuer (including any person serving in either capacity on an interim or acting basis), change the compensation of either such officer, or enter into, amend or terminate specified arrangements with either officer, subject to exceptions for previously approved required payments and generally applicable benefits, (viii) effect any issuance or deemed issuance by the Issuer, other than an Exempted Issuance (as specifically determined for this consent right under the Series B Certificate of Designation), of Common Stock, options to purchase Common Stock or securities convertible into Common Stock without consideration or at a price per share less than the Conversion Price, (ix) enter into, or agree or commit to enter into, or materially amend, modify or renew, any transaction that would be disclosable under Item 404 of Regulation S-K assuming its applicability, or (x) redeem, repurchase or otherwise acquire for value, or set aside any funds for the redemption, repurchase or other acquisition for value of, any Junior Stock, or declare or pay any cash dividend or make any other cash distribution on any Junior Stock, or enter into any agreement or commitment to do any of the foregoing, subject to the stated exceptions for required Series A Preferred Stock actions and payments under the existing Series A Preferred Stock terms.
+
+Redemption; Amendment. Except as set forth above upon a Change of Control, the Series B Preferred Stock is not redeemable at the option of the holder or the Issuer and has no maturity date. The Series B Certificate of Designation may be amended or waived with the consent of the holders of a majority of the outstanding shares of Series B Preferred Stock.
+
+The foregoing descriptions of the December 2026 Securities Purchase Agreement, Series B Certificate of Designation, Series B Warrants, and Registration Rights Agreement do not purport to be complete and are qualified in their entirety by reference to their full texts, identified as Exhibits 99.2 through 99.5, respectively, and incorporated herein by reference.
+
+Reporting Persons
+
+The Reporting Persons hold securities of the Issuer for investment purposes. The Reporting Persons or their affiliates may purchase additional securities or dispose of securities in varying amounts and at varying times depending upon the Reporting Persons' continuing assessments of pertinent factors, including the availability of shares of Common Stock or other securities for purchase at particular price levels, the business prospects of the Issuer, other business investment opportunities, economic conditions, stock market conditions, money market conditions, the attitudes and actions of the Board and management of the Issuer, the availability and nature of opportunities to dispose of securities of the Issuer and other plans and requirements of the particular entities. The Reporting Persons may discuss items of mutual interest with the Board, management and other investors, and other items in subparagraphs (a) through (j) of Item 4 of Schedule 13D.
+
+Depending upon their assessments of the above factors, the Reporting Persons or their affiliates may change their present intentions as stated above and they may assess whether to make suggestions to the management of the Issuer regarding financing, and whether to acquire additional securities of the Issuer, including shares of Common Stock (by means of open market purchases, privately negotiated purchases, conversion of Series B Preferred Stock, exercise of the Series A Pre-Funded Warrants and conversion of the Series A Preferred Stock, exercise of Series B Warrants, exercise of the Series A Warrants, or otherwise) or to dispose of some or all of the securities of the Issuer, including shares of Common Stock, under their control.
+
+Except as otherwise disclosed herein, at the present time, the Reporting Persons do not have any plans or proposals with respect to any extraordinary corporate transaction involving the Issuer including, without limitation, those matters described in subparagraphs (a) through (j) of Item 4 of Schedule 13D.
+
+This Schedule 13D is being filed following the Reporting Persons' prior reporting on Schedule 13G in connection with the December 2026 Securities Purchase Agreement and the governance and consent rights described herein.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 5.</td><td width="92%" class="tableClassNoBorder">Interest in Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(a)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The information set forth in Items 2, 3, 4, and 6 and on the cover pages of this Schedule 13D is incorporated by reference in its entirety into this Item 5.
+
+(a) and (b) Items 7 through 11 and 13 of each of the cover pages of this Schedule 13D are incorporated herein by reference. As a result of the Blockers, Cleveland LP is precluded from converting shares of Series B Preferred Stock, exercising Series A Pre-Funded Warrants and converting Series A Preferred Stock, exercising Series B Warrants, and exercising Series A Warrants in contravention of the Blockers.  As a result of the Blockers, beneficial ownership of the Reporting Persons, in the aggregate, is capped at 19.99% of the outstanding Common Stock of the Issuer, representing 5,094,787 shares of Common Stock as of December 10, 2026, which calculation is based on (i) 21,963,702 shares of Common Stock issued and outstanding as of December 9, 2026, according to information obtained from the Issuer, and (ii) an aggregate of 3,522,978 shares of Common Stock issuable upon conversion or exercise of the Series B Preferred Stock, Series A Pre-Funded Warrants, Series A Preferred Stock, Series B Warrants, and Series A Warrants held by Cleveland LP, which is the maximum amount permitted to be converted or exercised pursuant to the Blockers. The aggregate amount includes 1,571,809 shares of Common Stock already held by the Reporting Persons.
+
+For purposes of Item 5(b), and subject to the Blockers described above, Cleveland LP shares voting and dispositive power over the 4,795,500 shares of Common Stock beneficially owned by it with Cleveland Capital, Wade Massad, and John Shiry. Rocky River shares voting and dispositive power over the 178,214 shares of Common Stock held by it with Cleveland Capital, Wade Massad, and John Shiry. Accordingly, Cleveland Capital, Wade Massad, and John Shiry may each be deemed to share voting and dispositive power over an aggregate of 4,973,714 shares of Common Stock through the relationships described in Item 2(c). These are overlapping beneficial ownership interests in the same securities and do not represent additional shares of Common Stock.
+In addition, Wade Massad has sole voting and dispositive power over the 71,073 shares of Common Stock held personally by him, and John Shiry has sole voting and dispositive power over the 50,000 shares of Common Stock held personally by him. None of Cleveland Capital, Cleveland LP, or Rocky River has sole voting or dispositive power over any shares of Common Stock reported herein. The applicable information required by Item 2 with respect to each person with whom voting or dispositive power is shared is set forth in Item 2 and incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(b)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">See Item 5(a).</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(c)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Except as disclosed herein, the Reporting Persons or their affiliates have not effected any transactions in securities of the Issuer during the past 60 days.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(d)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">The securities reported herein are directly owned by the Funds or the individual Reporting Persons. Each Fund and each individual Reporting Person, with respect to the securities directly owned by it or him, has the right to receive dividends from, and the proceeds from the sale of, such securities. Except as described herein, no other person has the right to receive or the power to direct the receipt of dividends from, or proceeds from the sale of, such securities.</div></td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter">(e)</td><td width="92%" class="tableClassNoBorder"><div class="largetext">Not applicable.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 6.</td><td width="92%" class="tableClassNoBorder">Contracts, Arrangements, Understandings or Relationships With Respect to Securities of the Issuer</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">The disclosures in Items 2(c), 4, and 5(b) concerning the Reporting Persons' relationships and their voting and dispositive power are incorporated herein by reference. The Joint Filing Agreement among the Reporting Persons is identified as Exhibit 99.1.
+
+The December 2026 Securities Purchase Agreement, Series B Certificate of Designation, form of Series B Warrants, and Registration Rights Agreement are identified as Exhibits 99.2 through 99.5, respectively, and incorporated herein by reference. The December 2026 Securities Purchase Agreement also provides for reimbursement by the Issuer of Cleveland Capital's reasonable, documented out-of-pocket transaction costs and expenses upon closing and requires Cleveland LP's prior written consent to amendments or waivers specifically concerning its named rights or obligations.
+
+Series A Preferred Stock Financing
+
+On July 18, 2025, the Issuer entered into a securities purchase agreement (the "Series A Purchase Agreement") with certain accredited investors providing for the sale of approximately $2.9 million of pre-funded warrants (the "Series A Pre-Funded Warrants") to purchase Series A Preferred Stock, par value $0.001 per share, at a purchase price of $19.369 per Series A Pre-Funded Warrant. Each Series A Pre-Funded Warrant entitled the holder to purchase one share of Series A Preferred Stock for an additional $0.001, together with an accompanying five-year warrant (each, a "Series A Warrant" and, collectively, the "Series A Warrants") to purchase a number of shares of Common Stock equal to 50% of the Common Stock issuable upon conversion of the underlying Series A Preferred Stock. On September 15, 2025, the Issuer amended and restated that agreement and completed the private placement described below (the "Series A Financing").
+
+Series A Purchase Agreement. Pursuant to the Series A Purchase Agreement, the Issuer issued and sold an aggregate of 258,144 Series A Pre-Funded Warrants and accompanying Series A Warrants to purchase an aggregate of 1,214,769 shares of Common Stock, at a purchase price of $19.369 per Series A Pre-Funded Warrant and accompanying Series A Warrant, for aggregate consideration of approximately $5.0 million. The purchase price was payable in cash or through cancellation of existing indebtedness. The Series A Financing closed on September 15, 2025, upon satisfaction of customary closing conditions. Cleveland LP paid its subscription price through satisfaction of the indebtedness described under "Series A Debt Satisfaction Agreement" below.
+
+Series A Preferred Stock. The rights, preferences, and limitations of the Series A Preferred Stock are set forth in the Issuer's Second Amended and Restated Articles of Incorporation, filed with the Secretary of State of the State of Nevada and effective on September 10, 2025 (the "Restated Articles").
+
+Conversion Rights and Adjustments. Holders may convert all or any portion of their Series A Preferred Stock into a number of shares of Common Stock equal to the number of shares of Series A Preferred Stock being converted multiplied by the Series A Liquidation Value (as defined below), divided by the applicable conversion price. The initial conversion price was $2.058 per share, equal to 120% of the twenty-day volume-weighted average price per share of Common Stock immediately preceding the initial closing at which the warrants to purchase Series A Preferred Stock were first issued to such holders (the "Series A Conversion Price"). The Series A Conversion Price is subject to weighted-average anti-dilution protection and adjustments in connection with specified issuances of securities, stock dividends, subdivisions, combinations or reclassifications of Common Stock, capital reorganizations, and consolidations or mergers of the Issuer. The Series A Preferred Stock automatically converts at the applicable Series A Conversion Price upon (i) conversion of the Series A Preferred Stock by holders of a majority of the then-outstanding Series A Preferred Stock (the "Series A Majority Holders"), (ii) the affirmative vote or written consent of the Series A Majority Holders to convert all outstanding Series A Preferred Stock, or (iii) the fifth anniversary of the initial closing date at which the warrants to purchase Series A Preferred Stock were first issued to such holders.
+
+Voting Rights. Holders of Series A Preferred Stock are entitled to vote as a single class with holders of Common Stock on an as-converted basis, using the greater of the Series A Conversion Price and the Minimum Price under Nasdaq Listing Rule 5635(d) to determine their voting entitlement. Holders also have the right to vote as a separate class with respect to specified matters.
+
+Dividends. Holders of outstanding Series A Preferred Stock are entitled to cumulative dividends at an annual rate of 8.0%, payable quarterly on the last day of March, June, September, and December, in cash or in kind at the Issuer's option, subject to the terms of the Restated Articles.
+
+Ranking; Liquidation, Dissolution, or Winding Up. With respect to payment of dividends and distributions upon liquidation, dissolution, or winding up, the Series A Preferred Stock ranks senior to the Common Stock and any other class of securities specifically designated as junior to the Series A Preferred Stock (the "Series A Junior Securities"). Upon any voluntary or involuntary liquidation, dissolution, or winding up of the Issuer, bankruptcy event, or change of control, holders of Series A Preferred Stock are entitled to receive, before any distribution or payment to holders of Series A Junior Securities, an amount per share equal to the purchase price per warrant to purchase Series A Preferred Stock paid by such holders, adjusted for stock splits, stock dividends, recapitalizations, or similar transactions affecting the Series A Preferred Stock (the "Series A Liquidation Value"). If the Issuer's assets available for distribution are insufficient to pay those amounts in full, the assets distributable to holders of Series A Preferred Stock are distributed ratably among them in proportion to the respective amounts otherwise payable. The Series A Preferred Stock is junior to the Series B Preferred Stock as described in Item 4.
+
+Series A Pre-Funded Warrants. The Series A Pre-Funded Warrants are exercisable for Series A Preferred Stock at a remaining exercise price of $0.001 per preferred share. They were immediately exercisable upon the closing of the Series A Financing and expire when exercised in full. The exercise price and number of shares of Series A Preferred Stock issuable upon exercise are subject to appropriate adjustment for stock dividends and distributions, stock splits, stock combinations, reclassifications, and similar events affecting the Series A Preferred Stock. The Series A Pre-Funded Warrants and Series A Warrants contain limitations prohibiting exercise to the extent that, immediately after exercise, the holder would beneficially own more than 4.99% (or, at the holder's election, 9.99%) of the outstanding Common Stock (the "Series A Blockers" and, together with the Series B Warrants Blocker and the Series B Preferred Stock Blocker, the "Blockers").
+
+Series A Warrants. The Series A Warrants were immediately exercisable upon issuance and have a five-year term that began September 15, 2025. Their initial exercise price was $1.715 per share of Common Stock, equal to the twenty-day volume-weighted average price per share immediately preceding the closing of the Series A Financing, subject to adjustment. The Series A Warrants permit cashless exercise without further payment to the Issuer. The exercise price and number of shares of Common Stock issuable upon exercise are subject to appropriate adjustment for stock dividends and distributions, stock splits, stock combinations, reclassifications, and similar events affecting the Common Stock. Exercise is subject to the beneficial ownership limitations described above.
+
+Registration Rights Agreement. The registration rights agreement, dated September 15, 2025, among the Issuer and the purchasers named therein (the "Series A Registration Rights Agreement"), requires registration of the resale of Common Stock underlying the Series A Preferred Stock issuable upon exercise of the Series A Pre-Funded Warrants and the Series A Warrants, including specified adjustment shares, with an initial filing deadline 30 calendar days after closing and reasonable best efforts to obtain effectiveness by 75 calendar days after the agreement date (120 calendar days for a full SEC review), subject to its trading-day adjustment, and provides for registration expenses and indemnification.
+
+Series A Escrow Agreement. In connection with the closing of the Series A Financing, the Issuer entered into an Escrow Agreement with Cleveland LP, as purchaser representative, and David L. Hill, II on behalf of Hill Innovative Law, LLC, as escrow agent (the "Series A Escrow Agreement"). The Series A Escrow Agreement governed the receipt, holding, and disbursement of the aggregate cash purchase price pending satisfaction of the financing's closing conditions, including Cleveland LP's authority to direct release as purchaser representative, and provides for related indemnification and surviving obligations.
+
+Series A Debt Satisfaction Agreement. On September 15, 2025, concurrently with the closing of the Series A Financing, Cleveland LP and the Issuer entered into a Debt Satisfaction Agreement (the "Series A Debt Satisfaction Agreement"). Under that agreement, the full subscription price for the securities acquired by Cleveland LP in the Series A Financing was paid through the full payment and settlement of all obligations owed by the Issuer to Cleveland LP under the Subordinated Unsecured Promissory Note dated November 2, 2023, as amended, and the related Credit Facility Agreement dated November 2, 2023. Upon issuance of those securities, the $1,000,000 outstanding principal amount and all accrued interest were deemed paid in full, the credit facility providing for a line of credit of up to $2.0 million was terminated, and the promissory note was cancelled. No amounts or obligations remained outstanding to Cleveland LP under that facility upon termination.
+
+Related Loan Amendment. On July 16, 2025, the Issuer, its wholly owned subsidiary Flux Power, Inc., and Gibraltar Business Capital, LLC entered into Amendment No. 5 (the "Fifth Amendment") to the Loan and Security Agreement dated July 28, 2023, as amended. Under the Fifth Amendment, conversion of all outstanding obligations under Cleveland LP's promissory note into equity at the closing of the Series A Financing automatically extended the maturity date under that loan agreement to July 31, 2027.
+
+The foregoing descriptions of the Series A Purchase Agreement, Series A Pre-Funded Warrants, Series A Warrants, Series A Registration Rights Agreement, Series A Escrow Agreement, Series A Debt Satisfaction Agreement, Series A Preferred Stock, and Fifth Amendment do not purport to be complete and are qualified in their entirety by reference to the full texts of the Series A Purchase Agreement, Series A Pre-Funded Warrants, Series A Warrants, Series A Registration Rights Agreement, Series A Escrow Agreement, Series A Debt Satisfaction Agreement, Restated Articles, and Fifth Amendment, identified as Exhibits 99.6 through 99.13, respectively, and incorporated herein by reference.</div></td></tr><tr><td width="8%" class="tableClassValignNoBorder">Item 7.</td><td width="92%" class="tableClassNoBorder">Material to be Filed as Exhibits.</td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="largetext">99.1 - Joint Filing Agreement.
+99.2 - December 2026 Securities Purchase Agreement by and among Flux Power Holdings, Inc. and the investors named therein, dated December 10, 2026, incorporated by reference to Exhibit 10.1 to the Issuer's Current Report on Form 8-K filed December 11, 2026.
+99.3 - Certificate of Designation of Series B Convertible Perpetual Preferred Stock of Flux Power Holdings, Inc., effective December 10, 2026, incorporated by reference to Exhibit 3.1 to the Issuer's Current Report on Form 8-K filed December 11, 2026.
+99.4 - Form of Warrant to Purchase Common Stock of Flux Power Holdings, Inc., incorporated by reference to Exhibit 4.1 to the Issuer's Current Report on Form 8-K filed December 11, 2026.
+99.5 - Registration Rights Agreement by and among Flux Power Holdings, Inc. and the investors named therein, dated December 10, 2026, incorporated by reference to Exhibit 10.2 to the Issuer's Current Report on Form 8-K filed December 11, 2026.
+99.6 - Amended and Restated Securities Purchase Agreement, dated September 15, 2025, among Flux Power Holdings, Inc. and the purchasers named therein, incorporated by reference to Exhibit 10.1 to the Issuer's Current Report on Form 8-K filed September 16, 2025.
+99.7 - Form of Pre-Funded Warrant to Purchase Shares of Series A Convertible Preferred Stock of Flux Power Holdings, Inc., incorporated by reference to Exhibit 4.1 to the Issuer's Current Report on Form 8-K filed September 16, 2025.
+99.8 - Form of Common Stock Purchase Warrant issued in the Series A financing of Flux Power Holdings, Inc., incorporated by reference to Exhibit 4.2 to the Issuer's Current Report on Form 8-K filed September 16, 2025.
+99.9 - Registration Rights Agreement, dated September 15, 2025, among Flux Power Holdings, Inc. and the purchasers named therein, incorporated by reference to Exhibit 10.2 to the Issuer's Current Report on Form 8-K filed September 16, 2025.
+99.10 - Form of Escrow Agreement among Flux Power Holdings, Inc., Cleveland Capital, L.P., as purchaser representative, and David L. Hill, II on behalf of Hill Innovative Law, LLC, as escrow agent, incorporated by reference to Exhibit 10.3 to the Issuer's Current Report on Form 8-K filed September 16, 2025.
+99.11 - Debt Satisfaction Agreement, dated September 15, 2025, between Cleveland Capital, L.P. and Flux Power Holdings, Inc., incorporated by reference to Exhibit 10.4 to the Issuer's Current Report on Form 8-K filed September 16, 2025.
+99.12 - Second Amended and Restated Articles of Incorporation of Flux Power Holdings, Inc., effective September 10, 2025, incorporated by reference to Exhibit 3.1 to the Issuer's Current Report on Form 8-K filed September 15, 2025.
+99.13 - Amendment No. 5 to Loan and Security Agreement, dated July 16, 2025, among Flux Power Holdings, Inc., Flux Power, Inc., and Gibraltar Business Capital, LLC, incorporated by reference to Exhibit 10.1 to the Issuer's Current Report on Form 8-K filed July 22, 2025.</div></td></tr></table><br></div><div class="form1"><table role="presentation" id="signatureInfo"><tr><td width="8%" class="tableClassValignNoBorder">    SIGNATURE</td><td width="92%" class="tableClassNoBorder"> </td></tr><tr><td width="8%" class="tableClassNoBorderAlignCenter"> </td><td width="92%" class="tableClassNoBorder"><div class="information" style="text-align:justify">
+						After reasonable inquiry and to the best of my knowledge and belief, I certify that the information set forth in this statement is true, complete and correct.
+						<br><br></div></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Cleveland Capital Management, L.L.C.</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Wade Massad</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Wade Massad, Managing Member of the General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/17/2026</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Cleveland Capital, L.P.</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Wade Massad</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Wade Massad, Managing Member of the General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/17/2026</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Rocky River Specific Opportunities Fund LLC</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Wade Massad</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Wade Massad, Managing Member of the General Partner</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/17/2026</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">Wade Massad</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ Wade Massad</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">Wade Massad</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/17/2026</td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="100%" class="tableClassInnerNoBorderBlue"><div class="text">John Shiry</div></td></tr></table></td></tr></table><table><tr class="tableClass"><td width="50%" class="tableClassNoBorder"> </td><td width="50%" class="tableClassNoBorder"><table><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Signature:</td><td width="92%" class="tableClassNoBorderBlue signature">/s/ John Shiry</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Name/Title:</td><td width="92%" class="tableClassNoBorderBlue signature">John Shiry</td></tr><tr class="tableClass"><td width="8%" class="tableClassNoBorderAlignLeft signature">Date:</td><td width="92%" class="tableClassNoBorderBlue signature">12/17/2026</td></tr></table></td></tr></table><table><tr class="tableClass" colspan="2"><td width="100%" class="tableClassNoBorder"><div style="display: flex;"><div style="font-size: 0.9em; font-weight: bold; margin-right: 5px;">
+							Comments accompanying signature:
+						</div><div class="text" style="text-align:justify;">Each Reporting Person disclaims beneficial ownership of the reported securities except to the extent of his, her or its pecuniary interest therein, and this report shall not be deemed an admission that such Reporting Person is the beneficial owner of the securities for purposes of Section 16 of the Securities Exchange Act of 1934, as amended, or for any other purpose.</div></div></td></tr></table></div></div>
+
+<script type="text/javascript"  src="/xmQPKq/v8Il/JNR/io-/y9pDZ-t8958/Oz3bDGt4NGrzNk3J/JWAdSyID/cTpFaUwE/VzE"></script></body></html>

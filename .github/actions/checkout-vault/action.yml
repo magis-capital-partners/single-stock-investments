@@ -11,7 +11,7 @@ inputs:
     required: false
     default: "true"
   include-source-archive:
-    description: Include the complete extraction archive. Test fixtures can omit it while retaining all originals and dashboard snapshots.
+    description: Include every part of the current extraction archive. Historical unreferenced parts stay in Git. Test fixtures can omit the archive while retaining originals and dashboard snapshots.
     required: false
     default: "true"
   include-investor-history:
@@ -22,8 +22,24 @@ inputs:
     description: Checkout only the private snapshot objects named by dashboard/private-assets.json, plus the migration journal and manifest. Omits letters, transcripts, investor history, the company-research cache, and the extraction archive.
     required: false
     default: "false"
+  snapshot-validation-only:
+    description: Read-only validation of complete snapshot files selected in this workspace. Requires publication-only.
+    required: false
+    default: "false"
   extra-paths:
-    description: Additional non-cone sparse-checkout patterns, one per line. Applied after publication-only materialization. Use with publication-only so the rest of the vault stays out.
+    description: Additional non-cone sparse-checkout patterns, one per line. Applied before the private catalog view is restored, so each selected path receives its current private bytes. Use with publication-only so the rest of the vault stays out.
+    required: false
+    default: ""
+  source-archive-current:
+    description: Include current source archive parts in a publication-only checkout. Full vault readers already select the current manifest by default; historical parts stay in Git.
+    required: false
+    default: "false"
+  publication-scope:
+    description: all materializes every private object dashboard/private-assets.json names. workspace materializes only the objects whose public file this workspace checked out, which is every object the final hydration reads. Use workspace only when the job selects no further managed inputs after checkout; other objects stay demand-loaded.
+    required: false
+    default: "all"
+  catalog-prefixes:
+    description: Vault-relative directory prefixes, one per line. When set, the private catalog view restores only records under these prefixes and is read-only, so it cannot publish. Empty restores the full view.
     required: false
     default: ""
 
@@ -48,26 +64,88 @@ runs:
         path: _external/research-vault
         token: ${{ env.RESEARCH_VAULT_CLONE_TOKEN }}
         fetch-depth: 1
-        filter: ${{ (inputs.publication-only == 'true' || inputs.include-source-archive == 'false' || inputs.include-investor-history != 'true') && 'blob:none' || '' }}
+        filter: blob:none
         sparse-checkout: |
           ${{ inputs.publication-only == 'true' && '/dashboard-private/migration-journal.jsonl' || '' }}
           ${{ inputs.publication-only == 'true' && '/dashboard-private/manifest.json' || '' }}
           ${{ inputs.publication-only == 'true' && '/dashboard-private/.gitattributes' || '' }}
-          ${{ inputs.publication-only != 'true' && (inputs.include-source-archive == 'false' || inputs.include-investor-history != 'true') && '/*' || '' }}
-          ${{ inputs.publication-only != 'true' && inputs.include-source-archive == 'false' && '!/dashboard-private/company-source-backfill-v2/' || '' }}
+          ${{ inputs.publication-only != 'true' && '/*' || '' }}
+          !/dashboard-private/objects/
+          ${{ inputs.publication-only != 'true' && inputs.include-source-archive != 'true' && inputs.source-archive-current != 'true' && '!/dashboard-private/company-source-backfill-v2/' || '' }}
+          ${{ inputs.publication-only != 'true' && (inputs.include-source-archive == 'true' || inputs.source-archive-current == 'true') && '!/dashboard-private/company-source-backfill-v2/*' || '' }}
           ${{ inputs.publication-only != 'true' && inputs.include-investor-history != 'true' && '!/dashboard-private/investor-history/' || '' }}
         sparse-checkout-cone-mode: false
 
-    - name: Materialize publication objects
-      if: inputs.publication-only == 'true'
+    # The catalog view restores only the paths this checkout selects, and a
+    # tracked path selected afterwards would keep its legacy Git bytes.
+    - name: Add extra vault paths
+      if: inputs.extra-paths != '' || inputs.source-archive-current == 'true' || (inputs.publication-only != 'true' && inputs.include-source-archive == 'true')
       shell: bash
+      env:
+        VAULT_EXTRA_PATHS: ${{ inputs.extra-paths }}
+        SOURCE_ARCHIVE: ${{ inputs.source-archive-current == 'true' || (inputs.publication-only != 'true' && inputs.include-source-archive == 'true') }}
+      run: |
+        set -euo pipefail
+        printf '%s\n' "$VAULT_EXTRA_PATHS" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/vault-extra-paths.txt"
+        if [ "$SOURCE_ARCHIVE" = "true" ]; then
+          echo /dashboard-private/company-source-backfill-v2/manifest.json >> "$RUNNER_TEMP/vault-extra-paths.txt"
+        fi
+        if [ -s "$RUNNER_TEMP/vault-extra-paths.txt" ]; then
+          git -C _external/research-vault sparse-checkout add --skip-checks --stdin < "$RUNNER_TEMP/vault-extra-paths.txt"
+        fi
+
+    - name: Materialize the verified private catalog view
+      shell: bash
+      env:
+        SNAPSHOT_VALIDATION_ONLY: ${{ inputs.snapshot-validation-only }}
+        PUBLICATION_ONLY: ${{ inputs.publication-only }}
+        CATALOG_PREFIXES: ${{ inputs.catalog-prefixes }}
+      run: |
+        set -euo pipefail
+        # A full workspace checkout already holds these files and has no
+        # sparse-checkout to add to.
+        if [ "$(git config --bool core.sparseCheckout || true)" = "true" ]; then
+          git sparse-checkout add --skip-checks -- /_system/config/private_storage.json /_system/scripts/private_storage.py /_system/scripts/private_storage_io.py /_system/scripts/private_storage_s3.py /dashboard/private-assets.json
+        fi
+        if python _system/scripts/private_storage_io.py enabled; then
+          args=(--sparse-scope)
+          if [ "$SNAPSHOT_VALIDATION_ONLY" = "true" ]; then
+            test "$PUBLICATION_ONLY" = "true"
+            args+=(--snapshot-validation-only)
+          fi
+          while IFS= read -r prefix; do
+            prefix="$(printf '%s' "$prefix" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            if [ -n "$prefix" ]; then args+=(--prefix "$prefix"); fi
+          done <<< "$CATALOG_PREFIXES"
+          python _system/scripts/private_storage_io.py initialize --vault _external/research-vault "${args[@]}"
+        fi
+
+    - name: Materialize publication objects
+      shell: bash
+      env:
+        SNAPSHOT_VALIDATION_ONLY: ${{ inputs.snapshot-validation-only }}
+        PUBLICATION_SCOPE: ${{ inputs.publication-scope }}
       run: |
         set -euo pipefail
         if [ ! -f dashboard/private-assets.json ]; then
           echo "::error::publication-only checkout needs dashboard/private-assets.json in the workspace."
           exit 1
         fi
-        python3 _system/scripts/vault_publication_sparse.py dashboard/private-assets.json > "$RUNNER_TEMP/vault-object-patterns.txt"
+        case "$PUBLICATION_SCOPE" in
+          all|workspace) ;;
+          *) echo "::error::publication-scope must be all or workspace."; exit 1 ;;
+        esac
+        # Builders can request additional managed inputs after checkout.
+        # Narrow only the explicitly read-only snapshot-validation view.
+        scope=()
+        if [ "$SNAPSHOT_VALIDATION_ONLY" = "true" ]; then
+          scope=(--workspace "$GITHUB_WORKSPACE")
+        fi
+        # A job whose workspace is complete at checkout opts in explicitly.
+        if [ "$PUBLICATION_SCOPE" = "workspace" ]; then
+          scope=(--workspace "$GITHUB_WORKSPACE")
+        fi
+        python3 _system/scripts/vault_publication_sparse.py dashboard/private-assets.json "${scope[@]}" > "$RUNNER_TEMP/vault-object-patterns.txt"
         if [ -s "$RUNNER_TEMP/vault-object-patterns.txt" ]; then
           git -C _external/research-vault sparse-checkout add --skip-checks --stdin < "$RUNNER_TEMP/vault-object-patterns.txt"
         fi
@@ -75,34 +153,75 @@ runs:
         import json
         import sys
         from pathlib import Path
+        sys.path.insert(0, "_system/scripts")
+        import os
+        from private_dashboard_assets import recover_from_history
+        from private_storage_io import materialize
+        from vault_publication_sparse import publication_entries
 
         manifest = json.loads(Path("dashboard/private-assets.json").read_text(encoding="utf-8"))
         objects = Path("_external/research-vault/dashboard-private/objects")
         missing = 0
         total = 0
-        for section in ("assets", "repository_assets"):
-            for relative, entry in (manifest.get(section) or {}).items():
-                total += 1
-                if not (objects / entry["private_sha256"]).is_file():
-                    missing += 1
-                    print(f"::error::missing private object for {relative}")
+        workspace = Path(os.environ["GITHUB_WORKSPACE"]) if os.environ["SNAPSHOT_VALIDATION_ONLY"] == "true" else None
+        if os.environ["PUBLICATION_SCOPE"] == "workspace":
+            workspace = Path(os.environ["GITHUB_WORKSPACE"])
+        for _, relative, entry in publication_entries(manifest, workspace):
+            total += 1
+            if not (objects / entry["private_sha256"]).is_file():
+                materialize(Path("_external/research-vault"), "dashboard-private/objects/" + entry["private_sha256"])
+            if not (objects / entry["private_sha256"]).is_file():
+                recover_from_history(Path("_external/research-vault"), entry["private_sha256"])
+            if not (objects / entry["private_sha256"]).is_file():
+                missing += 1
+                print(f"::error::missing private object for {relative}")
         print(f"publication objects present: {total - missing} of {total}")
         if missing:
             sys.exit(1)
         PY
-        echo "VAULT_PUBLICATION_ONLY=true" >> "$GITHUB_ENV"
+        if [ "${{ inputs.publication-only }}" = "true" ]; then echo "VAULT_PUBLICATION_ONLY=true" >> "$GITHUB_ENV"; fi
 
-    - name: Add extra vault paths
-      if: inputs.extra-paths != ''
+    - name: Materialize current source archive parts
+      if: inputs.source-archive-current == 'true' || (inputs.publication-only != 'true' && inputs.include-source-archive == 'true')
       shell: bash
       env:
-        VAULT_EXTRA_PATHS: ${{ inputs.extra-paths }}
+        EXPLICIT_ARCHIVE: ${{ inputs.source-archive-current }}
       run: |
         set -euo pipefail
-        printf '%s\n' "$VAULT_EXTRA_PATHS" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/vault-extra-paths.txt"
-        if [ -s "$RUNNER_TEMP/vault-extra-paths.txt" ]; then
-          git -C _external/research-vault sparse-checkout add --skip-checks --stdin < "$RUNNER_TEMP/vault-extra-paths.txt"
+        git -C _external/research-vault sparse-checkout add --skip-checks -- /dashboard-private/company-source-backfill-v2/manifest.json
+        if [ ! -f _external/research-vault/dashboard-private/company-source-backfill-v2/manifest.json ]; then
+          if [ "$EXPLICIT_ARCHIVE" = "true" ]; then
+            echo "::error::The explicitly requested source archive manifest is missing."
+            exit 1
+          fi
+          echo "No private source archive has been preserved yet."
+          exit 0
         fi
+        if [ ! -f _system/scripts/vault_source_archive_sparse.py ]; then
+          git sparse-checkout add --skip-checks -- /_system/scripts/vault_source_archive_sparse.py
+        fi
+        python3 _system/scripts/vault_source_archive_sparse.py \
+          _external/research-vault/dashboard-private/company-source-backfill-v2/manifest.json \
+          > "$RUNNER_TEMP/vault-source-part-patterns.txt"
+        if [ -s "$RUNNER_TEMP/vault-source-part-patterns.txt" ]; then
+          git -C _external/research-vault sparse-checkout add --skip-checks --stdin < "$RUNNER_TEMP/vault-source-part-patterns.txt"
+        fi
+
+    - name: Restore requested immutable source parts from private storage
+      if: inputs.source-archive-current == 'true' || (inputs.publication-only != 'true' && inputs.include-source-archive == 'true')
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, sys
+        from pathlib import Path
+        sys.path.insert(0, '_system/scripts')
+        from private_storage_io import materialize
+        vault=Path('_external/research-vault')
+        manifest=vault/'dashboard-private/company-source-backfill-v2/manifest.json'
+        if manifest.is_file():
+            for part in json.loads(manifest.read_text()).get('parts', []):
+                materialize(vault, 'dashboard-private/company-source-backfill-v2/'+part['file'])
+        PY
 
     - name: Export RESEARCH_VAULT_ROOT
       shell: bash

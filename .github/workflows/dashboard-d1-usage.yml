@@ -1,0 +1,43 @@
+name: Dashboard D1 usage
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dashboard-d1-usage.yml'
+      - 'dashboard/cloudflare/d1-usage.mjs'
+  repository_dispatch:
+    types: [dashboard-d1-usage-refresh]
+  schedule:
+    # Maintain one reporter. A queued successor can take over after a bounded run.
+    - cron: '7,27,47 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: dashboard-d1-usage
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 285
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dashboard/cloudflare/d1-usage.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Refresh private aggregate counters outside D1
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          end=$((SECONDS + 16200))
+          while (( SECONDS < end )); do
+            node dashboard/cloudflare/d1-usage.mjs
+            if (( SECONDS + 120 >= end )); then break; fi
+            sleep 120
+          done

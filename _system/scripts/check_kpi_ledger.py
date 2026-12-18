@@ -6,7 +6,7 @@
   python _system/scripts/check_kpi_ledger.py --write --mark-auto
 
 Does not edit valuation.json. --mark-auto sets pass/fail from numeric gates;
-stale is set when last_checked exceeds the gate (or when theme series is stale).
+Automated checks age from source dates. Manual checks age from owner review.
 
 With --queue-reviews, opens `_system/reviews/pending/world_model_review_{TICKER}_{date}.md`
 for any fail status (soft gate; does not touch IRR).
@@ -78,53 +78,55 @@ def queue_fail_reviews(ticker: str, ledger: dict) -> Path | None:
 
 
 def refresh_kpi(ticker: str, kpi: dict, *, mark_auto: bool) -> bool:
-    changed = False
+    today = date.today()
     source = str(kpi.get("source") or "")
-    if source.startswith(("theme:", "valuation:", "derived:", "operating:")):
-        value, as_of = wm.resolve_source_actual(source, ticker)
-        if value is not None:
-            actual = kpi.get("actual") if isinstance(kpi.get("actual"), dict) else {}
-            if actual.get("value") != value or actual.get("as_of") != as_of:
-                kpi["actual"] = {"value": value, "as_of": as_of}
-                changed = True
+    automatic = source.startswith(("theme:", "valuation:", "derived:", "operating:"))
+    actual = kpi.get("actual") if isinstance(kpi.get("actual"), dict) else {}
+    changed = False
+    if automatic:
+        max_age = wm.STALE_DAYS
+        available = True
+        if source.startswith("theme:"):
+            series = wm.theme_series_lookup(source.split(":", 1)[1]) or {}
+            value, as_of = series.get("latest"), series.get("as_of")
+            available = series.get("stale") is False and not series.get("error")
+            max_age = series.get("staleness_max_days", max_age)
+        else:
+            value, as_of = wm.resolve_source_actual(source, ticker)
+            if source.startswith("operating:"):
+                max_age = (kpi.get("tci_binding") or {}).get("maximum_age_days") or 160
 
-    actual_val = None
-    if isinstance(kpi.get("actual"), dict):
-        actual_val = kpi["actual"].get("value")
-
-    # Theme-level stale flag
-    theme_stale = False
-    if source.startswith("theme:"):
-        row = wm.theme_series_lookup(source.split(":", 1)[1])
-        theme_stale = bool(row and row.get("stale"))
-
-    last = wm.parse_as_of(kpi.get("last_checked"))
-    age_stale = bool(last and (date.today() - last).days > wm.STALE_DAYS)
-    if source.startswith("operating:"):
-        # Observing an unchanged release again does not make the economic
-        # period fresh. Thresholds can be set per monthly/quarterly driver.
-        actual_date = wm.parse_as_of((kpi.get("actual") or {}).get("as_of"))
-        max_age = (kpi.get("tci_binding") or {}).get("maximum_age_days") or 160
-        age_stale = actual_date is None or (date.today() - actual_date).days > max_age
+        # Check the release we just read. An old review date must not delay a
+        # valid recovery by one run, nor may a retry renew an expired period.
+        observed = wm.parse_as_of(as_of)
+        age_anchor = observed
+        if source.startswith("theme:") and series.get("period_end"):
+            from calendar import monthrange
+            end = wm.parse_as_of(series["period_end"])
+            if not observed or observed.day!=1 or end!=observed.replace(day=monthrange(observed.year,observed.month)[1]):
+                available = False
+            else:
+                age_anchor = end
+        valid = observed is not None and observed <= today and value is not None
+        if valid and (actual.get("value") != value or actual.get("as_of") != as_of):
+            actual = kpi["actual"] = {"value": value, "as_of": as_of}
+            changed = True
+        fresh = (valid and available and isinstance(max_age, (int, float))
+                 and 0 <= (today - age_anchor).days <= max_age)
+        if fresh and (changed or mark_auto) and kpi.get("last_checked") != today.isoformat():
+            kpi["last_checked"] = today.isoformat()
+            changed = True
+    else:
+        # Reclassifying manual evidence does not count as another review.
+        last = wm.parse_as_of(kpi.get("last_checked"))
+        fresh = (last is not None and 0 <= (today - last).days <= wm.STALE_DAYS
+                 and kpi.get("status") != "stale")
 
     if mark_auto:
-        # Age on last_checked owns staleness. Theme.stale alone only forces
-        # ledger stale when there is no usable actual (filing/annual series
-        # often exceed the 10-day theme gate while still thesis-valid).
-        if age_stale:
-            new_status = "stale"
-        elif theme_stale and actual_val is None:
-            new_status = "stale"
-        else:
-            new_status = wm.eval_expected(kpi.get("expected"), actual_val)
-        if kpi.get("status") != new_status:
-            kpi["status"] = new_status
+        status = wm.eval_expected(kpi.get("expected"), actual.get("value")) if fresh else "stale"
+        if status != kpi.get("status"):
+            kpi["status"] = status
             changed = True
-        if changed:
-            kpi["last_checked"] = date.today().isoformat()
-    elif changed:
-        kpi["last_checked"] = date.today().isoformat()
-
     return changed
 
 
@@ -142,7 +144,10 @@ def main() -> int:
         action="store_true",
         help="Open pending World Model review files for KPI fails",
     )
+    ap.add_argument("--refresh-filings",action="store_true",help="Verify supported SEC disclosure metrics")
     args = ap.parse_args()
+    if args.refresh_filings:
+        from context_filings import APLD_KEYS, KEYS, refresh_apld, update_ledger
     wanted = set(args.tickers) if args.tickers else None
 
     updated = 0
@@ -150,9 +155,14 @@ def main() -> int:
     for ticker, path, ledger in wm.iter_kpi_ledgers():
         if wanted and ticker not in wanted:
             continue
-        changed_any = False
+        is_apld = args.refresh_filings and ticker == "APLD"
+        changed_any = refresh_apld(ledger.get("kpis") or [], date.today()) if is_apld else False
         for kpi in ledger.get("kpis") or []:
-            if refresh_kpi(ticker, kpi, mark_auto=args.mark_auto):
+            if is_apld and kpi.get("kpi_id") in APLD_KEYS:
+                continue
+            if args.refresh_filings and KEYS.get(ticker)==kpi.get("kpi_id"):
+                changed_any = update_ledger(ticker,kpi,date.today()) or changed_any
+            elif refresh_kpi(ticker, kpi, mark_auto=args.mark_auto):
                 changed_any = True
         if changed_any:
             ledger["as_of"] = date.today().isoformat()

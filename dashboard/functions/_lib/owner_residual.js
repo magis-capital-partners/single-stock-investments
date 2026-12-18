@@ -4,8 +4,8 @@
  * This is the owner-custody rule in
  * `_system/trading/portfolio_hub/allocation_policy.py` and
  * `_system/trading/sleeves/classify_positions.py`: Michael is every broker
- * position except LS Algo, SPX 0DTE, etf-0dte (SPY / QQQ 0DTE options and
- * their delivered shares), and Drew. It is a read-model fallback only. A
+ * position except LS Algo, SPX 0DTE, etf-0dte (SPY / QQQ / TSLA / NVDA / AMZN
+ * 0DTE options and their delivered shares), and Drew. It is a read-model fallback only. A
  * published projection is never rewritten here.
  *
  * Flex stores an option's OCC local symbol in `symbol` and does not keep
@@ -13,8 +13,15 @@
  * the OCC root is supplied as that field so the same overlay and index rules
  * fire.
  *
- * The edge has no spx-0dte delivery forecast, so every SPY / QQQ share here is
- * `etf_0dte_delivery_unattributed` -- owned by nobody, like the attributed kind.
+ * The edge has no spx-0dte delivery forecast, so every SPY / QQQ / TSLA / NVDA /
+ * AMZN share here is `etf_0dte_delivery_unattributed` -- owned by nobody, like the attributed kind.
+ *
+ * reverse-split (RS: small-cap stock shorts, orderRef `RSLIVE|`) is excluded by
+ * its stamp and by its symbol claims. The edge cannot read the claims file on
+ * NY4; it gets the effective set the hub attributed against, in the snapshot's
+ * `completeness.symbol_claims["reverse-split"]` ({status, source, claims:
+ * [{symbol, conid, sec_type}]}). Absent means RS was not configured where the
+ * snapshot was built. `status: "error"` quarantines every unproven short.
  */
 import universeFile from "../../data/etf_ls_universe.json" with { type: "json" };
 
@@ -25,16 +32,32 @@ const ETF_LS_REFS = ["ETF_LS", "B5P"];
 const DREW_REF = "DREW_SLEEVE";
 const DREW_LOTS_OPENED_ON_OR_AFTER = { "3905.T": "20260913" };
 const MICHAEL_REF = "MICHAEL_SLEEVE";
-const DREW_HOLDING_REASONS = new Set(["drew_new", "drew_sleeve_holding", "sleeve_tag"]);
+const DREW_HOLDING_REASONS = new Set(["drew_new", "drew_sleeve_holding", "sleeve_tag", "operator_hold"]);
+// TPL is the configured operator hold. NVDA is Drew's covered-call package on
+// the portfolio page: the shares and every NVDA option that is not a same-day
+// or NVDA0DTE contract. Ref-less NVDA options still classify as etf-0dte so the
+// hub's 0DTE rule is unchanged; applyOperatorHoldPins is what the Drew scope reads.
+const OPERATOR_HOLDS = new Set(["TPL", "NVDA"]);
 const OCC_ROOT = /^([A-Z0-9.]{1,6})\s+\d{6}[CP]\d/;
-// etf-0dte: spx-0dte's SPY / QQQ 0DTE executors (clients 50/51, watchdogs 130/131).
-const ETF_0DTE_ROOTS = new Set(["SPY", "QQQ"]);
-const ETF_0DTE_REF_PREFIXES = ["SPY0DTE|", "QQQ0DTE|"];
+// etf-0dte: spx-0dte's SPY / QQQ / TSLA / NVDA / AMZN 0DTE executors (clients 50-54, watchdogs 130-134).
+const ETF_0DTE_ROOTS = new Set(["SPY", "QQQ", "TSLA", "NVDA", "AMZN"]);
+const ETF_0DTE_REF_PREFIXES = ["SPY0DTE|", "QQQ0DTE|", "TSLA0DTE|", "NVDA0DTE|", "AMZN0DTE|"];
 const ETF_0DTE_OCC_ROOT = /^([A-Z0-9.]{1,6})[\s-]+\d{6}[CP]\d/;
 const ETF_0DTE_POLICY_REASONS = {
   etf_0dte: "etf_0dte_option_exclusion",
   etf_0dte_delivery: "etf_0dte_expected_delivery",
   etf_0dte_delivery_unattributed: "etf_0dte_unattributed_shares",
+};
+// reverse-split: stamp, claim buckets and policy reasons, as in classify_positions.py
+// and allocation_policy.py.
+export const RS_SYSTEM = "reverse-split";
+const RS_REF_PREFIXES = ["RSLIVE|"];
+const RS_POLICY_REASONS = {
+  order_ref: "reverse_split_order_reference",
+  symbol_claim_conid: "reverse_split_symbol_claim",
+  symbol_claim_symbol: "reverse_split_symbol_claim",
+  symbol_claim_last_good_conid: "reverse_split_last_good_claim",
+  symbol_claim_last_good_symbol: "reverse_split_last_good_claim",
 };
 
 export function normSym(symbol) {
@@ -61,7 +84,7 @@ function etfOccRoot(raw) {
   return match ? match[1] : "";
 }
 
-/** Port of etf_0dte_root: "SPY" / "QQQ" for a share or option on those roots, else "". */
+/** Port of etf_0dte_root: the root ("SPY", "QQQ", "TSLA", "NVDA", "AMZN") of a share or option row, else "". */
 export function etf0dteRoot(pos) {
   const sec = String(pos.secType || pos.sec_type || "STK").trim().toUpperCase();
   let name = "";
@@ -124,6 +147,29 @@ function etf0dteShareClassification(pos, root, delivery, knownHoldings) {
   return { ticker: root, bucket: "etf_0dte_delivery", reason: "expected_delivery", owner: null };
 }
 
+function conidOf(value) {
+  if (value === null || value === undefined || value === "" || typeof value === "boolean") return null;
+  const number = Number(String(value).trim());
+  return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+/**
+ * Port of SymbolClaims.position_match over a snapshot's claims summary: the
+ * classifier reason for a ref-less row RS claims, else "". Conid first, symbol
+ * second, the claim's sec type only.
+ */
+export function rsClaimReason(pos, rsClaims) {
+  if (!rsClaims || !Array.isArray(rsClaims.claims)) return "";
+  const sec = String(pos.secType || pos.sec_type || "STK").trim().toUpperCase();
+  const claims = rsClaims.claims.filter((claim) => String(claim.sec_type || "STK").toUpperCase() === sec);
+  const prefix = rsClaims.source === "last_good" ? "symbol_claim_last_good_" : "symbol_claim_";
+  const conid = conidOf(pos.conid ?? pos.conId ?? pos.con_id);
+  if (conid !== null && claims.some((claim) => conidOf(claim.conid) === conid)) return `${prefix}conid`;
+  const symbol = normSym(pos.symbol || pos.ticker || pos.localSymbol || pos.local_symbol || "");
+  if (symbol && claims.some((claim) => normSym(claim.symbol) === symbol)) return `${prefix}symbol`;
+  return "";
+}
+
 function withOptionUnderlying(row) {
   const sec = String(row.sec_type || row.secType || "STK").trim().toUpperCase();
   const underlying = row.underlying || row.underlyingSymbol || row.underlying_symbol || "";
@@ -142,6 +188,7 @@ export function classifyPosition(pos, {
   drewSymbols = [],
   etf0dteDelivery = null,
   etf0dteKnownHoldings = {},
+  rsClaims = null,
 } = {}) {
   const under = normSym(pos.underlyingSymbol || pos.underlying || "");
   const ticker = normSym(pos.symbol || pos.ticker || pos.localSymbol || "");
@@ -154,6 +201,14 @@ export function classifyPosition(pos, {
   const indexName = under || ticker || tclass;
   const option = sec === "OPT" || sec === "FOP";
   const etfRoot = etf0dteRoot(pos);
+
+  // reverse-split's stamp beats every rule below, etf-0dte's included; a
+  // ref-less row its claims name is RS's before any symbol or owner rule.
+  if (RS_REF_PREFIXES.some((prefix) => ref.startsWith(prefix))) {
+    return { ticker: option ? (under || ticker) : ticker, bucket: "reverse_split", reason: "order_ref", owner: null };
+  }
+  const claimed = ref ? "" : rsClaimReason(pos, rsClaims);
+  if (claimed) return { ticker, bucket: "reverse_split", reason: claimed, owner: null };
 
   // etf-0dte's own stamp beats every symbol rule below.
   if (ETF_0DTE_REF_PREFIXES.some((prefix) => ref.startsWith(prefix))) {
@@ -169,13 +224,24 @@ export function classifyPosition(pos, {
     if (SPX_NAMES.has(indexName) || local.includes("SPXW")) {
       return { ticker: indexName || "SPX", bucket: "spx_0dte", reason: "spxw_option", owner: null };
     }
-    // Ref-less SPY / QQQ options are etf-0dte's, before the LS overlay rule.
+    // Ref-less SPY / QQQ / TSLA / NVDA / AMZN options are etf-0dte's, before the LS overlay rule.
     if (etfRoot && !ref) {
       return { ticker: etfRoot, bucket: "etf_0dte", reason: "etf_0dte_root", owner: null };
     }
   }
 
+  // Ref-less SPY / QQQ / TSLA / NVDA / AMZN shares are etf-0dte's deliveries unless
+  // another book is known to hold them, before the universe and owner rules.
+  if (etfRoot && sec === "STK" && !ref) {
+    const found = etf0dteShareClassification(pos, etfRoot, etf0dteDelivery, etf0dteKnownHoldings);
+    if (found) return found;
+  }
+
   const strategyName = option ? (under || ticker) : ticker;
+  const pinned = strategyName || ticker;
+  if (OPERATOR_HOLDS.has(pinned) && drew.has(pinned)) {
+    return { ticker: pinned, bucket: "drew", reason: "operator_hold", owner: "drew" };
+  }
   if ((ref.startsWith('ETF_LS|') || ref.startsWith('B5P|'))
       && !(option && /^ETF_LS\|MANUAL\|SELL(?:PUT|CALL)\|/.test(ref))) {
     return { ticker: strategyName || ticker, bucket: 'etf_ls', reason: 'executed_ls_order_reference', owner: null };
@@ -185,12 +251,6 @@ export function classifyPosition(pos, {
   }
   if (ETF_LS_REFS.some((tag) => ref.includes(tag))) {
     return { ticker: under || ticker, bucket: "etf_ls", reason: "order_ref", owner: null };
-  }
-  // Ref-less SPY / QQQ shares are etf-0dte's deliveries unless another book is
-  // known to hold them, before the universe and owner rules.
-  if (etfRoot && sec === "STK" && !ref) {
-    const found = etf0dteShareClassification(pos, etfRoot, etf0dteDelivery, etf0dteKnownHoldings);
-    if (found) return found;
   }
   if (letf.has(strategyName)) {
     return { ticker: strategyName, bucket: "etf_ls", reason: "etf_ls_universe", owner: null };
@@ -219,11 +279,19 @@ export function classifyPosition(pos, {
     return { ticker, bucket: "michael", reason: "cash", owner: "michael" };
   }
   if (!ticker) return { ticker: "", bucket: "ignored", reason: "missing_symbol", owner: null };
+  // Unreadable RS claims: a short STK row with no other evidence is not proven
+  // anyone's but RS's, so it is quarantined rather than left on Michael.
+  if (rsClaims?.status === "error" && sec === "STK" && !ref) {
+    const quantity = quantityOf(pos);
+    if (quantity === null || quantity < 0) {
+      return { ticker, bucket: "reverse_split_unverified", reason: "symbol_claims_unreadable", owner: null };
+    }
+  }
   return { ticker, bucket: "michael", reason: "residual", owner: "michael" };
 }
 
 /** Port of classify_policy_position. */
-export function classifyPolicyPosition(row, { lsSymbols = [], drewSymbols = [] } = {}) {
+export function classifyPolicyPosition(row, { lsSymbols = [], drewSymbols = [], rsClaims = null } = {}) {
   const prepared = withOptionUnderlying(row);
   const symbol = normSym(prepared.symbol || prepared.local_symbol || prepared.localSymbol || "");
   if (!symbol) {
@@ -231,14 +299,31 @@ export function classifyPolicyPosition(row, { lsSymbols = [], drewSymbols = [] }
   }
   const classification = classifyPosition({
     symbol,
+    conid: prepared.conid,
     localSymbol: prepared.local_symbol || prepared.localSymbol,
     secType: prepared.sec_type || prepared.secType,
     underlying: prepared.underlying,
     tradingClass: prepared.trading_class || prepared.tradingClass,
     orderRef: prepared.order_ref || prepared.orderRef,
     quantity: prepared.quantity_decimal ?? prepared.quantity,
-  }, { etfLsSymbols: lsSymbols, drewSymbols, blacklistFamily: [] });
+  }, { etfLsSymbols: lsSymbols, drewSymbols, blacklistFamily: [], rsClaims });
 
+  if (classification.bucket === "reverse_split") {
+    return {
+      owner: "unallocated",
+      strategy: "reverse_split",
+      reason: RS_POLICY_REASONS[classification.reason] || "reverse_split_symbol_claim",
+      bucket: "reverse_split",
+    };
+  }
+  if (classification.bucket === "reverse_split_unverified") {
+    return {
+      owner: "unallocated",
+      strategy: "ownership_review",
+      reason: "reverse_split_claims_unreadable",
+      bucket: "reverse_split_unverified",
+    };
+  }
   if (Object.hasOwn(ETF_0DTE_POLICY_REASONS, classification.bucket)) {
     return {
       owner: "unallocated",
@@ -303,10 +388,10 @@ export function drewSymbolsFromSleeveRows(rows) {
  * Broker rows whose policy owner is Michael, each carrying one allocation for
  * the full broker quantity so the positions table can scale market value.
  */
-export function michaelResidualPositions(rows, { lsSymbols = lsUniverseSymbols(), drewSymbols = [] } = {}) {
+export function michaelResidualPositions(rows, { lsSymbols = lsUniverseSymbols(), drewSymbols = [], rsClaims = null } = {}) {
   const positions = [];
   for (const row of rows || []) {
-    const policy = classifyPolicyPosition(row, { lsSymbols, drewSymbols });
+    const policy = classifyPolicyPosition(row, { lsSymbols, drewSymbols, rsClaims });
     if (policy.owner !== "michael") continue;
     positions.push({
       ...row,
@@ -321,4 +406,105 @@ export function michaelResidualPositions(rows, { lsSymbols = lsUniverseSymbols()
     });
   }
   return positions;
+}
+
+function positionIdentity(row) {
+  return `${row.account_alias || ""}:${row.conid}:${row.model_code || ""}`;
+}
+
+function orderRefOf(row) {
+  return String(row.order_ref || row.orderRef || "").trim().toUpperCase();
+}
+
+function contractExpiry(row) {
+  const explicit = String(row.expiry || "").replace(/\D/g, "");
+  if (explicit.length >= 8) return explicit.slice(0, 8);
+  const raw = String(row.local_symbol || row.localSymbol || row.symbol || "").toUpperCase();
+  const spaced = raw.match(/\s(\d{6})[CP]/);
+  return spaced ? `20${spaced[1]}` : "";
+}
+
+function sessionDay(asOf) {
+  const digits = String(asOf || "").replace(/\D/g, "");
+  return digits.length >= 8 ? digits.slice(0, 8) : "";
+}
+
+/**
+ * NVDA shares, and NVDA options that are not today's expiry and not stamped
+ * NVDA0DTE. Same-day and stamped contracts stay with etf-0dte.
+ */
+function coveredCallRoot(row, asOf) {
+  const sec = String(row.sec_type || row.secType || "STK").trim().toUpperCase();
+  const ref = orderRefOf(row);
+  if (sec === "STK") {
+    const ticker = normSym(row.symbol || row.local_symbol || row.localSymbol || "");
+    if (ticker !== "NVDA" || ref.startsWith("NVDA0DTE|")) return "";
+    return ticker;
+  }
+  if (sec !== "OPT" && sec !== "FOP") return "";
+  const under = normSym(row.underlying || row.underlyingSymbol || row.underlying_symbol || "")
+    || occRoot(row.local_symbol || row.localSymbol)
+    || occRoot(row.symbol);
+  if (under !== "NVDA" || ref.startsWith("NVDA0DTE|")) return "";
+  const day = sessionDay(asOf);
+  const expiry = contractExpiry(row);
+  if (day && expiry && day === expiry) return "";
+  return under;
+}
+
+function operatorHoldTicker(row, { lsSymbols, rsClaims }) {
+  const classification = classifyPosition({
+    symbol: row.symbol,
+    conid: row.conid,
+    localSymbol: row.local_symbol || row.localSymbol,
+    secType: row.sec_type || row.secType,
+    underlying: row.underlying || row.underlyingSymbol || row.underlying_symbol,
+    tradingClass: row.trading_class || row.tradingClass,
+    orderRef: row.order_ref || row.orderRef,
+    quantity: row.quantity_decimal ?? row.quantity,
+    expiry: row.expiry,
+  }, { etfLsSymbols: lsSymbols, drewSymbols: OPERATOR_HOLDS, blacklistFamily: [], rsClaims });
+  return classification.reason === "operator_hold" ? classification.ticker : "";
+}
+
+/**
+ * Display correction for Drew's operator holds and the NVDA covered-call
+ * package. A published projection is otherwise left as stored. Same-day NVDA
+ * options and NVDA0DTE stamps are not moved. LETF wrappers are not moved.
+ */
+export function applyOperatorHoldPins(positions, brokerRows, owner, {
+  lsSymbols = lsUniverseSymbols(),
+  asOf = null,
+  rsClaims = null,
+} = {}) {
+  const pinned = new Map();
+  for (const row of brokerRows || []) {
+    const root = coveredCallRoot(row, asOf) || operatorHoldTicker(row, { lsSymbols, rsClaims });
+    if (!root) continue;
+    pinned.set(positionIdentity(row), row);
+  }
+  const rest = (positions || []).filter((row) => !pinned.has(positionIdentity(row)));
+  if (owner !== "all" && owner !== "drew") return rest;
+  const added = [...pinned.values()].map((row) => {
+    const clean = { ...row };
+    delete clean.allocation_id;
+    delete clean.owner;
+    delete clean.strategy;
+    delete clean.bucket;
+    delete clean.allocated_quantity_decimal;
+    delete clean.confidence;
+    const key = positionIdentity(row);
+    return {
+      ...clean,
+      allocations: [{
+        allocation_id: `operator-hold:${key}`,
+        owner: "drew",
+        strategy: "single_stock",
+        bucket: null,
+        quantity_decimal: row.quantity_decimal,
+        confidence: "operator_hold_pin",
+      }],
+    };
+  });
+  return [...rest, ...added];
 }

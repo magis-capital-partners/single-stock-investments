@@ -1,10 +1,11 @@
-# CleanSpark, Inc. (CLSK)
+# CLEANSPARK, INC.  (CLSK, CLSKW)  (CIK 0000827876) contingent / CVR candidate (CLSK)
 
-**Ticker:** CLSK | **Market:** US
-**Last updated:** 2026-07-17
+**Ticker:** CLSK | **Market:** US  
+**Last updated:** 2026-12-01  
+**Stage:** pre-close stub (discovery)
 
-## Download
+## Next actions
 
-```powershell
-python CLSK/investor-documents/download_clsk_investor_docs.py
-```
+1. Pull merger 8-K / DEFM14A / CVR agreement into `investor-documents/sec/`.
+2. Fill `research/cvr_terms.json` (set `stub=false`, `terms_complete=true`).
+3. Nightly sync will sleeve onto the CVRs filter.

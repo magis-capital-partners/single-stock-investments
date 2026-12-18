@@ -6,31 +6,62 @@
     "cycle": "mid"
   },
   "evidence_citations": [
-    "MSB/investor-documents/sec-edgar/10-K_20260422_rpt20260131_acc0001104659_26_046864.htm",
-    "MSB/investor-documents/sec-edgar/8-K_20260504_exhibit_msb-20260430xex99d1.htm",
-    "investor-documents/sec-edgar/10-K_20260422_rpt20260131_acc0001104659_26_046864.htm",
-    "investor-documents/sec-edgar/10-Q_20260612_rpt20260430_acc0001104659_26_073470.htm",
-    "MSB/INDEX.csv"
+    "MSB/research/adversarial_2026-10-27.md"
   ],
   "filing_digest": "MSB/research/evidence/filing_digest.md",
-  "generated_at": "2026-10-16T20:26:09+00:00",
+  "generated_at": "2026-12-15T20:31:39+00:00",
   "irr_label": "pending",
   "key_assumptions": [
     {
       "input": "Price today",
-      "source": "Yahoo MSB close 2026-07-17",
-      "value": "**$24.4**"
+      "source": "Yahoo Finance MSB, 2026-10-27 13:46 UTC. Not written into a solved model",
+      "value": "$18.25"
+    },
+    {
+      "input": "Model price",
+      "source": "Valuation file, Yahoo close 2026-08-31. Base return empty",
+      "value": "$24.46"
+    },
+    {
+      "input": "Units",
+      "source": "Form 10-Q",
+      "value": "13,120,010"
+    },
+    {
+      "input": "Latest quarter royalty income",
+      "source": "Same 10-Q. Bonus was zero",
+      "value": "$2,328,523"
+    },
+    {
+      "input": "Latest declared distribution",
+      "source": "Paid 20 August 2026, $656,001",
+      "value": "$0.05 on 14 July 2026"
+    },
+    {
+      "input": "November 2026 distribution",
+      "source": "Form 8-K accession 0001104659-26-116264. Prior-year same period was $0.34",
+      "value": "None"
+    },
+    {
+      "input": "Borrowings",
+      "source": "31 July 2026 liabilities are the distribution payable and accrued expenses",
+      "value": "No borrowings line"
+    },
+    {
+      "input": "Growth and sale multiple",
+      "source": "A yield on a suspended distribution would be invented",
+      "value": "Not set"
     }
   ],
   "last_verified": {
-    "deep_dive": "2026-07-23",
+    "deep_dive": "2026-10-27",
     "human_approved": null,
     "valuation_as_of": "2026-07-21"
   },
   "open_questions": [
-    "Confirm live price and July 30, 2026 quarterly royalty report.",
-    "Promote VIC PDF before third-party numeric blend.",
-    "Operator recoverable-tonnage schedule remains undisclosed; monitor reserve-life assumptions against quarterly royalty reports."
+    "Confirm the next declaration after November 2026 before anyone builds a yield.",
+    "The arbitration claim stays unpriced until the tribunal's result is filed.",
+    "The valuation file's archetype field says resource. The registry still says optionality. Neither was edited to force a match."
   ],
   "returns": {
     "base_irr_pct": null,
@@ -42,7 +73,7 @@
   "scenarios": {},
   "schema_version": "2.0",
   "stance": null,
-  "thesis": "Mesabi Trust is a passive royalty trust that receives iron ore pellet production payments from Cleveland-Cliffs' Northshore Mining operation in Silver Bay, Minnesota. **[Fact]** The Trust has no employees and no operating business; cash flows are tons shipped times contractual base and bonus royalty formulas. **[Fact]** As of April 21, 2026, there were **13,120,010** units outstanding (`MSB/investor-documents/sec-edgar/10-K_20260422_rpt20260131_acc0001104659_26_046864.htm`). **[Fact]** Fiscal 2026 declared distributions were **$16.794 million** or **$1.28 per unit** (same 10-K). **[Fact]** Calendar Q1 2026 shipments were **938,572** tons with bonus royalty **$0** because deemed pellet prices were below the **$71.70 per ton** 2026 bonus threshold (`MSB/investor-documents/sec-edgar/8-K_20260504_exhibit_msb-20260430xex99d1.htm_acc0001104659_26_054941.htm`).",
+  "thesis": "Mesabi Trust is a New York trust that owns iron-ore royalty rights on lands in Minnesota. Northshore Mining Company, a subsidiary of Cleveland-Cliffs, is the lessee and the only operator. **[Fact]** The trust has no employees. For the three months ended 31 July 2026, total royalty income was $2,328,523, of which base overriding royalties were $2,096,377, bonus royalties were zero, and fee royalties were $232,146. For the six months, royalty income was $4,406,335 against $9,766,376 a year earlier. **[Fact]** Units outstanding were 13,120,010. On 14 July 2026 the trustees declared $0.05 per unit, $656,001, paid on 20 August 2026. On 15 October 2026 the trustees determined that no distribution was declared and that none will be paid in November 2026. A year earlier the same period paid $0.34 per unit.",
   "ticker": "MSB",
-  "why_market_wrong": "The market may annualize Q1 2026's zero bonus and the July **$0.05** distribution and treat Mesabi like a broken income vehicle. **[Inference]** Bonus tiers are mechanical: when deemed prices sit below the adjusted threshold, bonus drops to zero even as tonnage recovers. **[Inference]** Yield screens and K-1 complexity exclude many buyers; Horizon Kinetics holds **22.9%** while index funds pass. Proof-first component math at base case sums to about **$36.40** per unit of economic value versus a price near **$24**, suggesting the market prices trough distributions and arbitration uncertainty rather than normalized royalty duration."
+  "why_market_wrong": "The unit still trades. The tape on 27 October 2026 was $18.25. The stored model price is $24.46 and its base return is empty. **[Inference]** A buyer who annualizes an old $0.34 distribution, or the July $0.05, is using a coupon the trustees have now turned off. Bonus royalties were zero because Cliffs reported no sales above the adjusted threshold price. The trust's income is one customer's pellet price and one customer's decision to mine."
 }

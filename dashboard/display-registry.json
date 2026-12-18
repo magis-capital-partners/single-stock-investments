@@ -34,9 +34,17 @@
       "module": "research-workspace.js"
     },
     {
+      "path": "#/research/changes",
+      "title": "Financial changes",
+      "purpose": "Recent reports and changes to reported financials.",
+      "sources": ["financial-changes"],
+      "prefix": true,
+      "module": "financial-changes.js"
+    },
+    {
       "path": "#/research/valuation",
-      "title": "Decision Queue",
-      "purpose": "Next valuation decision and its missing evidence.",
+      "title": "Valuations",
+      "purpose": "Research estimates, missing inputs and decisions across all stocks.",
       "sources": [
         "valuation"
       ],
@@ -114,6 +122,24 @@
       ],
       "prefix": true,
       "module": "special-situations-viz.js"
+    },
+    {
+      "path": "#/ideas/warrant-contracts",
+      "title": "Warrant contracts",
+      "purpose": "Contract terms, quote dates, expiries and review gates.",
+      "sources": ["warrants"],
+      "prefix": false,
+      "module": "warrant-viz.js"
+    },
+    {
+      "path": "#/ideas/spac-tracker",
+      "title": "SPAC tracker",
+      "purpose": "Filed SPAC security terms, deal deadlines and research scenarios.",
+      "sources": [
+        "spac-tracker"
+      ],
+      "prefix": false,
+      "module": "spac-tracker.js"
     },
     {
       "path": "#/insights/overview",
@@ -393,6 +419,14 @@
       "module": "workspace-tools.js"
     },
     {
+      "path": "#/atlas",
+      "title": "Data Atlas",
+      "purpose": "Trace data sources, freshness, workflow results and scheduled refreshes.",
+      "sources": ["atlas"],
+      "prefix": true,
+      "module": "atlas/atlas.js"
+    },
+    {
       "path": "#/insights/data-health",
       "title": "Data status",
       "purpose": "Coverage, observation dates and next repair actions.",
@@ -413,6 +447,14 @@
       "module": "workspace-tools.js"
     },
     {
+      "path": "#/strategies/reverse-split/overview",
+      "title": "Reverse-split results",
+      "purpose": "Reconciled historical trades and dated owner-only pilot reports.",
+      "sources": [],
+      "prefix": false,
+      "module": "reverse-split-results.js"
+    },
+    {
       "path": "#/strategies/reverse-split",
       "title": "Reverse-split short",
       "purpose": "Selected historical candidate, complete trade ledger, costs and funding constraints.",
@@ -430,6 +472,24 @@
       "sources": [],
       "prefix": false,
       "module": "reverse-split-live.js",
+      "frozen": false
+    },
+    {
+      "path": "#/strategies/reverse-split/shadow",
+      "title": "Reverse-split shadow tracking",
+      "purpose": "Prospective intraday decisions, simulated positions, timing comparisons, source latency and execution evidence.",
+      "sources": [],
+      "prefix": false,
+      "module": "reverse-split-shadow.js",
+      "frozen": false
+    },
+    {
+      "path": "#/strategies/reverse-split/execution",
+      "title": "Reverse-split paper execution",
+      "purpose": "Owner-only review of paper orders, fills, cancellations, covers, positions and marked P&L.",
+      "sources": [],
+      "prefix": false,
+      "module": "reverse-split-execution.js",
       "frozen": false
     }
   ],
@@ -1156,6 +1216,14 @@
       "alias": true
     },
     {
+      "id": "warrant-contracts",
+      "route": "#/ideas/warrant-contracts"
+    },
+    {
+      "id": "reverse-split-backtest",
+      "route": "#/strategies/reverse-split/backtest"
+    },
+    {
       "id": "reverse-split-overview",
       "route": "#/strategies/reverse-split/overview"
     },
@@ -1226,6 +1294,70 @@
     {
       "id": "reverse-split-research",
       "route": "#/strategies/reverse-split/research"
+    },
+    {
+      "id": "reverse-split-shadow",
+      "route": "#/strategies/reverse-split/shadow"
+    },
+    {
+      "id": "reverse-split-execution",
+      "route": "#/strategies/reverse-split/execution"
+    },
+    {
+      "id": "view-104",
+      "route": "#/ideas/spac-tracker",
+      "view": "#/ideas/spac-tracker",
+      "variant": "default",
+      "alias": false
+    },
+    {
+      "id": "view-105",
+      "route": "#/atlas",
+      "view": "#/atlas",
+      "variant": "default",
+      "alias": false
+    },
+    {
+      "id": "view-106",
+      "route": "#/atlas/overview",
+      "view": "#/atlas",
+      "variant": "overview",
+      "alias": false
+    },
+    {
+      "id": "view-107",
+      "route": "#/atlas/trace",
+      "view": "#/atlas",
+      "variant": "trace",
+      "alias": false
+    },
+    {
+      "id": "view-108",
+      "route": "#/atlas/clock",
+      "view": "#/atlas",
+      "variant": "clock",
+      "alias": false
+    },
+    {
+      "id": "view-109",
+      "route": "#/atlas/databases",
+      "view": "#/atlas",
+      "variant": "databases",
+      "alias": false
+    },
+    {
+      "id": "view-110",
+      "route": "#/atlas/views",
+      "view": "#/atlas",
+      "variant": "views",
+      "alias": false
+    },
+    {
+      "id": "view-111",
+      "route": "#/atlas/api",
+      "view": "#/atlas",
+      "variant": "api",
+      "alias": false
     }
   ],
   "required_states": [

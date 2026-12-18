@@ -48,7 +48,24 @@ def local_lock(home):
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def clone_vault(home):
+def ensure_private_archive_configuration(home,source,tickers):
+    """The first upgraded CPRT run must initialize current storage before paid work."""
+    policy=read(source/'_system/config/underwriting_policy.json')
+    if tickers!=['CPRT'] or not (policy.get('owner_source_exceptions') or {}).get('CPRT'):
+        return
+    require(source.resolve()==(home/'source').resolve() and (source/'.git').exists(),
+            'Private archive bootstrap requires the clean owned runtime source')
+    owner=read(home/'runtime-owner.json')
+    require(owner.get('repository')==OPS and owner.get('purpose')=='local-codex-underwriting',
+            'Private archive bootstrap owner mismatch')
+    require(git(source,'remote','get-url','origin').decode().strip()=='https://github.com/'+OPS+'.git',
+            'Private archive bootstrap source remote mismatch')
+    git(source,'sparse-checkout','add','--stdin',data=b'/_system/config/private_storage.json\n')
+    from private_storage import load_config
+    load_config(source,require_enabled=True)
+
+
+def clone_vault(home, *, tickers=None):
     vault = home/'vault'
     if not (vault/'.git').is_dir():
         require(not vault.exists(), 'Choose a new isolated local vault directory')
@@ -59,14 +76,17 @@ def clone_vault(home):
     git(vault, 'fetch', '-q', 'origin', 'main')
     # Never reset the private working tree: unpublished paid receipts must
     # survive a push failure. Only import the remote worker's shared ledger.
-    ledger_name = 'valuation-underwriting/runtime/ledger.jsonl'
-    # cat-file -e can lazily fetch the blob in a partial clone. Inspect the
-    # tree first, then import the bytes through the normal bounded Git read.
-    names = git(vault, 'ls-tree', '--name-only', 'origin/main', '--', ledger_name).decode().splitlines()
-    if ledger_name in names:
-        path = vault/ledger_name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(git(vault, 'show', 'origin/main:'+ledger_name))
+    from private_storage import enabled
+    if enabled():
+        from private_storage_io import initialize
+        require(isinstance(tickers, list) and len(tickers) == 1, 'A private author view requires exactly one selected ticker')
+        initialize(vault, materialization_role='local_author', selected_ticker=tickers[0])
+    else:
+        ledger_name = 'valuation-underwriting/runtime/ledger.jsonl'
+        names = git(vault,'ls-tree','--name-only','origin/main','--',ledger_name).decode().splitlines()
+        if ledger_name in names:
+            path=vault/ledger_name;path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(git(vault,'show','origin/main:'+ledger_name))
     return vault
 
 
@@ -149,13 +169,21 @@ def prefer_local_facts(local, incoming):
                 >= (incoming_report.get('period') or '', incoming_report.get('filed') or ''))
 
 
-def publish_runtime(vault, home):
+def publish_runtime(vault, home, *, tickers=None):
     """Overlay only owned private JSON; preserve every remote worker's files."""
     files = []
     for folder in ('local-runtime', 'handoffs'):
         files += [p for p in (vault/'valuation-underwriting'/folder).rglob('*') if p.is_file() and p.suffix in ('.json', '.jsonl')]
     if not files:
         return False
+    from private_storage import enabled
+    if enabled():
+        from private_storage_io import publish_paths, selected_author_ticker, author_publication_paths
+        ticker = selected_author_ticker(vault)
+        require(tickers is None or tickers == [ticker], 'Private publication must match its one selected ticker')
+        paths = author_publication_paths(vault, {p.relative_to(vault).as_posix():p for p in files}, ticker)
+        result = publish_paths(vault, paths)
+        return bool(result['files_preserved'])
     for _ in range(3):
         git(vault, 'fetch', '-q', 'origin', 'main')
         base = git(vault, 'rev-parse', 'origin/main').decode().strip()
@@ -215,8 +243,9 @@ def run_once(home, source=ROOT, tickers=None, launch=False):
     require(owner.get('repository') == OPS and owner.get('purpose') == 'local-codex-underwriting',
             'Initialize a fresh owned runtime with underwriting_local.ps1 first')
     with local_lock(home):
+        ensure_private_archive_configuration(home,source,tickers)
         preflight()
-        vault = clone_vault(home)
+        vault = clone_vault(home, tickers=tickers)
         os.environ['RESEARCH_VAULT_ROOT'] = str(vault)
         os.environ['UNDERWRITING_ARCHIVE_ROOT'] = str(source)
         root = data_root(source, home, vault)
@@ -225,7 +254,7 @@ def run_once(home, source=ROOT, tickers=None, launch=False):
         result = run_batch(root, work=home/'work', vault=vault, tickers=tickers, limit=1, phase='author', launch=launch)
         write(home/'last-run.json', result)
         if launch:
-            publish_runtime(vault, home)
+            publish_runtime(vault, home, tickers=tickers)
             # Only a successful private push can make a handoff visible to CI.
             if result['selected']:
                 payload = {'event_type': 'valuation-underwriting-run',

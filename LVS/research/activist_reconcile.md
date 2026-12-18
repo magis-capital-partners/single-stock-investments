@@ -1,7 +1,7 @@
 # LVS — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-10
-**Reports processed:** 6
+**Date:** 2026-12-18
+**Reports processed:** 7
 **Human review:** 6
 
 ## Summary
@@ -14,6 +14,7 @@
 | Unresolved SEC filer | long | 2021-06-09 | activist_13d | human_review | needs_human | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20210609_acc0001300514_21_000093.htm` |
 | Unresolved SEC filer | long | 2021-02-26 | activist_13d | human_review | needs_human | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20210226_acc0001300514_21_000042.htm` |
 | Unresolved SEC filer | long | 2019-02-13 | activist_13d | human_review | needs_human | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20190213_acc0001300514_19_000014.htm` |
+| ESBT S Trust | long | 2026-12-17 | activist_13d | auto_context | context | `LVS/third-party-analyses/activist_reports/long/SC-13D/A_20261217_acc0001193125_26_501798.xml` |
 
 ## Notes (human review)
 

@@ -6,8 +6,8 @@ Status: implemented. The machine-readable registry is authoritative.
 
 Source: `_system/trading/ib_gateway_client_registry.v1.json`
 
-- Registry version: `2026-09-09.1`
-- Canonical SHA-256: `3d2ba10bda3a577696e8e85ae5a6efd1a934e33341ade782506b79f0bad82abd`
+- Registry version: `2026-11-30.1`
+- Canonical SHA-256: `96fdaf93bdd1278b45b3e1c1778e8421eb0e94f5262e7248b7b1e8c59ffceedb`
 - Local validation:
   `python _system/scripts/check_ib_gateway_registry.py --skip-mirrors`
 - Manual cross-repo mirror validation:
@@ -27,8 +27,16 @@ JSON and all repo mirrors before first use.
 
 The cross-system allocation is SPX 17/18/19/87/88/97; LS client 0 is
 disabled-reserved because `ib_insync` auto-binds open orders for client zero.
-LS client 83 is the read-only stale-order interlock, with 41/77/90/198 plus leased pool 100–129;
-etf-0dte uses 50/51 (SPY/QQQ executors) and 130/131 (their +80 watchdogs);
+LS client 83 is the read-only stale-order interlock, with 41/77/90/198 plus leased pool 100–123
+(124–129 freed in `2026-11-30.1`, when LS's process ceiling `MAX_TWS_CLIENTS` went 26 → 16);
+etf-0dte uses 50/51/52/53/54 (SPY/QQQ/TSLA/NVDA/AMZN executors),
+130/131/132/133/134 (their +80 watchdogs) and 150/151/152/153/154 (their +100
+morning unwinds of delivered shares), with order-ref prefixes `SPY0DTE|` /
+`QQQ0DTE|` / `TSLA0DTE|` / `NVDA0DTE|` / `AMZN0DTE|`;
+reverse-split (small-cap stock shorts, the private executor and its
+live successor) uses 60 (executor) and 140 (reserved dead-executor watchdog), with
+order-ref prefix `RSLIVE|` -- that allocation lands in the canonical JSON through
+its own change, and until it does these two IDs are not allocated;
 SSI uses 71/72/73/81/82/91. Retired
 IDs and ranges are recorded in the same JSON and may not be reused.
 
@@ -58,11 +66,30 @@ Before accepting commands, startup recovery reads open orders, classifies each
 one by positive ownership, and refuses an unresolved `MAGIS|` namespace.
 Uncertain-send reconciliation also checks completed orders. Manual,
 foreign, and legacy orders are visible and never bound, modified, or cancelled.
-`reqGlobalCancel` is prohibited. etf-0dte's `SPY0DTE|` / `QQQ0DTE|` orders
-(clients 50/51 and watchdogs 130/131, including the 09:30 unwind of a delivery)
-are foreign by the same rule, even on client 91, with no special case in the
-bridge (`tests/test_ib_bridge.py`); the order loop also refuses to draft any
-SPY or QQQ ticket (`allocation_policy.etf_0dte_ticket_refusal`).
+`reqGlobalCancel` is prohibited. etf-0dte's `SPY0DTE|` / `QQQ0DTE|` / `TSLA0DTE|` /
+`NVDA0DTE|` / `AMZN0DTE|` orders (clients 50-54, watchdogs 130-134, and the
+morning unwind of a delivery on 150-154) are foreign by the same rule, even on client 91,
+with no special case in the bridge (`tests/test_ib_bridge.py`); the order loop
+also refuses to draft any SPY, QQQ, TSLA, NVDA or AMZN ticket
+(`allocation_policy.etf_0dte_ticket_refusal`).
+
+reverse-split's `RSLIVE|` orders (client 60, watchdog 140) are foreign by the
+same rule, also with no special case in the bridge (`tests/test_ib_bridge.py`).
+The Rule 0 exceptions `ny4_rs_client60_automatic.v1` (same session) and
+`ny4_rs_client60_split_open_five.v1` (separate owner arm, post-split entry,
+fifth session cover) apply exclusively to the reverse-split executor.
+The private NY4 operating agreement binds
+the latter to one shared daily attempt and a confirmed carry. Client 91
+continues to require a human ticket.
+Its positions carry no ref, so RS names them in a symbol-claims file
+(`<IB_ACCOUNT_SYMBOL_CLAIMS_DIR>/reverse-split.json`, default
+`/var/lib/ib-account-claims`, schema `ib_account_symbol_claims.v1`, reader
+`sleeves/symbol_claims.py`). The order loop refuses any ticket -- either side,
+any sec type, a reduce-only `short_framework` cover included, since that check
+reads the account-wide position RS's short satisfies -- whose conId or symbol /
+underlying an active claim names, once at draft and again before submit
+(`allocation_policy.reverse_split_ticket_refusal`). While that file is
+configured but unreadable, the loop drafts nothing at all.
 
 Positive hub ownership requires all three: a `MAGIS|` orderRef, the configured
 account, and client ID 91. `find_owned_order`, startup recovery, and cancellation

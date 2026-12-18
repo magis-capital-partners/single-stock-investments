@@ -1,6 +1,6 @@
 {
   "ticker": "MSB",
-  "as_of": "2026-10-11",
+  "as_of": "2026-12-16",
   "theme_ids": [
     "gold_royalties"
   ],
@@ -18,19 +18,28 @@
       },
       "actual": {
         "value": 1.28,
-        "as_of": "2026-07-21"
+        "as_of": "2026-01-31"
       },
-      "status": "stale",
-      "source": "valuation:component_valuation.components[0].valuation.calculation_proof.inputs[0].value",
+      "status": "pass",
+      "source": "https://www.sec.gov/Archives/edgar/data/65172/000110465926046864/msb-20260131xex13.htm",
       "evidence_tier": "filing",
-      "last_checked": "2026-09-06",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "component_valuation.components[0].valuation.calculation_proof.inputs[0]",
         "on_fail": "human_review",
         "note": "producing_royalty_stream distribution_per_unit"
       },
       "in_base_irr": false,
-      "prediction_role": "reinforcement"
+      "prediction_role": "reinforcement",
+      "filing": {
+        "url": "https://www.sec.gov/Archives/edgar/data/65172/000110465926046864/msb-20260131xex13.htm",
+        "accession": "0001104659-26-046864",
+        "filed": "2026-04-22",
+        "form": "10-K",
+        "end": "2026-01-31",
+        "primary_url": "https://www.sec.gov/Archives/edgar/data/65172/000110465926046864/msb-20260131x10k.htm",
+        "text_sha256": "984f8114d78a96577f778144303aaa44f27b6bcff172600c522b62937a4da5a0"
+      }
     },
     {
       "kpi_id": "price_usd",
@@ -42,13 +51,13 @@
         "horizon": "listing"
       },
       "actual": {
-        "value": 24.46,
-        "as_of": "2026-07-21"
+        "value": 12.75,
+        "as_of": "2026-12-15"
       },
-      "status": "stale",
-      "source": "valuation:inputs.price",
+      "status": "pass",
+      "source": "theme:msb_close_usd",
       "evidence_tier": "market",
-      "last_checked": "2026-09-06",
+      "last_checked": "2026-12-16",
       "binds_to": {
         "valuation_path": "inputs.price",
         "on_fail": "stance_only"
@@ -58,9 +67,9 @@
     }
   ],
   "summary": {
-    "pass": 0,
+    "pass": 2,
     "fail": 0,
-    "stale": 2,
+    "stale": 0,
     "unchecked": 0
   }
 }

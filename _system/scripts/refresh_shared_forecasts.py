@@ -14,12 +14,13 @@ from functools import lru_cache
 from pathlib import Path
 
 from atomic_io import semantic_json_sha256, write_json_if_changed, write_text_if_changed
+from underwriting_foreign_financials import bounded_sources
 from build_dashboard_shards import (
     shard_filename,
     slim_ticker_row,
     slim_valuation_decision,
 )
-from valuation_forecast import VERSION, _irr, _npv, attach_forecast, build_forecast
+from valuation_forecast import VERSION, _irr, _npv, attach_forecast, build_forecast, economic_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = Path('_system/data/shared_valuation_forecasts.json')
@@ -46,13 +47,18 @@ def universe(root):
 
 
 @lru_cache(maxsize=2)
-def _underwriting_rows(path, mtime):
+def _underwriting_rows(path, version):
     return {r['ticker']: r for r in read(Path(path)).get('companies') or []}
 
 
 def unresolved_underwriting(root, ticker):
     path = root/'_system/data/underwriting_queue.json'
-    row = _underwriting_rows(str(path), path.stat().st_mtime_ns).get(ticker, {}) if path.is_file() else {}
+    if not path.is_file():
+        return False
+    # Same-tick rewrites can preserve mtime on Windows. A replacement or a
+    # shorter queue must invalidate cached underwriting blockers too.
+    info = path.stat()
+    row = _underwriting_rows(str(path), (info.st_mtime_ns, info.st_size, info.st_ino)).get(ticker, {})
     return bool(row.get('last_attempt') and (row.get('underwriting_gaps') or row.get('unresolved_findings')
                 or row.get('status') == 'waiting_for_build'))
 
@@ -74,6 +80,12 @@ def calculate(ticker, root, as_of, evaluated_at=None):
     generated = False
     legacy = False
     facts = read(root/FUNDAMENTALS/(ticker+'.json')) or automatic
+    from underwriting_research import predecessor_claim
+    successor = predecessor_claim(ticker, as_of, facts, valuation)
+    if successor:
+        market['claim_transition'] = successor
+        if quote:
+            quote = {**quote, 'value': None, 'identity_status': 'mismatch'}
     market['source_discovery'] = facts.get('report_discovery') or {}
     if facts.get('latest_report'):
         market['latest_report'] = facts['latest_report']
@@ -106,7 +118,8 @@ def calculate(ticker, root, as_of, evaluated_at=None):
             validate_market,
         )
         try:
-            validate_market(market, quote or {}, history_start(valuation, facts))
+            market['history_start'] = history_start(valuation, facts)
+            validate_market(market, quote or {}, market['history_start'])
             facts, adjustments = normalize_fundamentals(facts, market, quote)
             market['fundamental_adjustments'] = adjustments
         except BasisGap as exc:
@@ -126,8 +139,11 @@ def calculate(ticker, root, as_of, evaluated_at=None):
                                 if code not in {g['code'] for g in forecast['gaps']})
         forecast['collector_errors'] = facts.get('errors') or []
         forecast['next_action'] = 'automatic_source_refresh'
-    if cached.get('identity', {}).get('status') == 'mismatch':
+    if cached.get('identity', {}).get('status') == 'mismatch' or successor:
         forecast['status'] = 'identity_gap'
+        if successor:
+            forecast['gaps'].append({'code': 'issuer_succession_unreconciled'})
+            forecast['claim_transition'] = successor
         if not any(g['code'] == 'quote_issuer_mismatch' for g in forecast['gaps']):
             forecast['gaps'].append({'code': 'quote_issuer_mismatch'})
         forecast['next_action'] = 'automatic_source_identity_refresh'
@@ -137,14 +153,21 @@ def calculate(ticker, root, as_of, evaluated_at=None):
                                'legacy_issuer_cashflow_forecast' if legacy else 'issuer_valuation')
     if legacy:
         forecast['warnings'].append('Preserved full-model cash flows assume modeled FCF is distributable after reinvestment and the exit multiple is equity proceeds; no separate cash/debt addition.')
+        from legacy_forecast_model import timing_review
+        timing = timing_review(valuation)
+        if timing:
+            forecast['timing_review'] = timing
+            forecast['warnings'].append('Confirm the exit date. Year-ten assumptions feed a different holding horizon.')
     if generated:
         forecast['model_assumptions'] = valuation['component_valuation_results']['additive_components'][0]['calculation_proof']['assumptions']
         forecast['warnings'].append('Automatic operating first-pass model with explicit generic assumptions; not issuer-specific underwriting.')
     forecast['source_model_ref'] = (FUNDAMENTALS/(ticker+'.json')).as_posix() if generated else f'{ticker}/research/valuation.json'
     forecast['source_model_hash'] = semantic_json_sha256(valuation)
+    forecast['economic_input_hash'] = semantic_json_sha256(economic_inputs(valuation))
     if valuation.get('economic_analysis') and market.get('underwriting_validation', {}).get('status') == 'verified':
         from underwriting_economics import economic_diagnostics, pricing_diagnostics
-        forecast['economic_diagnostics'] = economic_diagnostics(valuation)
+        from underwriting_research import display_diagnostics
+        forecast['economic_diagnostics'] = display_diagnostics(valuation, economic_diagnostics(valuation))
         forecast['economic_diagnostics']['pricing'] = pricing_diagnostics(valuation, quote)
         forecast['economic_review_status'] = 'passed'
     elif valuation.get('economic_analysis'):
@@ -168,6 +191,9 @@ def calculate(ticker, root, as_of, evaluated_at=None):
         forecast['gaps'].append({'code': 'underwriting_revision_required'})
         if forecast['status'] == 'available':
             forecast.update(status='underwriting_revision_required', next_action='automatic_economic_underwriting_refresh')
+    if generated and forecast['status'] == 'available':
+        from automatic_forecast_model import implied_growth
+        forecast['screen_expectations'] = implied_growth(forecast)
     if forecast.get('underwriting'):
         from valuation_method_router import route_valuation
         forecast['method_profile'] = route_valuation(copy.deepcopy(valuation))['profile_id']
@@ -256,6 +282,7 @@ def refresh_quote(ticker, row, root, as_of, *, model_currency=None):
     return ticker
 
 
+@bounded_sources
 def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
     """Collect financials for missing models; never overwrite an issuer's PV."""
     from autonomous_compounders import collect
@@ -264,7 +291,10 @@ def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
     # Recheck on every scheduled run: a report can arrive after the morning
     # collection on the very same date. Observation dates and the economic
     # anchor below remain independent of this collection attempt.
-    data = collect(ticker, registry.get(ticker) or {}, as_of, root, inputs_dir=FUNDAMENTALS)
+    # The action-adjusted close and FX come from refresh_quote. A second
+    # snapshot in the financial record could diverge and lost its provenance.
+    data = collect(ticker, registry.get(ticker) or {}, as_of, root,
+                   inputs_dir=FUNDAMENTALS, financials_only=True)
     financial_hash = semantic_json_sha256(data.get('facts') or [], volatile_keys={'retrieved_at'})
     # Compare economics in one verified share epoch, not source retrieval/file
     # dates. A pure split or a restatement of the same observations does not
@@ -276,12 +306,21 @@ def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
         return semantic_json_sha256({k: value.get(k) for k in ('facts', 'primary_observations', 'latest_report', 'latest_disclosure')},
                                     volatile_keys={'retrieved_at', 'attempted_at', 'collected_at'})
     collected_at = prior.get('collected_at') if evidence_signature(prior) == evidence_signature(data) else None
-    saved = {'facts': data.get('facts') or [], 'quote': data.get('quote'), 'model_anchor': anchor or as_of,
+    saved = {'facts': data.get('facts') or [], 'model_anchor': anchor or as_of,
              'primary_observations': data.get('primary_observations') or [], 'report_discovery': data.get('report_discovery') or {},
              'primary_documents': data.get('primary_documents') or [], 'latest_disclosure': data.get('latest_disclosure'),
              'collected_at': collected_at or data.get('attempted_at'),
-             'latest_report': data.get('latest_report') or prior.get('latest_report'),
-             'financial_hash': financial_hash, 'last_collected': as_of, 'fx': data.get('fx'), 'errors': data.get('errors') or []}
+             'latest_report': data.get('latest_report') or (prior.get('latest_report')
+                 if (prior.get('latest_report') or {}).get('form') not in ('6-K', '6-K/A') else None),
+             'financial_hash': financial_hash, 'last_collected': as_of, 'errors': data.get('errors') or []}
+    unverified = (data.get('unverified_prior_report') or prior.get('unverified_prior_report')
+                  or (prior.get('latest_report') if (prior.get('latest_report') or {}).get('form') in ('6-K', '6-K/A') else None))
+    if unverified:
+        saved['unverified_prior_report'] = unverified
+    if data.get('foreign_financial_discovery'):
+        saved['foreign_financial_discovery'] = data['foreign_financial_discovery']
+    if data.get('disclosure_classification'):
+        saved['disclosure_classification'] = data['disclosure_classification']
     if prior.get('underwriting_related_issuers'):
         saved['underwriting_related_issuers'] = prior['underwriting_related_issuers']
     write_json_if_changed(path, saved, volatile_keys={'retrieved_at'})
@@ -376,7 +415,7 @@ def collection_summary(root, tickers):
 
 
 def audit_snapshot(forecast):
-    fields = ('status', 'forecast_hash', 'calculation_id', 'source_model_hash', 'model_basis', 'gaps',
+    fields = ('status', 'forecast_hash', 'calculation_id', 'source_model_hash', 'economic_input_hash', 'model_basis', 'gaps',
               'model_present_value_per_share', 'present_value_today_per_share', 'forward_irr_pct',
               'financial_period', 'assumptions_as_of', 'underwriting', 'economic_review_status')
     return {**{k: forecast.get(k) for k in fields}, 'market_sync': {

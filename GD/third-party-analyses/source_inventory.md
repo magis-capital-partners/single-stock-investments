@@ -1,7 +1,7 @@
 # GD — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 61 total (0 approved, 0 pending, 61 context)
+**Date:** 2026-12-16
+**Sources:** 62 total (0 approved, 0 pending, 62 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -66,5 +66,6 @@
 | activist_long | acc0001193125 26 332899 | `GD/third-party-analyses/activist_reports/long/8-K_20260804_acc0001193125_26_332899.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 340490 | `GD/third-party-analyses/activist_reports/long/8-K_20260807_acc0001193125_26_340490.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 417188 | `GD/third-party-analyses/activist_reports/long/8-K_20261008_acc0001193125_26_417188.htm` | context | activist/long — local |
+| activist_long | acc0000040533 26 000036 | `GD/third-party-analyses/activist_reports/long/8-K_20261030_acc0000040533_26_000036.htm` | context | activist/long — local |
 
-Cross-check required: `GD/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `GD/research/cross_check_third_party_2026-12-16.md`

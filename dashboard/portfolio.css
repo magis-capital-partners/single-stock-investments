@@ -74,6 +74,9 @@
 .ph-table th:first-child,.ph-table td:first-child { text-align: left; }
 .ph-table td { padding: 10px; border-top: 1px solid rgba(30,45,70,.75); text-align: right; white-space: nowrap; font: 12px 'JetBrains Mono', monospace; }
 .ph-table.compact td { padding-top: 6px; padding-bottom: 6px; }
+.ph-table td.ph-instrument { width: 1%; max-width: 11rem; padding-top: 6px; padding-bottom: 6px; white-space: normal; vertical-align: top; }
+.ph-instrument .ph-symbol, .ph-name, .ph-instrument .ph-adjusted { display: block; max-width: 10.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-name { margin-top: 1px; color: var(--text-muted); font-size: 10px; line-height: 1.2; }
 .ph-table tbody tr:has(button):hover { background: rgba(6,182,212,.035); }
 .ph-symbol { color: var(--text-primary); font-weight: 700; }
 .ph-dim { color: var(--text-muted); }
@@ -296,3 +299,90 @@
 .tag-facts small { display: block; margin-top: 6px; color: var(--text-muted, var(--accent-blue)); font-size:var(--font-caption,12px); line-height: 1.4; }
 .tag-tail .tag-big strong { color: var(--negative); }
 @media (max-width: 800px) { .tag-headline { grid-template-columns: 1fr; } .tag-bar-cell { width: 120px; } }
+
+/* Michael's statement-backed P&L */
+.ph-pnl, .ph-pnl-wait { margin: 14px 0 24px; border: 1px solid var(--border); background: var(--bg-card); border-radius: 12px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.ph-pnl-wait { padding: 16px; color: var(--text-secondary); font-size: 13px; }
+.ph-pnl-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px 18px; }
+.ph-pnl-top strong { font-size: 16px; }
+.ph-pnl-top span, .ph-pnl-tabs small, .ph-pnl-check, .ph-pnl td small { color: var(--text-secondary); font: 400 12px/1.5 'DM Sans', sans-serif; }
+.ph-pnl-top span, .ph-pnl td small, .ph-adjusted { display: block; margin-top: 3px; }
+.ph-history, .ph-fee-detail button { border: 0; background: none; color: var(--accent-cyan); cursor: pointer; font-size: 13px; }
+.ph-history:hover, .ph-fee-detail button:hover { text-decoration: underline; }
+.ph-pnl-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid var(--border); }
+.ph-pnl-tabs button { display: grid; text-align: left; border: 0; background: transparent; color: var(--text-secondary); padding: 12px 18px; cursor: pointer; gap: 3px; }
+.ph-pnl-tabs button + button { border-left: 1px solid var(--border); }
+.ph-pnl-tabs button[aria-pressed=true] { background: rgba(6,182,212,.07); box-shadow: inset 0 -2px var(--accent-cyan); }
+.ph-pnl-tabs button[aria-pressed=true] span, .ph-adjusted, .ph-pnl .ph-basis { color: var(--accent-cyan); }
+.ph-pnl-tabs button:disabled { cursor: default; color: var(--text-muted); }
+.ph-pnl-tabs button:enabled:hover { background: rgba(6,182,212,.1); }
+.ph-pnl-tabs span { font: 600 12px 'DM Sans',sans-serif; letter-spacing: .07em; text-transform: uppercase; }
+.ph-pnl-tabs b { font: 600 clamp(18px,2vw,28px) 'DM Sans',sans-serif; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.ph-pnl-note { padding: 9px 18px; color: var(--text-secondary); font-size: 13px; background: rgba(245,158,11,.08); }
+.ph-pnl-note b { color: var(--warning, #e8ae49); }
+.ph-pnl-lines, .ph-loans { overflow: auto; }
+.ph-pnl table { width: 100%; text-align: right; white-space: nowrap; border-spacing: 0; }
+.ph-pnl :is(th,td) { padding: 8px 18px; font: 500 13px 'JetBrains Mono',monospace; }
+.ph-pnl th, .ph-pnl td:first-child { font: 500 13px 'DM Sans',sans-serif; }
+.ph-pnl th { color: var(--text-secondary); font-size: 12px; background: var(--bg-secondary); }
+.ph-pnl :is(th,td):first-child { text-align: left; }
+.ph-pnl td { border-top: 1px solid var(--border); }
+.ph-pnl-lines td:first-child { width: 36%; }
+.ph-pnl-bar { display: inline-block; vertical-align: middle; width: 46%; float: right; margin: 6px 0; }
+.ph-pnl-bar i { display: block; background: currentColor; border-radius: 1px; opacity: .76; height: 5px; }
+.ph-pnl-lines tbody tr:last-child td, .ph-loans tfoot td, .ph-pnl td.ph-basis { font-weight: 700; background: rgba(6,182,212,.05); }
+.ph-pnl-check { padding: 10px 18px; border-block: 1px solid var(--border); }
+.ph-pnl-check summary { cursor: pointer; }
+.ph-pnl-check p { margin: 6px 0; max-width: 100ch; }
+.ph-loans { max-height: 405px; }
+.ph-loans thead, .ph-loans tfoot { position: sticky; background: var(--bg-secondary); z-index: 1; }
+.ph-loans thead { top: 0; }
+.ph-loans tfoot { bottom: 0; }
+.ph-loans button[aria-expanded=true] span { display: inline-block; transform: rotate(90deg); }
+.ph-fee-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 22px; color: var(--text-secondary); white-space: normal; }
+.ph-pnl button:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: -2px; }
+.ph-adjusted { font: 500 12px 'JetBrains Mono',monospace; }
+@media (max-width: 860px) {
+  .ph-pnl :is(th,td), .ph-pnl-tabs button { padding: 8px; }
+  .ph-pnl-bar { display: none; }
+  .ph-pnl-top { padding: 12px; }
+}
+@media (max-width: 660px) {
+  .ph-pnl-tabs { grid-template-columns: 1fr; }
+  .ph-pnl-tabs button { grid-template-columns: 1fr auto; align-items: center; padding: 10px 12px; }
+  .ph-pnl-tabs button + button { border-left: 0; border-top: 1px solid var(--border); }
+  .ph-pnl-tabs small { grid-column: 1 / 3; }
+  .ph-pnl-lines td:first-child { width: auto; }
+  .ph-pnl-note, .ph-pnl-check { padding: 8px 12px; }
+  .ph-loans tr:not([hidden]) > :first-child:not([colspan]) { position: sticky; left: 0; background: var(--bg-secondary); }
+}
+@media (max-width: 660px) {
+  .ph-pnl-lines :is(table,thead,tbody), .ph-loans :is(table,tbody,tfoot) { display: block; }
+  .ph-pnl-lines tr { display: grid; grid-template-columns: 1.15fr 1fr 1.15fr; }
+  .ph-pnl-lines :is(td,th) { padding: 3px 7px 8px; border-top: 0; text-align: right; font-size: clamp(10px,3vw,12px); }
+  .ph-pnl-lines :is(td,th):first-child { grid-column: span 3; padding: 8px 7px 4px; font-size: 12px; border-top: 1px solid var(--border); }
+  .ph-pnl-lines th:first-child { display: none; }
+  .ph-pnl-lines th { padding-top: 8px; }
+  .ph-loans thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .ph-loans { max-height: 510px; }
+  .ph-loans tr:not([hidden]) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
+  .ph-loans tr:not([hidden]) > td:first-child:not([colspan]) { background: none; }
+  .ph-loans td { display: grid; gap: 3px; border: 0; padding: 7px; font-size: 12px; align-content: center; }
+  .ph-loans td::before { font: 11px 'DM Sans',sans-serif; color: var(--text-secondary); }
+  .ph-loans tbody tr:nth-child(odd) { border-top: 1px solid var(--border); }
+  .ph-loans tbody td:nth-child(2)::before { content: 'Shares'; }
+  .ph-loans tbody td:nth-child(3)::before { content: 'Entry'; }
+  .ph-loans tbody td:nth-child(4)::before { content: 'Borrow · USD'; }
+  .ph-loans tbody td:nth-child(5)::before { content: 'Per share'; }
+  .ph-loans tbody td:nth-child(6)::before { content: 'Adj. basis'; }
+  .ph-loans tbody td:nth-child(7)::before { content: 'Mark / cover'; }
+  .ph-loans tbody td:nth-child(8) { grid-column: span 2; }
+  .ph-loans tbody td:nth-child(8)::before { content: 'After borrow · USD'; }
+  .ph-loans tbody td[colspan] { grid-column: span 3; }
+  .ph-loans tfoot tr:not([hidden]) { grid-template-columns: 1fr 1fr; }
+  .ph-loans tfoot td:nth-child(2)::before { content: 'Borrow · USD'; }
+  .ph-loans tfoot td:last-child::before { content: 'After borrow · USD'; }
+}
+.ph-fee-detail summary { cursor: pointer; color: var(--accent-cyan); }
+.ph-fee-months { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 0; font-variant-numeric: tabular-nums; }
+.ph-fee-months span { white-space: nowrap; }

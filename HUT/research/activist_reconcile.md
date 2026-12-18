@@ -1,6 +1,6 @@
 # HUT — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-10-09
+**Date:** 2026-12-16
 **Reports processed:** 1
 **Human review:** 0
 
@@ -8,7 +8,7 @@
 
 | Firm | Side | Date | Class | Triage | Verdict | Path |
 |------|------|------|-------|--------|---------|------|
-| Michael Ho | long | 2026-09-30 | activist_13d | auto_context | context | `HUT/third-party-analyses/activist_reports/long/SC-13D/A_20260930_acc0001104659_26_112495.xml` |
+| Michael Ho | long | 2026-11-13 | activist_13d | auto_context | context | `HUT/third-party-analyses/activist_reports/long/SC-13D/A_20261113_acc0001104659_26_127278.xml` |
 ## [HUMAN REVIEW]
 
 - Confirm activist 13D intent vs passive 13G before stance changes.

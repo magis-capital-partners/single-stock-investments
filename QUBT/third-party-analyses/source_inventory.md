@@ -1,7 +1,7 @@
 # QUBT — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 95 total (0 approved, 0 pending, 95 context)
+**Date:** 2026-12-16
+**Sources:** 97 total (0 approved, 0 pending, 97 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -100,5 +100,7 @@
 | activist_long | acc0001213900 26 080443 | `QUBT/third-party-analyses/activist_reports/long/8-K_20260722_acc0001213900_26_080443.htm` | context | activist/long — local |
 | activist_long | acc0001213900 26 087267 | `QUBT/third-party-analyses/activist_reports/long/8-K_20260810_acc0001213900_26_087267.htm` | context | activist/long — local |
 | activist_long | acc0001213900 26 106409 | `QUBT/third-party-analyses/activist_reports/long/8-K_20261002_acc0001213900_26_106409.htm` | context | activist/long — local |
+| activist_long | acc0001628280 26 072163 | `QUBT/third-party-analyses/activist_reports/long/8-K_20261109_acc0001628280_26_072163.htm` | context | activist/long — local |
+| activist_long | acc0001213900 26 127473 | `QUBT/third-party-analyses/activist_reports/long/8-K_20261208_acc0001213900_26_127473.htm` | context | activist/long — local |
 
-Cross-check required: `QUBT/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `QUBT/research/cross_check_third_party_2026-12-16.md`

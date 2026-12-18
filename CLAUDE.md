@@ -1,22 +1,24 @@
 # CLAUDE.md — single-stock-investments
 
-## IB Gateway coexistence (three systems, one Gateway) — DO NOT VIOLATE
+## IB Gateway coexistence (five systems, one Gateway) — DO NOT VIOLATE
 
 The NY4 Gateway is shared by **spx-0dte**, **ls-algo**, this repo, and
-**etf-0dte** (SPY/QQQ 0DTE; yields to SPX). SPX 0DTE
+**etf-0dte** (SPY/QQQ/TSLA/NVDA/AMZN 0DTE; yields to SPX), and **reverse-split**
+(small-cap stock shorts from this repo; yields to everyone). SPX 0DTE
 is the protected party. The allocation source of truth is
 `_system/trading/ib_gateway_client_registry.v1.json`, registry version
-`2026-09-09.1`, canonical SHA-256
-`3d2ba10bda3a577696e8e85ae5a6efd1a934e33341ade782506b79f0bad82abd`.
+`2026-11-30.1`, canonical SHA-256
+`96fdaf93bdd1278b45b3e1c1778e8421eb0e94f5262e7248b7b1e8c59ffceedb`.
 The same version/hash is mirrored in the other two repos. Prose is explanatory,
 not an allocation authority.
 
 | System | IDs |
 |---|---|
 | spx-0dte | 17 live executor; 18 ibc_guard probe; 19 off-hours line probe; 87 basis sampler; 88 off-hours what-if; 97 emergency watchdog |
-| ls-algo | 0 disabled-reserved; 83 read-only stale-order interlock; 41 rebalance; 77 flow; 90 screener; 198 contract probe; leased pool 100–129 |
+| ls-algo | 0 disabled-reserved; 83 read-only stale-order interlock; 41 rebalance; 77 flow; 90 screener; 198 contract probe; leased pool 100–123 (124–129 freed 2026-11-30, when ls-algo's process ceiling `MAX_TWS_CLIENTS` went 26 → 16) |
 | single-stock-investments | 71 Drew legacy sleeve; 72 Michael legacy sleeve; 73 legacy read-only sync; 81 disabled/reserved collector; 82 reserved/no-connect observer; **91 event-driven hub bridge and sole hub transmitter** |
-| etf-0dte | 50 SPY 0DTE live executor; 51 QQQ 0DTE live executor; 130 SPY dead-executor watchdog; 131 QQQ dead-executor watchdog |
+| etf-0dte | 50 SPY 0DTE live executor; 51 QQQ 0DTE live executor; 52 TSLA 0DTE live executor; 53 NVDA 0DTE live executor; 54 AMZN 0DTE live executor; 130 SPY dead-executor watchdog; 131 QQQ dead-executor watchdog; 132 TSLA dead-executor watchdog; 133 NVDA dead-executor watchdog; 134 AMZN dead-executor watchdog; 150 SPY / 151 QQQ / 152 TSLA / 153 NVDA / 154 AMZN morning unwind of delivered shares (off the socket by 09:45 ET; stamps its product's prefix). Order-ref prefixes `SPY0DTE|` / `QQQ0DTE|` / `TSLA0DTE|` / `NVDA0DTE|` / `AMZN0DTE|` |
+| reverse-split | 60 live stock-short executor (`_system/trading/rs_paper_executor`, `--connect-live`; shadow until the owner arm file is valid; at most 8 streaming stock lines); 140 dead-executor watchdog, **reserved, not built**. Order-ref prefix `RSLIVE|`. Yields to every other system: fits only after SPX's reserve in the book margin limit, flattens first on the account cushion ladder, and claims its names in `ib_account_symbol_claims.v1` before the first order |
 
 **Rule 0 — the one that governs the rest. During market hours on a market day
 (09:30–16:00 ET, Mon–Fri, US holidays excluded) no agent initiates anything that
@@ -27,6 +29,19 @@ during RTH, stop and ask the user in chat and say why it cannot wait until after
 16:15 ET; approval for one such action never carries to the next. Off-hours, and
 after 16:15 ET on a weekday, is the normal window. This is mirrored for Cursor in
 `.cursor/rules/ib-gateway-safety.mdc` (`alwaysApply: true`); the two must agree.
+
+**NY4 reverse-split exception (`ny4_rs_client60_automatic.v1`).** The owner
+may arm the deployed reverse-split executor for automatic entry on the configured
+account using registered client 60. One verified local candidate event may
+start a bounded session for one specific ticket, subject to the existing
+entry window, with 15:30 ET as the latest cutoff. Require the current
+owner arm, a shared client lock, and one durable Gateway attempt per ET
+trading day. Apply the complete pretrade checks, the $10,000 per-name and total
+entry sizing cap, the one-name limit, `RSLIVE|` ownership, and the same-session
+cover rules. Consume the attempt before connecting. Release the session when
+that work ends. Gateway polling, scheduled or standing sessions, automatic
+reconnect and automatic recovery are prohibited. The exception confers no
+authority on any other NY4 process or client.
 
 Rules that keep SPX safe (test-enforced where noted):
 
@@ -49,13 +64,14 @@ Rules that keep SPX safe (test-enforced where noted):
    and is leak-tested (50 quotes → 0 open lines, ≤1 concurrent). Keep it
    that way; never add a streaming subscription to the hub.
 
-   **Measured 2026-10-27 16:20 ET** (spx-0dte
-   `scripts/probe_market_data_lines.py`, client 19, off-hours,
-   owner-approved): no error 101 at **504** simultaneous lines, the most one
-   0DTE expiry qualified. Whether the pool holds the ~600 that SPX (~440) plus
-   the two etf-0dte executors (80 each) need is NOT yet proven: the probe now
-   ladders across `--max-expiries`, so the next owner-approved run is
-   `--target 600 --max-expiries 3`, then 640.
+   **Measured 2026-11-09 17:07-17:10 ET** (spx-0dte
+   `scripts/probe_market_data_lines.py --max-expiries 3`, client 19,
+   off-hours, owner-approved): no error 101 at 720, 760 and **800**
+   simultaneous lines (600/640/680 on 11-07; 504 on 10-27). Nothing above 800
+   is proven. spx-0dte's live set streams SPX 440 + SPY/QQQ/TSLA 80 each + at
+   most 6 QQQ condor pins = **686** (summed in spx-0dte's IB safety gate,
+   `live/test_account_line_budget.py`, PR #787), so every other streaming
+   line on the account comes out of the remaining ~114.
 5. **`reqAutoOpenOrders` must never appear in this repo** (test-enforced) —
    binding TWS orders is how a hub session could end up owning SPX orders.
 6. **Never stop/restart the Gateway process** or flip its global Read-Only
@@ -63,11 +79,19 @@ Rules that keep SPX safe (test-enforced where noted):
    are disconnected. spx-0dte's `ibc_guard` restart carve-out requires
    independent evidence that the protected executor is dead, in addition to
    its handshake checks and restart cap. SSI never invokes that carve-out.
+   It never restarts where a bounce would only cut another executor: outside
+   SPX's session (after SPX's dated option close, 16:00 / 13:00 on an early
+   close, or on a day SPX does not trade, stands down or is killed) while any
+   other product's executor holds a live lock (2026-11-13), and inside SPX's
+   session while another product's executor is demonstrably trading through
+   the Gateway (a live lock, its own heartbeat under 60 s old in a trading
+   state, IB upstream not lost): it pages a P0 manual decision instead
+   (2026-11-30).
 
    *Note (spx-0dte plan W7, 2026-10-27; a reading of the carve-out, not a
    change to it):* the executor-dead evidence is the **SPX** executor's
-   (client 17) and only its. The etf-0dte executors (50/51) and their
-   watchdogs (130/131) share this Gateway, and `ibc_guard` reads their lock
+   (client 17) and only its. The etf-0dte executors (50-54) and their
+   watchdogs (130-134) share this Gateway, and `ibc_guard` reads their lock
    and heartbeat for PAGING only: a dead ETF heartbeat, a missing ETF lock or
    a failed ETF connect never counts toward the one remedial restart, because
    the restart hits SPX (spx-0dte
@@ -97,8 +121,9 @@ Rules that keep SPX safe (test-enforced where noted):
    counted (concurrent sockets) was not the thing doing the harm.
 
    The three failures that combined, all of which any future design must avoid:
-   * **Churn.** A session opened and closed per poll. A human-triggered bounded
-     session is allowed; a timer-driven or repeating connection is not.
+   * **Churn.** A session opened and closed per poll. One bounded session may
+     follow a human ticket or the Rule 0 reverse-split exception. Timer-driven
+     or repeating connections are prohibited.
    * **Crash-to-restart.** A failed connect escaped and killed the process, so
      an upstream outage became a restart loop. Connection failure must be
      caught in-process with real backoff and a daily cap.
@@ -108,15 +133,16 @@ Rules that keep SPX safe (test-enforced where noted):
 
    Applies to any future component, in any language, under any name. If a
    design needs a repeating Gateway connection to work, the design is wrong.
-   The only Gateway contact this repo may ever make is a **human-initiated,
-   single-shot** order action (see rule 10).
+   Gateway order actions are single-shot and scoped to a human ticket or the
+   verified reverse-split event authorized by Rule 0 (see rule 10).
 
 10. **Order placement, if it exists, is event-driven and never scheduled.**
     No standing Gateway session, no poll loop against IB. A connection may be
-    opened only in response to a specific human action on a specific ticket,
-    must be released when that ticket reaches a terminal state, and must be
-    rate-limited with a circuit breaker that fails closed. The command channel
-    is polled against **D1 over HTTPS**, never against the Gateway.
+    opened only for a specific human ticket or the verified reverse-split
+    ticket authorized by Rule 0. Release it when that ticket reaches a terminal
+    state and enforce the persistent attempt limit and fail-closed circuit
+    breaker. The Hub reads commands from D1 over HTTPS. Reverse-split reads
+    its verified local feed and evidence receipts.
 
 11. **`ibc.service` is a session service.** It starts, runs a few hours, and exits
    `0/SUCCESS` after the close; weekends it is down entirely. A
@@ -179,9 +205,9 @@ carries to the next.
   still running. Halt it with a `STOP` file in that folder.
 
 **The etf-0dte executors are consumers too, through ONE lane.** spx-0dte's
-`etf-executor@spy` (client 50) and `@qqq` (client 51) read NY4's terminal for
-their DECISIONS only, through spx-0dte's `live/etf_vendor_lane.py` (owner
-design 2026-10-25, spx-0dte `notes/etf_decision_timing_2026-10-26.md`); IB keeps
+`etf-executor@spy` (client 50), `@qqq` (client 51) and `@tsla` (client 52) read
+NY4's terminal for their DECISIONS only, through spx-0dte's
+`live/etf_vendor_lane.py` (owner design 2026-10-25, spx-0dte `notes/etf_decision_timing_2026-10-26.md`); IB keeps
 their orders, stops and rails. The budget is the STANDARD tier's 4 concurrent
 requests: SPX's spot worker, SPX's chain worker (its aligned rounds ride it),
 SPX's executor-thread snapshots, and ONE ETF lane. The lane is enforced, not
@@ -192,7 +218,7 @@ scheduled:
   its last answer, so only one ETF request is ever out. A lane that cannot take
   it by its first round yields that slot to IB;
 - one request in flight per process; 5 whole-expiry snapshots per slot at the
-  product's planned second (SPX's S +20 s SPY, +40 s QQQ, mod 60), 24 slots =
+  product's planned second (SPX's S +20 s SPY, +40 s QQQ, +30 s TSLA, mod 60), 24 slots =
   120 requests a product a session, capped at 150; a timeout stops the burst
   and holds the lock 3 s more, because the abandoned request still runs on the
   terminal;

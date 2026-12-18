@@ -1,7 +1,7 @@
 # SBET — Third-party source inventory
 
-**Date:** 2026-10-25
-**Sources:** 60 total (0 approved, 0 pending, 60 context)
+**Date:** 2026-12-16
+**Sources:** 62 total (0 approved, 0 pending, 62 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -65,5 +65,7 @@
 | activist_long | acc0001493152 26 029804 | `SBET/third-party-analyses/activist_reports/long/8-K_20260623_acc0001493152_26_029804.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 031202 | `SBET/third-party-analyses/activist_reports/long/8-K_20260630_acc0001493152_26_031202.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 036741 | `SBET/third-party-analyses/activist_reports/long/8-K_20260810_acc0001493152_26_036741.htm` | context | activist/long — local |
+| activist_long | acc0001493152 26 050719 | `SBET/third-party-analyses/activist_reports/long/8-K_20261109_acc0001493152_26_050719.htm` | context | activist/long — local |
+| activist_long | acc0001493152 26 053652 | `SBET/third-party-analyses/activist_reports/long/8-K_20261123_acc0001493152_26_053652.htm` | context | activist/long — local |
 
-Cross-check required: `SBET/research/cross_check_third_party_2026-10-25.md`
+Cross-check required: `SBET/research/cross_check_third_party_2026-12-16.md`

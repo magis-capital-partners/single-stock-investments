@@ -1,7 +1,7 @@
 # GOOGL — Third-party source inventory
 
-**Date:** 2026-10-11
-**Sources:** 47 total (0 approved, 0 pending, 47 context)
+**Date:** 2026-12-16
+**Sources:** 50 total (0 approved, 0 pending, 50 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -52,5 +52,8 @@
 | activist_long | acc0001193125 26 267578 | `GOOGL/third-party-analyses/activist_reports/long/8-K_20260611_acc0001193125_26_267578.htm` | context | activist/long — local |
 | activist_long | acc0001652044 26 000066 | `GOOGL/third-party-analyses/activist_reports/long/8-K_20260722_acc0001652044_26_000066.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 342390 | `GOOGL/third-party-analyses/activist_reports/long/8-K_20260810_acc0001193125_26_342390.htm` | context | activist/long — local |
+| activist_long | acc0001652044 26 000080 | `GOOGL/third-party-analyses/activist_reports/long/8-K_20261028_acc0001652044_26_000080.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 449835 | `GOOGL/third-party-analyses/activist_reports/long/8-K_20261105_acc0001193125_26_449835.htm` | context | activist/long — local |
+| activist_long | acc0001193125 26 475973 | `GOOGL/third-party-analyses/activist_reports/long/8-K_20261124_acc0001193125_26_475973.htm` | context | activist/long — local |
 
-Cross-check required: `GOOGL/research/cross_check_third_party_2026-10-11.md`
+Cross-check required: `GOOGL/research/cross_check_third_party_2026-12-16.md`

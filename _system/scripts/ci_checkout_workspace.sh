@@ -15,7 +15,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/ci_resolve_checkout_ref.sh"
 
-PROFILE="${1:?profile required: full|history|news|marvin-pick|marvin-forecast|minimal|marvin-agent|dashboard|pages|two-phase-watch|thirteen-f|buyback-radar|downloads|drive|activist}"
+PROFILE="${1:?profile required: full|history|underwriting-lint|news|marvin-pick|marvin-forecast|minimal|marvin-agent|dashboard|pages|two-phase-watch|thirteen-f|buyback-radar|downloads|drive|activist|world-model|fact_currency|graph_invariants}"
 REF_INPUT="${2:-}"
 FETCH_DEPTH="${3:-}"
 
@@ -67,6 +67,7 @@ apply_sparse_paths() {
     echo ".github"
     if [ "$include_dashboard" != "files-only" ] && [ "$include_dashboard" != "listed" ]; then
       echo "dashboard"
+      echo "/Makefile"
     fi
     python3 "$SCRIPT_DIR/ci_sparse_checkout_paths.py" "$PROFILE"
   } >"$paths_file"
@@ -107,6 +108,15 @@ ensure_full_worktree() {
 }
 
 case "$PROFILE" in
+  underwriting-lint)
+    # Only trusted workflow metadata selects this exact-company data profile.
+    # The roots file is computed before checking out candidate data/code.
+    test -s "${CI_UNDERWRITING_LINT_ROOTS:?validated roots file required}"
+    git sparse-checkout init --cone
+    git sparse-checkout set --stdin < "$CI_UNDERWRITING_LINT_ROOTS"
+    git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
+    checkout_ref
+    ;;
   full|history)
     git sparse-checkout disable 2>/dev/null || true
     fetch_ref
@@ -125,6 +135,8 @@ case "$PROFILE" in
     git sparse-checkout set _system .github dashboard Makefile
     git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
     checkout_ref
+    apply_sparse_paths
+    git read-tree -mu HEAD
     ;;
   news|marvin-pick|marvin-forecast|dashboard|two-phase-watch|downloads|drive|activist)
     git sparse-checkout init --no-cone
@@ -155,6 +167,47 @@ case "$PROFILE" in
     checkout_ref
     apply_sparse_paths listed
     git read-tree -mu HEAD
+    ;;
+  world-model)
+    # Data Pipeline World Model weekly. The full tree (~53 GiB) and then the
+    # whole vault ran the runner out of disk (run 42521686232). The path
+    # script reads the valuation proofs and desk briefs to name the cited
+    # files, so those are seeded first.
+    git sparse-checkout init --no-cone
+    git sparse-checkout set \
+      /.github/ \
+      /_system/scripts/ci_sparse_checkout_paths.py \
+      /_system/data/desk_briefs/ \
+      '/*/research/valuation.json'
+    git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
+    checkout_ref
+    apply_sparse_paths listed
+    git read-tree -mu HEAD
+    ;;
+  fact_currency|graph_invariants)
+    # Research quality. A full checkout (~53 GiB, 44 of it filing archives)
+    # ran the runner out of disk (run 41795979498) or past the step limit
+    # (run 41710891780). The path script reads only the graph config here.
+    git sparse-checkout init --no-cone
+    git sparse-checkout set \
+      /.github/ \
+      /_system/scripts/ci_sparse_checkout_paths.py \
+      /_system/graph/graph_sources.json
+    git fetch --depth="$FETCH_DEPTH" --filter=blob:none origin "$REF"
+    checkout_ref
+    apply_sparse_paths listed
+    git read-tree -mu HEAD
+    if [ "$PROFILE" = "graph_invariants" ]; then
+      # E5 checks that every cited source exists. graph_build names the cited
+      # filings that are tracked but outside the profile; check those out too.
+      sources=$(mktemp)
+      python3 "$SCRIPT_DIR/ci_sparse_checkout_paths.py" graph_invariants_sources >"$sources"
+      echo "Cited sources outside the profile: $(grep -c . "$sources" || true)"
+      if [ -s "$sources" ]; then
+        git sparse-checkout add --stdin <"$sources"
+      fi
+      rm -f "$sources"
+    fi
     ;;
   *)
     echo "Unknown checkout profile: $PROFILE" >&2

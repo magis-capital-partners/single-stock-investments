@@ -1,11 +1,14 @@
 """Darwin Covered Call builder: parsing, contract selection, scoring and the public-data rule."""
 from __future__ import annotations
 
+import io
 import json
 import math
 import sys
+import urllib.error
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -171,9 +174,467 @@ def test_premium_is_rounded_to_five_basis_points():
             assert abs(c["premium_pct"] / 0.05 - round(c["premium_pct"] / 0.05)) < 1e-6
 
 
+class _FakeNasdaq:
+    """Stands in for urlopen: each call pops the next scripted answer (an HTTP status or a body)."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.requests = []
+
+    def __call__(self, req, timeout=None):
+        self.requests.append(req)
+        answer = self.script.pop(0) if self.script else self.default
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(req.full_url, answer, "blocked", {}, None)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
+
+    default = 503
+
+
+def _day(*symbols):
+    rows = [{"symbol": s} for s in symbols] or None
+    return {"data": {"rows": rows}, "status": {"rCode": 200}}
+
+
+def test_daily_calendar_stops_on_denial(monkeypatch):
+    for code in (401, 403, 429):
+        fake = _FakeNasdaq([code])
+        monkeypatch.setattr(cc.urllib.request, "urlopen", fake)
+        found, meta = cc.fetch_earnings(TODAY, sleep=lambda _: None, now=NOW)
+        assert not found and not cc.calendar_loaded(meta)
+        assert len(fake.requests) == 1 and meta["attempts"] == {f"http_{code}": 1}
+
+
+def _event(symbol="AAA", **overrides):
+    return dict({"symbol": symbol, "quoteType": "EQUITY", "exchangeTimezoneName": "America/New_York",
+                 "regularMarketTime": NOW.timestamp(), "isEarningsDateEstimate": True,
+                 "earningsTimestampStart": (NOW + timedelta(days=1)).timestamp(),
+                 "earningsTimestampEnd": (NOW + timedelta(days=5)).timestamp()}, **overrides)
+
+
+def test_verified_symbol_windows_exclude_unknowns_and_preserve_earliest_veto():
+    def fetch(batch):
+        return {"quoteResponse": {"result": [_event(sym) for sym in batch if sym != "BBB"]}}
+
+    universe = ["AAA", "BBB", "CCC", "DDD", "BRK.B"]
+    dates, meta = cc.fetch_earnings_windows(universe, TODAY, fetch=fetch, clock=lambda: NOW, sleep=lambda _: None)
+    assert cc.calendar_loaded(meta) and dates["BRKB"] == "2026-10-17"
+    assert not cc.calendar_loaded(dict(meta, universe=6))
+    assert meta["estimated"] == sorted(dates)
+    doc = cc.build_payload(universe, {s: tech(0.5, -3) for s in universe}, {s: chain(s) for s in universe},
+                           dates, LOOKUP, today=TODAY, now=NOW, earnings_meta=meta)
+    by_sym = {n["symbol"]: n for n in doc["names"]}
+    assert by_sym["BBB"]["status"] == "no_earnings_window" and "score" not in by_sym["BBB"]
+    assert by_sym["AAA"]["earnings_estimate"] and by_sym["AAA"]["vetoed_calls"] > 0
+    assert not by_sym["AAA"]["calls"]
+    assert cc.previous_calendar(doc, universe, NOW) is None
+
+
+def test_invalid_evidence_never_supplies_an_earnings_window():
+    for row in [_event(exchangeTimezoneName="Europe/London"), _event(quoteType="ETF"),
+                _event(earningsTimestampStart=(NOW - timedelta(days=1)).timestamp()),
+                _event(regularMarketTime=(NOW - timedelta(days=6)).timestamp()),
+                _event(regularMarketTime=(NOW + timedelta(minutes=2)).timestamp()),
+                _event(isEarningsDateEstimate=None), _event(earningsTimestampEnd=0),
+                _event(earningsTimestampEnd=(NOW + timedelta(days=95)).timestamp()),
+                _event(earningsTimestamp=(NOW + timedelta(days=9)).timestamp())]:
+        assert cc.earnings_window(row, TODAY, NOW) is None
+    actual = _event(isEarningsDateEstimate=False, earningsTimestampEnd=_event()["earningsTimestampStart"])
+    assert cc.earnings_window(actual, TODAY, NOW) == ("2026-10-17", False)
+    for rows in ([_event(), _event()], [_event("BAD")], [], [None]):
+        dates, meta = cc.fetch_earnings_windows(["AAA"], TODAY, clock=lambda: NOW, sleep=lambda _: None,
+                                                fetch=lambda _: {"quoteResponse": {"result": rows}})
+        assert not dates and not cc.calendar_loaded(meta)
+
+
+def test_calendar_day_retries_through_transient_failures(monkeypatch):
+    fake = _FakeNasdaq([503, 502, b"", _day("AAPL")])
+    monkeypatch.setattr(cc.urllib.request, "urlopen", fake)
+    sleeps = []
+    data, tried = cc.fetch_calendar_day("https://api.nasdaq.com/x", sleep=sleeps.append)
+    assert data == {"rows": [{"symbol": "AAPL"}]}
+    assert tried == ["http_503", "http_502", "empty_body", "ok"]
+    assert len(sleeps) == 3
+    for attempt, wait in enumerate(sleeps):
+        base = min(cc.EARNINGS_BACKOFF_CAP, cc.EARNINGS_BACKOFF_BASE * 2 ** attempt)
+        assert base <= wait <= min(2 * base, cc.EARNINGS_BACKOFF_CAP), "exponential backoff with jitter"
+    headers = {k.lower(): v for k, v in fake.requests[0].header_items()}
+    assert "mozilla" in headers["user-agent"].lower()
+    assert headers["referer"] == "https://www.nasdaq.com/" and "accept-language" in headers
+
+
+def test_calendar_day_gives_up_after_the_attempt_budget(monkeypatch):
+    monkeypatch.setattr(cc.urllib.request, "urlopen", _FakeNasdaq([]))
+    data, tried = cc.fetch_calendar_day("https://api.nasdaq.com/x", sleep=lambda s: None)
+    assert data is None and tried == ["http_503"] * cc.EARNINGS_ATTEMPTS
+
+
+def test_a_blocked_answer_with_no_data_block_is_not_a_loaded_day(monkeypatch):
+    monkeypatch.setattr(cc.urllib.request, "urlopen",
+                        _FakeNasdaq([{"data": None, "status": {"rCode": 400}}] * cc.EARNINGS_ATTEMPTS))
+    data, tried = cc.fetch_calendar_day("https://api.nasdaq.com/x", sleep=lambda s: None)
+    assert data is None and set(tried) == {"no_data"}
+
+
+def test_fetch_earnings_recovers_from_a_transient_failure(monkeypatch):
+    start = date(2026, 11, 9)  # Monday: 5 business days in the first week
+    script = [503, _day("AAPL", "BRK.B"), _day(), _day("MSFT"), _day("AAPL"), _day()]
+    monkeypatch.setattr(cc.urllib.request, "urlopen", _FakeNasdaq(script))
+    found, meta = cc.fetch_earnings(start, days=5, sleep=lambda s: None, now=NOW)
+    assert meta["days_requested"] == 5 and meta["days_ok"] == 5
+    assert found == {"AAPL": "2026-11-09", "BRKB": "2026-11-09", "MSFT": "2026-11-11"}
+    assert meta["attempts"] == {"http_503": 1, "ok": 5}
+    assert meta["fetched_at"] == "2026-10-16T20:00:00Z"
+    assert cc.calendar_loaded(meta)
+
+
+def test_fetch_earnings_stops_once_the_guard_cannot_pass(monkeypatch):
+    fake = _FakeNasdaq([])
+    monkeypatch.setattr(cc.urllib.request, "urlopen", fake)
+    found, meta = cc.fetch_earnings(date(2026, 11, 10), days=50, sleep=lambda s: None, now=NOW)
+    requested = meta["days_requested"]
+    allowed_failures = requested - math.ceil(cc.MIN_EARNINGS_DAYS * requested)
+    assert found == {} and meta["days_ok"] == 0
+    assert len(fake.requests) == (allowed_failures + 1) * cc.EARNINGS_ATTEMPTS
+    assert not cc.calendar_loaded(meta)
+
+
+def _published(fetched_at: str, names: dict[str, str | None], **meta) -> dict:
+    earnings = {"source": "nasdaq_earnings_calendar", "days_requested": 36, "days_ok": 36,
+                "symbols": 1800, "fetched_at": fetched_at, **meta}
+    return {"earnings": earnings,
+            "names": [{"symbol": s, "status": "ok", "next_earnings": d} for s, d in names.items()]}
+
+
+BLIND = {"source": "nasdaq_earnings_calendar", "days_requested": 36, "days_ok": 0, "symbols": 0,
+         "fetched_at": "2026-10-16T20:00:00Z", "attempts": {"http_403": 144}}
+
+
+def test_fresh_previous_calendar_is_used_when_nasdaq_is_blind():
+    previous = _published("2026-10-16T02:00:00Z", {"AAPL": "2026-10-30", "BRK.B": "2026-11-01", "KO": None})
+    chosen = cc.choose_earnings({}, BLIND, previous, ["AAPL", "BRK.B", "KO"], NOW)
+    assert chosen is not None
+    dates, meta = chosen
+    assert dates == {"AAPL": "2026-10-30", "BRKB": "2026-11-01"}
+    assert meta["fallback"] == "previous_publish" and meta["age_hours"] == 18.0
+    assert meta["fetched_at"] == "2026-10-16T02:00:00Z", "age keeps counting from the original fetch"
+    assert meta["live_attempt"]["attempts"] == {"http_403": 144}
+
+    # The fallback still drives the veto exactly as a live calendar would.
+    out = cc.build_payload(["AAPL"], {"AAPL": tech(0.5, -3)}, {"AAPL": chain("AAPL")}, dates, LOOKUP,
+                           today=TODAY, now=NOW, earnings_meta=meta)
+    aapl = out["names"][0]
+    assert aapl["next_earnings"] == "2026-10-30" and aapl["vetoed_calls"] > 0
+    assert out["earnings"]["fallback"] == "previous_publish"
+
+    # A run that published from the fallback cannot extend it: the next run measures from 02:00.
+    republished = {"earnings": meta, "names": previous["names"]}
+    later = NOW + timedelta(hours=6)
+    assert cc.choose_earnings({}, BLIND, republished, ["AAPL"], later) is None
+
+
+def test_live_calendar_wins_over_the_fallback():
+    previous = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"})
+    live_meta = dict(BLIND, days_ok=36, symbols=1)
+    assert cc.choose_earnings({"AAPL": "2026-10-29"}, live_meta, previous, ["AAPL"], NOW) == (
+        {"AAPL": "2026-10-29"}, live_meta)
+
+
+def test_guard_still_refuses_when_calendar_is_empty_and_fallback_stale_or_missing():
+    universe = ["AAPL"]
+    assert cc.choose_earnings({}, BLIND, None, universe, NOW) is None, "no previous signal"
+    stale = _published("2026-10-15T20:00:00Z", {"AAPL": "2026-10-30"})  # exactly 24 hours old
+    assert cc.choose_earnings({}, BLIND, stale, universe, NOW) is None
+    legacy = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"})
+    del legacy["earnings"]["fetched_at"]
+    assert cc.choose_earnings({}, BLIND, legacy, universe, NOW) is None, "no fetch time, no fallback"
+    partial = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"}, days_ok=10)
+    assert cc.choose_earnings({}, BLIND, partial, universe, NOW) is None, "previous load was itself blind"
+    future = _published("2026-10-16T21:00:00Z", {"AAPL": "2026-10-30"})
+    assert cc.choose_earnings({}, BLIND, future, universe, NOW) is None
+    fresh = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"})
+    assert cc.choose_earnings({}, BLIND, fresh, ["AAPL", "NEWCO"], NOW) is None, "a new member has no date"
+
+
+def test_main_refuses_to_publish_without_a_fresh_fallback(monkeypatch, tmp_path, capsys):
+    out_path = tmp_path / "darwin_cc.json"
+    stale = _published("2026-10-14T20:00:00Z", {"AAA": "2026-10-30"})
+    out_path.write_text(json.dumps(stale), encoding="utf-8")
+    _patch_main(monkeypatch, BLIND)
+    assert cc.main(["--output", str(out_path)]) == 1
+    assert "refusing to publish: insufficient dated earnings coverage" in capsys.readouterr().err
+    assert json.loads(out_path.read_text(encoding="utf-8")) == stale, "nothing was published"
+
+
+def test_main_publishes_from_a_fresh_fallback_and_says_so(monkeypatch, tmp_path, capsys):
+    out_path = tmp_path / "darwin_cc.json"
+    fetched = (datetime.now(timezone.utc) - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out_path.write_text(json.dumps(_published(fetched, {"AAA": "2099-01-01"})), encoding="utf-8")
+    _patch_main(monkeypatch, BLIND)
+    assert cc.main(["--output", str(out_path)]) == 0
+    assert "::warning title=Darwin CC earnings fallback::" in capsys.readouterr().out
+    doc = json.loads(out_path.read_text(encoding="utf-8"))
+    assert doc["earnings"]["fallback"] == "previous_publish" and doc["earnings"]["fetched_at"] == fetched
+    assert doc["names"][0]["next_earnings"] == "2099-01-01"
+
+
+def _patch_main(monkeypatch, live_meta):
+    import darwin_technicals
+    monkeypatch.setattr(darwin_technicals, "prepare",
+                        lambda symbols, doc, now: (doc["by_ticker"], {"as_of": str(TODAY)}))
+    monkeypatch.setattr(cc, "load_universe", lambda: ["AAA"])
+    monkeypatch.setattr(cc, "fetch_chains", lambda symbols, workers=3: {"AAA": _live_chain("AAA")})
+    monkeypatch.setattr(cc, "fetch_earnings", lambda start, now=None: ({}, dict(live_meta)))
+    monkeypatch.setattr(cc, "fetch_earnings_windows", lambda *a: ({}, dict(BLIND)))
+    real_read = Path.read_text
+
+    def read_text(self, *a, **k):
+        if self == cc.UNIVERSE:
+            return json.dumps({"tickers": ["AAA"], "as_of": str(TODAY), "verification": {"fixture": True}})
+        if self == cc.TECHNICALS:
+            return json.dumps({"by_ticker": {"AAA": tech(0.5, -3)}})
+        return real_read(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+
+def _live_chain(symbol: str) -> dict:
+    """chain() dated from the real clock, since main() scores against today."""
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    out = chain(symbol)
+    shift = today - TODAY
+    for o in out["options"]:
+        m = cc.OCC.match(o["option"])
+        exp = date(2000 + int(m["yy"]), int(m["mm"]), int(m["dd"])) + shift
+        o["option"] = f"{m['root']}{exp:%y%m%d}{m['cp']}{m['strike']}"
+    return out
+
+
 def test_lookup_cells_cover_every_bucket_delta_and_score():
     keys = {(c["tenor"], round(c["delta"], 2), c["score"]) for c in LOOKUP["cells"]}
     for tenor in cc.TENORS:
         for delta in cc.DELTAS:
             for score in range(5):
                 assert (tenor, round(delta, 2), score) in keys
+
+
+def test_chain_outage_is_bounded_and_keeps_the_coverage_gate():
+    import darwin_nasdaq as nas
+    from types import SimpleNamespace
+    seen = []
+    def get(url, **kw):
+        seen.append(url)
+        if "treasury.gov/" in url:
+            return SimpleNamespace(ok=True, content=b"<feed><properties><NEW_DATE>2026-10-15</NEW_DATE>"
+                                    b"<BC_1MONTH>4.2</BC_1MONTH></properties></feed>")
+        return SimpleNamespace(status_code=403, ok=False)
+    assert nas.fetch_nasdaq(["NEW", "MSFT", "AAPL", "NVDA", "ABC"],workers=1,get=get,
+                            clock=lambda:NOW,pause=lambda _:None)=={}
+    assert len(seen)==2 and "api.nasdaq.com" in seen[1]
+    assert cc.MIN_COVERAGE==0.80
+
+
+def _option_list():
+    # Independent pricing of a matched forward, with a known 30% volatility.
+    rows=[{"expirygroup":"November 20, 2026"}]
+    # November closes at 21:00 UTC, an hour later than October after DST ends.
+    y=(35*24+1)/(365*24)
+    forward=100*math.exp(.04*y)
+    for strike in [95,100,105,110]:
+        sd=.3*math.sqrt(y)
+        d1=math.log(forward/strike)/sd+sd/2
+        call=100*_ncdf(d1)-math.exp(-.04*y)*strike*_ncdf(d1-sd)
+        put=call-100+math.exp(-.04*y)*strike
+        rows.append({"expiryDate":"Nov 20","strike":str(strike),
+                     "drillDownURL":f"/market-activity/stocks/aaa/option-chain/call-put-options/aaa---261120c{strike*1000:08d}",
+                     "c_Bid":str(call-.02),"c_Ask":str(call+.02),"p_Bid":str(put-.02),"p_Ask":str(put+.02)})
+    return {"status":{"rCode":200},"data":{"lastTrade":"LAST TRADE: $100.00 (AS OF OCT 16, 2026)",
+                                          "totalRecord":len(rows),"table":{"rows":rows}}}
+
+
+def test_nasdaq_model_reprices_quotes_and_discloses_its_method():
+    import darwin_nasdaq as nas
+    chain=nas.parse_nasdaq("AAA",_option_list(),NOW,(TODAY,.04))
+    assert len(chain["options"])==8
+    assert all(abs(o["iv"]-.3)<.00001 for o in chain["options"])
+    for call,put in zip(chain["options"][::2],chain["options"][1::2]):
+        assert 0<call["delta"]<1 and abs(call["delta"]-put["delta"]-1)<.00001
+    doc=cc.build_payload(["AAA"],{},{"AAA":chain},{},LOOKUP,today=TODAY,now=NOW)
+    assert "Modeled" in doc["quote_source"]
+    assert doc["quote_method"]["rate_date"]==TODAY.isoformat()
+    assert "c_Bid" not in json.dumps(doc)
+
+
+def test_nasdaq_rejects_mismatched_contracts_clocks_and_missing_quotes():
+    import darwin_nasdaq as nas
+    def read(payload,now=NOW,rate_day=TODAY):
+        return nas.parse_nasdaq("AAA",payload,now,(rate_day,.04))
+    assert read(_option_list(),now=NOW.replace(hour=12)) is None
+    assert read(_option_list(),now=NOW+timedelta(hours=1)) is None
+    assert read(_option_list(),rate_day=TODAY-timedelta(days=8)) is None
+    assert not nas.quote_window(datetime(2026,11,27,19,tzinfo=timezone.utc))
+    assert not nas.quote_window(datetime(2026,12,25,17,tzinfo=timezone.utc))
+    for bad in ["$100 (AS OF OCT 16, 2026)","LAST TRADE: $100 (AS OF OCT 15, 2026)",
+                "LAST TRADE: $100 (AS OF OCT 16, 2026 11:03 AM ET)"]:
+        payload=_option_list()
+        payload["data"]["lastTrade"]=bad
+        assert read(payload) is None
+    for field,bad in [("c_Bid","--"),("p_Bid","99"),("strike","111"),("expiryDate","Nov 19"),
+                      ("drillDownURL","/market-activity/stocks/aaa/option-chain/call-put-options/aaa1--261120c00100000")]:
+        payload=_option_list()
+        for row in payload["data"]["table"]["rows"][1:]:
+            row[field]=bad
+        assert read(payload) is None
+    payload=_option_list()
+    payload["data"]["totalRecord"]+=1
+    assert read(payload) is None
+
+
+def test_snapshot_entitlement_failure_stops_entire_fallback():
+    requests = []
+    def denied(req, timeout):
+        requests.append(req)
+        raise cc.urllib.error.HTTPError(req.full_url, 403, "denied", {}, None)
+    assert cc.fetch_snapshot_chains(["MSFT", "AAPL"], cc.date(2026, 12, 15), "unit-test", open_url=denied) == {}
+    assert len(requests) == 1 and "unit-test" not in requests[0].full_url
+    assert requests[0].get_header("Authorization") == "Bearer unit-test"
+
+
+def test_snapshot_requires_dated_quote_spot_iv_and_reported_delta():
+    today = cc.date(2026, 12, 15)
+    now = cc.datetime(2026, 12, 15, 18, tzinfo=cc.timezone.utc).timestamp()
+    item = {"details": {"ticker": "O:ABC261218C00100000", "expiration_date":"2026-12-18", "shares_per_contract":100},
+            "underlying_asset":{"ticker":"ABC","price":99.0}, "last_quote":{"bid":1.2,"ask":1.3,"last_updated":int(now*1e9)},
+            "implied_volatility":0.35, "greeks":{"delta":0.31}}
+    spot, rows = cc.snapshot_rows("ABC", [item], today, now)
+    assert spot == 99 and rows[0]["option"] == "ABC261218C00100000"
+    for k in ("greeks","last_quote","underlying_asset","implied_volatility"):
+        assert not cc.snapshot_rows("ABC", [{**item,k:None}], today, now)[1]
+    assert not cc.snapshot_rows("XYZ", [item], today, now)[1]
+    assert not cc.snapshot_rows("ABC", [item], today, now+90000)[1]
+
+
+def monthly_fixture():
+    from darwin_monthly import monthly_expiry
+    day=monthly_expiry(TODAY)
+    clock=int(datetime.combine(day,datetime.min.time(),timezone.utc).timestamp())
+    call={"contractSymbol":f"AAA{day:%y%m%d}C00100000","strike":100,"expiration":clock,
+          "bid":3.45,"ask":3.75,"contractSize":"REGULAR","currency":"USD","openInterest":650}
+    underlying={"regularMarketTime":int(NOW.timestamp()),"quoteType":"EQUITY","market":"us_market",
+                "currency":"USD","regularMarketPrice":100,"regularMarketPreviousClose":100,
+                "trailingAnnualDividendYield":.015,"trailingAnnualDividendRate":1.5,"symbol":"AAA"}
+    series={"expirationDate":clock,"hasMiniOptions":False,"calls":[call],"puts":[]}
+    data={"underlyingSymbol":"AAA","expirationDates":[clock],"quote":underlying,"options":[series]}
+    return {"optionChain":{"result":[data],"error":None}},day,underlying,series,call
+
+
+def test_monthly_supplement_reprices_standard_quotes_without_assuming_zero_carry():
+    import darwin_monthly as mo
+    payload,exp,q,series,call=monthly_fixture()
+    def parse():
+        return mo.parse_monthly("AAA",payload,exp,NOW,(TODAY,.04))
+    assert exp==date(2026,11,20)
+    original=parse()
+    assert original["provider"]==mo.SOURCE
+    assert 0.2<original["options"][0]["iv"]<0.4
+    spot,rows=cc.parse_chain(original,TODAY)
+    assert cc.candidate_calls(rows,spot)
+    for obj,key,value in [
+        (call,"contractSymbol","AAA1261120C00100000"),(call,"currency","EUR"),
+        (call,"contractSize","MINI"),(call,"bid",0),(call,"ask",1),(call,"strike",102),
+        (call,"expiration",int(NOW.timestamp())),(q,"trailingAnnualDividendYield",None),
+        (q,"trailingAnnualDividendRate",0),(q,"symbol","CCC"),
+        (q,"regularMarketTime",int(NOW.timestamp())-1300),(series,"hasMiniOptions",True),
+        (series,"calls",[call,call])]:
+        old=obj[key]
+        obj[key]=value
+        assert parse() is None,(key,value)
+        obj[key]=old
+    q.update(trailingAnnualDividendYield=0,trailingAnnualDividendRate=0)
+    assert parse()["options"][0]["delta"]!=original["options"][0]["delta"]
+    doc=cc.build_payload(["AAA"],{},{"AAA":original},{},LOOKUP,today=TODAY,now=NOW)
+    assert doc["quote_method"]["providers"]=={mo.SOURCE:1}
+    assert "dividend" in doc["quote_source"]
+    assert "contractSymbol" not in json.dumps(doc)
+    assert call["contractSymbol"] not in json.dumps(doc)
+
+
+def test_monthly_clocks_and_provider_stop():
+    import darwin_monthly as mo
+    data,exp,*_=monthly_fixture()
+    seen=[]
+    def read(sym,stamp):
+        seen.append(sym)
+        assert stamp==int(datetime.combine(exp,datetime.min.time(),timezone.utc).timestamp())
+        if sym=="BBB":
+            raise urllib.error.HTTPError("https://test.invalid/",429,"denied",{},None)
+        return NOW,data
+    opts=dict(rate_point=(TODAY,.04),clock=lambda:NOW,pause=lambda _:None)
+    chains=mo.fetch_monthly(["AAA","AAA","BBB","CCC"],read=read,**opts)
+    assert seen==["AAA","BBB"]
+    assert list(chains)==["AAA"]
+    assert mo.fetch_monthly(["AAA"],read=lambda *_:(NOW-timedelta(hours=1),data),**opts)=={}
+    # A holiday on the third Friday moves the monthly to Thursday.
+    assert mo.monthly_expiry(date(2026,5,21))==date(2026,6,18)
+
+
+def test_slow_nasdaq_symbol_does_not_starve_other_symbols(monkeypatch):
+    import darwin_nasdaq as nas
+    from types import SimpleNamespace
+    from email.utils import format_datetime
+    calls=[]
+    waits=[]
+    def get(url,**kwargs):
+        sym=url.split("/quote/")[1].split("/")[0]
+        calls.append(sym)
+        if sym=="DDD" and calls.count("DDD")==1:
+            raise TimeoutError
+        return SimpleNamespace(headers={"Date":format_datetime(NOW)},ok=True,status_code=200,content=b"{}",
+                               json=lambda:{})
+    monkeypatch.setattr(nas,"treasury_rate",lambda *_:(TODAY,.04))
+    monkeypatch.setattr(nas,"parse_nasdaq",lambda s,*args:{"symbol":s})
+    symbols=["AAA","BBB","CCC","DDD","EEE","FFF"]
+    actual=nas.fetch_nasdaq(symbols,workers=1,get=get,clock=lambda:NOW,pause=waits.append)
+    assert sorted(actual)==symbols
+    assert calls==symbols+["DDD"]
+    assert all(0<=w<=.7 for w in waits)
+
+
+def test_slow_calendar_cannot_exhaust_the_backup_window(monkeypatch):
+    ticks=[0.]
+    def timeout(url,budget):
+        ticks[0]+=budget
+        return None,"timeout",None
+    monkeypatch.setattr(cc.time,"monotonic",lambda:ticks[0])
+    monkeypatch.setattr(cc,"_calendar_attempt",timeout)
+    def sleep(seconds):
+        ticks[0]+=seconds
+    dates,meta=cc.fetch_earnings(TODAY,sleep=sleep,now=NOW)
+    assert not dates and not cc.calendar_loaded(meta)
+    assert meta["attempts"]["deadline"]==1
+    assert ticks[0]<=120
+
+
+def test_session_catchup_requires_a_missing_or_unusable_live_session(tmp_path):
+    import json
+    path = tmp_path / "current.json"
+    when = datetime(2026, 12, 16, 15, tzinfo=timezone.utc)
+    assert cc.session_catchup_due(when, path)
+    assert not cc.session_catchup_due(when.replace(hour=14, minute=49), path)
+    assert cc.session_catchup_due(when.replace(hour=14, minute=50), path)
+    assert not cc.session_catchup_due(when.replace(hour=21), path)
+    assert not cc.session_catchup_due(datetime(2026, 11, 27, 18, tzinfo=timezone.utc), path)
+    assert not cc.session_catchup_due(when.replace(day=25), path)
+    assert not cc.session_catchup_due(when.replace(day=19), path)
+    assert cc.session_catchup_due(datetime(2026, 7, 7, 13, 50, tzinfo=timezone.utc), path)
+    row = {"trading_date": "2026-12-16", "generated_at": "2026-12-16T14:58:00Z",
+           "universe": {"count": 503, "scored": 448}}
+    path.write_text(json.dumps(row))
+    assert not cc.session_catchup_due(when, path)
+    for patch in [{"trading_date": "2026-12-15"}, {"generated_at": "2026-12-15T14:59:00Z"},
+                  {"generated_at": "2026-12-16T15:01:00Z"}, {"universe": {"count": 503, "scored": 402}}]:
+        path.write_text(json.dumps({**row, **patch}))
+        assert cc.session_catchup_due(when, path)
+    path.write_text("invalid")
+    assert cc.session_catchup_due(when, path)
