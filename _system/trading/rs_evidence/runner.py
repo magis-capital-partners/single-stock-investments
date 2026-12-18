@@ -127,6 +127,7 @@ class State:
     due: dict = field(default_factory=dict)
     restriction: object = None
     preopen_restriction: object = None
+    prior_restriction: object = None
     halt_feed: object = None
     claims: dict = field(default_factory=dict)
     operations_meta: dict = field(default_factory=dict)
@@ -308,6 +309,7 @@ class Producers:
         day = sources.eastern_day(now)
         if self.opening_policy.split_five:
             self.state.preopen_restriction = read_preopen(self.config, now)
+            self.state.prior_restriction = read_preopen(self.config, now, prior_calendar=self.calendar)
         try:
             data, observed = self.fetchers.https(sources.shorthalts_url(day))
             self.state.restriction = sources.parse_shorthalts(data.decode("utf-8-sig"), day, observed)
@@ -350,6 +352,9 @@ class Producers:
         # A same-day pre-open listing survives an unavailable or incomplete refresh.
         listings = {r["source_sha256"]: r for r in (self.state.preopen_restriction, self.state.restriction)
                     if r and r["day"] == day}
+        carry = self.state.prior_restriction
+        if carry and carry.get("carry_to") == day and carry["symbols"]:
+            listings[carry["source_sha256"]] = carry
         rows, summary = build_eligibility(
             self.watch(evidence),
             now,

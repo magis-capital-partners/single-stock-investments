@@ -691,6 +691,11 @@ class Executor:
                 # carries it. Re-running would repeat quote, borrow and WhatIf
                 # requests on the shared Gateway every cycle.
                 return None
+        smart_rule = None
+        if p.tick_pricing:
+            smart_rule = await self.broker.smart_price_rule(signal["conid"])
+            if not smart_rule:
+                raise SafetyError("SMART order price rule missing")
         borrow = await self.broker.borrow(signal["conid"])
         if borrow.get("conid") != signal["conid"]:
             raise SafetyError("borrow contract mismatch")
@@ -706,7 +711,8 @@ class Executor:
             self.quote_observed(quoted_at, signal, False, str(exc))
             raise
         self.quote_observed(quoted_at, signal, True, None)
-        pricing = entry_pricing(route, quote, proof.get("rule201_reference")) if p.price_unknown_ssr else None
+        pricing = (entry_pricing(route, quote, proof.get("rule201_reference"), smart_rule=smart_rule)
+                   if p.price_unknown_ssr else None)
         entry_limit = pricing["limit"] if pricing else bid
         if 10000 * (ask - bid) / ((ask + bid) / 2) > self.policy.max_spread_bps:
             raise SafetyError("spread exceeds policy")
@@ -875,8 +881,9 @@ class Executor:
             raise SafetyError("SSR pricing decision changed during preview")
         final_bid, final_ask = self.quote(final_quote, current, signal["conid"])
         if pricing:
-            confirmed = entry_pricing(route, final_quote, proof.get("rule201_reference"))
+            confirmed = entry_pricing(route, final_quote, proof.get("rule201_reference"), smart_rule=smart_rule)
             if (confirmed["limit"] != entry_limit or confirmed["pricing"] != pricing["pricing"]
+                    or confirmed["bid"] != pricing["bid"] or confirmed.get("order_tick") != pricing.get("order_tick")
                     or final_quote.get("min_tick") != quote.get("min_tick")):
                 raise SafetyError("Rule 201 limit changed during margin preview")
             signal["entry_evidence"]["rule201"] = {"preview": pricing, "confirmed": confirmed}

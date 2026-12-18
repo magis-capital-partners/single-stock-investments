@@ -86,22 +86,28 @@ reconnect or automatic recovery. No change to any other process or client.
 
 ## Owner-approved Rule 201 pricing, December 17, 2026
 
-This amendment applies only to `unknown_ssr_limit=nbb_plus_cent` with the
-five-session policy. It changes the SELL limit when the sole missing
-eligibility fact is short-sale restriction (SSR) status. It never grants
-short-exempt treatment. The existing BUY cover rules still apply.
+The owner approved `unknown_ssr_limit=nbb_plus_tick` for both confirmed
+and unknown short-sale restrictions (SSR) on the five-session strategy.
+Keep the actual status in the evidence and order record. The earlier
+`nbb_plus_cent` policy still skips confirmed restrictions. Its arm cannot
+activate this revision. Short-exempt treatment is prohibited. BUY cover
+rules are unchanged.
 
 | Evidence at the decision and immediately before submission | Action |
 | --- | --- |
-| Confirmed restriction, including a listing in the current Nasdaq daily file | Skip the short. A later missing symbol cannot cancel the listing. |
+| Confirmed restriction, including a current listing or verified carry from the previous session | One valid SMART order tick above the current national best bid (NBB). |
 | Missing or stale eligibility record, unverified or halted contract, failed borrow or other failed gate | Skip the short. |
-| Fresh independent halt clearance, SSR explicitly unknown | Limit at the current national best bid (NBB) plus $0.01. Keep SSR recorded as unknown. |
-| Verified current SSR clearance, with a possible trigger or conflicting close indications | Use NBB plus $0.01. |
+| Fresh independent halt clearance, SSR explicitly unknown | One valid order tick above the NBB. Keep SSR recorded as unknown. |
+| Verified current SSR clearance, with a possible trigger or conflicting close indications | One valid order tick above the NBB. |
 | Verified current SSR clearance, no price warning | Limit at NBB. |
 
 Require consolidated live US stock quotes, a verified contract and all four
-current quote clocks. For the higher limit, require a valid one-cent offset
-on the price grid within the sizing ask. Preview that exact limit and share
+current quote clocks. During the existing entry ticket only, match the
+[SMART market rule](https://www.interactivebrokers.com/docs/tws-api/doc/orders/minimum-price-increment)
+to the qualified contract and select the increment for the bid's price band.
+Skip on missing, ambiguous or incompatible rules. If the bid is $0.6200 and
+the valid order tick is $0.0001, the higher limit is $0.6201. Keep the 1%
+maximum spread and the sizing ask as a ceiling. Preview that exact limit and share
 quantity. Recheck eligibility and the book before transmitting. If the
 route, price, price increment or required checks change, skip. Log a confirmed
 rejection and end the attempt. Do not chase, reprice at the bid, resend or
@@ -131,8 +137,10 @@ Use ordinary short-sale marking and retain broker and venue protections.
   Prices at or below the calculated threshold are warnings. Observed prices
   above it cannot establish that every relevant trade was above it.
 * For DCX on Friday, December 18, a December 16 trigger alone expires after
-  Thursday. A December 17 trigger carries into Friday. Check Friday's dated
-  file. Apply the 1-for-5 split once to a raw Thursday close. No special
+  Thursday. The December 17 trigger at 09:30:01 ET carries into Friday.
+  Check Friday's dated file and retain prior-session triggers from the
+  cached dated file even during a public feed outage. A missing refresh
+  never establishes clearance. Apply the 1-for-5 split once to a raw Thursday close. No special
   override or automatic authorization exists for DCX.
 
 ## Overnight responsibility
@@ -175,7 +183,7 @@ independently confirmed flat, with no unresolved orders or claims. Retain
 the ET attempt budget across migration. Never reuse the old arm or let a
 journal reset authorize another attempt.
 
-Use [the amended five-session configuration](config.split-five-ssr.example.json) with
+Use [the one-tick five-session configuration](config.split-five-tick.example.json) with
 the installed account, paths and reserves. Keep the evidence producer on
 `terms_mode=sec_verified` and the immutable local publication. Set
 `entry_policy=rs_live_split_open_five.v1` and set `claims_file` to
@@ -189,7 +197,7 @@ halt clearance. Install `deploy/ny4-observation/rs-rule201-preopen.service`
 and its timer with the evidence release, and verify the 04:16 ET schedule.
 Check the daily file, receipt and pre-entry refresh. An approved, sequenced
 `market_status_file` source in `approved_status_sources` is required to establish
-intraday clearance for NBB pricing. An unknown-only SSR result can use the
+intraday clearance for NBB pricing. Unknown and restricted SSR can use the
 higher limit without this feed. Newsfilter supplies announcements only.
 The [evidence instructions](../rs_evidence/README.md) describe the optional
 local price file. No paid provider is required for the unknown-status route.
@@ -202,7 +210,7 @@ quote entitlement for the contract (live stream type alone is insufficient),
 the exact account, client 60, policy hash, owner, three $10,000 limits,
 one name and a timezone-aware expiry beyond the intended fifth close.
 Never store an account or authorization in Git. The example policy hash
-is `2f177361aa30491c1d7ac702996939c49379b0c82441a8ab1e66f4056fd47bd8`.
+is `0f31fc1589d6b7ec3d8457440bff099323a64d73d6b13e0b146277018bf15708`.
 Recompute the installed hash at preflight. Verify the arm, watchdog,
 actual release paths, notification delivery and no-order feed health
 before service. A matching arm alone does not establish readiness.

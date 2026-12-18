@@ -31,13 +31,19 @@ def preopen(config, now, fetch=sources.https_get):
             "sha256": listing["source_sha256"], "symbols": len(listing["symbols"])}
 
 
-def read_preopen(config, now):
-    day = sources.eastern_day(now)
+def read_preopen(config, now, *, prior_calendar=None):
+    today = day = sources.eastern_day(now)
+    if prior_calendar is not None:
+        previous = [row["day"] for row in prior_calendar.rows if row["day"] < today]
+        if not previous or not prior_calendar.for_day(today):
+            return None
+        day = previous[-1]
     try:
         with _path(config, day).open("rb") as handle:
             data = handle.read(5_000_001)
         if len(data) <= 5_000_000:
-            return sources.parse_shorthalts(data.decode("utf-8-sig"), day, now)
+            return sources.parse_shorthalts(data.decode("utf-8-sig"), day, now,
+                                            carry_to=today if day != today else None)
     except (OSError, ValueError):
         pass
     return None

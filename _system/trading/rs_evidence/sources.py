@@ -311,7 +311,7 @@ def shorthalts_url(day):
     return NASDAQ_ROOT + "/dynamic/symdir/shorthalts/shorthalts" + day.replace("-", "") + ".txt"
 
 
-def parse_shorthalts(text, day, observed_at):
+def parse_shorthalts(text, day, observed_at, *, carry_to=None):
     """Nasdaq's dated Rule 201 file: symbols whose short-sale price test is in
     effect on ``day`` (carried in from the prior session, plus any listed
     same-day trigger). A listing proves a restriction. Absence proves nothing:
@@ -332,7 +332,8 @@ def parse_shorthalts(text, day, observed_at):
         raise SafetyError("restriction file identity or day mismatch")
     footer = lines[-1].strip()
     as_of = _eastern(day, f"{footer[8:10]}:{footer[10:12]}:{footer[12:14]}")
-    if timestamp(as_of) > timestamp(observed_at) or eastern_day(observed_at) != day:
+    if (timestamp(as_of) > timestamp(observed_at) or eastern_day(observed_at) != (carry_to or day)
+            or (carry_to and carry_to <= day)):
         raise SafetyError("restriction file day or clock invalid")
     symbols = {}
     for row in csv.reader(io.StringIO("\n".join(lines[1:-1]))):
@@ -341,9 +342,20 @@ def parse_shorthalts(text, day, observed_at):
         ticker = row[0].strip()
         if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,15}", ticker) or len(row) < 4:
             raise SafetyError("invalid restriction file row")
-        symbols[ticker] = row[3].strip()
+        trigger = row[3].strip()
+        if carry_to:
+            # Filter before deduplication. The file can also list the same
+            # stock for a still earlier day, which must not roll again.
+            try:
+                when = datetime.strptime(trigger, "%m/%d/%Y %I:%M:%S %p").replace(tzinfo=ET_ZONE)
+            except ValueError:
+                continue
+            if when.date().isoformat() != day or when > timestamp(as_of):
+                continue
+        symbols[ticker] = trigger
     return {
         "day": day,
+        **({"carry_to": carry_to} if carry_to else {}),
         "as_of": as_of,
         "observed_at": observed_at,
         "source_url": shorthalts_url(day),

@@ -124,6 +124,8 @@ def market_checks(conid, evidence, policy, now, ticker=None):
             return result
         if route == "above_bid":
             result["ssr_check"] = "unknown_above_bid_only"
+        elif route == "restricted_above_bid":
+            result["ssr_check"] = "restricted_above_bid_only"
     elif result["halt_check"] != "pass" or result["ssr_check"] != "pass":
         return result
     borrow = evidence.get("borrow", {}).get(str(conid)) or {}
@@ -266,6 +268,10 @@ def candidate_status(row, operations, evidence, policy, calendar, now, *, duplic
         return {**item, "outcome": "blocked", "reason": reason}
     if at < window.opens_at:
         return {**item, "outcome": "waiting", "reason": "Awaiting the scheduled entry window"}
+    if policy.tick_pricing and item["ssr_check"] in ("restricted_above_bid_only", "unknown_above_bid_only"):
+        state = "restricted" if item["ssr_check"] == "restricted_above_bid_only" else "unknown"
+        return {**item, "outcome": "ready",
+                "reason": f"SSR {state}. One valid tick above the national best bid. Broker checks pending."}
     if item["ssr_check"] == "unknown_above_bid_only":
         return {**item, "outcome": "ready", "reason": "SSR unknown. Bid plus $0.01 only. Broker checks pending."}
     return {**item, "outcome": "ready", "reason": "Local checks passed. Supervised borrow and margin checks are pending."}
