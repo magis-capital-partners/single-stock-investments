@@ -125,7 +125,7 @@
       const curve = model ? global.ReverseSplitStrategyViz.chart(model.daily, series,
         series === 'pnl' ? 'Cumulative marked P&L' : 'Closing drawdown') : '';
       host.innerHTML = `<section class="rss-method" aria-label="Five-session method">
-          <div class="rss-method-title"><div><p class="rss-kicker">Historical strategy · one name · $10,000 maximum</p>
+          <div class="rss-method-title"><div><p class="rss-kicker">Earlier comparison · one name · $10,000 maximum</p>
           <h2>Split-day open → fifth session close</h2></div><strong>Historical model</strong></div>
           <ol><li><b>Before 9:25 ET</b><span>Confirm a repeat split and a valid financial score. Include all scores from 0 to 100.</span></li>
           <li><b>Session 1 · open</b><span>Short at the split-adjusted open. Scores of 50, 60 and 70 raise the 1× size to 1.25×, 1.5× and 2×.</span></li>

@@ -123,7 +123,7 @@
       return gate(title, partial ? "Unknown" : "Idle",
         partial ? "Candidate checks unavailable in this report" : "No active candidate contract. Check not run.");
     }
-    const ticks = snapshot.entry_method === "split_open" && snapshot.hold_sessions === 5
+    const ticks = ["portfolio_open", "split_open"].includes(snapshot.entry_method) && snapshot.hold_sessions === 5
       && snapshot.unknown_ssr_limit === "nbb_plus_tick";
     const aboveBid = row => key === "ssr_check" && (row[key] === "unknown_above_bid_only"
       || (ticks && row[key] === "restricted_above_bid_only"));
@@ -162,9 +162,11 @@
     const shortFills = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "SELL"));
     const covers = ticket.fills.filter(fill => ticket.orders.some(order => order.ref === fill.ref && order.side === "BUY"));
     const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
-    const five = snapshot.entry_method === "split_open" && snapshot.hold_sessions === 5;
+    const five = ["portfolio_open", "split_open"].includes(snapshot.entry_method) && snapshot.hold_sessions === 5;
     const holding = five && snapshot.watchdog_current && snapshot.watchdog_state === "holding" && ticket.shares_short > 0;
-    const note = five ? "<strong>NY4 · split day through session five</strong> Decision before 9:25 ET. Short by limit in the first minute of adjusted trading. Entry counts as session one. Cover by limit in the last minute of session five, including early closes. Emergency exits apply. No routine 20% stop."
+    const note = snapshot.entry_method === "portfolio_open" && five
+      ? "<strong>NY4 · two positions sharing $10,000</strong> First observed splits use the first eligible opening after disclosure only if five sessions finish before the action. Round down to whole adjusted shares. Repeats use the split-day open. Verify by 9:25 ET and enter in the opening minute. Reserve cover days and target the last minute of session five. Partial fills can leave a remainder."
+      : five ? "<strong>NY4 · split day through session five</strong> Decision before 9:25 ET. Short by limit in the first minute of adjusted trading. Entry counts as session one. Cover by limit in the last minute of session five, including early closes. Emergency exits apply. No routine 20% stop."
       : "<strong>NY4 · same-session pilot</strong> This report covers the announcement strategy with a same-day cover. It does not authorize overnight trading.";
     const pricing = five && snapshot.unknown_ssr_limit === "nbb_plus_tick"
       ? " With SSR confirmed or unknown, or a price warning, use one valid tick above the national best bid. With verified clearance and no warning, use the bid. Skip if the limit exceeds the ask or the spread exceeds 1%. No retry after rejection."
@@ -172,7 +174,7 @@
       ? " Skip confirmed restrictions. With SSR unknown or a price warning, use the national best bid plus $0.01. With verified clearance and no warning, use the bid. Never retry a rejected entry."
       : "";
     return `<p class="rse-note">${note}${pricing}</p><dl class="rse-metrics">
-      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), five ? "Score tiers · one name · five sessions" : snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
+      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), snapshot.entry_method === "portfolio_open" ? "Score tiers · two names · five sessions" : five ? "Score tiers · one name · five sessions" : snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
       ${metric("Ready or waiting", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
       ${metric("Live orders", count(ticket.orders.length), `${count(working.length)} pending · ${count(ticket.fills.length)} recorded fills`)}
       ${metric("Shares short", count(ticket.shares_short), holding ? "Target cover " + date(snapshot.planned_cover_at) : ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
@@ -195,7 +197,7 @@
       snapshot.candidates.map(row => `<tr><td><strong>${esc(row.ticker || "Identity pending")}</strong><small>${esc(row.company)}</small></td>
         <td>${date(row.published_at)}</td><td>${date(row.first_seen_at)}</td><td>${date(row.first_analysis_at)}${row.first_pass_at ? `<small>Passed ${date(row.first_pass_at)}</small>` : ""}</td>
         <td>${date(row.pilot_received_at)}${row.pilot_pass_received_at ? `<small>Pass delivered ${date(row.pilot_pass_received_at)}</small>` : ""}</td>
-        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "split_open" ? "Adjusted opening minute" : row.window === "next_session" ? "Next-session window" : row.window === "premarket" ? "Opening window" : ""}</small></td>
+        <td>${row.outcome === "audit_only" ? "No entry window" : date(row.entry_deadline)}<small>${row.window === "portfolio_open" ? (row.entry_route === "first" ? "First disclosure opening" : "Adjusted opening minute") : row.window === "split_open" ? "Adjusted opening minute" : row.window === "next_session" ? "Next-session window" : row.window === "premarket" ? "Opening window" : ""}</small></td>
         <td>${Number.isFinite(row.score) ? row.score.toFixed(1) : "—"}${snapshot.sizing_mode === "score_bands" && Number.isFinite(row.score_multiplier) && Number.isFinite(row.target_ceiling) ? `<small>${row.score_multiplier}× · up to ${valueText(price, row.target_ceiling)}</small>` : ""}</td>
         <td><strong>${esc(String(row.outcome || row.result || "Pending").replaceAll("_", " "))}</strong><small>${esc(row.reason || "")}</small>
         ${row.late_stage ? `<small>Late · ${esc(row.late_stage.replaceAll("_", " "))}</small>` : ""}</td></tr>`),
