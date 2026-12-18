@@ -329,6 +329,26 @@ def test_first_legal_price_above_bid_on_smart(bid, ask, expected):
     assert entry_pricing("at_bid", dict(q, low=0.1, adjusted_close=2), smart_rule=SMART)["limit"] == expected
 
 
+def test_combined_price_size_callback_dates_only_exact_received_sizes():
+    # ib_insync suppresses a separate 0/3 event for the same size.
+    stream = SimpleNamespace(components={}, tickers={})
+    ticker = SimpleNamespace(contract=SimpleNamespace(conId=1), marketDataType=1,
+                             bid=.62, ask=.622, bidSize=200, askSize=300)
+    ticker.ticks = [SimpleNamespace(tickType=1, price=.62, size=200, time=timestamp(OPEN)),
+                    SimpleNamespace(tickType=2, price=.622, size=300, time=timestamp(OPEN))]
+    PaperIBKR.receive_ticks(stream, [ticker])
+    first = PaperIBKR._ticker_book(stream, 1, ticker)
+    assert first["bid_size_at"] == first["bid_at"] == first["ask_size_at"] == first["ask_at"]
+    later = timestamp("2026-11-18T14:30:08Z")
+    for value in (None, 0, float("nan"), 199):
+        ticker.ticks = [SimpleNamespace(tickType=1, price=.62, size=value, time=later),
+                        SimpleNamespace(tickType=2, price=.625, size=300, time=later)]
+        PaperIBKR.receive_ticks(stream, [ticker])
+        book = PaperIBKR._ticker_book(stream, 1, ticker)
+        assert book["bid_size_at"] == book["ask_size_at"] == first["bid_at"]
+        assert book["bid_at"] == later.isoformat()
+
+
 def test_existing_stream_exposes_optional_prices_and_ticks():
     stream = SimpleNamespace(components={}, tickers={})
     ticker = SimpleNamespace(contract=SimpleNamespace(conId=1), low=9.0, last=10.0, close=10, minTick=0.01,
