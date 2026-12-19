@@ -1,7 +1,7 @@
 # Filing insights — human review queue
 
-**Date:** 2026-10-16
-**Rows:** 382
+**Date:** 2026-12-19
+**Rows:** 378
 
 | Ticker | Metric | Change | Confidence | Flags | Reason |
 |--------|--------|--------|------------|-------|--------|
@@ -115,11 +115,7 @@
 | CRH | Long-term debt | -21.0% | low | footnote_pairing | low_confidence_or_skip_flags |
 | CRL | total_assets | +5.5% | low | footnote_pairing | low_confidence_or_skip_flags |
 | CRL | Long-term debt | +16.0% | low | footnote_pairing | low_confidence_or_skip_flags |
-| CRM | total_assets | -8.3% | low | footnote_pairing | low_confidence_or_skip_flags |
-| CRM | Long-term debt | -100.0% | low | footnote_pairing | low_confidence_or_skip_flags |
 | CRUS | total_assets | -6.5% | low | footnote_pairing | low_confidence_or_skip_flags |
-| CRWD | total_assets | -21.5% | low | footnote_pairing | low_confidence_or_skip_flags |
-| CRWD | Long-term debt | -0.2% | low | footnote_pairing | low_confidence_or_skip_flags |
 | CSCO | Long-term debt | -18.3% | low | footnote_pairing | low_confidence_or_skip_flags |
 | CSGP | total_assets | -12.2% | low | footnote_pairing | low_confidence_or_skip_flags |
 | CTAS | Long-term debt | +69.7% | low | footnote_pairing | low_confidence_or_skip_flags |
@@ -205,3 +201,7 @@
 | FIX | total_assets | -26.9% | low | footnote_pairing | low_confidence_or_skip_flags |
 | FLEX | total_assets | -16.7% | low | footnote_pairing | low_confidence_or_skip_flags |
 | FLEX | Long-term debt | -1.6% | low | footnote_pairing | low_confidence_or_skip_flags |
+| FLUX | total_assets | +2.2% | low | footnote_pairing | low_confidence_or_skip_flags |
+| FLY | total_assets | -77.7% | low | footnote_pairing | low_confidence_or_skip_flags |
+| FLY | Long-term debt | +5026.2% | low | footnote_pairing | low_confidence_or_skip_flags |
+| FN | total_assets | -17.4% | low | footnote_pairing | low_confidence_or_skip_flags |
