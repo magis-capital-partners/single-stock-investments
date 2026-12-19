@@ -1,7 +1,7 @@
 # Core compounder review: 8697.T
 
 Research only; pending human review.
-Proposal: `tci-46750f902063dcf374be`
+Proposal: `tci-07b9a9383871e2d07a86`
 
 ## Evidence and underwriting gaps
 
@@ -46,4 +46,4 @@ re_pass: false
 | Internal consistency | pass | lint_adversarial |
 | Disclosure scan | pass | no 8-K scan this batch |
 | Short activist scan | no_hit | No Tier-1 forensic short in `short_sca — 8697.T/research/adversarial_2026-07-21.md (as of 2026-07-21; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/8697.T.json (as of 2026-12-18; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/8697.T.json (as of 2026-12-19; inference)
