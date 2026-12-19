@@ -2,7 +2,7 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 9.14 (exceptional) · **Bull case support:** moderate
+**ICS:** 9.12 (exceptional) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
@@ -12,7 +12,7 @@
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| Kirk David Blair | 2026-09-18 | 4176 | $239.3321 | $999450.85 | 2.326 |
+| Kirk David Blair | 2026-09-18 | 4176 | $239.3321 | $999450.85 | 2.307 |
 | ALBER LAURA | 2026-03-19 | 2080 | $194.5899 | $404746.99 | 2.228 |
 | Kirk David Blair | 2026-03-18 | 2570 | $194.6219 | $500178.28 | 2.184 |
 | ALBER LAURA | 2026-03-19 | 491 | $194.54 | $95519.14 | 1.648 |
