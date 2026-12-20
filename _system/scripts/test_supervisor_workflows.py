@@ -49,9 +49,11 @@ class SupervisorWorkflow(unittest.TestCase):
         for grant in ("actions: write", "checks: read", "contents: write", "issues: write"):
             self.assertIn(grant, block)
 
-    def test_secrets_reach_the_supervisor(self):
-        for secret in ("SLACK_WEBHOOK_URL", "SLACK_BOT_TOKEN", "SLACK_CHANNEL_ID",
-                       "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
+    def test_supervisor_uses_github_issues_without_slack_credentials(self):
+        for secret in ("SLACK_WEBHOOK_URL", "SLACK_BOT_TOKEN", "SLACK_CHANNEL_ID"):
+            self.assertNotIn(secret, self.text)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", self.text)
+        for secret in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
             self.assertIn(f"{secret}: ${{{{ secrets.{secret} }}}}", self.text)
         self.assertIn("supervise_repository_health.py --act", self.text)
 

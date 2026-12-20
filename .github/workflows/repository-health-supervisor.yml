@@ -2,10 +2,9 @@ name: Repository Health Supervisor
 
 # Judges every declared lane from job-level, work-done receipts, re-runs what a
 # retry can heal (backoff, at most three dispatches per lane per UTC day), opens
-# one `lane-failure` issue per persistent failure fingerprint, and alerts Slack
-# on a new failure issue, a stale or recovered lane, D1 usage past 60%/80% of
-# the free daily limits, a gap in its own runs, a falsifier item first held
-# for review, plus one Sunday digest. A green day sends nothing.
+# one `lane-failure` issue per persistent failure fingerprint, and records
+# changes in the supervisor state. This workflow reports through GitHub.
+# Only the independent security monitor posts to the security channel.
 # See _system/scripts/supervise_repository_health.py.
 #
 # Every two hours at :41. The quarter-hours are where GitHub drops and delays
@@ -117,13 +116,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python _system/scripts/supervise_repository_health.py --recover-feeds
-      - name: Supervise lanes, heal, file issues, alert Slack
+      - name: Supervise lanes, heal, and update GitHub issues
         if: github.event_name != 'workflow_run' && github.event.action != 'supervisor-run'
         env:
           GH_TOKEN: ${{ github.token }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python _system/scripts/supervise_repository_health.py --act
