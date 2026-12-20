@@ -1,7 +1,7 @@
 # Core compounder review: META
 
 Research only; pending human review.
-Proposal: `tci-20e508a53d6660c00ec6`
+Proposal: `tci-3bab86d2a827e1743da4`
 
 ## Evidence and underwriting gaps
 

@@ -1,7 +1,7 @@
 # Core compounder review: TPL
 
 Research only; pending human review.
-Proposal: `tci-fbfa6354fc865f3e1bc6`
+Proposal: `tci-78b52917fc1309c93457`
 
 ## Evidence and underwriting gaps
 

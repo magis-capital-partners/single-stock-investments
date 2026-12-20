@@ -1,7 +1,7 @@
 # Core compounder review: MCO
 
 Research only; pending human review.
-Proposal: `tci-8af6e92bf14320983e58`
+Proposal: `tci-e90cb2331bc2be295568`
 
 ## Evidence and underwriting gaps
 
