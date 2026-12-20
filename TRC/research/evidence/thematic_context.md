@@ -1,4 +1,4 @@
-# TRC - Thematic context (2026-12-19)
+# TRC - Thematic context (2026-12-20)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -14,8 +14,8 @@
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | TPL water segment revenue (USD m, FY) | 307.5 | 2026-06-01 | n/a | flat | no (context) |
-| WTI crude (USD/bbl) | 81.25 | 2026-12-18 | +44.7% | up | no (context) |
+| WTI crude (USD/bbl) | 80.69000244140625 | 2026-12-18 | +43.7% | up | no (context) |
 | Permian crude / oil-gas activity proxy | 112.8151 | 2026-11-01 | +8.6% | up | no (context) |
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-19 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-20 | n/a | flat | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.

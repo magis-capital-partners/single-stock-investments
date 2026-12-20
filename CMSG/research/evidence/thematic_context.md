@@ -1,4 +1,4 @@
-# CMSG - Thematic context (2026-12-19)
+# CMSG - Thematic context (2026-12-20)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -13,9 +13,9 @@
 | SPY 20-day realized vol (annualized %) | 29.1 | 2026-12-18 | +145.4% | up | no (context) |
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
-| Bitcoin spot (USD) | 47159.98828125 | 2026-12-19 | -46.5% | down | no (context) |
+| Bitcoin spot (USD) | 46353.8984375 | 2026-12-20 | -47.5% | down | no (context) |
 | Natural gas (USD/MMBtu; spot or futures fallback) | 3.571000099182129 | 2026-12-18 | -8.6% | down | no (context) |
 | US urban residential electricity price (USD/kWh) | 0.194 | 2026-11-01 | +2.6% | up | no (context) |
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-19 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-20 | n/a | flat | no (context) |
 
 Source panels: `_system/reference/market-data/themes/manifest.json`.

@@ -1,13 +1,13 @@
-# META - Thematic context (2026-12-19)
+# META - Thematic context (2026-12-20)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
 | Indicator | Latest | As of | YoY | Direction | In base IRR? |
 |-----------|--------|-------|-----|-----------|--------------|
-| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-19 | n/a | flat | no (context) |
+| Hyperscaler capex guide (USD bn, latest) | 467.3 | 2026-12-20 | n/a | flat | no (context) |
 | Natural gas (USD/MMBtu; spot or futures fallback) | 3.571000099182129 | 2026-12-18 | -8.6% | down | no (context) |
 | US urban residential electricity price (USD/kWh) | 0.194 | 2026-11-01 | +2.6% | up | no (context) |
-| WTI crude (USD/bbl) | 81.25 | 2026-12-18 | +44.7% | up | no (context) |
+| WTI crude (USD/bbl) | 80.69000244140625 | 2026-12-18 | +43.7% | up | no (context) |
 | Permian crude / oil-gas activity proxy | 112.8151 | 2026-11-01 | +8.6% | up | no (context) |
 | TPL water segment revenue (USD m, FY) | 307.5 | 2026-06-01 | n/a | flat | no (context) |
 | US Treasury 10Y yield (%) | 4.979000091552734 | 2026-12-18 | +21.0% | up | no (context) |

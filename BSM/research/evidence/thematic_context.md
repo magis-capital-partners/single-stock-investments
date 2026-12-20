@@ -1,4 +1,4 @@
-# BSM - Thematic context (2026-12-19)
+# BSM - Thematic context (2026-12-20)
 
 > Context only. Tailwinds inform stance and overlay sizing; they do not auto-inflate Lawrence base IRR. Promotion to base case requires [HUMAN REVIEW].
 
@@ -14,7 +14,7 @@
 | AGI expert-horizon years ahead (public quotes) | 5.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Robotaxi expert-horizon years ahead (public quotes) | 2.0 (stale) | 2026-06-01 | +0.0% | flat | no (context) |
 | Mesabi Trust close (USD per unit) | 13.6899995803833 | 2026-12-18 | -60.8% | down | no (context) |
-| WTI crude (USD/bbl) | 81.25 | 2026-12-18 | +44.7% | up | no (context) |
+| WTI crude (USD/bbl) | 80.69000244140625 | 2026-12-18 | +43.7% | up | no (context) |
 | Natural gas (USD/MMBtu; spot or futures fallback) | 3.571000099182129 | 2026-12-18 | -8.6% | down | no (context) |
 | Permian crude / oil-gas activity proxy | 112.8151 | 2026-11-01 | +8.6% | up | no (context) |
 
