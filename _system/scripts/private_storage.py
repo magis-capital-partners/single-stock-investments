@@ -442,24 +442,62 @@ class Catalog:
         token = env.get("RESEARCH_CATALOG_TOKEN") or env.get("RESEARCH_VAULT_CLONE_TOKEN")
         if token:
             env["GH_TOKEN"] = token
-        result = subprocess.run(["gh", "api", "repos/" + self.config["catalog_repository"]],
-                                capture_output=True, env=env, timeout=60)
-        if result.returncode:
-            raise StorageError("Private catalog access is required; no archive state was replaced")
-        metadata = json.loads(result.stdout)
+
+        def api(suffix):
+            endpoint = "repos/" + self.config["catalog_repository"] + suffix
+            result = subprocess.run(["gh", "api", endpoint], capture_output=True, env=env, timeout=60)
+            if result.returncode:
+                raise StorageError("Private catalog access is required; no archive state was replaced")
+            return json.loads(result.stdout)
+
+        metadata = api("")
         if metadata.get("private") is not True or metadata.get("id") != self.config["catalog_repository_id"]:
             raise StorageError("Private catalog repository identity or privacy changed")
-        if metadata.get("size", 0) > MAX_CATALOG_BYTES // 1024:
+        if metadata.get("size", 0) <= MAX_CATALOG_BYTES // 1024:
+            return None
+
+        # GitHub counts history in repository size. Before downloading an
+        # over-limit repository, prove that a single shallow revision fits.
+        branch = self.config.get("catalog_branch", "main")
+        ref = api("/git/ref/heads/" + branch).get("object") or {}
+        commit = ref.get("sha")
+        if ref.get("type") != "commit" or not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
+            raise StorageError("Invalid private catalog revision")
+        listing = api("/git/trees/" + commit + "?recursive=1")
+        entries = listing.get("tree")
+        if listing.get("truncated") is not False or not isinstance(entries, list) or not entries:
+            raise StorageError("Incomplete private catalog inventory")
+        total = 0
+        for item in entries:
+            path = item.get("path", "")
+            if item.get("type") == "tree" and item.get("mode") == "040000" and path in ("control", "index"):
+                continue
+            if (item.get("type") != "blob" or item.get("mode") != "100644"
+                    or not re.fullmatch(r"index/[0-9a-f]{2}\.json|control/admission-ledger\.jsonl|README(?:\.md)?", path)):
+                raise StorageError("Unexpected private catalog metadata")
+            size = item.get("size")
+            if type(size) is not int or not 0 <= size <= MAX_METADATA_BYTES:
+                raise StorageError("Invalid private catalog file size")
+            total += size
+        if total > MAX_CATALOG_BYTES:
             raise StorageError("Private catalog exceeded its metadata-only repository budget")
+        return commit
 
     def fetch(self):
-        self.assert_private()
+        pinned = self.assert_private()
         if not self.directory.exists():
             self.directory.parent.mkdir(parents=True, exist_ok=True)
-            run_git(self.directory.parent, "clone", "--bare", "--depth", "1", self.url, str(self.directory))
+            if pinned:
+                run_git(self.directory.parent, "init", "--bare", str(self.directory))
+                run_git(self.directory, "remote", "add", "origin", self.url)
+            else:
+                run_git(self.directory.parent, "clone", "--bare", "--depth", "1", self.url, str(self.directory))
         actual = run_git(self.directory, "remote", "get-url", "origin").stdout.decode().strip()
         if actual != self.url:
             raise StorageError("Unexpected private catalog remote")
+        if pinned:
+            run_git(self.directory, "fetch", "--no-tags", "--depth=1", "origin", pinned)
+            return pinned
         run_git(self.directory, "fetch", "--no-tags", "origin", self.config.get("catalog_branch", "main") + ":refs/remotes/origin/main")
         return run_git(self.directory, "rev-parse", "refs/remotes/origin/main").stdout.decode().strip()
 
@@ -542,6 +580,11 @@ class Catalog:
                     blob = run_git(self.directory, 'hash-object', '-w', '--stdin', data=raw).stdout.decode().strip()
                     run_git(self.directory, 'update-index', '--add', '--cacheinfo', '100644,'+blob+','+path, env=env)
                 tree = run_git(self.directory, "write-tree", env=env).stdout.decode().strip()
+                # Account for all shards and control files before pushing. The
+                # reader must still be able to restore this exact next revision.
+                files = run_git(self.directory, "ls-tree", "-rlz", tree).stdout.split(b"\0")
+                if sum(int(row.split(None, 4)[3]) for row in files if row) > MAX_CATALOG_BYTES:
+                    raise StorageError("Private catalog exceeds its metadata-only budget")
                 commit = run_git(self.directory, "commit-tree", tree, "-p", parent,
                                  data=b"Preserve verified private object references\n", env=env).stdout.decode().strip()
                 pushed = run_git(self.directory, "push", "origin", commit + ":refs/heads/main", check=False)
