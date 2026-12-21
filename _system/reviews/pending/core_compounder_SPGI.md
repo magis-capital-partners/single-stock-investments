@@ -1,7 +1,7 @@
 # Core compounder review: SPGI
 
 Research only; pending human review.
-Proposal: `tci-99a12302d01b25eab75e`
+Proposal: `tci-0692f9c4ee08a8882216`
 
 ## Evidence and underwriting gaps
 

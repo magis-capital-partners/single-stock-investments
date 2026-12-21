@@ -1,32 +1,31 @@
 # Event triage — human review queue
 
-**Date:** 2026-12-19
-**Rows:** 6210
+**Date:** 2026-12-21
+**Rows:** 6198
 
 | Date | Ticker | Source | Tier | Materiality | Rules | Title |
 |------|--------|--------|------|-------------|-------|-------|
+| 2026-12-21 | HD | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Home Depot Stock in 2030: The Bull, Base, and Bear Cases |
+| 2026-12-20 | GE | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Didn't Get Anthropic Shares at $74? 3 Industrial Stocks That |
+| 2026-12-20 | MTD | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | How CEO Succession Will Impact Mettler Toledo Stock Investor |
+| 2026-12-20 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | SpaceX Tried to Buy Tesla and Failed. Jeff Bezos Has a Bette |
+| 2026-12-19 | MPC | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Marathon Petroleum (MPC) Joins Russell Top 200 Following Ind |
+| 2026-12-19 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | If You Had Invested $10,000 in Amazon Stock 20 Years Ago, He |
+| 2026-12-19 | UNP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Can Union Pacific (UNP) Justify Its Valuation Following Its  |
+| 2026-12-19 | VZ | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Prediction: Here's the Verizon Stock Price I Expect in 5 Yea |
+| 2026-12-19 | TSLA | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Tesla (TSLA) CFO Taneja acquired 7,200 shares at $21.03 - Qu |
 | 2026-12-19 | TGT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Target Stock Is Up About 66% in 2026. Here's the Price at Wh |
-| 2026-12-18 | BEN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Franklin Resources (BEN) Raises Quarterly Dividend 3% to $0. |
-| 2026-12-18 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | 2 Reasons to Buy Alphabet Stock Heading Into 2027, and 1 Rea |
-| 2026-12-18 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm Layoffs Are the Least of the Stock’s Worries - Barr |
-| 2026-12-18 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry adds 14% on Q3 results, higher full-year outlook  |
-| 2026-12-18 | VEEV | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Veeva Systems Stock Up Nearly 19% YTD: Can Its Growth Story  |
-| 2026-12-18 | HON | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Honeywell Launches BIOSIV CG-100 to Support Biogas Productio |
-| 2026-12-18 | WMT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Symbotic's Walmart Exposure a Concern for Investors? |
-| 2026-12-18 | INTU | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Intuit vs. Block: Which Fintech Stock Is Better Positioned f |
-| 2026-12-18 | CTAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Cintas Q2 Earnings Call Highlights Growth and Higher Guidanc |
-| 2026-12-18 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Nike's stock slide began with its 2019 Amazon exit and CEO c |
-| 2026-12-18 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BB Q3 Earnings Call Takeaways Highlight QNX Growth and Raise |
-| 2026-12-18 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BB Q3 Earnings Call Takeaways Highlight QNX Growth and Raise |
-| 2026-12-18 | MPC | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Marathon Petroleum's Strategic Shift Creating New Value? |
-| 2026-12-18 | RF | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | 3 Things to Know About NeuroOne's Q4 |
-| 2026-12-18 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm (QCOM) Confirms Layoffs amid Weakness in Smartphone |
-| 2026-12-18 | SCHW | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Charles Schwab is restoring trading app access after two-day |
-| 2026-12-18 | PFG | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Principal Financial CEO sees AI usage in early December secu |
+| 2026-12-19 | CRM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Salesforce, Inc. (CRM) Stock Price and Data - Business Insid |
+| 2026-12-19 | VZ | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Verizon Communications (VZ) Stock Price and Data - Business  |
+| 2026-12-19 | XOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | ExxonMobil Holdings Corporation (XOM) Stock Price and Data - |
+| 2026-12-19 | FDX | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | FedEx Corporation (FDX) Stock Price and Data - Business Insi |
+| 2026-12-19 | CRM | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | PX14A6G · CRM · 2024-03-28 |
+| 2026-12-19 | CRM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | ValueAct Capital — DEFA14A |
+| 2026-12-19 | CRM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — PX14A6G |
+| 2026-12-19 | CRM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Teleios Capital — PX14A6G |
 | 2026-12-18 | CTAS | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | Cintas Corp. |
 | 2026-12-18 | CTAS | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | DFAN14A (proxy solicitation) · CTAS · 2025-12-22 |
 | 2026-12-18 | CTAS | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | Cintas Corp — SC 13D |
-| 2026-12-18 | BB | news | context | 8 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Bb.q Chicken hires Tasty Restaurant Group vet as CEO - Resta |
 | 2026-12-18 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DEFC14A (proxy solicitation) |
 | 2026-12-18 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DFAN14A (proxy solicitation) |
 | 2026-12-18 | MP | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | JHL Capital Group — SC 13D/A |
@@ -205,3 +204,4 @@
 | 2026-12-16 | SBUX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Strategic (+7) — DFAN14A (proxy solicitation) |
 | 2026-12-16 | CART | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
 | 2026-12-16 | CART | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | SEQUOIA CAPITAL GLOBAL GROWTH FUND II, L.P. (... — SC 13D/A |
+| 2026-12-16 | ARES | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Michael J Arougheti — SC 13G/A |

@@ -1,7 +1,7 @@
 # Core compounder review: FNV
 
 Research only; pending human review.
-Proposal: `tci-4bc7242fa71924fa8f03`
+Proposal: `tci-6a0165930a7278d34aac`
 
 ## Evidence and underwriting gaps
 
