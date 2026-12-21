@@ -100,15 +100,62 @@
     </section>`;
   }
 
-  function studyLoader() {
+  // Keep owner estimates only in memory. The signed-in index is the sole
+  // source for these rows. Never cache a local preview or a static fallback.
+  let estimates=new Map(), generation=0, lastCheck=0, pendingCheck=null;
+  function updateEstimates(next) {
+    const changed=JSON.stringify([...estimates])!==JSON.stringify([...next]);
+    estimates=next;
+    if (changed) global.dispatchEvent?.(new Event('owner-valuations'));
+  }
+  function ownerModel(t) {
+    const m=estimates.get(t.ticker);
+    if (!m || Date.now()-lastCheck>300000) return null;
+    const d=t.valuation_decision || {};
+    if (d.research_return_available ?? d.return_publishable) return null;
+    if (d.dates?.price_as_of>m.price_as_of) return null;
+    const currency=d.quote_currency || t.units?.currency || t.shared_forecast?.quote?.currency;
+    if (currency && currency!==m.currency) return null;
+    // Never join the predecessor's detail page to the new Class A claim.
+    const issuer=member(t.ticker);
+    if (issuer?.issuer_effective) {
+      if (m.as_of<issuer.issuer_effective || t.company!==issuer.name) return null;
+    } else if (d.calculation_status==='identity_gap' || /quote_issuer_mismatch|identity_conflict/.test(d.calculation_reason)) return null;
+    return m;
+  }
+  function refreshStudies(ifStale=false) {
+    if (ifStale && Date.now()-lastCheck<300000) return;
+    if (!roster || !global.CompounderStudy?.valuationRows) return;
+    if (!pendingCheck) pendingCheck=studyLoader(false)('index').then(()=>{},()=>{}).finally(()=>{pendingCheck=null;});
+    return pendingCheck;
+  }
+  function studyLoader(allowSnapshot=true) {
     let snapshot=false;
     return async function loadStudy(part,digest) {
+      const ticket=part==='index'?++generation:generation;
+      try {
+        const data=await request(part,digest);
+        if (part==='index' && ticket===generation && global.CompounderStudy?.valuationRows) {
+          lastCheck=Date.now();
+          updateEstimates(snapshot?new Map():global.CompounderStudy.valuationRows(data,roster.companies));
+        }
+        return data;
+      } catch (error) {
+        if (error.denied || (part==='index' && ticket===generation)) {
+          generation++;
+          lastCheck=Date.now();
+          updateEstimates(new Map());
+        }
+        throw error;
+      }
+    };
+    async function request(part,digest) {
       const options={credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'};
       let response;
       if (part==='index') snapshot=false;
       if (!snapshot) {
         response=await fetch('/api/compounder-studies?part='+encodeURIComponent(part),options);
-        if (part==='index' && [404,503].includes(response.status)) snapshot=true;
+        if (allowSnapshot && part==='index' && [404,503].includes(response.status)) snapshot=true;
       }
       if (snapshot) response=await fetch(`data/compounder-studies/${part}.json`,options);
       if (!response.ok) throw Object.assign(Error('Study unavailable'),{denied:[401,403].includes(response.status)});
@@ -118,17 +165,18 @@
         if (Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==digest) throw Error('Revision mismatch');
       }
       return JSON.parse(new TextDecoder().decode(bytes));
-    };
+    }
   }
   function enrichDisplayRow(r) {
     const d = global.ValuationViz?.decisionOf?.(r.record) || r.record.valuation_decision || {};
     const identityBlocked = d.calculation_status === 'identity_gap' || /quote_issuer_mismatch|identity_conflict/.test(String(d.calculation_reason || ''));
-    const idx = !identityBlocked ? (global.ResearchData?.indexedPrimary?.(r.record) || null) : null;
+    const activeReady = Boolean(d.research_return_available ?? d.return_publishable);
+    const owner = !activeReady && ownerModel(r.record);
+    const idx = owner || (!activeReady && !identityBlocked ? global.ResearchData?.indexedPrimary?.(r.record) : null);
     const recCur = d.quote_currency || r.record.units?.currency || r.record.shared_forecast?.quote?.currency || r.record.currency || 'USD';
     const idxCur = idx?.currency || recCur;
     const sameCur = !idx?.currency || !recCur || idx.currency === recCur;
-    const dPrice = r.price ?? (!identityBlocked ? num(d.price_per_share ?? r.record.shared_forecast?.quote?.value ?? (sameCur ? idx?.price_used : null)) : null);
-    const activeReady = Boolean(d.research_return_available ?? d.return_publishable);
+    const dPrice = owner?.price_used ?? r.price ?? (!identityBlocked ? num(d.price_per_share ?? r.record.shared_forecast?.quote?.value ?? (sameCur ? idx?.price_used : null)) : null);
     const dBase = activeReady ? num(d.value_per_share?.base) : num(idx?.pv?.base);
     const dTarget = r.target ?? (sameCur ? num(idx?.entry_12pct ?? idx?.companion_entry_12pct) : null);
     const dDistance = r.distance ?? (dPrice > 0 && dTarget > 0 && sameCur ? 100 * (dPrice / dTarget - 1) : null);
@@ -136,7 +184,7 @@
     const dStatus = r.status !== 'needs_evidence'
       ? r.status
       : (dDistance !== null ? (dDistance <= 0 ? 'entry_zone' : 'watch') : (dBase !== null || dIrr !== null ? 'modeled' : 'needs_evidence'));
-    const dModelDate = d.dates?.model_as_of || idx?.as_of || null;
+    const dModelDate = owner?.as_of || d.dates?.model_as_of || idx?.as_of || null;
     const dTierLabel = activeReady ? 'Active forecast' : (idx?.label || null);
     return {...r, idx, recCur, idxCur, activeReady, dPrice, dBase, dTarget, dDistance, dIrr, dStatus, dModelDate, dTierLabel};
   }
@@ -162,7 +210,7 @@
       ${scope==='compounders'&&study?`<details class="cr-comparison" data-shared ${sharedOpen?'open':''}><summary>Historical cash checks &amp; methodology notes</summary>${researchSummary(roster)}</details>`:(scope==='compounders'?researchSummary(roster):'')}
       <div class="desk-controls"><label>Business group<select data-comp-group><option value="all">All groups</option>${(roster.groups||[]).map(g=>`<option value="${esc(g.id)}"${filters.group===g.id?' selected':''}>${esc(g.label)}</option>`).join('')}</select></label><label>Entry status<select data-comp-status>${[['all','All companies'],['entry_zone','At or below 12% entry'],['watch','Above 12% entry'],['modeled','Modeled (PV or IRR)'],['needs_evidence','Valuation needs evidence']].map(([k,v])=>`<option value="${k}"${filters.status===k?' selected':''}>${v}</option>`).join('')}</select></label><label>Order by<select data-comp-sort>${[['distance','Closest to 12% entry'],['irr','Highest forward IRR'],['buybacks','Share reduction · 1Y']].map(([k,v])=>`<option value="${k}"${filters.sort===k?' selected':''}>${v}</option>`).join('')}</select></label></div><p class="desk-caption">Shows active forecasts alongside completed underwritings, stock-specific proofs, cash-flow models, book-value compounder models and first-pass screens. Each row labels its model tier and date.</p><div class="desk-table" tabindex="0" role="region" aria-label="${title}"><table><thead><tr><th>Company</th><th>Entry status</th>${scope==='compounders'?'<th>Model review</th>':''}<th>Close / 12% entry</th><th>Base value</th><th>Above entry</th><th>Forward IRR</th><th>Shares reduced · 1Y</th></tr></thead><tbody>${chosen.map(r=>`<tr data-comp-ticker="${esc(r.ticker)}"><td><a class="desk-ticker" href="#/research/${scope}/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a><small>${esc(r.name)}</small><small>${esc(roster.groups.find(g=>g.id===r.group)?.label)}</small></td><td><span class="desk-status ${r.dStatus}">${{entry_zone:'At entry threshold',watch:'Above 12% entry',modeled:'Valued · check entry',needs_evidence:'Check listing / model'}[r.dStatus]}</span><small>${esc(r.dModelDate || 'No dated model')}</small></td>
       ${scope==='compounders'?`<td class="cr-status"><a href="#/research/compounders/${encodeURIComponent(r.ticker)}?section=valuation">${esc(r.dTierLabel || reviewLabel(r.record))}</a><small>${esc(reviewLabel(r.record))}</small></td>`:''}
-      <td class="comp-price">${money(r.dPrice,r)}<small>Entry ${money(r.dTarget,r,r.idxCur)}${r.entry?.hurdle_pct?' · '+esc(r.entry.hurdle_pct)+'% hurdle':(r.dTarget!=null?' · 12% hurdle':'')}</small></td><td class="comp-base">${money(r.dBase,r,r.idxCur)}${r.dTierLabel&&!r.activeReady?`<small>${esc(r.dTierLabel)}</small>`:''}</td><td class="comp-distance">${pct(r.dDistance)}</td><td class="comp-irr">${pct(r.dIrr)}${!r.activeReady&&r.idx?.irr_pct?.base==null&&r.idx?.companion_irr_label?`<small>${esc(r.idx.companion_irr_label)}</small>`:(r.idx?.horizon_years?`<small>${esc(r.idx.horizon_years)} yr</small>`:'')}</td><td><a href="#/research/${scope}/${encodeURIComponent(r.ticker)}?section=models&focus=buyback">${pct(global.BuybackViz?.metric(global.BuybackViz.company(r.ticker),'net_reduction_1y').value)}</a><small>Net share count change</small></td></tr>`).join('')}</tbody></table>${chosen.length?'':'<p class="desk-empty">No companies match these filters.</p>'}</div><p role="status" class="desk-caption">${chosen.length} of ${roster.companies.length} companies · ${scope==='serial-acquirers'?'Source: <a href="https://mcricenti.github.io/ma-compounders-tracker/" target="_blank" rel="noopener noreferrer">M&A Compounders Tracker</a>, updated '+esc(roster.source_updated)+'. Research candidates; membership is not a quality rating.':'Owner-maintained quality watchlist.'}</p>
+      <td class="comp-price">${money(r.dPrice,r)}${r.idx?.tier==='owner_study'?'<small>'+esc(r.idx.price_as_of)+'</small>':''}<small>Entry ${money(r.dTarget,r,r.idxCur)}${r.entry?.hurdle_pct?' · '+esc(r.entry.hurdle_pct)+'% hurdle':(r.dTarget!=null?' · 12% hurdle':'')}</small></td><td class="comp-base">${money(r.dBase,r,r.idxCur)}${r.dTierLabel&&!r.activeReady?`<small>${esc(r.dTierLabel)}</small>`:''}</td><td class="comp-distance">${pct(r.dDistance)}</td><td class="comp-irr">${pct(r.dIrr)}${!r.activeReady&&r.idx?.irr_pct?.base==null&&r.idx?.companion_irr_label?`<small>${esc(r.idx.companion_irr_label)}</small>`:(r.idx?.horizon_years?`<small>${esc(r.idx.horizon_years)} yr</small>`:'')}</td><td><a href="#/research/${scope}/${encodeURIComponent(r.ticker)}?section=models&focus=buyback">${pct(global.BuybackViz?.metric(global.BuybackViz.company(r.ticker),'net_reduction_1y').value)}</a><small>Net share count change</small></td></tr>`).join('')}</tbody></table>${chosen.length?'':'<p class="desk-empty">No companies match these filters.</p>'}</div><p role="status" class="desk-caption">${chosen.length} of ${roster.companies.length} companies · ${scope==='serial-acquirers'?'Source: <a href="https://mcricenti.github.io/ma-compounders-tracker/" target="_blank" rel="noopener noreferrer">M&A Compounders Tracker</a>, updated '+esc(roster.source_updated)+'. Research candidates; membership is not a quality rating.':'Owner-maintained quality watchlist.'}</p>
       ${study?'<details open class="cr-comparison" data-private-study><summary>Deep multi-year owner studies</summary><div data-study-host></div></details>':''}</section>`;
     if (previous) host.querySelector('[data-private-study]').replaceWith(previous);
     else if (study) study.mountPublished(host.querySelector('[data-study-host]'),roster.companies,studyLoader());
@@ -171,6 +219,13 @@
   async function mount(host,tickers,loadDetail,scope='compounders') {
     const currentTickers=typeof tickers==='function'?tickers:()=>tickers;
     const version=String(Number(host.dataset.version||0)+1);host.dataset.version=version;
+    host._ownerRefresh?.abort();
+    const controller=global.AbortController && new global.AbortController();
+    host._ownerRefresh=controller;
+    global.addEventListener?.('owner-valuations',()=>{
+      if (!host.isConnected || host.dataset.version!==version) controller?.abort();
+      else if (host.querySelector('[data-private-study]')) render(host,currentTickers(),scope);
+    },{signal:controller?.signal});
     try {
       await Promise.all([load(), global.BuybackViz?.load(), global.ResearchData?.loadCompletedIndex?.()]);
       if(!host.isConnected||host.dataset.version!==version)return;
@@ -186,5 +241,5 @@
     host.innerHTML='<p class="desk-caption">Private scenarios and historical comparisons. Separate from the published forecast.</p><div data-study-host></div>'+(ticker?'':researchSummary(roster));
     return global.CompounderStudy?.mountPublished(host.querySelector('[data-study-host]'),members,studyLoader());
   }
-  global.Compounders={load,member,rows,mount,count,mergeCoverage,reset,reviewPanel,studies,rosters:()=>[roster,serialRoster].map(r=>r||{companies:[]})};
+  global.Compounders={load,member,ownerModel,refreshStudies,rows,mount,count,mergeCoverage,reset,reviewPanel,studies,rosters:()=>[roster,serialRoster].map(r=>r||{companies:[]})};
 })(window);

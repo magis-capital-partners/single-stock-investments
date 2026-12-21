@@ -287,9 +287,9 @@ def refresh_quote(ticker, row, root, as_of, *, model_currency=None):
 @bounded_sources
 def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
     """Collect financials for missing models; never overwrite an issuer's PV."""
-    from autonomous_compounders import collect
+    from autonomous_compounders import collect, issuer_history
     path = root/FUNDAMENTALS/(ticker+'.json')
-    prior = read(path)
+    prior = issuer_history(read(path), registry.get(ticker) or {}, as_of)
     # Recheck on every scheduled run: a report can arrive after the morning
     # collection on the very same date. Observation dates and the economic
     # anchor below remain independent of this collection attempt.

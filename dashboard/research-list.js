@@ -88,7 +88,8 @@
       jobs.sort((a,b)=>(b.priority==='critical')-(a.priority==='critical')||D.compare(a.next_attempt_at,b.next_attempt_at));
       const units=v.d.quote_currency?{currency:v.d.quote_currency,minor_unit_factor:1}:ctx.units(t);
       const best=D.bestCompleted?.(t)||null;
-      const idx=D.indexedPrimary?.(t)||null;
+      const owner=!v.ready && g.Compounders.ownerModel?.(t);
+      const idx=owner || D.indexedPrimary?.(t)||null;
       const bestUnits=(idx?.currency||best?.currency)?{currency:idx?.currency||best?.currency,minor_unit_factor:1}:units;
       return {t,ticker,a,b,idea:ideas.has(ticker),company,v,best,idx,bestUnits,units,q,jobs,screen:metrics?.get(ticker),
         needs:!v.ready||!!q||jobs.length>0||v.d.critical_gap_count>0,
@@ -126,12 +127,15 @@
   }
   const unit=r=>r.units?.currency||'';
   const valUnit=r=>r.v.ready?unit(r):(r.idx?.currency||unit(r));
+  const ownerRow=r=>r.idx?.tier==='owner_study';
+  const shownClose=r=>ownerRow(r)?r.idx.price_used:r.v.close;
+  const priceDate=r=>ownerRow(r)?r.idx.price_as_of:r.v.d.dates?.price_as_of;
   const shownBase=r=>r.v.ready?r.v.base:(r.idx?.pv?.base??null);
   const shownIrr=r=>r.v.ready?r.v.irr:(r.idx?.irr_pct?.base??r.idx?.companion_irr_pct?.base??null);
   const shownEntry=r=>r.v.ready?r.v.entry:(r.idx?.entry_12pct??r.idx?.companion_entry_12pct??null);
   const shownDistance=r=>{
     if(r.v.ready)return r.v.distance;
-    const ent=shownEntry(r), cl=r.v.close;
+    const ent=shownEntry(r), cl=shownClose(r);
     if(ent>0&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r)))return 100*(cl/ent-1);
     return null;
   };
@@ -148,23 +152,23 @@
     const col=(id,label,value,fmt,section='valuation',unit)=>({id,label,value,fmt,section,unit});
     const fields=[
       col('ticker','Stock',r=>r.ticker,null,'overview'),
-      col('close','Close',r=>r.v.close,money,'overview',unit),
+      col('close','Close',shownClose,money,'overview',unit),
       col('base','Base value',shownBase,shownMoney,'valuation',valUnit),
       col('irr','Forward IRR',shownIrr,pct),
       col('filed','Filed',r=>[r.v.filed,r.company?.filed].filter(Boolean).sort().at(-1),date,'sources'),
       col('model','Model',r=>r.v.label),
       col('period',s.mode==='ttm'?'TTM end':'Period end',r=>r.company?.fiscal_date,date,'financials'),
-      col('method','Method',r=>(r.v.d.method_profile||r.idx?.method)?.replaceAll('_',' ')),
-      col('modelDate','Model date',r=>r.v.d.dates?.model_as_of||r.idx?.as_of,date),
-      col('priceDate','Price date',r=>r.v.d.dates?.price_as_of||r.idx?.price_as_of,date,'overview'),
+      col('method','Method',r=>(ownerRow(r)?r.idx.method:r.v.d.method_profile||r.idx?.method)?.replaceAll('_',' ')),
+      col('modelDate','Model date',r=>ownerRow(r)?r.idx.as_of:r.v.d.dates?.model_as_of||r.idx?.as_of,date),
+      col('priceDate','Price date',r=>priceDate(r)||r.idx?.price_as_of,date,'overview'),
       col('margin','Margin of safety',r=>{
         if(r.v.ready)return r.v.d.margin_of_safety_pct?.base;
-        const pv=shownBase(r), cl=r.v.close;
+        const pv=shownBase(r), cl=shownClose(r);
         return pv>0&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r))?100*(pv-cl)/pv:null;
       },pct),
       col('upside','Upside',r=>{
         if(r.v.ready)return r.v.d.upside_to_value_pct?.base;
-        const pv=shownBase(r), cl=r.v.close;
+        const pv=shownBase(r), cl=shownClose(r);
         return pv!=null&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r))?100*(pv/cl-1):null;
       },pct),
       col('low','Bear',r=>r.v.ready?r.v.d.value_per_share?.low:(r.idx?.pv?.low??null),shownMoney,'valuation',valUnit),
@@ -297,7 +301,7 @@
         const tierSub=!r.v.ready&&r.idx?`<small class="rl-prior-note">${esc(r.idx.label)}</small>`:'';
         body=link(c,`<span class="rl-state ${r.v.ready?'':'rl-gap'}">${body}</span>${tierSub}`);
       }else{
-        if(c.id==='close'&&val!=null&&r.v.d.dates?.price_as_of)body+='<small>'+esc(date(r.v.d.dates.price_as_of))+'</small>';
+        if(c.id==='close'&&val!=null&&priceDate(r))body+='<small>'+esc(date(priceDate(r)))+'</small>';
         if(c.id==='base'&&val!=null&&!r.v.ready&&r.idx)body+='<small class="rl-prior-note">'+esc(r.idx.label+(r.idx.as_of?' · '+date(r.idx.as_of):''))+'</small>';
         if(c.id==='completedBase'&&val!=null&&r.best?.as_of)body+='<small>'+esc(date(r.best.as_of))+'</small>';
         if(c.id==='completedIrr'&&val!=null&&r.best?.reference_only)body+='<small>ref</small>';
@@ -334,6 +338,7 @@
     ctx=env;
     if(!initialized)init();
     if(!ctx.active())return;
+    g.Compounders.refreshStudies?.(true);
     const rail=$('research-stock-list'), grid=$('main-grid'),wrap=grid.querySelector('.table-wrap');
     root.querySelectorAll('[data-list-menu]').forEach(el=>el.open?opened.add(el.dataset.listMenu):opened.delete(el.dataset.listMenu));
     const focus=document.activeElement?.dataset?.listField;
@@ -413,7 +418,9 @@
       ['id','Forecast ID',r=>r.v.d.forecast_id],['reason','Model basis or issue',r=>r.v.reason],['window','Window',()=>s.mode]
     ].filter(([id])=>!activeColumns.some(c=>c.id===id)).map(([id,label,value])=>({id,label,value}))];
     const cells=fields.flatMap(c=>c.id.startsWith('fc-')?[c,{label:c.label+' unit',value:c.unit},{label:c.label+' period',value:r=>r.company?.[s.mode]?.[c.id.slice(3)]?.period}]:[c]);
-    const csv=[cells.map(c=>quote(c.label)).join(','),...ordered.map(r=>cells.map(c=>quote(c.value(r))).join(','))].join('\r\n');
+    // This export carries the shared research record, never private estimates.
+    const exports=ordered.map(r=>ownerRow(r)?{...r,idx:D.indexedPrimary?.(r.t)||null}:r);
+    const csv=[cells.map(c=>quote(c.label)).join(','),...exports.map(r=>cells.map(c=>quote(c.value(r))).join(','))].join('\r\n');
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='research-'+s.view+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }
@@ -566,6 +573,11 @@
     });
     loadReport();
     D.loadCompletedIndex?.().then(()=>redraw());
+    g.addEventListener?.('owner-valuations',redraw);
+    const refresh=()=>{if(ctx?.active()&&!document.hidden)g.Compounders.refreshStudies?.();};
+    g.addEventListener?.('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    g.setInterval?.(refresh,5*60*1000);
     root.addEventListener('change',e=>{
       const el=e.target,d=el.dataset;
       if(d.pick){

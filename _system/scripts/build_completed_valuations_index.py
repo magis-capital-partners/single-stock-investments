@@ -473,6 +473,13 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
         svf_row = svf_companies.get(ticker) or {}
         dive = _latest_deep_dive(research_dir)
         quote, actions, fx = _verified_quote_bundle(root, ticker)
+        effective = (reg.get(ticker) or {}).get("issuer_effective")
+        if effective and as_of_default >= effective:
+            # Keep the archived calculation, never reprice predecessor cash flows.
+            from underwriting_research import predecessor_claim
+            facts = _read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json")
+            if predecessor_claim(ticker, as_of_default, facts, valuation):
+                quote, actions, fx = {"identity_status": "mismatch"}, {}, None
 
         models: list[dict] = []
 
@@ -691,6 +698,7 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
 
         tier_counter[primary["tier"]] += 1
         companies[ticker] = {
+            **({"issuer_effective": effective} if effective else {}),
             "primary_tier": primary["tier"],
             "primary_label": primary["label"],
             "deep_dive": dive,

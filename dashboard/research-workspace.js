@@ -4,6 +4,7 @@
   const tabs = [['overview', 'Overview'], ['sources', 'Sources'], ['models', 'Models & KPIs']];
   const states = new Map();
   let current = null;
+  global.addEventListener?.('owner-valuations',()=>current?.refreshHeadline?.());
   const number = value => value == null || value === '' || typeof value === 'boolean' || typeof value === 'object' ? null : Number.isFinite(Number(value)) ? Number(value) : null;
   const text = value => String(value ?? '').replace(/_/g, ' ');
   const validTab = value => (global.ResearchReader || current?.pilot) && global.StockOnePager ? global.StockOnePager.validTab(value) : tabs.some(([key]) => key === value) ? value : ['valuation','business','buyback'].includes(value) ? 'models' : value === 'evidence' ? 'sources' : 'overview';
@@ -215,6 +216,14 @@
     root.classList.add('research-workspace');
     root.classList.toggle('rw-pilot', !!reader || pilot);
     root.innerHTML = `<header class="rw-header">${reader ? reader.header(t,h) : h.escapeHtml(t.company)}<nav class="rw-tabs" role="tablist" aria-label="Stock research">${tabList.map(([id,label]) => `<button type="button" id="rw-tab-${id}" role="tab" data-rw-tab="${id}" aria-controls="rw-panel-${id}" aria-selected="false" tabindex="-1">${label}</button>`).join('')}</nav></header>${tabList.map(([id]) => `<section class="rw-panel" id="rw-panel-${id}" role="tabpanel" aria-labelledby="rw-tab-${id}" hidden></section>`).join('')}<p class="rw-sr" aria-live="polite" data-rw-announcement></p>`;
+    // A refreshed private study should not reset the selected scenario, tab or scroll.
+    if (reader) current.refreshHeadline=()=>{
+      const headline=root.querySelector('.rl-headline');
+      if (!headline?.isConnected) return;
+      const template=root.ownerDocument.createElement('template');
+      template.innerHTML=reader.header(t,h);
+      headline.replaceWith(template.content.querySelector('.rl-headline'));
+    };
     const rendered = new Set();
     const activate = (value, focus = false, route = true) => {
       const id = resolveTab(value), state = states.get(t.ticker) || saved;

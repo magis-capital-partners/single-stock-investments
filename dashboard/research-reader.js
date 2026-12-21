@@ -16,12 +16,13 @@
     return order.map(k=>tabs.find(([id])=>id===k));
   }
   function header(t,h) {
-    const v=D.describe(t),d=v.d,idx=!v.ready?D.indexedPrimary?.(t):null;
+    const v=D.describe(t),d=v.d,owner=!v.ready && g.Compounders?.ownerModel?.(t);
+    const idx=owner || (!v.ready?D.indexedPrimary?.(t):null);
     const money=n=>fmt.quote(n,d.quote_currency?{currency:d.quote_currency}:h.quoteUnitsOf(t),{minimumFractionDigits:2});
     const idxMoney=n=>fmt.quote(n,idx?.currency?{currency:idx.currency}:(d.quote_currency?{currency:d.quote_currency}:h.quoteUnitsOf(t)),{minimumFractionDigits:2});
     const headBase=v.ready?money(v.base):(idx?.pv?.base!=null?idxMoney(idx.pv.base):money(v.base));
-    const headBaseLabel=v.ready||!idx?.pv?.base?'Base value':`Base value · ${idx.label}`;
-    const headIrrVal=v.ready?v.irr:(idx?.irr_pct?.base??idx?.companion_irr_pct?.base??v.irr);
+    const headBaseLabel=owner?owner.label+' · '+date(owner.as_of):v.ready||!idx?.pv?.base?'Base value':`Base value · ${idx.label}`;
+    const headIrrVal=owner?owner.irr_pct.base:v.ready?v.irr:(idx?.irr_pct?.base??idx?.companion_irr_pct?.base??v.irr);
     const headHz=v.ready?d.horizon_years:(idx?.irr_pct?.base!=null?idx.horizon_years:null);
     const headIrrLabel=v.ready||headIrrVal==null?'Forward IRR'+(headHz?' · '+headHz+' yr':''):`Forward IRR · ${idx?.irr_pct?.base!=null?(headHz?headHz+' yr':idx.label):(idx?.companion_irr_label||'ref')}`;
     const related=g.ResearchList.related(t.ticker);
@@ -34,7 +35,7 @@
       <details class="rl-settings"><summary>Arrange tabs</summary><div class="rl-drawer">
       <button type="button" data-tab-move="-1">Move current tab left</button><button type="button" data-tab-move="1">Move current tab right</button>
       <button type="button" data-tab-move="0">Restore order</button></div></details></div>
-      <div class="rl-headline">${title}${value('Close · '+date(d.dates?.price_as_of),money(v.close),'overview')}
+      <div class="rl-headline">${title}${value('Close · '+date(owner?.price_as_of||d.dates?.price_as_of),owner?idxMoney(owner.price_used):money(v.close),'overview')}
       ${value(headBaseLabel,headBase,'valuation')}${value(headIrrLabel,pct(headIrrVal),'valuation')}
       <button type="button" class="rl-state ${v.ready?'':'rl-gap'}" data-rw-go="valuation">${e(v.label)}</button></div>`;
   }
@@ -94,7 +95,7 @@
     const keys=[...new Set([thesis,p?.focus].filter(Boolean))];
     const v=D.describe(t), best=!v.ready?D.bestCompleted?.(t):null;
     const bestUnits=best?.currency?{currency:best.currency}:h.quoteUnitsOf(t);
-    const priorBanner=best&&(best.pv?.base!=null||best.irr_pct?.base!=null)?`<div class="rl-block rl-prior-callout"><strong>${e(best.label)} on file (${date(best.as_of)})</strong> · ${best.pv?.base!=null?'PV '+e(fmt.quote(best.pv.base,bestUnits,{minimumFractionDigits:2})):'IRR '+e(pct(best.irr_pct.base))} · Active status: ${e(v.label)}. ${go('valuation','Inspect all completed valuations')}</div>`:'';
+    const priorBanner=best&&(best.pv?.base!=null||best.irr_pct?.base!=null)?`<div class="rl-block rl-prior-callout"><strong>Archived · ${e(best.label)} on file (${date(best.as_of)})</strong> · ${best.pv?.base!=null?'PV '+e(fmt.quote(best.pv.base,bestUnits,{minimumFractionDigits:2})):'IRR '+e(pct(best.irr_pct.base))} · Active status: ${e(v.label)}. ${go('valuation','Inspect all completed valuations')}</div>`:'';
     return `${h.headerExtras||''}${externalPulse(t)}${priorBanner}<div class="sp-reading-grid"><section><h3>Investment thesis</h3><p>${e(keys.join(' ')||'No thesis recorded yet.')}</p>
       ${negative?'<p class="sp-counter">'+e(negative)+'</p>':''}${go('financials','Business drivers and financials')}</section>
       <section><h3>What to watch</h3><p>${e(riskText||h.watch?.title||v.reason)}</p>
@@ -113,7 +114,7 @@
     const archive=t.archived_forecast?fold('Conflicting publication · historical record only','<pre>'+e(JSON.stringify(t.archived_forecast,null,2))+'</pre>'):'';
     const cases=v.ready?`<div class="rl-band"><span>Bear <b>${e(quote(d.value_per_share.low))}</b></span>
       <span>Bull <b>${e(quote(d.value_per_share.high))}</b></span><span>Margin of safety <b>${pct(d.margin_of_safety_pct?.base)}</b></span></div>`:'';
-    return `<section class="rl-block"><h3>${e(String(label).replaceAll('_',' ').replace(/^./,c=>c.c?c:c.toUpperCase()))}</h3>
+    return `<section class="rl-block"><h3>Shared forecast · ${e(String(label).replaceAll('_',' ').replace(/^./,c=>c.c?c:c.toUpperCase()))}</h3>
       <p>${e(v.reason)}</p>${gaps.length?'<ul>'+gaps.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul>':''}${cases}${archive}
       <div class="rl-line">Model · ${date(d.dates?.model_as_of)}<span>Financial period · ${date(d.dates?.financial_period)}</span>
       <span>Filing · ${date(v.filed)}</span>${report?.source_url?h.linkHtml(report.source_url,'Open '+e(report.form||'filing')):''}</div>
