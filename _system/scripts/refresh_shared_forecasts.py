@@ -20,6 +20,7 @@ from build_dashboard_shards import (
     slim_ticker_row,
     slim_valuation_decision,
 )
+from valuation_input_units import filing_proof_units, reported_share_units
 from valuation_forecast import VERSION, _irr, _npv, attach_forecast, build_forecast, economic_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,6 +72,7 @@ def _registry(path, mtime):
 def calculate(ticker, root, as_of, evaluated_at=None):
     valuation = read(root/ticker/'research/valuation.json')
     valuation.setdefault('ticker', ticker)
+    valuation = filing_proof_units(valuation)
     cached = read(root/QUOTES/(ticker+'.json'))
     automatic = read(root/'_system/reference/market-data/compounders'/(ticker+'.json'))
     quote = cached.get('quote') or automatic.get('quote')
@@ -107,7 +109,7 @@ def calculate(ticker, root, as_of, evaluated_at=None):
     if not (valuation.get('component_valuation_results') or {}).get('additive_components'):
         from automatic_forecast_model import build
         from legacy_forecast_model import build as legacy_model
-        facts = read(root/FUNDAMENTALS/(ticker+'.json')) or automatic
+        facts = reported_share_units(facts)
         share_basis = read(root/'_system/reference/valuation_listing_ratios.json').get('listings', {}).get(ticker)
         if share_basis:
             market['listing_ratio'] = share_basis
@@ -285,9 +287,9 @@ def refresh_quote(ticker, row, root, as_of, *, model_currency=None):
 @bounded_sources
 def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
     """Collect financials for missing models; never overwrite an issuer's PV."""
-    from autonomous_compounders import collect
+    from autonomous_compounders import collect, issuer_history
     path = root/FUNDAMENTALS/(ticker+'.json')
-    prior = read(path)
+    prior = issuer_history(read(path), registry.get(ticker) or {}, as_of)
     # Recheck on every scheduled run: a report can arrive after the morning
     # collection on the very same date. Observation dates and the economic
     # anchor below remain independent of this collection attempt.
@@ -332,7 +334,7 @@ def refresh_missing_model_inputs(ticker, row, root, as_of, registry):
 def financial_signature(data, cached):
     from valuation_share_basis import BasisGap, normalize_fundamentals
     try:
-        normalized, _ = normalize_fundamentals(data, cached['corporate_actions'], cached['quote'])
+        normalized, _ = normalize_fundamentals(reported_share_units(data), cached['corporate_actions'], cached['quote'])
         from autonomous_compounders import economics
         return semantic_json_sha256([{k: float(row[k]) if k in ('owner_cash', 'shares') else row[k] for k in ('period', 'currency', 'owner_cash', 'shares')}
                                     for row in economics(normalized)[-5:]])

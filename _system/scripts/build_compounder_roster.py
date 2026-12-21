@@ -14,7 +14,7 @@ def build(root=ROOT):
         listing=holdings.get(ticker, {})
         companies.append({'ticker':ticker,'name':meta['display_name'],'group':meta['watchlist_group'],'aliases':meta.get('aliases',[]),
                           'units':resolve_units(ticker,listing.get('market'),listing.get('exchange')),
-                          **{key:listing[key] for key in ('market','exchange','quote_ticker','classification') if key in listing}})
+                          **{key:listing[key] for key in ('market','exchange','quote_ticker','classification','issuer_effective') if key in listing}})
     as_of=str(config['version']).rsplit('.',1)[0]
     return {'schema_version':'compounders.v1','as_of':as_of,
             'source':f'Owner list, {as_of}','groups':config['groups'],'companies':companies}

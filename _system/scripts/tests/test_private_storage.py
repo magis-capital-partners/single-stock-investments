@@ -324,3 +324,55 @@ def test_real_ledger_control_is_append_only(tmp_path, monkeypatch):
     assert store.run_git(catalog.directory,'show',head+':control/admission-ledger.jsonl').stdout==new
     with pytest.raises(store.StorageError,match='lose or reorder'):
         catalog.publish({}, {}, control_files={'control/admission-ledger.jsonl':ledger({'status':'completed'})})
+
+def test_catalog_measures_pinned_metadata_when_history_exceeds_limit(tmp_path, monkeypatch):
+    catalog = store.Catalog({"catalog_repository": "owner/catalog", "catalog_repository_id": 1},
+                            tmp_path / "catalog.git")
+    commit = "e" * 40
+    metadata = {"id": 1, "private": True, "size": store.MAX_CATALOG_BYTES // 1024 + 1}
+    ref = {"object": {"type": "commit", "sha": commit}}
+    shard = {"path": "index/ab.json", "type": "blob", "mode": "100644", "size": 40}
+    control = {**shard, "path": "control/admission-ledger.jsonl", "size": 60}
+    snapshot = {"truncated": False, "tree": [shard, control]}
+    monkeypatch.setattr(store, "MAX_CATALOG_BYTES", 100)
+
+    def responses(*objects):
+        return [subprocess.CompletedProcess([], 0, json.dumps(obj).encode(), b"") for obj in objects]
+
+    with patch.object(subprocess, "run", side_effect=responses(metadata, ref, snapshot)) as api:
+        assert catalog.assert_private() == commit
+        assert api.call_args.args[0][-1].endswith("git/trees/" + commit + "?recursive=1")
+    for invalid in ({"truncated": True, "tree": [shard]}, {}, {"truncated": False, "tree": []},
+                    {"truncated": False, "tree": [shard, {**control, "size": 61}]},
+                    {"truncated": False, "tree": [{**shard, "mode": "120000"}]},
+                    {"truncated": False, "tree": [{**shard, "size": -1}]},
+                    {"truncated": False, "tree": [{**shard, "path": "data/report.pdf"}]}):
+        with patch.object(subprocess, "run", side_effect=responses(metadata, ref, invalid)), pytest.raises(store.StorageError):
+            catalog.assert_private()
+
+
+def test_pinned_catalog_fetch_and_over_budget_write(tmp_path, monkeypatch):
+    remote = tmp_path / "remote.git"
+    work = tmp_path / "work"
+    subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(remote), str(work)], check=True, capture_output=True)
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(work), *args], stderr=subprocess.PIPE).decode().strip()
+    git("checkout", "-b", "main")
+    for text in ("first", "second"):
+        (work / "README.md").write_text(text)
+        git("add", "README.md")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", text)
+        git("push", "origin", "main")
+        if text == "first":
+            first = git("rev-parse", "HEAD")
+    catalog = store.Catalog({"catalog_repository": "owner/catalog"}, tmp_path / "catalog.git")
+    catalog.url = str(remote)
+    monkeypatch.setattr(catalog, "assert_private", lambda: first)
+    assert catalog.fetch() == first
+    monkeypatch.setattr(catalog, "assert_private", lambda: git("rev-parse", "HEAD"))
+    monkeypatch.setattr(store, "MAX_CATALOG_BYTES", 80)
+    before = git("ls-remote", "origin", "refs/heads/main")
+    with pytest.raises(store.StorageError, match="budget"):
+        catalog.publish({"one.json": {"sha256": "a" * 64, "bytes": 0, "chunks": []}}, {})
+    assert git("ls-remote", "origin", "refs/heads/main") == before

@@ -38,6 +38,7 @@ from automatic_forecast_model import build as build_auto_forecast
 from calculation_proof import evaluate_calculation_proof
 from legacy_forecast_model import build as build_legacy_forecast
 from valuation_forecast import CASES, _component_rows, _day, _irr, _money, _npv, number
+from valuation_input_units import filing_proof_units, reported_share_units
 from valuation_share_basis import (
     BasisGap,
     history_start,
@@ -134,7 +135,7 @@ def _with_ordinary_shares_fallback(facts_doc: dict) -> dict:
     return patched
 
 
-def _build_brk_book_screen(facts_doc: dict, quote: dict, as_of_default: str) -> dict | None:
+def _build_brk_book_screen(ticker: str, facts_doc: dict, quote: dict, as_of_default: str) -> dict | None:
     """Book-value compounding model for BRK.B using reported equity and 1,500:1 Class B conversion."""
     price = number(quote.get("value"))
     if not price or price <= 0 or quote.get("identity_status") == "mismatch":
@@ -188,7 +189,7 @@ def _build_brk_book_screen(facts_doc: dict, quote: dict, as_of_default: str) -> 
         "price_as_of": quote.get("as_of"),
         "output_basis": "dated_cashflows",
         "horizon_years": horizon,
-        "source_ref": f"{FUNDAMENTALS_DIR.as_posix()}/BRK.B.json",
+        "source_ref": f"{FUNDAMENTALS_DIR.as_posix()}/{ticker}.json",
     }
 
 
@@ -467,11 +468,18 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
 
     for ticker in tickers:
         research_dir = root / ticker / "research"
-        valuation = _read_json(research_dir / "valuation.json")
+        valuation = filing_proof_units(_read_json(research_dir / "valuation.json"))
         contract = _read_json(research_dir / "valuation_contract.json")
         svf_row = svf_companies.get(ticker) or {}
         dive = _latest_deep_dive(research_dir)
         quote, actions, fx = _verified_quote_bundle(root, ticker)
+        effective = (reg.get(ticker) or {}).get("issuer_effective")
+        if effective and as_of_default >= effective:
+            # Keep the archived calculation, never reprice predecessor cash flows.
+            from underwriting_research import predecessor_claim
+            facts = _read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json")
+            if predecessor_claim(ticker, as_of_default, facts, valuation):
+                quote, actions, fx = {"identity_status": "mismatch"}, {}, None
 
         models: list[dict] = []
 
@@ -572,9 +580,9 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
             ac_eval = _evaluate_autonomous_compounder(auto_comp[ticker], quote)
             if ac_eval:
                 models.append(ac_eval)
-        if ticker == "BRK.B" and not any((m.get("pv") or {}).get("base") is not None for m in models):
-            brk_facts = _read_json(root / FUNDAMENTALS_DIR / "BRK.B.json")
-            brk_eval = _build_brk_book_screen(brk_facts, quote, as_of_default)
+        if ticker in {"BRK.B", "BRK-B"} and not any((m.get("pv") or {}).get("base") is not None for m in models):
+            brk_facts = _read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json")
+            brk_eval = _build_brk_book_screen(ticker, brk_facts, quote, as_of_default)
             if brk_eval:
                 models.append(brk_eval)
 
@@ -610,7 +618,8 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
                         }
                     )
         elif not any(m["tier"] in ("independent_underwriting", "stock_specific_contract", "component_proof", "cashflow_forecast", "autonomous_compounder", "first_pass_screen") for m in models):
-            facts = _with_ordinary_shares_fallback(_read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json"))
+            facts = reported_share_units(_read_json(root / FUNDAMENTALS_DIR / f"{ticker}.json"))
+            facts = _with_ordinary_shares_fallback(facts)
             if facts and quote.get("identity_status") != "mismatch":
                 norm_facts = facts
                 if actions and quote:
@@ -689,6 +698,7 @@ def build_completed_valuations(root: Path = ROOT) -> dict:
 
         tier_counter[primary["tier"]] += 1
         companies[ticker] = {
+            **({"issuer_effective": effective} if effective else {}),
             "primary_tier": primary["tier"],
             "primary_label": primary["label"],
             "deep_dive": dive,

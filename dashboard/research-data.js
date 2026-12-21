@@ -116,7 +116,8 @@
     if (rawD.calculation_status === 'identity_gap' || /quote_issuer_mismatch|identity_conflict/.test(reasonStr)) return [];
     const out = [], seen = new Set();
     const push = item => {
-      if (!item) return;
+      const effective = completedStore?.[t.ticker]?.issuer_effective;
+      if (!item || (effective && !(item.as_of >= effective))) return;
       const pv = validRange(item.pv), irr = validRange(item.irr_pct);
       if (!pv && !irr && !item.deep_dive_date) return;
       const sig = `${item.tier}|${item.as_of||''}`;
@@ -236,7 +237,8 @@
     const rawD = t.valuation_decision || {};
     const reasonStr = String(rawD.calculation_reason || '');
     if (rawD.calculation_status === 'identity_gap' || /quote_issuer_mismatch|identity_conflict/.test(reasonStr)) return null;
-    const models = completedStore[t.ticker]?.models || [];
+    const record = completedStore[t.ticker];
+    const models = (record?.models || []).filter(m => !record.issuer_effective || m.as_of >= record.issuer_effective);
     return models.find(m => !m.reference_only && (finite(m.pv?.base) || finite(m.irr_pct?.base)))
       || models.find(m => finite(m.pv?.base) || finite(m.irr_pct?.base))
       || null;

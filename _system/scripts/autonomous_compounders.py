@@ -66,7 +66,7 @@ SYMBOLS = {'CSU': 'CSU.TO', 'LMN': 'LMN.V', 'LIFCO.ST': 'LIFCO-B.ST', 'LSEG': 'L
 # Bursa listing identity: https://bursa.listedcompany.com/interactive_chart.html (stock code 1818).
 # BYMA provider symbol is also recorded in BYMA/research/valuation.json inputs.price_source.
 # PSH USD listing: https://www.londonstockexchange.com/stock/PSHD/pershing-square-holdings-ltd
-HOLDINGS = {'BRK.B', 'BN', 'MKL', 'FRMO'}
+HOLDINGS = {'BRK.B', 'BRK-B', 'BN', 'MKL', 'FRMO'}
 
 
 def read(path):
@@ -368,9 +368,21 @@ def parse_frmo_report(texts, url, year, as_of, content_hash):
 
 
 @bounded_sources
+def issuer_history(prior, entry, as_of):
+    """A symbol can survive a legal succession. Require the current SEC identity."""
+    effective = entry.get('issuer_effective')
+    if not effective or str(as_of) < effective:
+        return prior
+    cik = (entry.get('download') or {}).get('cik')
+    source = (prior.get('report_discovery') or {}).get('source_url')
+    if not cik or source != f'https://data.sec.gov/submissions/CIK{int(cik):010d}.json':
+        return {}
+    return prior
+
+
 def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_only=False):
     path = root / inputs_dir / (ticker + '.json')
-    prior = read(path)
+    prior = issuer_history(read(path), entry, as_of)
     result = {'schema_version': '1.0', 'ticker': ticker, 'attempted_at': stamp(),
               'quote': prior.get('quote'), 'facts': prior.get('facts') or [],
               'primary_observations': prior.get('primary_observations') or [], 'primary_documents': [], 'errors': []}
@@ -516,6 +528,13 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_on
                 result['latest_disclosure'] = prior['latest_disclosure']
                 result['primary_documents'] = prior.get('primary_documents') or []
             result['errors'].append({'collector': 'sec_submissions', 'error': str(exc), 'retry': 'next_scheduled_run'})
+    # A provider may still serve the old financial series under the reused symbol.
+    effective = entry.get('issuer_effective')
+    if effective and str(as_of) >= effective:
+        for key in ('facts', 'primary_observations'):
+            result[key] = [p for p in result[key] if (p.get('period') or '') >= effective]
+        if ((result.get('latest_report') or {}).get('period') or '') < effective:
+            result.pop('latest_report', None)
     currencies = {p['currency'] for p in result['facts'] if p['field'] in {'ocf', 'equity', 'dividends'} and p.get('currency')}
     if not financials_only and len(currencies) == 1 and result.get('quote'):
         source_currency = next(iter(currencies))

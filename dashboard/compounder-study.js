@@ -151,6 +151,9 @@
     if (r.annual.length!==r.years || r.years<10 || r.years>20) throw Error('Incomplete study');
     const elapsed=(new Date(m.as_of)-new Date(s.as_of))/(365.25*86400000);
     const flows=r.annual.slice(0,7);
+    if (!Number.isFinite(r.sale) || r.sale<0 ||
+        flows.some((a,i)=>!Number.isFinite(a.year) || !Number.isFinite(a.dividend_ps) ||
+          a.dividend_ps<0 || (i && a.year<=flows[i-1].year))) return null;
     if (elapsed>=flows[0].year) return null;
     const value=rate=>flows.reduce((v,a,i)=>v+(a.dividend_ps+(i===6?r.sale:0))/
       (1+rate)**(a.year-elapsed),0);
@@ -164,7 +167,7 @@
       }
       irr=100*hi;
     }
-    return {pv,irr,margin:100*(1-m.price/pv)};
+    return {pv,irr,entry:value(.12),margin:100*(1-m.price/pv)};
   }
   function scenarios(s) {
     const k=s.exit_review?.metrics?.case;
@@ -281,7 +284,7 @@
         ${review.screen_status==='available'?'Screen available':'Screen unavailable'} as of ${esc(review.screen_as_of)} ·
         <a href="#/research/compounders/${encodeURIComponent(company.ticker)}?section=valuation">View forecast status</a></p></section>`;
   }
-  function publication(index, companies, now=today()) {
+  function validateIndex(index, companies, now) {
     if (index.schema!=='compounder-index/1' || !Array.isArray(index.studies)) throw Error('Invalid index');
     const entries=new Map(), parts=new Set(), live=[];
     for(const row of index.studies) {
@@ -292,6 +295,28 @@
       entries.set(row.ticker,row);
       if (check(row,now)) live.push(row);
     }
+    return {entries,live};
+  }
+  // Project only the funded base for display. No company record, decision or
+  // historical index receives private inputs or a change in publication status.
+  function valuationRows(index, companies, now=today()) {
+    const rows=new Map();
+    if (index.private_snapshot) return rows;
+    const {live}=validateIndex(index,companies,now);
+    for (const s of live) {
+      const company=companies.find(c=>c.ticker===s.ticker);
+      if (s.currency!==company.units?.currency || !s.currency) continue;
+      const m=closeFor(s,now), v=atClose(s,s.cases.base,m);
+      if (!v) continue;
+      rows.set(s.ticker,{tier:'owner_study',label:'Owner study · 10% DCF',return_publishable:false,
+        as_of:s.as_of,price_as_of:m.as_of,price_used:m.price,currency:s.currency,
+        method:'Owner study · 10% DCF',horizon_years:s.holding_years,pv:{base:v.pv},
+        irr_pct:{base:v.irr},entry_12pct:v.entry});
+    }
+    return rows;
+  }
+  function publication(index, companies, now=today()) {
+    const {entries,live}=validateIndex(index,companies,now);
     const coverage=companies.map(c=>{
       const row=entries.get(c.ticker);
       const status=!row?'No study':live.includes(row)?'Published':'Review due';
@@ -420,5 +445,5 @@
     global.addEventListener('focus',whenVisible);
     await refresh();
   }
-  global.CompounderStudy={mount,render,mountPublished,publication};
+  global.CompounderStudy={mount,render,mountPublished,publication,valuationRows};
 })(window);
