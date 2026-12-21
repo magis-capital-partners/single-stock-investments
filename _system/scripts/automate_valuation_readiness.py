@@ -389,6 +389,12 @@ def build_fact_ledger(ticker: str, as_of: str) -> dict:
         value = row.get("current")
         if value is None or not source_ref:
             continue
+        # Inline XBRL extraction retains the source unit. Convert only whole
+        # dollars here. Companyfacts has a separate FX and scale path below.
+        if unit == "USD millions" and row.get("unit") == "USD":
+            value = float(value) / 1_000_000
+        elif row.get("unit") != unit:
+            continue
         facts.append({
             "field_id": field_id, "value": value, "unit": unit,
             "source": {"ref": source_ref, "locator": f"IX fact {row.get('tag') or metric}; extracted line {row.get('current_line', 'n/a')}", "as_of": source_as_of,

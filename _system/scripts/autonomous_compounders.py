@@ -66,7 +66,7 @@ SYMBOLS = {'CSU': 'CSU.TO', 'LMN': 'LMN.V', 'LIFCO.ST': 'LIFCO-B.ST', 'LSEG': 'L
 # Bursa listing identity: https://bursa.listedcompany.com/interactive_chart.html (stock code 1818).
 # BYMA provider symbol is also recorded in BYMA/research/valuation.json inputs.price_source.
 # PSH USD listing: https://www.londonstockexchange.com/stock/PSHD/pershing-square-holdings-ltd
-HOLDINGS = {'BRK.B', 'BN', 'MKL', 'FRMO'}
+HOLDINGS = {'BRK.B', 'BRK-B', 'BN', 'MKL', 'FRMO'}
 
 
 def read(path):
