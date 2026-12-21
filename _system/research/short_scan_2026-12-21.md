@@ -685,7 +685,7 @@
 | PCAR | no_hit | — | — | No activist index hits |
 | PCG | indexed | L53/S0 | 2023-07-14 | 53 long, 0 short indexed; 0 short feed-eligible |
 | PCH | no_hit | — | — | No activist index hits |
-| PCYO | indexed | L13/S0 | 2026-12-18 | 13 long, 0 short indexed; 0 short feed-eligible |
+| PCYO | indexed | L14/S0 | 2026-12-21 | 14 long, 0 short indexed; 0 short feed-eligible |
 | PDD | indexed | L12/S0 | 2023-02-14 | 12 long, 0 short indexed; 0 short feed-eligible |
 | PDER | no_hit | — | — | No activist index hits |
 | PEG | no_hit | — | — | No activist index hits |

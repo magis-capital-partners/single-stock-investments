@@ -1,8 +1,8 @@
 # PCYO — Activist reconciliation (Milly mechanical)
 
-**Date:** 2026-12-19
-**Reports processed:** 3
-**Human review:** 3
+**Date:** 2026-12-21
+**Reports processed:** 4
+**Human review:** 4
 
 ## Summary
 
@@ -11,6 +11,7 @@
 | Unresolved SEC filer | long | 2026-12-14 | activist_proxy | human_review | needs_human | `PCYO/third-party-analyses/activist_reports/long/PREC14A_20261214_acc0001104659_26_136775.htm` |
 | Unresolved SEC filer | long | 2026-12-10 | activist_proxy | human_review | needs_human | `PCYO/third-party-analyses/activist_reports/long/PREC14A_20261210_acc0001104659_26_136255.htm` |
 | Unresolved SEC filer | long | 2026-12-18 | activist_proxy | human_review | needs_human | `PCYO/third-party-analyses/activist_reports/long/DEFC14A_20261218_acc0001104659_26_139199.htm` |
+| Unresolved SEC filer | long | 2026-12-21 | activist_proxy | human_review | needs_human | `PCYO/third-party-analyses/activist_reports/long/DEFC14A_20261221_acc0001104659_26_139268.htm` |
 
 ## Notes (human review)
 
@@ -48,6 +49,13 @@
   <body>
     <div style="background:#E5E4E2;padding:17.5pt 1pt 1pt 1pt;margin:-6pt;">
       <div…
+
+**Unresolved SEC filer** (2026-12-21): <?xml version='1.0' encoding='ASCII'?>
+<!-- iXBRL document created with: Toppan Merrill Bridge iXBRL 11.6.0.7 -->
+<!-- Based on: iXBRL 1.1 -->
+<!-- Created on: 12/19/2026 12:48:20 AM -->
+<!-- iXBRL Library version: 1.0.9818.12528 -->
+<!-- iXBRL Service Job ID: c964cf33-3dbb-41b1-…
 
 ## [HUMAN REVIEW]
 

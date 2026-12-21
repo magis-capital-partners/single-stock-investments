@@ -1,7 +1,7 @@
 # MET — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 138 total (0 approved, 0 pending, 138 context)
+**Date:** 2026-12-21
+**Sources:** 139 total (0 approved, 0 pending, 139 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -143,5 +143,6 @@
 | activist_long | acc0001193125 26 454038 | `MET/third-party-analyses/activist_reports/long/8-K_20261110_acc0001193125_26_454038.htm` | context | activist/long — local |
 | activist_long | acc0001099219 26 000064 | `MET/third-party-analyses/activist_reports/long/8-K_20261116_acc0001099219_26_000064.htm` | context | activist/long — local |
 | activist_long | acc0001099219 26 000069 | `MET/third-party-analyses/activist_reports/long/8-K_20261215_acc0001099219_26_000069.htm` | context | activist/long — local |
+| activist_long | acc0001099219 26 000072 | `MET/third-party-analyses/activist_reports/long/8-K_20261221_acc0001099219_26_000072.htm` | context | activist/long — local |
 
-Cross-check required: `MET/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `MET/research/cross_check_third_party_2026-12-21.md`

@@ -1,7 +1,7 @@
 # BMNR — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 152 total (0 approved, 0 pending, 152 context)
+**Date:** 2026-12-21
+**Sources:** 153 total (0 approved, 0 pending, 153 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -157,5 +157,6 @@
 | activist_long | acc0001493152 26 054588 | `BMNR/third-party-analyses/activist_reports/long/8-K_20261130_acc0001493152_26_054588.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 055522 | `BMNR/third-party-analyses/activist_reports/long/8-K_20261207_acc0001493152_26_055522.htm` | context | activist/long — local |
 | activist_long | acc0001493152 26 056596 | `BMNR/third-party-analyses/activist_reports/long/8-K_20261214_acc0001493152_26_056596.htm` | context | activist/long — local |
+| activist_long | acc0001493152 26 057580 | `BMNR/third-party-analyses/activist_reports/long/8-K_20261221_acc0001493152_26_057580.htm` | context | activist/long — local |
 
-Cross-check required: `BMNR/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `BMNR/research/cross_check_third_party_2026-12-21.md`

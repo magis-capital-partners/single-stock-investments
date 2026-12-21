@@ -1,7 +1,7 @@
 # XTIA — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 277 total (0 approved, 0 pending, 277 context)
+**Date:** 2026-12-21
+**Sources:** 278 total (0 approved, 0 pending, 278 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -282,5 +282,6 @@
 | activist_long | acc0001213900 26 124079 | `XTIA/third-party-analyses/activist_reports/long/8-K_20261125_acc0001213900_26_124079.htm` | context | activist/long — local |
 | activist_long | acc0001213900 26 127701 | `XTIA/third-party-analyses/activist_reports/long/8-K_20261208_acc0001213900_26_127701.htm` | context | activist/long — local |
 | activist_long | acc0001213900 26 129893 | `XTIA/third-party-analyses/activist_reports/long/8-K_20261216_acc0001213900_26_129893.htm` | context | activist/long — local |
+| activist_long | acc0001213900 26 131096 | `XTIA/third-party-analyses/activist_reports/long/8-K_20261221_acc0001213900_26_131096.htm` | context | activist/long — local |
 
-Cross-check required: `XTIA/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `XTIA/research/cross_check_third_party_2026-12-21.md`
