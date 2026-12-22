@@ -33,6 +33,7 @@ from build_dashboard_shards import (
     slim_boot_classification,
     slim_valuation_decision,
     slim_valuation_tier,
+    ticker_for_storage,
 )
 
 DEFAULT_TICKERS = ("TPL", "LB", "WBI", "AZLCZ", "MSB", "C", "NVR", "NUE", "BIIB")
@@ -224,7 +225,7 @@ def refresh_served_data(data_dir: Path, tickers: tuple[str, ...] | None = None) 
         if wanted is not None and ticker not in wanted:
             continue
         if _attach_current_valuation(row, include_detail=True):
-            write_text_if_changed(path, json.dumps(row, separators=(",", ":")))
+            write_text_if_changed(path, json.dumps(ticker_for_storage(row), separators=(",", ":"), ensure_ascii=False))
             shard_updated += 1
     return {"core_rows": core_updated, "ticker_shards": shard_updated}
 

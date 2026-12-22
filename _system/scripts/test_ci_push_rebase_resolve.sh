@@ -353,7 +353,7 @@ test_mixed_returns_and_dashboard_conflict() {
 test_aggregate_snapshot_rebase() (
   # Reproduce an index-only conflict after dashboard inputs were redacted.
   set -e
-  local tmp file=dashboard/data/rock_aggregates_screener.json
+  local tmp file=dashboard/data/rock_aggregates_screener.json readiness=dashboard/data/irr_readiness.json
   tmp=$(mktemp -d)
   trap 'rm -rf -- "$tmp"' EXIT
   cd "$tmp"
@@ -362,18 +362,22 @@ test_aggregate_snapshot_rebase() (
   git config user.name "ci-push-test"
   mkdir -p dashboard/data _system/scripts
   echo base > "$file"
-  git add "$file"
+  echo base > "$readiness"
+  git add "$file" "$readiness"
   git commit -qm base
   git checkout -qb local
   echo refreshed > "$file"
+  echo old-intake > "$readiness"
   git commit -qam refreshed
   git checkout -q main
   echo upstream > "$file"
+  echo power-zone > "$readiness"
   git commit -qam upstream
   git checkout -q local
   if git rebase main; then echo "Expected an aggregate conflict"; exit 1; fi
   GITHUB_WORKFLOW="Data Pipeline" resolve_prefer_upstream_conflicts
   test "$(cat "$file")" = upstream
+  test "$(cat "$readiness")" = power-zone
   test -z "$(conflicted_files)"
   git rebase --abort
   if git rebase main; then echo "Expected an aggregate conflict"; exit 1; fi

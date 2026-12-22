@@ -19,6 +19,7 @@ from build_dashboard_shards import (
     shard_filename,
     slim_ticker_row,
     slim_valuation_decision,
+    ticker_for_storage,
 )
 from valuation_input_units import filing_proof_units, reported_share_units
 from valuation_forecast import VERSION, _irr, _npv, attach_forecast, build_forecast, economic_inputs
@@ -380,7 +381,7 @@ def publish(root, companies, as_of, evaluated_at=None):
         # the active workspace. They must never supersede issuer economics.
         detail.pop('autonomous_irr', None)
         row.pop('autonomous_irr', None)
-        write_json_if_changed(path, detail, indent=None)
+        write_json_if_changed(path, ticker_for_storage(detail), indent=None)
     core.setdefault('summary', {})['shared_valuation_forecasts'] = summary
     core['tickers'] = [slim_ticker_row(row) for row in core['tickers']]
     # This boot payload has a fixed byte budget. indent=None still inserts

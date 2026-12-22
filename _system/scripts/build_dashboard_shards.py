@@ -14,6 +14,8 @@ validators; the browser no longer downloads it.
 """
 from __future__ import annotations
 
+import base64
+import gzip
 import json
 import re
 import subprocess
@@ -103,9 +105,42 @@ def _dump(obj) -> str:
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 
+def ticker_for_storage(row: dict) -> dict:
+    """Store large proof traces once per ticker, after all model checks."""
+    workbench = row.get("valuation_workbench")
+    if not isinstance(workbench, dict) or "trace_archive" in workbench:
+        return row
+    result = dict(workbench)
+    indexes = {}
+    archive = []
+    for section in ("business", "valuation"):
+        group = workbench.get(section) or {}
+        if not isinstance(group.get("components"), list):
+            continue
+        components = list(group["components"])
+        for i, component in enumerate(components):
+            proof = component.get("calculation_proof") if isinstance(component, dict) else None
+            if not isinstance(proof, dict) or not proof.get("traces"):
+                continue
+            raw = _dump(proof["traces"]).encode("utf-8")
+            if len(raw) < 128 * 1024:
+                continue
+            if raw not in indexes:
+                indexes[raw] = len(archive)
+                archive.append(base64.b64encode(gzip.compress(raw, compresslevel=6, mtime=0)).decode("ascii"))
+            compact = dict(proof)
+            del compact["traces"]
+            compact["trace_index"] = indexes[raw]
+            components[i] = {**component, "calculation_proof": compact}
+        result[section] = {**group, "components": components}
+    if not archive:
+        return row
+    return {**row, "valuation_workbench": {**result, "trace_archive": archive}}
+
+
 def compact_ticker_shard(path: Path) -> bytes:
     """Encode a verified ticker snapshot in the normal shard format."""
-    return _dump(json.loads(path.read_bytes())).encode("utf-8")
+    return _dump(ticker_for_storage(json.loads(path.read_bytes()))).encode("utf-8")
 
 
 def _compact_insight_item(item) -> dict | None:
@@ -455,7 +490,7 @@ def write_ticker_shards(payload: dict, data_dir: Path) -> int:
     written: set[str] = set()
     for row in payload.get("tickers") or []:
         name = shard_filename(row.get("ticker", ""))
-        (tickers_dir / name).write_text(_dump(row), encoding="utf-8")
+        (tickers_dir / name).write_text(_dump(ticker_for_storage(row)), encoding="utf-8")
         written.add(name)
     # Prune shards for tickers no longer in the universe.
     removed = 0

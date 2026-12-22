@@ -29,6 +29,30 @@
     return d;
   }
 
+  // Large workbenches repeat the same proof under business and valuation.
+  // Restore every scenario and source before the detail reaches any renderer.
+  async function restoreTraces(detail) {
+    const wb = detail?.valuation_workbench;
+    if (!wb?.trace_archive) return detail;
+    const traces = await Promise.all(wb.trace_archive.map(async encoded => {
+      const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(stream).json();
+    }));
+    for (const section of [wb.business, wb.valuation]) {
+      for (const component of section?.components || []) {
+        const proof = component?.calculation_proof;
+        if (proof?.trace_index == null) continue;
+        if (!Number.isInteger(proof.trace_index) || !traces[proof.trace_index])
+          throw Error('Invalid calculation trace reference');
+        proof.traces = traces[proof.trace_index];
+        delete proof.trace_index;
+      }
+    }
+    delete wb.trace_archive;
+    return detail;
+  }
+
   // Never let a late, older shard win over the current coverage release.
   function merge(row,detail) {
     if(!detail || detail.private_snapshot || detail.ticker!==row.ticker)throw Error('Company identity not verified');
@@ -292,6 +316,6 @@
       return known.has(id)||changes?.rows?.[id]||changes?.missing?.[id]?id:key;
     };
   }
-  g.ResearchData={decision,describe,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,indexedPrimary,deepDiveOf};
+  g.ResearchData={decision,describe,restoreTraces,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,indexedPrimary,deepDiveOf};
   if(typeof module!=='undefined')module.exports=g.ResearchData;
 })(typeof window==='undefined'?globalThis:window);
