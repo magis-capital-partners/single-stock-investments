@@ -52,6 +52,17 @@ def verify_rows(rows, expected, now):
     if live != expected:
         mismatch = sum(live.get(k) != expected.get(k) for k in live.keys() | expected.keys())
         raise ValueError(f"Live valuations disagree with the export for {mismatch} tickers")
+    return coverage(live, now)
+
+
+def preflight(expected, now):
+    report = coverage(expected, now)
+    if not report["with_base"]:
+        raise ValueError("Snapshot has no active base valuations, refusing to replace production")
+    return report
+
+
+def coverage(live, now):
     # Same coverage threshold as dashboard_close. Blocked models can have
     # a valid price and a deliberately null PV.
     session = completed_session(now, delay_minutes=20)
@@ -88,15 +99,21 @@ def check(project_name, expected, commit=None):
     release = project["canonical_deployment"]
     report = {"commit": release["deployment_trigger"]["metadata"]["commit_hash"],
               "deployed": release["created_on"]}
+    preflight(expected, now)
     report.update(verify_rows(result["results"], expected, now))
     return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--commit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--commit")
+    mode.add_argument("--preflight", action="store_true")
     args = parser.parse_args()
     expected = expected_snapshot(json.loads(Path("dashboard/data/core.json").read_bytes()))
+    if args.preflight:
+        print(json.dumps(preflight(expected, datetime.now(timezone.utc))))
+        raise SystemExit(0)
     # The production alias may trail the upload for a few seconds.
     for attempt in range(4):
         try:

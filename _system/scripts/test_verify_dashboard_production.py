@@ -47,11 +47,24 @@ class ProductionChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             health.verify_rows(self.rows, health.index(self.rows), self.now)
 
+    def test_empty_comparisons_block_the_upload(self):
+        core = {"tickers": [{"ticker": "A", "valuation_decision": {
+            "dates": {"price_as_of": "2026-12-21"}, "forecast_id": "f",
+            "value_per_share": {"base": None}}}]}
+        with self.assertRaisesRegex(ValueError, "no active"):
+            health.preflight(health.expected_snapshot(core), self.now)
+        core["tickers"][0]["valuation_decision"]["value_per_share"]["base"] = 5
+        self.assertEqual(health.preflight(health.expected_snapshot(core), self.now)["with_base"], 1)
+        core["tickers"][0]["valuation_decision"]["dates"]["price_as_of"] = "2026-12-18"
+        with self.assertRaisesRegex(ValueError, "below 95%"):
+            health.preflight(health.expected_snapshot(core), self.now)
+
     def test_skipped_build_cannot_refresh_deployment_receipt(self):
         root = Path(__file__).resolve().parents[2]
         lanes = json.loads((root / "_system/graph/graph_sources.json").read_bytes())["lanes"]
         deploy = next(r for r in lanes if r["name"] == "deploy")
         self.assertEqual(deploy.get("work_step"), "Verify production dashboard snapshot")
         workflow = (root / ".github/workflows/dashboard-pages.yml").read_text()
+        self.assertLess(workflow.index("verify_dashboard_production.py --preflight"), workflow.index("id: cloudflare"))
         self.assertLess(workflow.index("id: cloudflare"), workflow.index(deploy["work_step"]))
         self.assertLess(workflow.index(deploy["work_step"]), workflow.index("Prepare gate markers"))

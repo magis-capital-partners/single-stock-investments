@@ -449,6 +449,9 @@ jobs:
         env:
           OAUTH_CLIENT_ID: ${{ vars.OAUTH_CLIENT_ID }}
           OAUTH_PROXY_URL: ${{ vars.OAUTH_PROXY_URL }}
+      - name: Check valuation coverage before modifying D1 or Pages
+        if: steps.proceed.outputs.should_deploy == 'true'
+        run: python _system/scripts/verify_dashboard_production.py --preflight
       - name: Verify the published stock Summary coverage
         if: steps.proceed.outputs.should_deploy == 'true'
         env:
