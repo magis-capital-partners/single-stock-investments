@@ -10,9 +10,10 @@ import subprocess
 from pathlib import Path
 
 from private_storage import (ROOT, ConcurrentUpdate, PrivateStorage, StorageError, enabled, encoded_json,
-                             relative_path, run_git, sha, store_bytes, store_file)
+                             relative_path, run_git, sha, store_bytes, store_file, store_packed)
 
 MARKER = '.private-storage-view.json'
+TICKER_PACK_BYTES = 16 * 1024 * 1024
 # The shared receipt index every dashboard producer updates; the legacy vault
 # rebase merged exactly these two paths and nothing else.
 RECEIPT_PATHS = frozenset({'dashboard-private/manifest.json', 'dashboard-private/migration-journal.jsonl'})
@@ -349,6 +350,61 @@ def selected_files(vault, pathspec):
     return paths
 
 
+def _pack_new_tickers(vault, paths, expected, objects):
+    """Batch new immutable snapshots in the order the dashboard restores them."""
+    workspace = os.environ.get('GITHUB_WORKSPACE')
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or not workspace:
+        return {}
+    manifest = Path(workspace) / 'dashboard/private-assets.json'
+    if not manifest.is_file() or vault != (Path(workspace) / '_external/research-vault').resolve():
+        return {}
+
+    updates, pending, sources = {}, {}, {}
+
+    def flush():
+        if not pending:
+            return
+        # store_packed verifies every slice against the original bytes before
+        # returning. The caller still publishes one catalog transaction.
+        entries = store_packed(objects, pending)
+        for path, before in sources.values():
+            after = path.stat()
+            if path.is_symlink() or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                raise StorageError('Private source changed during archival')
+        updates.update(entries)
+        pending.clear()
+        sources.clear()
+
+    size = 0
+    for name, receipt in json.loads(manifest.read_bytes()).get('assets', {}).items():
+        if not name.startswith('data/tickers/') or not name.endswith('.json'):
+            continue
+        identity = receipt.get('private_sha256', '')
+        if not re.fullmatch(r'[0-9a-f]{64}', identity):
+            raise StorageError('Invalid ticker snapshot identity')
+        relative = 'dashboard-private/objects/' + identity
+        if relative not in paths or relative in expected or relative in pending or relative in updates:
+            continue
+        path = path_in(vault, relative)
+        if not path.is_file():
+            raise StorageError('Only regular private files can be archived')
+        before = path.stat()
+        if before.st_size > TICKER_PACK_BYTES:
+            continue  # Preserve streaming for larger files.
+        if size + before.st_size > TICKER_PACK_BYTES:
+            flush()
+            size = 0
+        with path.open('rb') as source:
+            raw = source.read(before.st_size + 1)
+        if len(raw) != before.st_size:
+            raise StorageError('Private source changed during archival')
+        pending[relative] = raw
+        sources[relative] = (path, before)
+        size += len(raw)
+    flush()
+    return updates
+
+
 def publish_paths(vault, paths, *, storage=None):
     vault = owned(vault)
     if _local_author_view(vault) and any(_shared_build_control(p) or p == 'valuation-underwriting/runtime/ledger.jsonl' for p in paths):
@@ -362,9 +418,11 @@ def publish_paths(vault, paths, *, storage=None):
         raise StorageError("A packet-validation view cannot publish private files")
     expected = view(vault, storage)
     # Complete upload/read-back precedes the one atomic catalog update.
-    updates = {}
+    updates = _pack_new_tickers(vault, paths, expected, storage.objects)
     control = {}
     for relative, path in paths.items():
+        if relative in updates:
+            continue
         path = path_in(vault, relative)
         prior = expected.get(relative)
         if relative == 'valuation-underwriting/local-runtime/ledger.jsonl' and prior:

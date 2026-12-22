@@ -365,3 +365,53 @@ def test_read_only_snapshot_view_skips_unrelated_control_and_restores_full_objec
     assert io.materialize(vault,relative,storage=fake).read_bytes()==b'complete snapshot\r\n'
     assert json.loads((vault/io.MARKER).read_text())['read_only'] is True
     with pytest.raises(storage.StorageError,match='cannot publish'):io.publish_paths(vault,{},storage=fake)
+
+
+def _ticker_upload(vault, tmp_path, bodies):
+    manifest, files = {}, {}
+    for ticker, raw in bodies.items():
+        identity = storage.sha(raw)
+        name = 'dashboard-private/objects/' + identity
+        manifest[f'data/tickers/{ticker}.json'] = {'private_sha256': identity}
+        path = vault / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        files[name] = path
+    (tmp_path / 'dashboard').mkdir()
+    (tmp_path / 'dashboard/private-assets.json').write_text(json.dumps({'assets': manifest}))
+    return files
+
+
+def test_new_ticker_objects_use_verified_packs_in_manifest_order(environment, tmp_path, monkeypatch):
+    vault, fake = environment
+    io.initialize(vault, storage=fake)
+    bodies = {str(i): bytes([i]) * 40 for i in range(6)}
+    files = _ticker_upload(vault, tmp_path, bodies)
+    monkeypatch.setattr(io, 'TICKER_PACK_BYTES', 80)
+    io.publish_paths(vault, dict(reversed(list(files.items()))), storage=fake)
+    assert len(fake.objects.data) == 3
+    for i, name in enumerate(files):
+        entry = fake.catalog.records[name]
+        assert entry['chunks'][0]['encoding'].startswith('packed-')
+        assert (entry['chunks'][0]['packed_offset'] == 0) == (i % 2 == 0)
+        assert fake.restore(name) == bodies[str(i)]
+    first = next(iter(files))
+    files[first].write_bytes(b'changed')
+    with pytest.raises(storage.StorageError, match='immutable'):
+        io.publish_paths(vault, files, storage=fake)
+
+
+def test_new_ticker_objects_abort_catalog_on_changed_source(environment, tmp_path, monkeypatch):
+    vault, fake = environment
+    io.initialize(vault, storage=fake)
+    files = _ticker_upload(vault, tmp_path, {'A': b'first', 'B': b'second'})
+    original_put = fake.objects.put
+
+    def mutate(raw):
+        next(iter(files.values())).write_bytes(b'changed during upload')
+        return original_put(raw)
+
+    monkeypatch.setattr(fake.objects, 'put', mutate)
+    with pytest.raises(storage.StorageError, match='changed during archival'):
+        io.publish_paths(vault, files, storage=fake)
+    assert not fake.catalog.records
