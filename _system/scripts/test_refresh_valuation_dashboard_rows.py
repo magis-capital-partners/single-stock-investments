@@ -14,11 +14,12 @@ class RefreshValuationDashboardRowsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)
             (data_dir / "tickers").mkdir()
-            core = {"summary": {}, "tickers": [{"ticker": "AAA"}, {"ticker": "BBB"}]}
+            meta = {"stance": "watch", "irr_method": "legacy"}
+            core = {"summary": {}, "tickers": [{"ticker": "AAA", "classification": meta}, {"ticker": "BBB"}]}
             (data_dir / "core.json").write_text(json.dumps(core), encoding="utf-8")
             for ticker in ("AAA", "BBB"):
                 (data_dir / "tickers" / f"{ticker}.json").write_text(
-                    json.dumps({"ticker": ticker, "company": ticker}), encoding="utf-8"
+                    json.dumps({"ticker": ticker, "company": ticker, "classification": meta}), encoding="utf-8"
                 )
 
             def attach(row, *, include_detail):
@@ -45,11 +46,13 @@ class RefreshValuationDashboardRowsTests(unittest.TestCase):
             current_core = json.loads((data_dir / "core.json").read_text(encoding="utf-8"))
             aaa = next(row for row in current_core["tickers"] if row["ticker"] == "AAA")
             bbb = next(row for row in current_core["tickers"] if row["ticker"] == "BBB")
+            self.assertEqual(aaa["classification"], {"stance": "watch"})
             self.assertEqual(aaa["valuation_tier"]["tier"], 1)
             self.assertNotIn("valuation_tier", bbb)
             self.assertEqual(current_core["summary"]["valuation_tier_counts"], {"tier_1": 1})
             self.assertEqual(current_core["summary"]["valuation_model_level_counts"], {"stock_specific": 1, "unmodeled": 1})
             detail = json.loads((data_dir / "tickers/AAA.json").read_text(encoding="utf-8"))
+            self.assertEqual(detail["classification"], meta)
             self.assertEqual(detail["valuation_workbench"]["schema_version"], "3.0")
             untouched = json.loads((data_dir / "tickers/BBB.json").read_text(encoding="utf-8"))
             self.assertNotIn("valuation_workbench", untouched)

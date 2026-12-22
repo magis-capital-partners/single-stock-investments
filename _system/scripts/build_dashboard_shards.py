@@ -319,9 +319,24 @@ def _slim_essential_insights(essential: dict) -> dict:
     return slim
 
 
+def slim_boot_classification(row: dict) -> None:
+    """Keep the display, valuation routing and D1 security fields on a boot row."""
+    classification = row.get("classification")
+    if isinstance(classification, dict):
+        # Legacy IRRs and governance metadata stay in the full detail shard.
+        # The table sorts returns from valuation_decision, even for old saved views.
+        row["classification"] = {
+            key: classification[key]
+            for key in ("investment_sleeve", "investment_sleeve_label", "stance",
+                        "archetype", "analysis_as_of", "thesis", "instrument_type", "fund_edge")
+            if key in classification
+        }
+
+
 def slim_ticker_row(row: dict) -> dict:
     """Trim a full dashboard row down to what the holdings table needs."""
     slim = {k: v for k, v in row.items() if k not in DETAIL_ONLY_FIELDS}
+    slim_boot_classification(slim)
     # Keep the table badge and deploy-only consistency flag. Complete operational
     # history remains in the ticker shard, which replaces this summary on open.
     onboard = row.get("onboard")

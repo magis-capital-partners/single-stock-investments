@@ -112,6 +112,31 @@ class SlimComponentValuationTests(unittest.TestCase):
 
 
 class SlimTickerRowTests(unittest.TestCase):
+    def test_classification_keeps_boot_and_routing_fields_without_legacy_irr(self):
+        visible = {
+            "investment_sleeve": "fund_nav_discounts", "investment_sleeve_label": "Funds",
+            "instrument_type": "fund", "fund_edge": "discount", "archetype": "NAV",
+            "stance": "watch", "analysis_as_of": "2026-12-21", "thesis": "Review NAV",
+        }
+        row = {
+            "ticker": "DEMO",
+            "classification": {**visible, "implied_irr": {"base": 42},
+                               "analysis_irr_pct": 42, "irr_method": "historic"},
+            "valuation_decision": {"forecast_id": "served", "return_publishable": False,
+                                   "value_per_share": {"base": None}},
+        }
+        original = copy.deepcopy(row)
+        slim = bds.slim_ticker_row(row)
+        self.assertEqual(slim["classification"], visible)
+        self.assertEqual(slim["valuation_decision"], original["valuation_decision"])
+        self.assertEqual(slim, bds.slim_ticker_row(slim))
+        self.assertEqual(row, original)
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            bds.write_ticker_shards({"tickers": [row]}, data)
+            detail = json.loads((data / "tickers" / bds.shard_filename("DEMO")).read_bytes())
+            self.assertEqual(detail["classification"], original["classification"])
+
     def test_row_slim_applies_component_valuation(self):
         row = {"ticker": "T", "component_valuation": _cv()}
         slim = bds.slim_ticker_row(row)
