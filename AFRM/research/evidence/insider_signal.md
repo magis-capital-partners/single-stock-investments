@@ -1,4 +1,4 @@
-# AFRM — Insider conviction (2026-12-17)
+# AFRM — Insider conviction (2026-12-22)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -17,7 +17,7 @@
 
 - Watson Noel Bertram: 3200 @ $65.55 on 2026-12-15 (10b5-1)
 - Watson Noel Bertram: 300 @ $65.23 on 2026-12-15 (10b5-1)
-- Watson Noel Bertram: 2000 @ $66.9 on 2026-11-10 (10b5-1)
+- O'Hare Robert: 5539 @ $70.0 on 2026-12-18 (10b5-1)
 
 Source: `_system/reference/market-data/insider/AFRM_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).

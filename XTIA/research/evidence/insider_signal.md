@@ -2,18 +2,18 @@
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
-**ICS:** 4.26 (moderate) · **Bull case support:** moderate
+**ICS:** 4.22 (moderate) · **Bull case support:** moderate
 
 | Scenario | Prior weight | Tilted weight |
 |----------|--------------|---------------|
 | Bear | 20% | 20% |
-| Base | 55% | 54% |
+| Base | 55% | 55% |
 | Bull | 25% | 26% |
 
 | Insider | Date | Shares | Price | Value | Contrib |
 |---------|------|--------|-------|-------|---------|
-| Evans Allan Thomas | 2026-11-18 | 56539 | $0.8697 | $49171.97 | 2.435 |
-| Evans Allan Thomas | 2026-11-17 | 43461 | $0.8675 | $37702.42 | 1.267 |
+| Evans Allan Thomas | 2026-11-18 | 56539 | $0.8697 | $49171.97 | 2.415 |
+| Evans Allan Thomas | 2026-11-17 | 43461 | $0.8675 | $37702.42 | 1.256 |
 
 Source: `_system/reference/market-data/insider/XTIA_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).

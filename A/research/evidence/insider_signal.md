@@ -1,4 +1,4 @@
-# A — Insider conviction (2026-11-30)
+# A — Insider conviction (2026-12-22)
 
 > Context only. Insider activity informs scenario confidence and stance discussion; it does not auto-inflate Lawrence base IRR. Promotion requires [HUMAN REVIEW].
 
@@ -15,9 +15,9 @@
 
 **Routine / planned sales (context):**
 
+- Anand Mala: 2611 @ $185.2976 on 2026-12-18
 - Dolsten Mikael: 634 @ $151.375 on 2026-09-04
 - Dolsten Mikael: 1600 @ $135.42 on 2026-05-29
-- KIRKWOOD JONAH PREVOST: 7992 @ $181.5 on 2026-11-25
 
 Source: `_system/reference/market-data/insider/A_transactions.csv`.
 Lawrence base IRR unchanged (`in_base_irr: False`).
