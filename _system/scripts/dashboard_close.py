@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
-from market_sessions import completed_session
+from market_sessions import completed_session, valuation_close_current
 from criticality_universe import us_close
 
 DATA = Path(__file__).resolve().parents[2] / 'dashboard/data'
@@ -50,11 +51,14 @@ def plan(data=DATA, now=None):
             'warrants': 'warrants' in missing, 'spac': 'spac' in missing or retry_spac}
 
 
-def valuation_current(audit, session):
+def valuation_current(audit, session, now=None):
     # Use observed dates, never the commit time. Require broad coverage before
     # skipping a recovery. A partial outage must still receive the next attempt.
     rows = list((audit.get('companies') or {}).values())
-    covered = sum((r.get('market_sync') or {}).get('price_as_of') == session for r in rows)
+    now = now or datetime.now(timezone.utc)
+    markets = (r.get('market_sync') or {} for r in rows)
+    covered = sum(valuation_close_current(m.get('price_as_of'), m.get('valid_until'), session, now)
+                  for m in markets)
     return bool(rows and len(rows) == (audit.get('summary') or {}).get('companies')
                 and covered / len(rows) >= 0.95)
 

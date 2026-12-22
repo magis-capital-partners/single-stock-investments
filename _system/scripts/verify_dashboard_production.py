@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-from market_sessions import completed_session
+from market_sessions import completed_session, valuation_close_current
 
 
 def binding(project, now, commit=None):
@@ -30,7 +30,7 @@ def binding(project, now, commit=None):
 
 
 def index(rows):
-    values = {r["ticker"]: (r["price_as_of"], r["forecast_id"], r["value_base"]) for r in rows}
+    values = {r["ticker"]: (r["price_as_of"], r["forecast_id"], r["value_base"], r.get("valid_until")) for r in rows}
     if not values or len(values) != len(rows):
         raise ValueError("Missing or duplicate valuation rows")
     return values
@@ -43,6 +43,7 @@ def expected_snapshot(core):
         rows.append({"ticker": row["ticker"].upper(),
                      "price_as_of": (decision.get("dates") or {}).get("price_as_of"),
                      "forecast_id": decision.get("forecast_id"),
+                     "valid_until": (decision.get("market_sync") or {}).get("valid_until"),
                      "value_base": (decision.get("value_per_share") or {}).get("base")})
     return index(rows)
 
@@ -66,11 +67,12 @@ def coverage(live, now):
     # Same coverage threshold as dashboard_close. Blocked models can have
     # a valid price and a deliberately null PV.
     session = completed_session(now, delay_minutes=20)
-    count = sum(price == session for price, _, _ in live.values())
+    count = sum(valuation_close_current(price, expiry, session, now)
+                for price, _, _, expiry in live.values())
     if count < 0.95 * len(live):
         raise ValueError(f"Production prices at {session}: {count}/{len(live)} below 95%")
     return {"total": len(live), "current": count, "session": session,
-            "with_base": sum(value is not None for _, _, value in live.values())}
+            "with_base": sum(value is not None for _, _, value, _ in live.values())}
 
 
 def cloudflare(path, data=None):
@@ -92,7 +94,8 @@ def check(project_name, expected, commit=None):
     now = datetime.now(timezone.utc)
     db = binding(project, now, commit)
     sql = ("SELECT ticker, price_as_of, value_base, "
-           "json_extract(payload_json, '$.forecast_id') AS forecast_id FROM valuation_current")
+           "json_extract(payload_json, '$.forecast_id') AS forecast_id, "
+           "json_extract(payload_json, '$.market_sync.valid_until') AS valid_until FROM valuation_current")
     result = cloudflare("d1/database/" + quote(db, safe="") + "/query", {"sql": sql})[0]
     if not result.get("success"):
         raise RuntimeError("Production D1 read failed")

@@ -115,3 +115,13 @@ def test_buyback_total_and_supported_coverage_are_separate():
     assert result["total_rows"] == 8 and result["complete_rows"] == 4
     assert result["supported_rows"] == 6 and result["excluded_rows"] == 2
     assert result["missing_by_field"] == doc["counts"]["gap_reasons"]
+
+
+def test_exchange_expiry_controls_early_international_close():
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 22, 19, tzinfo=timezone.utc)
+    sync = {"price_as_of": "2026-12-22", "valid_until": "2026-12-23T06:40:00Z"}
+    audit = {"companies": {"A": {"market_sync": sync}}, "summary": {"companies": 1}}
+    assert valuation_current(audit, "2026-12-21", now)
+    sync["valid_until"] = None
+    assert not valuation_current(audit, "2026-12-21", now)
