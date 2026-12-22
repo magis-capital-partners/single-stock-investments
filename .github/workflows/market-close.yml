@@ -21,7 +21,9 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Public SPAC filings and prices alone have taken 76 minutes. Leave room
+    # for the preceding close calculations, validated commits and verification.
+    timeout-minutes: 135
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       RESEARCH_VAULT_REPO_URL: ${{ secrets.RESEARCH_VAULT_REPO_URL }}

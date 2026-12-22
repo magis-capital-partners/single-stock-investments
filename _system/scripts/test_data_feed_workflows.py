@@ -76,6 +76,13 @@ def installed_packages(run: str) -> set[str]:
 
 @unittest.skipIf(yaml is None, "PyYAML not installed")
 class ClosePublicationTests(unittest.TestCase):
+    def test_shared_close_budget_includes_spac_and_publication(self):
+        # The December 22 job spent 16 minutes on the other closes before
+        # starting a public SPAC pass that routinely takes 72 to 76 minutes.
+        job = load_workflow("market-close.yml")["jobs"]["refresh"]
+        if any("spac.refresh daily" in step.get("run", "") for step in job["steps"]):
+            self.assertGreaterEqual(job["timeout-minutes"], 16 + 76 + 10)
+
     def test_close_and_technicals_queue_before_checkout(self):
         technical = load_workflow("data-pipeline.yml")["jobs"]["technicals"]["concurrency"]
         close = load_workflow("market-close.yml")["concurrency"]
