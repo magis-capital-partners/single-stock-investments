@@ -54,6 +54,9 @@ jobs:
         run: bash _system/scripts/ci_checkout_workspace.sh two-phase-watch
       - name: Checkout research vault
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

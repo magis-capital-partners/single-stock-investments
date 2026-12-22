@@ -81,6 +81,10 @@ jobs:
       - uses: ./.github/actions/checkout-vault
         with:
           hydrate: "false"
+          publication-only: "true"
+          publication-scope: workspace
+          extra-paths: |
+            /valuation-underwriting/packets/
 
       - name: Validate cutover pipeline
         working-directory: _system/scripts

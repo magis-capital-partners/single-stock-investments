@@ -65,6 +65,7 @@ jobs:
             _system/data/lane_receipts
             _system/data/repository_health_supervisor.json
             _system/data/epistemic_work_queue.json
+            dashboard/data/core.json
             dashboard/data/criticality_summary.json
             dashboard/data/technical_summary.json
             dashboard/data/market_risk_components.json
@@ -128,3 +129,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python _system/scripts/push_health_receipts.py
+      - name: Verify the current production release against the dashboard inputs
+        if: steps.fallback.outputs.overdue != 'false'
+        env:
+          PROJECT_NAME: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'single-stock-investments' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python _system/scripts/verify_dashboard_production.py

@@ -84,6 +84,7 @@ on:
       - "_system/scripts/prune_cloudflare_d1.py"
       - "_system/scripts/validate_portfolio_private_boundary.py"
       - "_system/scripts/workflow_run_deploy_gate.py"
+      - "_system/scripts/verify_dashboard_production.py"
       - "_system/scripts/validate_dashboard_data.py"
       - "_system/scripts/reconcile_insights_event_summary.py"
       - "_system/scripts/ci_dashboard_deploy_mode.sh"
@@ -477,6 +478,12 @@ jobs:
           PORTFOLIO_DREW_ACCESS_EMAILS: ${{ secrets.PORTFOLIO_DREW_ACCESS_EMAILS }}
           PORTFOLIO_MICHAEL_ACCESS_EMAILS: ${{ secrets.PORTFOLIO_MICHAEL_ACCESS_EMAILS }}
           IBKR_ACCOUNT_IDS_FOR_SCAN: ${{ secrets.IBKR_ACCOUNT_IDS_FOR_SCAN }}
+      - name: Verify production dashboard snapshot
+        if: steps.proceed.outputs.should_deploy == 'true' && steps.cloudflare.outputs.d1_deferred != 'true'
+        env:
+          PROJECT_NAME: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'single-stock-investments' }}
+        shell: bash
+        run: python _system/scripts/verify_dashboard_production.py --commit "$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
       # Gate bookkeeping (Actions cache entries). The "last deployed" record is
       # written only when Pages shipped AND every D1 stage completed, so a
       # deferred stage keeps these inputs eligible for the post-reset retry.
