@@ -47,6 +47,22 @@ class ProductionChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             health.verify_rows(self.rows, health.index(self.rows), self.now)
 
+    def test_verified_international_close_before_new_york_and_exact_expiry(self):
+        now = self.now.replace(hour=19)
+        newer = {"price_as_of": "2026-12-22", "valid_until": "2026-12-23T16:40:00+00:00"}
+        rows = [{**row, **newer} if i < 2 else row for i, row in enumerate(self.rows)]
+        self.assertEqual(health.verify_rows(rows, health.index(rows), now)["current"], 20)
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            health.verify_rows([{**rows[0], "valid_until": None}] + rows[1:], health.index(rows), now)
+        for change in ({"price_as_of": "2026-12-23"}, {"price_as_of": "2026-12-18"},
+                       {"valid_until": None}, {"valid_until": "invalid"},
+                       {"valid_until": "2026-12-22T16:40:00+00:00"}):
+            altered = [{**row, **change} for row in rows[:2]] + rows[2:]
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "below 95%"):
+                health.coverage(health.index(altered), now)
+        with self.assertRaisesRegex(ValueError, "below 95%"):
+            health.coverage(health.index(rows), now.replace(hour=22))
+
     def test_empty_comparisons_block_the_upload(self):
         core = {"tickers": [{"ticker": "A", "valuation_decision": {
             "dates": {"price_as_of": "2026-12-21"}, "forecast_id": "f",
