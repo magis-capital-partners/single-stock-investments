@@ -40,7 +40,8 @@ jobs:
     needs: gate
     # Only admitted writers queue. A skipped workflow_run must not evict a requested refresh.
     concurrency:
-      group: data-commit-main
+      # Serialize the valuation universe with the forecast and intake snapshots.
+      group: data-commit-main-dashboard-snapshots
       cancel-in-progress: false
       queue: max
     if: always() && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && needs.gate.outputs.downloads_ready == 'true'))
@@ -58,6 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # The triggering revision can predate a queued forecast publication.
+          ref: main
           sparse-checkout: |
             _system/scripts/ci_checkout_workspace.sh
             _system/scripts/ci_resolve_checkout_ref.sh

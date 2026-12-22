@@ -404,7 +404,7 @@ test_main_writer_workflows_share_lock() {
     memory-digest.yml
   )
 
-  local text job lock
+  local text job lock expected_group
   for workflow in "${writer_workflows[@]}"; do
     # Earlier tests may leave HEAD on main; read the workflow from the ref this
     # script started on so new writers are validated on PR branches too.
@@ -442,10 +442,12 @@ test_main_writer_workflows_share_lock() {
         print
       }
     ' <<< "$text")
-    if ! grep -qx 'group: data-commit-main' <<< "$lock" ||
+    expected_group=data-commit-main
+    if [ -n "$job" ]; then expected_group=data-commit-main-dashboard-snapshots; fi
+    if ! grep -qx "group: $expected_group" <<< "$lock" ||
        ! grep -qx 'cancel-in-progress: false' <<< "$lock" ||
        ! grep -qx 'queue: max' <<< "$lock"; then
-      echo "FAIL: $workflow must serialize all admitted writers on data-commit-main"
+      echo "FAIL: $workflow must serialize all admitted writers on $expected_group"
       exit 1
     fi
   done
