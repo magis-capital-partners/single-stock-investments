@@ -26,10 +26,6 @@ permissions:
   contents: write
   actions: read
 
-concurrency:
-  group: data-commit-main
-  cancel-in-progress: false
-
 jobs:
   gate:
     if: github.event_name == 'workflow_run'
@@ -53,6 +49,11 @@ jobs:
 
   route-value-gate:
     needs: gate
+    # Only admitted writers queue. A skipped workflow_run must not evict a requested refresh.
+    concurrency:
+      group: data-commit-main
+      cancel-in-progress: false
+      queue: max
     if: always() && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && needs.gate.outputs.downloads_ready == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 120

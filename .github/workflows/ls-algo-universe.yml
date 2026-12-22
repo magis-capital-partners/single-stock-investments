@@ -13,10 +13,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: data-commit-main
-  cancel-in-progress: false
-
 jobs:
   gate:
     # Only chain off Data Pipeline runs whose deterministic downloads job
@@ -42,6 +38,11 @@ jobs:
 
   intake:
     needs: gate
+    # Only admitted writers queue. A skipped workflow_run must not evict a requested refresh.
+    concurrency:
+      group: data-commit-main
+      cancel-in-progress: false
+      queue: max
     if: always() && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && needs.gate.outputs.downloads_ready == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 90

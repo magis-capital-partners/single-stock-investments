@@ -50,3 +50,18 @@ def test_only_shared_snapshot_writers_serialize_without_evicting_waiters():
     for workflow, name in [("letter-backfill", "publish-dashboard"), ("autonomous-compounders", "refresh")]:
         jobs = yaml.safe_load((WORKFLOWS / (workflow+".yml")).read_text(encoding="utf-8"))["jobs"]
         assert jobs[name]["concurrency"] == queue
+
+
+def test_valuation_and_universe_writers_cannot_displace_each_other():
+    queue = {"group": "data-commit-main", "cancel-in-progress": False, "queue": "max"}
+    for workflow, writer in (("power-zone-universe", "route-value-gate"),
+                             ("ls-algo-universe", "intake")):
+        doc = yaml.safe_load((WORKFLOWS / (workflow + ".yml")).read_text(encoding="utf-8"))
+        # A skipped downstream run must never reserve a writer slot.
+        assert "concurrency" not in doc
+        assert "concurrency" not in doc["jobs"]["gate"]
+        assert doc["jobs"][writer]["needs"] == "gate"
+        assert doc["jobs"][writer]["concurrency"] == queue
+    for workflow in ("committee-outcomes", "falsifier-resolution", "memory-digest"):
+        doc = yaml.safe_load((WORKFLOWS / (workflow + ".yml")).read_text(encoding="utf-8"))
+        assert doc["concurrency"] == queue
