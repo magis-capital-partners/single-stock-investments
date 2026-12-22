@@ -470,6 +470,24 @@ class ExpectedSessionTest(unittest.TestCase):
         self.assertTrue(bcd.is_nyse_session(date(2021, 12, 31)))
         self.assertFalse(bcd.is_nyse_session(date(2027, 1, 1)))
 
+    def test_recovery_excludes_the_partial_session_from_score_memory_and_history(self):
+        series = _bars_ending(date(2026, 12, 22))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def rebuild(when):
+                return bcd.build(output_dir=folder, fetcher=lambda _: series, symbols={"SPY"},
+                                 workers=1, now=self._when(when))["payload"]
+            before = rebuild("2026-12-22T17:19:00+00:00")
+            self.assertEqual(before["as_of"], "2026-12-21")
+            self.assertEqual(before["quality_state"], "ready")
+            state = json.loads((folder / bcd.STATE_NAME).read_bytes())
+            self.assertEqual(state["symbols"]["SPY"]["as_of"], "2026-12-21")
+            self.assertEqual([r["date"] for r in bcd.read_history(folder / bcd.HISTORY_NAME)], ["2026-12-21"])
+            after = rebuild("2026-12-22T22:00:00+00:00")
+            self.assertEqual(after["as_of"], "2026-12-22")
+            self.assertEqual([r["date"] for r in bcd.read_history(folder / bcd.HISTORY_NAME)],
+                             ["2026-12-21", "2026-12-22"])
+
     def test_one_session_behind_is_lagging_not_ready(self):
         series = _bars_ending(date(2026, 9, 22))
         with tempfile.TemporaryDirectory() as tmp:

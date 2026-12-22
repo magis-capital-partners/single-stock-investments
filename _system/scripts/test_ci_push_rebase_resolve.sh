@@ -350,6 +350,45 @@ test_mixed_returns_and_dashboard_conflict() {
   fi
 }
 
+test_aggregate_snapshot_rebase() (
+  # Reproduce an index-only conflict after dashboard inputs were redacted.
+  set -e
+  local tmp file=dashboard/data/rock_aggregates_screener.json
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  cd "$tmp"
+  git init -q -b main
+  git config user.email "ci-push-test@example.com"
+  git config user.name "ci-push-test"
+  mkdir -p dashboard/data _system/scripts
+  echo base > "$file"
+  git add "$file"
+  git commit -qm base
+  git checkout -qb local
+  echo refreshed > "$file"
+  git commit -qam refreshed
+  git checkout -q main
+  echo upstream > "$file"
+  git commit -qam upstream
+  git checkout -q local
+  if git rebase main; then echo "Expected an aggregate conflict"; exit 1; fi
+  GITHUB_WORKFLOW="Data Pipeline" resolve_prefer_upstream_conflicts
+  test "$(cat "$file")" = upstream
+  test -z "$(conflicted_files)"
+  git rebase --abort
+  if git rebase main; then echo "Expected an aggregate conflict"; exit 1; fi
+  printf '%s\n' 'raise SystemExit(1)' > _system/scripts/build_rock_aggregates_screener.py
+  if GITHUB_WORKFLOW="Aggregates Screener" resolve_prefer_upstream_conflicts; then
+    echo "FAIL: accepted unverified dedicated screener output"
+    exit 1
+  fi
+  test -n "$(conflicted_files)"
+  printf '%s\n' 'import sys' 'assert sys.argv[1:] == ["--check"]' > _system/scripts/build_rock_aggregates_screener.py
+  GITHUB_WORKFLOW="Aggregates Screener" resolve_prefer_upstream_conflicts
+  test "$(cat "$file")" = refreshed
+  test -z "$(conflicted_files)"
+)
+
 test_main_writer_workflows_share_lock() {
   local workflow
   local -a writer_workflows=(
@@ -524,6 +563,7 @@ run_test "epistemic outputs are regenerable and forecast logs union" test_episte
 run_test "epistemic rebase keeps both forecast lines" test_epistemic_rebase_keeps_both_log_lines
 run_test "returns CSV classified as regenerable" test_returns_csv_is_regenerable
 run_test "ticker research prefers upstream on rebase" test_ticker_research_prefers_upstream
+run_test "aggregate index respects its independent publisher" test_aggregate_snapshot_rebase
 run_test "sync self refresh disabled no-op" test_sync_self_refresh_disabled
 if [ "${CI_PUSH_SMOKE_FAST:-0}" = "1" ]; then
   run_test "all direct-to-main writers share the data commit lock" test_main_writer_workflows_share_lock

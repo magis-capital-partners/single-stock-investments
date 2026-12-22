@@ -81,6 +81,10 @@ is_prefer_upstream_on_rebase() {
     # keep it out of intake commits; that cleanup just never ran, because these
     # files were what made the conflict unresolvable in the first place.
     _system/reviews/pending/*) return 0 ;;
+    # A full dashboard builder also emits this index. During an unrelated
+    # refresh the committed screener owns its content-addressed detail links.
+    # Rebuilding dashboard/data after redaction would consume placeholders.
+    dashboard/data/rock_aggregates_screener.json) return 0 ;;
     _system/data/transcript_sync_summary.json) return 0 ;;
     _system/lenses/universe_percentiles.json) return 0 ;;
     _system/reference/investment-wisdom/*/extract_refresh_status.json) return 0 ;;
@@ -245,6 +249,15 @@ resolve_prefer_upstream_conflicts() {
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     is_prefer_upstream_on_rebase "$file" || continue
+    if [ "$file" = dashboard/data/rock_aggregates_screener.json ] &&
+       [ "${GITHUB_WORKFLOW:-}" = "Aggregates Screener" ]; then
+      # During rebase --theirs is the local validated publisher. Validate
+      # again with the merged detail files before accepting its snapshot.
+      git checkout --theirs -- "$file" || return 1
+      "$PYTHON" _system/scripts/build_rock_aggregates_screener.py --check || return 1
+      git add -- "$file" || return 1
+      continue
+    fi
     echo "Preferring origin/main for rebase conflict: $file"
     git checkout --ours -- "$file" 2>/dev/null || true
     if [ -f "$file" ]; then git add -- "$file"; else git rm -f -- "$file" 2>/dev/null || true; fi
@@ -280,7 +293,7 @@ try_resolve_rebase_conflicts() {
     "$PYTHON" _system/scripts/merge_publication_receipts.py || return 1
     git add --sparse -- dashboard/private-assets.json || return 1
   fi
-  resolve_prefer_upstream_conflicts
+  resolve_prefer_upstream_conflicts || return 1
   union_jsonl_conflicts
   if ! resolve_insight_conflicts; then
     echo "::error::Insight shard conflicts remain unresolved; rebase remains open."

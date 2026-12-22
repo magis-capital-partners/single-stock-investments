@@ -118,6 +118,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from build_technical_signals import _finite, _request  # noqa: E402
+from market_sessions import completed_session  # noqa: E402
 
 # The criticality model (criticality.flow_stress -> numpy/scipy) is imported
 # lazily, inside main()'s try. A module-level import turned a missing
@@ -623,8 +624,16 @@ def build(
     }
     errors: dict[str, str] = {}
 
+    # Yahoo includes an unfinished daily bar during the session. Freeze the
+    # cutoff before fetching so a recovery crossing the close uses one day
+    # for every symbol, including on early-close days.
+    clock = now or datetime.now(timezone.utc)
+    closed = completed_session(clock, delay_minutes=20)
+
     def build_one(symbol: str) -> dict:
-        bars = fetcher(symbol)
+        bars = [bar for bar in fetcher(symbol) if bar["date"] <= closed]
+        if not bars:
+            raise ValueError("No completed session bars")
         return calculate_symbol(symbol, bars, prior_state_by_symbol.get(symbol))
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -641,7 +650,6 @@ def build(
             rows[symbol] = result["row"]
             state_memory[symbol] = result["state_memory"]
 
-    clock = now or datetime.now(timezone.utc)
     generated_at = clock.isoformat()
     market_row = rows.get(MARKET_SYMBOL)
     as_of = (market_row or {}).get("as_of") or max(
