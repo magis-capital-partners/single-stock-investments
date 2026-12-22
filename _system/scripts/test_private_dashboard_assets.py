@@ -28,6 +28,36 @@ def write(path, payload):
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
+@pytest.mark.parametrize(("name", "section", "payload"), [
+    ("dashboard/data/core.json", "assets", {"tickers": [{"ticker": "A"}, {"ticker": "B"}]}),
+    ("_system/reference/document-store/letter_drive_links.json", "repository_assets", {"matched_count": 912}),
+])
+def test_read_only_validation_uses_private_content_and_byte_count(workspace, monkeypatch, name, section, payload):
+    import hashlib
+    import validate_dashboard_data as validator
+
+    root, source, vault = workspace
+    monkeypatch.setattr(validator, "ROOT", root)
+    public = root / name
+    write(public, {"private_snapshot": True})
+    receipt = public.read_bytes()
+    body = (json.dumps(payload, indent=4) + "\n").encode()
+    digest = hashlib.sha256(body).hexdigest()
+    private = assets.stored_object(vault, digest)
+    private.parent.mkdir(parents=True, exist_ok=True)
+    private.write_bytes(body)
+    relative = name.removeprefix("dashboard/")
+    with pytest.raises(RuntimeError, match="receipt"):
+        validator.load_validation_input(public)
+    write(source / assets.MANIFEST_NAME, {
+        section: {relative: {"public_sha256": assets.digest(public), "private_sha256": digest}}
+    })
+    assert validator.load_validation_input(public) == (payload, len(body))
+    assert public.read_bytes() == receipt
+    public.write_bytes(body)
+    assert validator.load_validation_input(public) == (payload, len(body))
+
+
 def test_private_preservation_public_redaction_idempotence_and_new_versions(workspace):
     root, source, vault = workspace
     path = source / "data/letters.json"
