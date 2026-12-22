@@ -85,6 +85,9 @@ is_prefer_upstream_on_rebase() {
     # refresh the committed screener owns its content-addressed detail links.
     # Rebuilding dashboard/data after redaction would consume placeholders.
     dashboard/data/rock_aggregates_screener.json) return 0 ;;
+    # Power Zone publishes readiness independently. An older intake that
+    # already redacted its snapshots cannot rebuild this from its local core.
+    dashboard/data/irr_readiness.json) return 0 ;;
     _system/data/transcript_sync_summary.json) return 0 ;;
     _system/lenses/universe_percentiles.json) return 0 ;;
     _system/reference/investment-wisdom/*/extract_refresh_status.json) return 0 ;;

@@ -3,6 +3,8 @@ from __future__ import annotations
 import copy
 import json
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -504,6 +506,39 @@ class InsightManifestGuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProofStorageTests(unittest.TestCase):
+    def test_large_proofs_round_trip_from_dashboard_reader(self):
+        traces = {case: [{"id": i, "value": i / 3, "label": "Δ",
+                          "source": {"locator": "Statement of cash flows"}} for i in range(1100)]
+                  for case in ("low", "base", "high")}
+        component = {"calculation_proof": {"traces": traces, "proof_hash": "unchanged"}}
+        row = {"ticker": "TEST", "valuation_workbench": {
+            key: {"components": [copy.deepcopy(component)]} for key in ("business", "valuation")}}
+        original = copy.deepcopy(row)
+        with tempfile.TemporaryDirectory() as tmp:
+            bds.write_ticker_shards({"tickers": [row]}, Path(tmp))
+            stored = json.loads((Path(tmp) / "tickers/TEST.json").read_bytes())
+        self.assertEqual(row, original)
+        self.assertLess(len(json.dumps(stored)), len(json.dumps(original)) // 4)
+        self.assertEqual(len(stored["valuation_workbench"]["trace_archive"]), 1)
+        self.assertEqual(stored, bds.ticker_for_storage(stored))
+        if not shutil.which("node"):
+            self.skipTest("Node is required for the dashboard reader")
+        reader = Path(__file__).resolve().parents[2] / "dashboard/research-data.js"
+        script = """
+const reader = require(process.argv[1]);
+const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+reader.restoreTraces(data).then(() => process.stdout.write(JSON.stringify(data)));
+"""
+        restored = subprocess.check_output(["node", "-e", script, str(reader)], input=json.dumps(stored).encode())
+        self.assertEqual(json.loads(restored), original)
+
+    def test_small_proofs_are_unchanged(self):
+        row = {"valuation_workbench": {"valuation": {"components": [
+            {"calculation_proof": {"traces": {"base": [{"value": 4}]}}}]}}}
+        self.assertEqual(bds.ticker_for_storage(copy.deepcopy(row)), row)
 
 
 class StockBriefBudgetTests(unittest.TestCase):

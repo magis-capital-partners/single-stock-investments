@@ -2075,7 +2075,7 @@
 <script src="strategy-workbench.js?v=20261029"></script>
 <link rel="stylesheet" href="fund-letters/reader.css?v=8">
 <script src="fund-letters/reader.js?v=8"></script>
-<script src="research-data.js?v=20261221"></script>
+<script src="research-data.js?v=20261222"></script>
 <script src="valuation-viz.js?v=20261216-coverage"></script>
 <script src="market-sessions.js?v=20261023"></script>
 <script src="market-risk-data.js?v=20261023"></script>
@@ -3592,6 +3592,7 @@ async function fetchShardJson(url) {
     const res = await fetch(url + '?' + Date.now());
     if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} for ${url}`), {status:res.status});
     const doc = await res.json();
+    if (doc?.valuation_workbench?.trace_archive) await ResearchData.restoreTraces(doc);
     window.DashboardDisplay?.record(url, doc);
     return doc;
   } catch(error) { window.DashboardDisplay?.record(url, null, error); throw error; }
