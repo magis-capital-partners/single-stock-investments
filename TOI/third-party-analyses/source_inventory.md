@@ -1,7 +1,7 @@
 # TOI — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 99 total (0 approved, 0 pending, 99 context)
+**Date:** 2026-12-22
+**Sources:** 100 total (0 approved, 0 pending, 100 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -104,5 +104,6 @@
 | activist_long | acc0001079973 26 001208 | `TOI/third-party-analyses/activist_reports/long/8-K_20260902_acc0001079973_26_001208.htm` | context | activist/long — local |
 | activist_long | acc0001079973 26 001430 | `TOI/third-party-analyses/activist_reports/long/8-K_20261105_acc0001079973_26_001430.htm` | context | activist/long — local |
 | activist_long | acc0001079973 26 001457 | `TOI/third-party-analyses/activist_reports/long/8-K_20261112_acc0001079973_26_001457.htm` | context | activist/long — local |
+| activist_long | acc0001079973 26 001645 | `TOI/third-party-analyses/activist_reports/long/8-K_20261221_acc0001079973_26_001645.htm` | context | activist/long — local |
 
-Cross-check required: `TOI/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `TOI/research/cross_check_third_party_2026-12-22.md`

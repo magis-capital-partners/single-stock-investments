@@ -1,7 +1,7 @@
 # UAL — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 191 total (0 approved, 0 pending, 191 context)
+**Date:** 2026-12-22
+**Sources:** 192 total (0 approved, 0 pending, 192 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -196,5 +196,6 @@
 | activist_long | acc0000100517 26 000135 | `UAL/third-party-analyses/activist_reports/long/8-K_20260715_acc0000100517_26_000135.htm` | context | activist/long — local |
 | activist_long | acc0000100517 26 000184 | `UAL/third-party-analyses/activist_reports/long/8-K_20261020_acc0000100517_26_000184.htm` | context | activist/long — local |
 | activist_long | acc0001140361 26 047026 | `UAL/third-party-analyses/activist_reports/long/8-K_20261204_acc0001140361_26_047026.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 139611 | `UAL/third-party-analyses/activist_reports/long/8-K_20261221_acc0001104659_26_139611.htm` | context | activist/long — local |
 
-Cross-check required: `UAL/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `UAL/research/cross_check_third_party_2026-12-22.md`

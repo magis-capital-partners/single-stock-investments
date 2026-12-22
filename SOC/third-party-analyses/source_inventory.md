@@ -1,7 +1,7 @@
 # SOC — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 107 total (0 approved, 0 pending, 107 context)
+**Date:** 2026-12-22
+**Sources:** 108 total (0 approved, 0 pending, 108 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -112,5 +112,6 @@
 | activist_long | acc0001831481 26 000108 | `SOC/third-party-analyses/activist_reports/long/8-K_20260824_acc0001831481_26_000108.htm` | context | activist/long — local |
 | activist_long | acc0001831481 26 000113 | `SOC/third-party-analyses/activist_reports/long/8-K_20260929_acc0001831481_26_000113.htm` | context | activist/long — local |
 | activist_long | acc0001831481 26 000121 | `SOC/third-party-analyses/activist_reports/long/8-K_20261109_acc0001831481_26_000121.htm` | context | activist/long — local |
+| activist_long | acc0001831481 26 000127 | `SOC/third-party-analyses/activist_reports/long/8-K_20261222_acc0001831481_26_000127.htm` | context | activist/long — local |
 
-Cross-check required: `SOC/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `SOC/research/cross_check_third_party_2026-12-22.md`

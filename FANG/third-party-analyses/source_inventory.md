@@ -1,7 +1,7 @@
 # FANG — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 167 total (0 approved, 0 pending, 167 context)
+**Date:** 2026-12-22
+**Sources:** 169 total (0 approved, 0 pending, 169 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -172,5 +172,7 @@
 | activist_long | acc0001539838 26 000180 | `FANG/third-party-analyses/activist_reports/long/8-K_20261102_acc0001539838_26_000180.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 128377 | `FANG/third-party-analyses/activist_reports/long/8-K_20261116_acc0001104659_26_128377.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 136631 | `FANG/third-party-analyses/activist_reports/long/8-K_20261214_acc0001104659_26_136631.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 139714 | `FANG/third-party-analyses/activist_reports/long/8-K_20261221_acc0001104659_26_139714.htm` | context | activist/long — local |
+| activist_long | acc0001104659 26 139738 | `FANG/third-party-analyses/activist_reports/long/8-K_20261222_acc0001104659_26_139738.htm` | context | activist/long — local |
 
-Cross-check required: `FANG/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `FANG/research/cross_check_third_party_2026-12-22.md`

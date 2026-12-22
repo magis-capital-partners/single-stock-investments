@@ -1,7 +1,7 @@
 # OSCR — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 71 total (0 approved, 0 pending, 71 context)
+**Date:** 2026-12-22
+**Sources:** 72 total (0 approved, 0 pending, 72 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -12,6 +12,7 @@
 | activist_long | Thrive Capital Partners II, L.P. — SC 13D | `OSCR/third-party-analyses/activist_reports/long/SC-13D_20210830_acc0001193125_21_260873.htm` | context | activist/long — sec_edgar |
 | activist_long | Thrive Capital Partners II, L.P — SC 13D/A | `OSCR/third-party-analyses/activist_reports/long/SC-13D/A_20260918_acc0001193125_26_395843.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001568651 22 000054 | `OSCR/third-party-analyses/activist_reports/long/8-K_20221108_acc0001568651_22_000054.htm` | context | activist/long — local |
+| activist_long | Thrive Capital Partners II, L.P — SC 13D/A | `OSCR/third-party-analyses/activist_reports/long/SC-13D/A_20261221_acc0001193125_26_505592.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 21 071893 | `OSCR/third-party-analyses/activist_reports/long/8-K_20210308_acc0001193125_21_071893.htm` | context | activist/long — local |
 | activist_long | acc0001568651 21 000005 | `OSCR/third-party-analyses/activist_reports/long/8-K_20210513_acc0001568651_21_000005.htm` | context | activist/long — local |
 | activist_long | acc0001568651 21 000016 | `OSCR/third-party-analyses/activist_reports/long/8-K_20210812_acc0001568651_21_000016.htm` | context | activist/long — local |
@@ -77,4 +78,4 @@
 | activist_long | acc0001568651 26 000098 | `OSCR/third-party-analyses/activist_reports/long/8-K_20261116_acc0001568651_26_000098.htm` | context | activist/long — local |
 | activist_long | acc0001568651 26 000111 | `OSCR/third-party-analyses/activist_reports/long/8-K_20261201_acc0001568651_26_000111.htm` | context | activist/long — local |
 
-Cross-check required: `OSCR/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `OSCR/research/cross_check_third_party_2026-12-22.md`

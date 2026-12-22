@@ -1,7 +1,7 @@
 # BKRB — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 117 total (11 approved, 0 pending, 106 context)
+**Date:** 2026-12-22
+**Sources:** 118 total (11 approved, 0 pending, 107 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -51,6 +51,7 @@
 | activist_long | Berkshire Hathaway Inc — SC 13D/A | `BKRB/third-party-analyses/activist_reports/long/SC-13D/A_20250213_acc0000950170_25_020183.xml` | context | activist/long — sec_edgar |
 | activist_long | PX14A6G · BKRB · 2023-04-21 | `BKRB/third-party-analyses/activist_reports/long/PX14A6G_20230421_acc0001096906_23_000885.htm` | context | activist/long — sec_edgar |
 | activist_long | Warren E. Buffett — SC 13D/A | `BKRB/third-party-analyses/activist_reports/long/SC-13D/A_20261117_acc0001193125_26_465884.xml` | context | activist/long — sec_edgar |
+| activist_long | Estate of Warren E. Buffett, Deceased, Person... — SC 13D/A | `BKRB/third-party-analyses/activist_reports/long/SC-13D/A_20261221_acc0001193125_26_505717.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 18 008311 | `BKRB/third-party-analyses/activist_reports/long/8-K_20180110_acc0001193125_18_008311.htm` | context | activist/long — local |
 | activist_long | acc0001193125 18 061006 | `BKRB/third-party-analyses/activist_reports/long/8-K_20180227_acc0001193125_18_061006.htm` | context | activist/long — local |
 | activist_long | acc0001193125 18 156189 | `BKRB/third-party-analyses/activist_reports/long/8-K_20180508_acc0001193125_18_156189.htm` | context | activist/long — local |
@@ -123,4 +124,4 @@
 | activist_long | acc0001193125 26 452530 | `BKRB/third-party-analyses/activist_reports/long/8-K_20261109_acc0001193125_26_452530.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 468549 | `BKRB/third-party-analyses/activist_reports/long/8-K_20261119_acc0001193125_26_468549.htm` | context | activist/long — local |
 
-Cross-check required: `BKRB/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `BKRB/research/cross_check_third_party_2026-12-22.md`
