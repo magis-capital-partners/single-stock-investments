@@ -30,6 +30,7 @@ from build_dashboard_data import (
 )
 from build_dashboard_shards import (
     _slim_power_zones,
+    slim_boot_classification,
     slim_valuation_decision,
     slim_valuation_tier,
 )
@@ -205,6 +206,7 @@ def refresh_served_data(data_dir: Path, tickers: tuple[str, ...] | None = None) 
         if wanted is not None and ticker not in wanted:
             continue
         core_updated += int(_attach_current_valuation(row, include_detail=False))
+        slim_boot_classification(row)
     if core is not None:
         _refresh_summary(core)
         power_zones = load_power_zones()

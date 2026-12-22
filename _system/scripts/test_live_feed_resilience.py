@@ -398,6 +398,17 @@ def out_log_lines(stamp: datetime) -> str:
     return "\n".join(rows) + "\n"
 
 
+class FlowMonitorRegistryTests(unittest.TestCase):
+    def test_daily_flow_replaces_retired_windows_task(self):
+        config = gi_tests.load_config(SCRIPTS.parents[1])
+        self.assertNotIn("databento_flow_monitor", config["live_feeds"])
+        daily = config["data_feeds"]["capitulation_daily"]
+        self.assertEqual(daily["path"], "dashboard/data/capitulation_daily.json")
+        self.assertIn("unavailable", daily["assert_fields"]["quality_state"]["not_in"])
+        self.assertTrue(any(lane.get("workflow_file") == "forced-flow-daily.yml"
+                            for lane in config["lanes"]))
+
+
 class LiveFeedInvariantTests(unittest.TestCase):
     """P7 planted violations. Uses the graph_build fixture repo so the whole
     suite runs, not just the invariant under test."""
