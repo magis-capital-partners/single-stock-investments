@@ -74,7 +74,18 @@ class ValuationWorkbenchTests(unittest.TestCase):
                     row["attribution"]["status"],
                     {"baseline_established", "complete"},
                 )
-                self.assertIsNotNone(row["decision"]["value_per_share"].get("base"))
+                # The reviewed historical model has a value. This workbench
+                # builds without a verified closing quote or action ledger, so
+                # it must not pass that value off as an active comparison.
+                historical = row["valuation"]["valuation"]["present_value_today_per_share"]
+                self.assertIsNotNone(historical["base"])
+                decision = row["decision"]
+                self.assertEqual(decision["calculation_status"], "sync_gap")
+                self.assertIn("listing_calendar_or_completed_close_unverified", decision["calculation_reason"])
+                self.assertFalse(decision["research_return_available"])
+                self.assertFalse(decision["return_publishable"])
+                for key in ("value_per_share", "present_value_today_per_share", "forward_return_at_price_pct"):
+                    self.assertEqual(decision[key], dict.fromkeys(("low", "base", "high")))
                 self.assertGreater(row["valuation"]["calculation_proof_summary"]["proof_complete_pct"], 0.0)
 
     def test_cross_power_zone_cohort_is_proof_complete_and_in_committee(self):

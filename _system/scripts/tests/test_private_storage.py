@@ -296,7 +296,15 @@ def test_real_git_catalog_preserves_nonoverlapping_changes_and_rejects_conflicts
     original = first.read(first.fetch())
     a = {"sha256": "a" * 64, "bytes": 0, "chunks": []}
     b = {"sha256": "b" * 64, "bytes": 0, "chunks": []}
-    first.publish({"one.json": a}, original)
+    # An additional index entry fits only when shards use compact JSON.
+    # Include the non-index metadata in both the budget and the assertion.
+    compact = json.dumps({"one.json": a}, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+    with monkeypatch.context() as limits:
+        limits.setattr(store, "MAX_CATALOG_BYTES", len(b"metadata only") + len(compact))
+        first.publish({"one.json": a}, original)
+        assert first.read(first.fetch()) == {"one.json": a}
+    published = first.fetch()
+    assert first.publish({}, {}, compact=True) == published
     second.publish({"two.json": b}, original)
     assert second.read(second.fetch()) == {"one.json": a, "two.json": b}
     with pytest.raises(store.ConcurrentUpdate):

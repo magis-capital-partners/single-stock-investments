@@ -69,6 +69,12 @@ jobs:
         uses: ./.github/actions/checkout-vault
         with:
           hydrate: "false"
+          publication-only: "true"
+          publication-scope: workspace
+          extra-paths: |
+            /valuation-underwriting/packets/
+            /dashboard-private/commodity-inputs/
+            /investment-wisdom/hk_ticker_index.json
       - name: Restore private repository inputs
         run: python _system/scripts/private_dashboard_assets.py --repository-only
       # core.json and the other dashboard inputs are private placeholders too.

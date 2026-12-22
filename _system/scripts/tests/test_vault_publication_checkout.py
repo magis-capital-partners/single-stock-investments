@@ -23,7 +23,11 @@ LOOPS = {
     "falsifier-resolution.yml": "resolve-and-validate",
     "committee-outcomes.yml": "observe",
 }
-PUBLICATION_CALLERS = set(LOOPS) | {
+SCOPED_READERS = {
+    "aggregates-screener.yml", "forced-flow-daily.yml", "two-phase-watch.yml",
+    "power-zone-universe.yml", "ls-algo-universe.yml", "licensed-research-sync.yml",
+}
+PUBLICATION_CALLERS = set(LOOPS) | SCOPED_READERS | {
     "vault-publication-checkout.yml",
     "repository-health-supervisor.yml",
     "research-quality.yml",
@@ -173,6 +177,12 @@ def test_publication_only_is_opt_in_and_the_selected_loops_use_it():
                         assert str(cache).lower() == "false", path.name
                     elif cache is not None:
                         raise AssertionError(f"{path.name}:{job_name} sets preserve-company-cache")
+                if path.name in SCOPED_READERS and uses.endswith("checkout-vault"):
+                    opts = step.get("with", {})
+                    assert opts.get("publication-only") == "true", (path.name, job_name)
+                    assert opts.get("publication-scope") == "workspace"
+                    if (path.name, job_name) == ("licensed-research-sync.yml", "ingest"):
+                        assert set(opts["extra-paths"].split()) == {"/expert-calls/", "/valueline/"}
     assert opted == PUBLICATION_CALLERS
     python = yaml.safe_load((WORKFLOWS / "python-tests.yml").read_text(encoding="utf-8"))
     python_readers = [

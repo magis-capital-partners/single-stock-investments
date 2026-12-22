@@ -174,7 +174,11 @@ test("the allocation-status probe asks for existence, never a cross join", async
   const db = {
     prepare(text) {
       statements.push(text);
-      return { bind() { return this; }, async first() { return run; } };
+      return {
+        bind() { return this; },
+        async first() { return run; },
+        async all() { return { results: [] }; },
+      };
     },
     async batch(prepared) { return prepared.map(() => ({ results: [] })); },
   };

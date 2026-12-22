@@ -504,18 +504,32 @@ class Catalog:
     def read(self, commit):
         records = {}
         total = 0
-        listing = run_git(self.directory, "ls-tree", "-rz", commit, "--", "index/").stdout
+        listing = run_git(self.directory, "ls-tree", "-rlz", commit, "--", "index/").stdout
+        files = []
         for row in listing.split(b"\0"):
             if not row:
                 continue
             metadata, name = row.split(b"\t", 1)
             path = name.decode()
-            if not re.fullmatch(r"index/[0-9a-f]{2}\.json", path) or metadata.split()[:2] != [b"100644", b"blob"]:
+            mode, kind, oid, length = metadata.split()
+            if not re.fullmatch(r"index/[0-9a-f]{2}\.json", path) or (mode, kind) != (b"100644", b"blob"):
                 raise StorageError("Unexpected private catalog metadata")
-            raw = run_git(self.directory, "show", commit + ":" + path).stdout
-            total += len(raw)
-            if len(raw) > MAX_METADATA_BYTES or total > MAX_CATALOG_BYTES:
+            size = int(length)
+            total += size
+            if not 0 <= size <= MAX_METADATA_BYTES or total > MAX_CATALOG_BYTES:
                 raise StorageError("Private catalog exceeds its metadata-only budget")
+            files.append((path, oid, size))
+
+        # Read only the already bounded objects at this immutable revision.
+        # A separate Git process per shard dominates local restores on Windows.
+        request = b"".join(oid + b"\n" for _, oid, _ in files)
+        batch = io.BytesIO(run_git(self.directory, "cat-file", "--batch", data=request).stdout)
+        for path, oid, size in files:
+            if batch.readline() != oid + b" blob " + str(size).encode() + b"\n":
+                raise StorageError("Unexpected private catalog blob")
+            raw = batch.read(size)
+            if len(raw) != size or batch.read(1) != b"\n":
+                raise StorageError("Truncated private catalog blob")
             shard = json.loads(raw)
             if not isinstance(shard, dict):
                 raise StorageError("Invalid private catalog shard")
@@ -526,9 +540,11 @@ class Catalog:
                 if not isinstance(entry, dict) or not HEX.fullmatch(entry.get("sha256", "")):
                     raise StorageError("Invalid private catalog entry")
                 records[relative] = entry
+        if batch.read(1):
+            raise StorageError("Unexpected private catalog data")
         return records
 
-    def publish(self, updates, expected, *, control_files=None):
+    def publish(self, updates, expected, *, control_files=None, compact=False):
         control_files = control_files or {}
         if set(control_files) - {"control/admission-ledger.jsonl"}:
             raise StorageError("Unexpected private ledger control file")
@@ -555,14 +571,14 @@ class Catalog:
                     if prior.stdout == raw:
                         continue
                 control_changes[path] = raw
-            if not changed and not control_changes:
+            if not changed and not control_changes and not compact:
                 return parent
             current.update(changed)
             shards = {}
             changed_prefixes = {sha(r.encode())[:2] for r in changed}
             for relative, entry in current.items():
                 key = "index/" + sha(relative.encode())[:2] + ".json"
-                if key[6:8] in changed_prefixes:
+                if compact or key[6:8] in changed_prefixes:
                     shards.setdefault(key, {})[relative] = entry
             index = self.directory / ("publication-" + os.urandom(12).hex() + ".index")
             env = {**git_env(), "GIT_INDEX_FILE": str(index), "GIT_AUTHOR_NAME": "Magis private storage",
@@ -570,12 +586,28 @@ class Catalog:
                    "GIT_COMMITTER_EMAIL": "storage@users.noreply.github.com"}
             try:
                 run_git(self.directory, "read-tree", parent, env=env)
-                for path, values in shards.items():
-                    raw = encoded_json(values)
-                    if len(raw) > MAX_METADATA_BYTES:
-                        raise StorageError("Private catalog shard exceeds its metadata-only budget")
-                    blob = run_git(self.directory, "hash-object", "-w", "--stdin", data=raw).stdout.decode().strip()
-                    run_git(self.directory, "update-index", "--add", "--cacheinfo", "100644," + blob + "," + path, env=env)
+                # Keep the exact application payload and ledger encodings. Only
+                # the internal index is serialized without pretty-printing.
+                with tempfile.TemporaryDirectory(dir=self.directory) as folder:
+                    paths = []
+                    inputs = []
+                    for path, values in sorted(shards.items()):
+                        raw = (json.dumps(values, sort_keys=True, ensure_ascii=False, allow_nan=False,
+                                          separators=(",", ":")) + "\n").encode()
+                        if len(raw) > MAX_METADATA_BYTES:
+                            raise StorageError("Private catalog shard exceeds its metadata-only budget")
+                        file = Path(folder) / path[6:]
+                        file.write_bytes(raw)
+                        inputs.append(file.relative_to(self.directory).as_posix())
+                        paths.append(path)
+                    if paths:
+                        blobs = run_git(self.directory, "hash-object", "-w", "--no-filters", "--stdin-paths",
+                                        data=("\n".join(inputs) + "\n").encode()).stdout.splitlines()
+                        if len(blobs) != len(paths):
+                            raise StorageError("Incomplete private catalog write")
+                        entries = b"".join(b"100644 " + oid + b"\t" + path.encode() + b"\n"
+                                           for path, oid in zip(paths, blobs))
+                        run_git(self.directory, "update-index", "--index-info", data=entries, env=env)
                 for path, raw in control_changes.items():
                     blob = run_git(self.directory, 'hash-object', '-w', '--stdin', data=raw).stdout.decode().strip()
                     run_git(self.directory, 'update-index', '--add', '--cacheinfo', '100644,'+blob+','+path, env=env)
@@ -585,6 +617,11 @@ class Catalog:
                 files = run_git(self.directory, "ls-tree", "-rlz", tree).stdout.split(b"\0")
                 if sum(int(row.split(None, 4)[3]) for row in files if row) > MAX_CATALOG_BYTES:
                     raise StorageError("Private catalog exceeds its metadata-only budget")
+                if compact:
+                    if self.read(tree) != current:
+                        raise StorageError("Compaction changed private catalog records")
+                    if tree == run_git(self.directory, "rev-parse", parent + "^{tree}").stdout.decode().strip():
+                        return parent
                 commit = run_git(self.directory, "commit-tree", tree, "-p", parent,
                                  data=b"Preserve verified private object references\n", env=env).stdout.decode().strip()
                 pushed = run_git(self.directory, "push", "origin", commit + ":refs/heads/main", check=False)

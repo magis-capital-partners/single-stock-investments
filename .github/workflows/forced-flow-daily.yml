@@ -9,6 +9,8 @@ name: Forced Flow Daily
 on:
   # 22:00 UTC weekdays = 18:00 ET (EDT) / 17:00 ET (EST), both after the 16:00
   # US close so Yahoo's daily bar is the session that just ended.
+  repository_dispatch:
+    types: [refresh-forced-flow]
   schedule:
     - cron: "0 22 * * 1-5"
   # No manual-run trigger. test_llm_workflow_governance.py keeps the Actions
@@ -44,6 +46,9 @@ jobs:
         run: bash _system/scripts/ci_checkout_workspace.sh dashboard
       - name: Checkout research vault
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

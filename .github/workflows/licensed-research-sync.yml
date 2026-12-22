@@ -1,6 +1,8 @@
 name: Licensed research sync
 
 on:
+  repository_dispatch:
+    types: [refresh-licensed-research]
   schedule:
     # Saturday 17:17 UTC. Off letter backfill (Sunday 16:00, Wednesday 15:00)
     # and off the quarter-hour, where GitHub drops scheduled runs.
@@ -54,6 +56,9 @@ jobs:
 
       - name: Checkout research vault
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
 
       - uses: actions/setup-python@v5
         with:
@@ -165,6 +170,13 @@ jobs:
 
       - name: Checkout research vault
         uses: ./.github/actions/checkout-vault
+        with:
+          publication-only: "true"
+          publication-scope: workspace
+          hydrate: "false"
+          extra-paths: |
+            /valueline/
+            /expert-calls/
 
       - name: Configure Google credentials
         env:
