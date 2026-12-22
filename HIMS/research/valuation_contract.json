@@ -377,7 +377,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "114d9a55a7fb42211ed9234419f1c9cde86ae4e394b0ba4421d5973f928892a5",
+    "model_hash": "c26ec2ad34fffbb23a4638c924b04cf6a3d682cef8ad816598cbaeda01e9d6c6",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -385,9 +385,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "HIMS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -396,10 +396,9 @@
     "quote": {
       "value": 32.84,
       "as_of": "2026-07-18",
-      "source_url": "Yahoo Finance HIMS regular market price 2026-07-18",
-      "currency": null
+      "source_url": "Yahoo Finance HIMS regular market price 2026-07-18"
     },
-    "forecast_hash": "290e7b1c99345fb6430c6f5833fbd2d48b7ca35c2d6b72e8e973bb216c9fb98d",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -422,42 +421,37 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "operating_business_fallback",
-        "method": "owner_cash_dcf",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "code": "material_component_coverage_incomplete"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "low",
-        "code": "invalid_calculation_proof"
+        "code": "corporate_action_history_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "operating_business_fallback",
-        "case": "high",
-        "code": "invalid_calculation_proof"
+        "code": "financial_inputs_expired_or_undated"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "7723e753e6aa809d57aec1a572816e297f8aa1ac8d4f63738e7bfd146de5a7be"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-18",
+      "financial_period": null,
+      "model_as_of": "2026-07-18",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-18",
+    "calculation_id": "cba7626739cfc0c2830c2101db14b3c7ff16050a1ca6cb06cc862b65b7bcb06c"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

@@ -3176,7 +3176,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "70cbed84d80f3568d055b24cfc39b9430226792242f7a856c6ba11874200f93b",
+    "model_hash": "7232a27276b73ddc8e2b6bc5d48152785224a3ac880206dc0a062cb4e2da2447",
     "method_versions": [
       "normalized_owner_cash_capitalization@1.0",
       "realization_reserve@1.0",
@@ -3192,9 +3192,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "AZLCZ",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -3203,10 +3203,9 @@
     "quote": {
       "value": 2550.0,
       "as_of": "2026-08-31",
-      "source_url": "Yahoo AZLCZ close 2026-08-31",
-      "currency": null
+      "source_url": "Yahoo AZLCZ close 2026-08-31"
     },
-    "forecast_hash": "479a6121a6ffc61462cc4a88e3ece41c9a7993f8b9769bbe560a6c657f3905d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -3229,165 +3228,34 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "current_lease_cash",
-        "method": "normalized_owner_cash_capitalization",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "incremental_renewable_projects",
-        "method": "timing_and_completion_discounted_renewable_nav",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "residual_surface_acreage",
-        "method": "segmented_comparable_land_nav_with_realization_discount",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "mineral_option",
-        "method": "risked_comparable_option_nav",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "water_option",
-        "method": "risked_legal_and_transaction_nav",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "railway_and_notes",
-        "method": "strategic_right_of_way_plus_collectible_notes",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "realization_reserve",
-        "method": "realization_reserve",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "component_id": "current_lease_cash",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "current_lease_cash",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "current_lease_cash",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "incremental_renewable_projects",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "incremental_renewable_projects",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "incremental_renewable_projects",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "residual_surface_acreage",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "residual_surface_acreage",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "residual_surface_acreage",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "mineral_option",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "mineral_option",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "mineral_option",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "water_option",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "water_option",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "water_option",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "railway_and_notes",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "railway_and_notes",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "railway_and_notes",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "realization_reserve",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "realization_reserve",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "realization_reserve",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "af5df41ecf85508779104aa95d934d2c026777965af677d0f9ce8dee62dfa287"
+    "financial_period": "2025-12-31",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-08-31",
+      "financial_period": "2025-12-31",
+      "model_as_of": "2026-07-21",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-21",
+    "calculation_id": "c8a7242992187eab8831c44e378e13044ef158c25731f80f3b4cef2658dccbe9"
   },
   "cohort_expected_profile": "scarce_asset_optionality",
   "profile_match": true,

@@ -283,7 +283,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "711573f1cab89fbba3d01b5b2d6729fb2c4bf40c63aebba24c73caf6dec761eb",
+    "model_hash": "48ea2888e49addcd0421d5b966644d30dd6a9cc40bd04d59b8a12cc0bd3f1505",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -291,9 +291,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "BAC",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -302,10 +302,9 @@
     "quote": {
       "value": 60.42,
       "as_of": "2026-07-20",
-      "source_url": "Yahoo BAC close 2026-07-20",
-      "currency": null
+      "source_url": "Yahoo BAC close 2026-07-20"
     },
-    "forecast_hash": "1ebec4edf252b32e9bffb71121e06ed60c7272e51bfeb72f3d9e1a8c68cd6a39",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -331,17 +330,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "adc9573e799adbb86a83116d32eb3528275a7c5167776bbda99f5415e9bd455f"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-20",
+      "financial_period": null,
+      "model_as_of": "2026-07-20",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-20",
+    "calculation_id": "13fe342c4ef51d4dbb904a369392018486f937077000213d71d0512694474f66"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

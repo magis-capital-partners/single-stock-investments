@@ -388,7 +388,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "b3909a7474fe15104d22de1496b271b6e6664ccf586929279f6115718cdc392b",
+    "model_hash": "413a0b44524bdbf4cfdd0e0d9b59123f739e3aabc2bf6f1b0d73e2bd93c71164",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -396,9 +396,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "RYN",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -407,10 +407,9 @@
     "quote": {
       "value": 19.82,
       "as_of": "2026-06-10",
-      "source_url": "Insider Form 4 cluster purchases 2026-05-15 at $19.82; mechanical refresh will sync Yahoo RYN close 2026-06-10",
-      "currency": null
+      "source_url": "Insider Form 4 cluster purchases 2026-05-15 at $19.82; mechanical refresh will sync Yahoo RYN close 2026-06-10"
     },
-    "forecast_hash": "acfdb3733f2dc8d7caace60a80b1d9152929e0476318195308c64f52338277de",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -436,17 +435,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "9a8568c8a7af784a1c3bd1a53b091b5b47b2fb599c0a0f9979b1f714a10b5963"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-10",
+      "financial_period": null,
+      "model_as_of": "2026-06-10",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-10",
+    "calculation_id": "631543d7ae86531ab21f1d09fe9f5eb838b10df9de3db271a57ccf4cdb702da2"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

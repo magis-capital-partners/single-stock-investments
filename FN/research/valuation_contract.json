@@ -1812,7 +1812,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "cdfaf23681e05eff34351fbfeeb72de02f89acbc3fe73c1e15307bb0d72812e2",
+    "model_hash": "6181002ca581a6dbab02881c3846a442c9a4883ac794a3abc871b78b648e946d",
     "method_versions": [
       "owner_earnings_reinvestment_dcf@1.0"
     ],
@@ -1822,9 +1822,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "FN",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1833,8 +1833,7 @@
     "quote": {
       "value": 494.26,
       "as_of": "2026-07-20",
-      "source_url": "Yahoo FN close 2026-07-20",
-      "currency": null
+      "source_url": "Yahoo FN close 2026-07-20"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -1862,16 +1861,34 @@
     "components": [],
     "gaps": [
       {
-        "code": "forecast_date_missing_or_future"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "model_assumptions_expired"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": "2026-04-24",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-20",
+      "financial_period": "2026-04-24",
+      "model_as_of": "2026-07-29",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-29",
+    "calculation_id": "2226b2f2c33176b4a348c903a58c0672cd8f0b95fdfccc450e931746bb59fe80"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

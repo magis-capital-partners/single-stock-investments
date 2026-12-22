@@ -283,7 +283,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "4bdd6bc7844618f5ce8025ebd7d0ce2dcee18022e04aed100c5bc151a862b947",
+    "model_hash": "bca74b926d9f34c55b9651fbea4328a8eec36a4ef06546c9b5571e68761ca356",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -291,9 +291,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "SNOW",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -301,11 +301,9 @@
     "model_as_of": "2026-05-29",
     "quote": {
       "value": 240.0,
-      "as_of": null,
-      "source_url": "NYSE ~May 28, 2026 post-Q1 FY27 earnings (confirm live)",
-      "currency": null
+      "source_url": "NYSE ~May 28, 2026 post-Q1 FY27 earnings (confirm live)"
     },
-    "forecast_hash": "4521bbfed4f50e8e1adf92d83b5beb2ea26a6fa1a9ae78527fd44e9d471b0166",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -331,17 +329,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "d990c0095b2196af45d2374dfb9b8f049d30169eea6e3df197fd44342ee9dc33"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-05-29",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-05-29",
+    "calculation_id": "b9dd18fe7e318142aad5bd26f606defed118ff48ec1331c54345b1d000ed225d"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

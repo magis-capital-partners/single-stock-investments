@@ -1810,7 +1810,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "daf5498ec31e57e699b0420f20faca730cd1c1586bc252850244d6ec65d2964d",
+    "model_hash": "3cf9bd449855888d8a71a294fbb1c9d3261db5c3988af6fcc15614e8b4099f9c",
     "method_versions": [
       "owner_earnings_reinvestment_dcf@1.0"
     ],
@@ -1820,9 +1820,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "BRBR",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1831,8 +1831,7 @@
     "quote": {
       "value": 12.15,
       "as_of": "2026-07-20",
-      "source_url": "Yahoo BRBR close 2026-07-20",
-      "currency": null
+      "source_url": "Yahoo BRBR close 2026-07-20"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -1860,16 +1859,34 @@
     "components": [],
     "gaps": [
       {
-        "code": "forecast_date_missing_or_future"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "model_assumptions_expired"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": "2026-04-28",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-20",
+      "financial_period": "2026-04-28",
+      "model_as_of": "2026-07-29",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-29",
+    "calculation_id": "571a38be68a062ac6e865b8066050064aba3009f64f6e84892007d1036ec7b13"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

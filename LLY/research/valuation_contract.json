@@ -353,7 +353,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "f43ce7315bfe81b4aec75416f9c497b26e45a10100c944eedb0e26102496b00f",
+    "model_hash": "8f73a5e4f8f6f2f7defc5ebd3f5b6c6d5fec046c45c8416871645d88ac13802b",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -361,9 +361,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "LLY",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -372,10 +372,9 @@
     "quote": {
       "value": 1187.18,
       "as_of": "2026-07-10",
-      "source_url": "Yahoo Finance LLY close 2026-07-10",
-      "currency": null
+      "source_url": "Yahoo Finance LLY close 2026-07-10"
     },
-    "forecast_hash": "4b63595b783a205cce8b87a11e135fce039fa87166bb5029332cf2f8e6d94c61",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -401,17 +400,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "0015821a3e24287b3cabc5d49eb578ec7d248cc5ef94ec031b5d35c873150e25"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-10",
+      "financial_period": null,
+      "model_as_of": "2026-07-10",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-10",
+    "calculation_id": "9c31fd5bfa8cac42676497ba2329d8ae6da752d276ed41fa23fc8e59f2d4df15"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

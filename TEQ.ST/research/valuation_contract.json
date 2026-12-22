@@ -2439,7 +2439,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "b36a9f4a792d0e9475789b01bfa6d112bdc52e15cec37f5ce22ef0c423eda31d",
+    "model_hash": "1bf6876e5355221a0ef4a9d4552fa59825b8ad46c548794194ad4db437808264",
     "method_versions": [
       "net_asset_value@1.0",
       "owner_earnings_reinvestment_dcf@1.0"
@@ -2450,9 +2450,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "TEQ.ST",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -2461,10 +2461,9 @@
     "quote": {
       "value": 186.0,
       "as_of": "2026-08-31",
-      "source_url": "Yahoo TEQ.ST close 2026-08-31",
-      "currency": null
+      "source_url": "Yahoo TEQ.ST close 2026-08-31"
     },
-    "forecast_hash": "fc235e35d5b58f932752192750f99d9b6ef723fc3984340a1e72b5610f910171",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -2487,78 +2486,34 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "operating_enterprise",
-        "method": "owner_earnings_reinvestment_dcf",
-        "status": "available",
-        "present_value_per_share": {
-          "low": 81.4164,
-          "base": 182.8311,
-          "high": 263.3257
-        }
-      },
-      {
-        "component_id": "financing_claims",
-        "method": "net_asset_value",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "component_id": "financing_claims",
-        "case": "low",
-        "code": "realization_timing_missing:net_financing_claims_per_share"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "financing_claims",
-        "case": "base",
-        "code": "realization_timing_missing:net_financing_claims_per_share"
-      },
-      {
-        "component_id": "financing_claims",
-        "case": "high",
-        "code": "realization_timing_missing:net_financing_claims_per_share"
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
-    "source_refs": [
-      {
-        "node_id": "operating_cash_flow_m",
-        "ref": "TEQ.ST/official-reports/interim-reports/2026/2026-07-18 - Interim Report April - June 2026 - Teqnion AB.pdf",
-        "locator": "page 18: R12 cash flow from operating activities 213.5 MSEK",
-        "as_of": "2026-06-30",
-        "source_id": "5cf5109159c44fcfc3650d40f2ed3e06e97be2e95dae6b8fb2ce5e8db3707492"
-      },
-      {
-        "node_id": "maintenance_capex_m",
-        "ref": "TEQ.ST/official-reports/interim-reports/2026/2026-07-18 - Interim Report April - June 2026 - Teqnion AB.pdf",
-        "locator": "page 18: R12 net capital expenditure 8.6 MSEK",
-        "as_of": "2026-06-30",
-        "source_id": "0c1dc08fc6227192b43c430ce84b42d9dc34cf42b7e6070ae57a6a7c57821619"
-      },
-      {
-        "node_id": "cash_net_finance_m",
-        "ref": "TEQ.ST/official-reports/interim-reports/2026/2026-07-18 - Interim Report April - June 2026 - Teqnion AB.pdf",
-        "locator": "page 18: R12 interest and other financial items, net -31.7 MSEK",
-        "as_of": "2026-06-30",
-        "source_id": "0d9cb305c48b4280ba12ac7cc65d63c42bb77ef04977fb28efd0ee7bfa320c66"
-      },
-      {
-        "node_id": "shares_m",
-        "ref": "TEQ.ST/official-reports/interim-reports/2026/2026-07-18 - Interim Report April - June 2026 - Teqnion AB.pdf",
-        "locator": "page 17: Q2/YTD average shares after dilution and period-end shares 17,165,756",
-        "as_of": "2026-06-30",
-        "source_id": "06590dc8495a0af9b78eb8c0c73416562ad0ec7fce295a1a0923278ebffc8dd5"
-      }
-    ],
-    "next_action": "automatic_model_refresh",
+    "source_refs": [],
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "fa44d1e39b7a1eff5c5c4204e390bd94e49e52ee0da8b9b1cced2a4066aebccf"
+    "financial_period": "2026-06-30",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-08-31",
+      "financial_period": "2026-06-30",
+      "model_as_of": "2026-08-31",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-08-31",
+    "calculation_id": "eb4233167bd8bfbeff5da2ef8c461ad66044a8ae9289cdd682a2a2f0f3585e9a"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

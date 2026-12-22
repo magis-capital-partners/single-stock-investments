@@ -1815,7 +1815,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "f804aabac50f8e262c75f90335876fe67b60cdb8de8116587c894d48d7c536c3",
+    "model_hash": "3d92990018cabe460b44b1d45005ccf2902a40b831b963c2e1e8ca50dc2627f7",
     "method_versions": [
       "owner_earnings_reinvestment_dcf@1.0"
     ],
@@ -1825,9 +1825,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "DOC",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1836,10 +1836,9 @@
     "quote": {
       "value": 20.81,
       "as_of": "2026-08-13",
-      "source_url": "Yahoo DOC close 2026-08-13",
-      "currency": null
+      "source_url": "Yahoo DOC close 2026-08-13"
     },
-    "forecast_hash": "199199f2990873ee80d071c19608d2766770def024c54702f5da67d4d9d2b41f",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -1862,64 +1861,34 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "operating_business_and_net_assets",
-        "method": "owner_earnings_reinvestment_dcf",
-        "status": "available",
-        "present_value_per_share": {
-          "low": -7.9044,
-          "base": -3.8865,
-          "high": 4.2845
-        }
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "code": "limited_liability_equity_waterfall_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
-    "source_refs": [
-      {
-        "node_id": "owner_earnings",
-        "ref": "DOC/research/evidence/sec_companyfacts.json",
-        "locator": "us-gaap:NetCashProvidedByUsedInOperatingActivities; accession 0001628280-26-005044; form 10-K",
-        "as_of": "2025-12-31",
-        "content_sha256": "794ba20e7512a824b04e69f00cb8c28b90d4eb5a4a1eb4867f1081f27ffb1c8f",
-        "source_id": "638568fdd2c02d6d5c9aed85483106e5288d9df536c8b9468fd88c7ae9755409"
-      },
-      {
-        "node_id": "cash",
-        "ref": "DOC/research/evidence/sec_companyfacts.json",
-        "locator": "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents; accession 0001628280-26-031287; form 10-Q",
-        "as_of": "2026-03-31",
-        "content_sha256": "794ba20e7512a824b04e69f00cb8c28b90d4eb5a4a1eb4867f1081f27ffb1c8f",
-        "source_id": "59256aae6bb07a711172aeff54dfd18c68b256169ba165ab73686269dcd39741"
-      },
-      {
-        "node_id": "debt",
-        "ref": "DOC/research/evidence/sec_companyfacts.json",
-        "locator": "us-gaap:LongTermDebt; accession 0001628280-26-031287; form 10-Q",
-        "as_of": "2026-03-31",
-        "content_sha256": "794ba20e7512a824b04e69f00cb8c28b90d4eb5a4a1eb4867f1081f27ffb1c8f",
-        "source_id": "91e18c177e619adff8f16b45c172968fcfebed53ae9135e02bb41a9e7c1a8ed6"
-      },
-      {
-        "node_id": "shares_m",
-        "ref": "DOC/research/evidence/sec_companyfacts.json",
-        "locator": "dei:EntityCommonStockSharesOutstanding; accession 0001628280-26-031287; form 10-Q",
-        "as_of": "2026-05-04",
-        "content_sha256": "794ba20e7512a824b04e69f00cb8c28b90d4eb5a4a1eb4867f1081f27ffb1c8f",
-        "source_id": "8d8e1523ead77bb1e69c899ab5c5636f2623cffdb577e07eebf24e56d24377cf"
-      }
-    ],
-    "next_action": "automatic_model_refresh",
+    "source_refs": [],
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "73ef44479f6ee3f89b2f93c63433e9e58c35c4374bfaad66c24a914e436570a0"
+    "financial_period": "2026-05-04",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-08-13",
+      "financial_period": "2026-05-04",
+      "model_as_of": "2026-08-13",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-08-13",
+    "calculation_id": "205a7074426aa501aff9c170cdf73e49a8872e5b84cc945dd77fb3573031daf9"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

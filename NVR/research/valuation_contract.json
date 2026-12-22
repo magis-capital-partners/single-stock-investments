@@ -2876,7 +2876,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "45624f12c43b3ff364044bdbaa622477d4a0220667390542b5245c8e8d8d6c25",
+    "model_hash": "a8ddf901f4b3aa3d40e9b6a27dc5a83b9994ba812446058b4f7346c080678848",
     "method_versions": [
       "cycle_reserve@1.0",
       "net_cash_after_operating_buffer@1.0",
@@ -2890,9 +2890,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "NVR",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -2901,10 +2901,9 @@
     "quote": {
       "value": 6315.23,
       "as_of": "2026-08-31",
-      "source_url": "Yahoo NVR close 2026-08-31",
-      "currency": null
+      "source_url": "Yahoo NVR close 2026-08-31"
     },
-    "forecast_hash": "1828aceaaed158564d4c655d1ee0ba4c730ff28727c136666b2e506c1d5e2090",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -2927,123 +2926,34 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "homebuilding_owner_earnings",
-        "method": "normalized_owner_earnings",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "mortgage_banking",
-        "method": "normalized_earnings",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "net_surplus_cash",
-        "method": "net_cash_after_operating_buffer",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "lot_control_and_future_communities",
-        "method": "risked_lot_option_value",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "housing_cycle_and_execution_reserve",
-        "method": "cycle_reserve",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "component_id": "homebuilding_owner_earnings",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "homebuilding_owner_earnings",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "homebuilding_owner_earnings",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "mortgage_banking",
-        "case": "low",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "mortgage_banking",
-        "case": "base",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "mortgage_banking",
-        "case": "high",
-        "code": "realization_timing_missing:value_per_share"
-      },
-      {
-        "component_id": "net_surplus_cash",
-        "case": "low",
-        "code": "realization_timing_missing:cash_m"
-      },
-      {
-        "component_id": "net_surplus_cash",
-        "case": "base",
-        "code": "realization_timing_missing:cash_m"
-      },
-      {
-        "component_id": "net_surplus_cash",
-        "case": "high",
-        "code": "realization_timing_missing:cash_m"
-      },
-      {
-        "component_id": "lot_control_and_future_communities",
-        "case": "low",
-        "code": "realization_timing_missing:incremental_lot_option_per_share"
-      },
-      {
-        "component_id": "lot_control_and_future_communities",
-        "case": "base",
-        "code": "realization_timing_missing:incremental_lot_option_per_share"
-      },
-      {
-        "component_id": "lot_control_and_future_communities",
-        "case": "high",
-        "code": "realization_timing_missing:incremental_lot_option_per_share"
-      },
-      {
-        "component_id": "housing_cycle_and_execution_reserve",
-        "case": "low",
-        "code": "realization_timing_missing:reserve_gross"
-      },
-      {
-        "component_id": "housing_cycle_and_execution_reserve",
-        "case": "base",
-        "code": "realization_timing_missing:reserve_gross"
-      },
-      {
-        "component_id": "housing_cycle_and_execution_reserve",
-        "case": "high",
-        "code": "realization_timing_missing:reserve_gross"
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "31bd360bdad0345bf4e2b0a1f2c22a3bfc4f69a0f5124f11c55398cc2704d930"
+    "financial_period": "2025-12-31",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-08-31",
+      "financial_period": "2025-12-31",
+      "model_as_of": "2026-07-21",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-21",
+    "calculation_id": "a3e81b2f0c2cd19b6ce6bdcb639013b2f7eb81d8d091e9636e8502faed8e5942"
   },
   "cohort_expected_profile": "quality_reinvestment",
   "profile_match": true,

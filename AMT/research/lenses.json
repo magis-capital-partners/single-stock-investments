@@ -4,7 +4,6 @@
     "agreement_pct": 0,
     "dissents": [],
     "lawrence_divergence": false,
-    "portfolio_bar_pct": 15.0,
     "stance": "pending"
   },
   "lenses": [
@@ -184,12 +183,12 @@
       "verdict": "pending"
     },
     {
-      "conviction": 0.251,
+      "conviction": 0.0,
       "criteria_audit": [
         {
           "check": "fcf_yield_percentile_gte",
           "id": "earnings_yield_high",
-          "met": true
+          "met": false
         },
         {
           "check": "base_irr_percentile_gte",
@@ -197,7 +196,7 @@
           "met": false
         }
       ],
-      "criteria_met": 1,
+      "criteria_met": 0,
       "criteria_total": 2,
       "falsifier": "FCF yield below universe median OR base IRR below median",
       "horizon_yrs": 3,
@@ -219,10 +218,11 @@
       "meets_bar": false,
       "metric_count": 3,
       "persona": "greenblatt",
-      "relevance": 0.5,
-      "return_pct": 9.97,
+      "relevance": 0.0,
+      "return_pct": null,
       "source": "_system/reference/investment-wisdom/greenblatt/",
-      "verdict": "pass"
+      "verdict": "silent",
+      "why_silent": "Universe criteria not met: earnings_yield_high, quality_proxy"
     },
     {
       "conviction": 0.0,
@@ -526,28 +526,18 @@
   "shared_inputs_ref": "valuation.json@2026-07-25",
   "ticker": "AMT",
   "valuation_blend": {
-    "band_pct": [
-      9.97,
-      9.97
-    ],
-    "blended_return_pct": 9.97,
-    "contributors": [
-      {
-        "label": "Joel Greenblatt",
-        "persona": "greenblatt",
-        "relevance": 0.5,
-        "return_pct": 9.97,
-        "verdict": "pass"
-      }
-    ],
+    "band_pct": null,
+    "blended_return_pct": null,
+    "contributors": [],
     "excluded_silent": [
       "stahl",
+      "greenblatt",
       "moi"
     ],
     "low_coverage": true,
     "median_mean_flag": false,
     "unit": "expected_annual_return_at_price",
-    "weighted_median_pct": 9.97
+    "weighted_median_pct": null
   },
   "valuation_richness": 0.0
 }

@@ -396,7 +396,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "991eb89073a6cd6386574dedc056c603065a4e33d002a3f83b5bebd65cae802b",
+    "model_hash": "d9d28d57cbb44d15e9583df3ec4a4fb040d3f2606a37738bf7dba01db4c024e2",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -404,9 +404,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "TASE",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -415,10 +415,9 @@
     "quote": {
       "value": 145.3,
       "as_of": "2026-06-11",
-      "source_url": "Yahoo Finance TASE.TA close 2026-06-11 (14530 agorot = NIS 145.30)",
-      "currency": null
+      "source_url": "Yahoo Finance TASE.TA close 2026-06-11 (14530 agorot = NIS 145.30)"
     },
-    "forecast_hash": "36f0129509fe701d30dfa3091099a1f9831b739346f4002a1ff786e7531dc2d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -444,17 +443,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "a367468dd16776476ad90436b4d95be00235f75a678e565bbb65669e675d403e"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-11",
+      "financial_period": null,
+      "model_as_of": "2026-06-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-11",
+    "calculation_id": "95348adc66cfa2ae9140f73799a8cb9963f7b57411475f60076f72393565f917"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

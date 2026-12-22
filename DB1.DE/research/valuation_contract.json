@@ -396,7 +396,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "e4f839f630a0268066dd5d337f029e4d20c4e7a043eb1e723561dcf522c46e17",
+    "model_hash": "6e8db5979d8cd20b2556bd03f33bc4812cf60749f50d9cab9e2d5b9f27715eb6",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -404,9 +404,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "DB1.DE",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -414,11 +414,9 @@
     "model_as_of": "2026-06-11",
     "quote": {
       "value": 246.4,
-      "as_of": null,
-      "source_url": "Yahoo Finance DB1.DE ~\u20ac246.40 (2026-06-11)",
-      "currency": null
+      "source_url": "Yahoo Finance DB1.DE ~\u20ac246.40 (2026-06-11)"
     },
-    "forecast_hash": "36f0129509fe701d30dfa3091099a1f9831b739346f4002a1ff786e7531dc2d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -444,17 +442,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "803a188a76b9552af7834165fe80934f02fb4a2970bc1c5fe2af80fe76940b5e"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-11",
+    "calculation_id": "596ebb2dcdeb275081d79fac914a4cfce0574a379655f082127353a5bc100852"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

@@ -338,7 +338,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "edeb97ef8a66ac8442ca1ce363fb716ebf1ffc65c36f77fcac3f9610ff691f77",
+    "model_hash": "45b27eaa707caea81c26d5a5ba66d460a8fdc6ab68f95ab3e55f24ec37c49296",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -346,9 +346,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "RMV.L",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -356,11 +356,9 @@
     "model_as_of": "2026-06-04",
     "quote": {
       "value": 4.434,
-      "as_of": null,
-      "source_url": "LSE/Stooq RMV.UK close 2026-06-04 (443.4 pence)",
-      "currency": null
+      "source_url": "LSE/Stooq RMV.UK close 2026-06-04 (443.4 pence)"
     },
-    "forecast_hash": "284398ed06cea54ba1b7c42b47bbfe5ec52564e4a6c6c938ea449261eb9410b3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -386,17 +384,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "f5d1d468bf399f96f4e508afe438f234c9f2fce4efb565b7a92aa29191833b2f"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-04",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-04",
+    "calculation_id": "e0e8857f6309e6da0ccf1afa388c4fe3e64733f625b62d8fe97226926fa501a5"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

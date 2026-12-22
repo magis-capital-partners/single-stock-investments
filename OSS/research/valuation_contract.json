@@ -2,18 +2,18 @@
   "schema_version": "3.0",
   "status": "evidence_blocked",
   "proof_status": "evidence_blocked",
-  "model_level": "unmodeled",
-  "model_level_reason": "No completed economic ownership model exists.",
+  "model_level": "evidence_blocked",
+  "model_level_reason": "Curated primary-evidence follow-ups remain open.",
   "decision_eligibility": {
     "committee_eligible": false,
     "capital_actionable": false,
     "capital_authority_required": "human_decision",
-    "reason": "Model must be stock-specific and evidence-clear before committee review."
+    "reason": "Close curated evidence gaps before committee review."
   },
   "ticker": "OSS",
-  "as_of": "2026-10-27",
+  "as_of": "2026-12-15",
   "dates": {
-    "model_as_of": "2026-10-27",
+    "model_as_of": "2026-12-15",
     "latest_fact_as_of": null,
     "oldest_fact_as_of": null,
     "price_as_of": null
@@ -288,7 +288,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "86f7a2e6cf1c54687b6482c58393c8170c70dd7a8757e117e776d5028bebcf17",
+    "model_hash": "8c10f14dc40ff73abc1055c778889f1cbba1584587b05648444599b734bc70b5",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -296,21 +296,16 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "OSS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
-    "as_of": "2026-10-27",
-    "model_as_of": "2026-10-27",
-    "quote": {
-      "value": null,
-      "as_of": null,
-      "source_url": null,
-      "currency": null
-    },
-    "forecast_hash": "8a3bc4e5db67f35b6a185b143b5e8dba839621b786a49c762fe9964aef0b5d8d",
+    "as_of": "2026-12-15",
+    "model_as_of": "2026-12-15",
+    "quote": {},
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -336,21 +331,34 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "2c7df3a869093503b2562c3c345a29de5b237eda733757af525d775bfd6a5c95"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-12-15",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-12-15",
+    "calculation_id": "ff857be5e3095f377a633ffe8050e3f77d272acb6f8fa99b103758cd4c243b34"
   },
   "authority": "universal_valuation_contract",
-  "model_scaffold_ref": "OSS/research/valuation_model_scaffold.json",
-  "next_action": "Gather the listed primary evidence and compile the first proof-complete component model; never substitute an analyst plug.",
+  "legacy_reference_present": false,
   "falsifier_coverage": {
     "typed": 0,
     "prose_only": 0,

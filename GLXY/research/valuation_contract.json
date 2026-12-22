@@ -368,7 +368,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "7ac11f68bceeda46a3737b0983229622e5db2fac93ad2c03fffa67dc090bb1ea",
+    "model_hash": "fa94bb58ea027e3f48e30966d113dd954d2ed04acccebd254b53017785036b2f",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -376,9 +376,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "GLXY",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -387,8 +387,7 @@
     "quote": {
       "value": 25.14,
       "as_of": "2026-06-05",
-      "source_url": "Yahoo GLXY close 2026-06-05",
-      "currency": null
+      "source_url": "Yahoo GLXY close 2026-06-05"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -416,16 +415,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-05",
+      "financial_period": null,
+      "model_as_of": "2026-06-08",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-08",
+    "calculation_id": "c6cbb293482dc2403f7459339a4a13a60464c34b49ad0ffd09e7e4ec6dcd8ae6"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

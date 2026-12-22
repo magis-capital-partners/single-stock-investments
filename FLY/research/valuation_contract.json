@@ -398,7 +398,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "24d1b6dc047b121481469078bf4ebbab4042865f41e887800468025cde3b6cd6",
+    "model_hash": "df06c5744a5f24a380e3afa13575d14bbcee2235224c04f79af102e40046d328",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -406,9 +406,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "FLY",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -417,10 +417,9 @@
     "quote": {
       "value": 19.27,
       "as_of": "2026-07-18",
-      "source_url": "Yahoo Finance FLY regular market price 2026-07-18",
-      "currency": null
+      "source_url": "Yahoo Finance FLY regular market price 2026-07-18"
     },
-    "forecast_hash": "d050fd83d338be533bef97717b67e5713a8724e8a3de1e4194896958d0951f0d",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -443,42 +442,37 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "operating_business_fallback",
-        "method": "owner_cash_dcf",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "code": "material_component_coverage_incomplete"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "low",
-        "code": "invalid_calculation_proof"
+        "code": "corporate_action_history_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "operating_business_fallback",
-        "case": "high",
-        "code": "invalid_calculation_proof"
+        "code": "financial_inputs_expired_or_undated"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "71c45d44e0b8927cb35a562d35dff969d3987c2da78cb2ea3fbbc2a501533b37"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-18",
+      "financial_period": null,
+      "model_as_of": "2026-07-18",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-18",
+    "calculation_id": "2edffb874eedb769a6531230e0a2f495739e22c793f863ec1fba0adc11b63cbf"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

@@ -1810,7 +1810,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "af38403507546b40fd9f1871dfdb4063b171ebf3a9db0a200883c016c12e7440",
+    "model_hash": "b70ba8eebc8b7eaad6bda7dd599bf4abc3e5783b2a3780965659d2b5b961f550",
     "method_versions": [
       "owner_earnings_reinvestment_dcf@1.0"
     ],
@@ -1820,9 +1820,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "FTRE",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1831,8 +1831,7 @@
     "quote": {
       "value": 17.73,
       "as_of": "2026-07-20",
-      "source_url": "Yahoo FTRE close 2026-07-20",
-      "currency": null
+      "source_url": "Yahoo FTRE close 2026-07-20"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -1860,16 +1859,40 @@
     "components": [],
     "gaps": [
       {
-        "code": "forecast_date_missing_or_future"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "model_assumptions_expired"
+      },
+      {
+        "code": "corporate_action_history_unverified"
+      },
+      {
+        "code": "financial_inputs_expired_or_undated"
+      },
+      {
+        "code": "future_dated_source"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": "2026-07-27",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-20",
+      "financial_period": "2026-07-27",
+      "model_as_of": "2026-07-29",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-29",
+    "calculation_id": "8138fed5a1811ba0f238ff2eaba5ba80062b5ffc6a2964d6fdb66b982f8c6f36"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

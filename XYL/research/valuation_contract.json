@@ -354,7 +354,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "2b52720b1a9c41a8e4a79127f66e37d58d620c431129100e7d10450b8ae12ab1",
+    "model_hash": "fe3f5c73392f7a84397448011fb01d0ae24b8ebcdb199e9d431d99a50312379d",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -362,9 +362,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "XYL",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -373,8 +373,7 @@
     "quote": {
       "value": 130.0,
       "as_of": "2026-07-10",
-      "source_url": "Yahoo Finance XYL regular market price 2026-07-09 (mechanical refresh will update)",
-      "currency": null
+      "source_url": "Yahoo Finance XYL regular market price 2026-07-09 (mechanical refresh will update)"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -402,16 +401,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-10",
+      "financial_period": null,
+      "model_as_of": "2026-07-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-11",
+    "calculation_id": "14e702ba2e1bceed35fc87585d661e23139c93a734c7a00bd8eb3e3e6b662ba6"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

@@ -1838,7 +1838,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "a4a19d02eff6500ae4be61a20b805709b1fa2eb7a284b895a7359d064e301051",
+    "model_hash": "dc14a7f89c489975b991357a4a9aef1a9447561ec9b33de6fab71c1ea3303864",
     "method_versions": [
       "net_asset_value@1.0",
       "owner_earnings_reinvestment_dcf@1.0",
@@ -1850,9 +1850,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "AAPL",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1861,8 +1861,7 @@
     "quote": {
       "value": 326.59,
       "as_of": "2026-07-20",
-      "source_url": "Yahoo AAPL close 2026-07-20",
-      "currency": null
+      "source_url": "Yahoo AAPL close 2026-07-20"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -1890,16 +1889,34 @@
     "components": [],
     "gaps": [
       {
-        "code": "forecast_date_missing_or_future"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "model_assumptions_expired"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": "2025-09-27",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-20",
+      "financial_period": "2025-09-27",
+      "model_as_of": "2026-07-22",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-22",
+    "calculation_id": "3aef0de3d6164bab3912805170a24e8589f19f4ef188ec71eaa4a61955277b55"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

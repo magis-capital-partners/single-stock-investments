@@ -1,33 +1,37 @@
 {
   "schema_version": "3.1",
   "ticker": "CPRT",
-  "as_of": "2026-10-27",
-  "model_as_of": "2026-07-20",
+  "as_of": "2026-12-22",
+  "model_as_of": "2026-11-16",
   "authority": "valuation_contract",
   "contract_source": "valuation_contract.json",
-  "contract_status": "decision_grade",
-  "contract_model_hash": "8c4acbd73e2a53890eccde771ec9d461e0badc72fd061ebe6561093a62bca4ef",
-  "proof_status": "decision_grade",
-  "model_level": "stock_specific",
-  "price": 32.99,
-  "price_source": "Yahoo CPRT close 2026-08-31",
+  "contract_status": "evidence_blocked",
+  "contract_model_hash": "c54d76817d3af0007e6603af2139a2c8cd541be7261f8c1ad73539d158fdaf30",
+  "proof_status": "evidence_blocked",
+  "model_level": "evidence_blocked",
+  "price": null,
+  "price_source": null,
   "component_value_per_share": {
-    "low": 24.2868,
-    "base": 42.4399,
-    "high": 73.2749
+    "low": null,
+    "base": null,
+    "high": null
   },
-  "output_basis": "present_value_today",
+  "output_basis": "forward_cashflow_schedule",
   "present_value_today_per_share": {
-    "low": 24.2868,
-    "base": 42.4399,
-    "high": 73.2749
+    "low": null,
+    "base": null,
+    "high": null
   },
   "future_payoff_per_share": {
     "low": null,
     "base": null,
     "high": null
   },
-  "forward_cashflow_schedule": null,
+  "forward_cashflow_schedule": {
+    "low": [],
+    "base": [],
+    "high": []
+  },
   "forward_return_at_price_pct": {
     "low": null,
     "base": null,
@@ -39,11 +43,11 @@
     "base": null,
     "high": null
   },
-  "required_return_pct": 10.0,
+  "required_return_pct": 10.5,
   "margin_of_safety_pct": {
-    "low": -35.84,
-    "base": 22.27,
-    "high": 54.98
+    "low": null,
+    "base": null,
+    "high": null
   },
   "entry_prices_by_hurdle_and_case": {
     "low": {
@@ -74,38 +78,43 @@
   "primary_entry_price_15pct_base": null,
   "entry_price_status": "unavailable",
   "entry_price_method": null,
-  "entry_price_unavailable_reason": "A present value today has no dated future payoff or cash-flow schedule and cannot be discounted again.",
+  "entry_price_unavailable_reason": "The valuation workbench is evidence-blocked; hurdle prices are withheld until proof is decision-grade.",
   "legacy_audit": {
     "actionable": false,
     "status": "audit_only",
     "annualized_return_at_price_pct": {
-      "low": -4.28,
-      "base": 3.66,
-      "high": 12.08
+      "low": null,
+      "base": null,
+      "high": null
     },
     "formula": "((present_value_or_output + undated_distributions) / price) ** (1 / horizon_years) - 1",
     "reason_non_actionable": "This legacy calculation treated a present value as a future payoff and cannot be used as a forward return, hurdle entry price, ranking signal, or capital decision."
   },
-  "decision": "owner_review_required",
+  "decision": "screening_only",
   "pricing_conclusion": "No hurdle entry price is published because this contract does not contain usable dated forward economics.",
-  "falsifiers": [
-    "Insurance assignment volumes, yard throughput, or auction service revenue per unit deteriorate enough that normalized owner earnings fall below the low-case path for two consecutive reporting periods."
-  ],
+  "falsifiers": [],
   "power_zone": {
     "profile_id": "quality_reinvestment",
     "label": "High-return compounder",
     "input_hash": "91ac4a76488e09f5b134957e3a89dc7fd7f2b242aa1da51ffcb21046323cf5e4"
   },
-  "evidence_blockers": [],
+  "evidence_blockers": [
+    "Market price per share is missing or non-positive; cannot mark decision_grade or compare value with price.",
+    "forward return is not uniquely computable for every scenario from the supplied dated economics",
+    "forward_cashflow_schedule requires low/base/high per-share cash-flow arrays"
+  ],
   "buy_zones": {
     "schema_version": "1.0",
-    "config_version": "2026-10-26.1",
+    "config_version": "2026-10-29.1",
     "status": "withheld",
     "research_only": true,
     "capital_actionable": false,
-    "model_level": "stock_specific",
+    "model_level": "evidence_blocked",
     "blockers": [
-      "A present value today has no dated future payoff or cash-flow schedule and cannot be discounted again."
+      "Market price per share is missing or non-positive; cannot mark decision_grade or compare value with price.",
+      "The valuation workbench is evidence-blocked; hurdle prices are withheld until proof is decision-grade.",
+      "forward return is not uniquely computable for every scenario from the supplied dated economics",
+      "forward_cashflow_schedule requires low/base/high per-share cash-flow arrays"
     ],
     "zones": [],
     "deepest_active_zone": null,

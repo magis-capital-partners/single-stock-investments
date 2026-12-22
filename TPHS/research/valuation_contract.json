@@ -1729,7 +1729,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "23f5060ae5403ec4bf8deead314981b32787b69b6f2ab1f2c24025e1b7744645",
+    "model_hash": "ada23437e368fbd29815251aad29885606f1d74c0880a87e2ab99a6a1fcea555",
     "method_versions": [
       "milestone_project_option@1.0",
       "net_asset_value@1.0",
@@ -1742,9 +1742,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "TPHS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1753,8 +1753,7 @@
     "quote": {
       "value": 0.023,
       "as_of": "2026-07-17",
-      "source_url": "OTC Pink aggregator quotes (Investing.com / YCharts) TPHS last trade 2026-07-17 [HUMAN REVIEW \u2014 confirm official OTC Markets closing print]",
-      "currency": null
+      "source_url": "OTC Pink aggregator quotes (Investing.com / YCharts) TPHS last trade 2026-07-17 [HUMAN REVIEW \u2014 confirm official OTC Markets closing print]"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -1782,16 +1781,34 @@
     "components": [],
     "gaps": [
       {
-        "code": "forecast_date_missing_or_future"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "model_assumptions_expired"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": "2026-03-31",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-17",
+      "financial_period": "2026-03-31",
+      "model_as_of": "2026-07-24",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-24",
+    "calculation_id": "49df55e3a6c750f93e49a3622976b1f151d59caf74aa375d451f278cffa2893d"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

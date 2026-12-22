@@ -412,7 +412,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "f40e56441afcb55889d4c6465756d9de7f758e37293aa17cd3a837ee77616dd0",
+    "model_hash": "583d5ef6092fab1855a81dd85ab2acf0af24b3636b1f35325644ff301c43723f",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -420,9 +420,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "HEE",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -431,10 +431,9 @@
     "quote": {
       "value": 7.49,
       "as_of": "2026-06-11",
-      "source_url": "Yahoo EXAE.AT close 2026-06-11 (confirm live)",
-      "currency": null
+      "source_url": "Yahoo EXAE.AT close 2026-06-11 (confirm live)"
     },
-    "forecast_hash": "36f0129509fe701d30dfa3091099a1f9831b739346f4002a1ff786e7531dc2d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -460,17 +459,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "370b5d34c2be151386aa84ee0b3853879884310476f3564c4d335d61a5f17a15"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-11",
+      "financial_period": null,
+      "model_as_of": "2026-06-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-11",
+    "calculation_id": "e979777387d95d990e762822e62ab4f35b77354710516914ccbb15546c2fb72f"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

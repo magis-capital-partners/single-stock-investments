@@ -396,7 +396,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "b80367029313bc84d8081acffc8fba63dd161a11380af1b5701eadc83ddd952a",
+    "model_hash": "63a75f0a3006db18497251ae712b6097589088c89c0d65cbe99c683e2292f83c",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -404,9 +404,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "GPW.WA",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -414,11 +414,9 @@
     "model_as_of": "2026-06-11",
     "quote": {
       "value": 83.6,
-      "as_of": null,
-      "source_url": "Yahoo Finance GPW.WA 2026-06-11",
-      "currency": null
+      "source_url": "Yahoo Finance GPW.WA 2026-06-11"
     },
-    "forecast_hash": "36f0129509fe701d30dfa3091099a1f9831b739346f4002a1ff786e7531dc2d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -444,17 +442,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "59d3cd6cd24b1066bdf83e8858ac0410be8c2cf7cf7e499a68e41bb32dd35d44"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-11",
+    "calculation_id": "b2a7bef9390df98eab26bd480bf3d49071c41cb068df79b1e2afac2f1f59931f"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

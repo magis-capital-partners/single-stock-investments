@@ -571,7 +571,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "bc2bc2e0726724a52b04339a278086fb0271a7cfb714433cd6dc9afd3f40e90f",
+    "model_hash": "19aa3eb9e445061a6d2ef92cd1dd78f655e2b8e81079f85f00002d5caeeef624",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -579,9 +579,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "INV",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -590,10 +590,9 @@
     "quote": {
       "value": 2.96,
       "as_of": "2026-07-28",
-      "source_url": "Yahoo INV close 2026-07-28",
-      "currency": null
+      "source_url": "Yahoo INV close 2026-07-28"
     },
-    "forecast_hash": "aaaeab614c5ef6b218e0765a3ae762fa9dfe4fcafe6b834019996c1b64e5ed67",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -616,102 +615,37 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "net_cash_claims",
-        "method": "net_asset_value",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "accelsius_claim",
-        "method": "probability_weighted_outcome",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "other_ops_residual",
-        "method": "probability_weighted_outcome",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      },
-      {
-        "component_id": "dilution_burn_reserve",
-        "method": "net_asset_value",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "component_id": "net_cash_claims",
-        "case": "low",
-        "code": "invalid_calculation_proof"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "net_cash_claims",
-        "case": "base",
-        "code": "invalid_calculation_proof"
+        "code": "corporate_action_history_unverified"
       },
       {
-        "component_id": "net_cash_claims",
-        "case": "high",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "accelsius_claim",
-        "case": "low",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "accelsius_claim",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "accelsius_claim",
-        "case": "high",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "other_ops_residual",
-        "case": "low",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "other_ops_residual",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "other_ops_residual",
-        "case": "high",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "dilution_burn_reserve",
-        "case": "low",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "dilution_burn_reserve",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "dilution_burn_reserve",
-        "case": "high",
-        "code": "invalid_calculation_proof"
+        "code": "financial_inputs_expired_or_undated"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "ec61a4b833f785850d2a48dfa9eface93693c59b5c7d497efb406c7e43e39b63"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-28",
+      "financial_period": null,
+      "model_as_of": "2026-07-28",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-28",
+    "calculation_id": "7bd59260ad811f1285142917b119b63d71f867220391909a6d2b40be47ec2b22"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

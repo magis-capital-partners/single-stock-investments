@@ -388,7 +388,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "178bc0b684759b7e3a0d3262b49bb38f2198158ddd6e44fd0d885002fe5a245c",
+    "model_hash": "a75f0c08b680b05fdf204744bde67c46f62101d350f573fbef166b96ee734303",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -396,9 +396,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "GCCO",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -407,10 +407,9 @@
     "quote": {
       "value": 1284.0,
       "as_of": "2026-06-10",
-      "source_url": "[Assumption] Dec 2024 stock option exercise price $1,284/sh (2024-12-31_Annual_Report.pdf Note 10); refresh live OTC quote before accumulate",
-      "currency": null
+      "source_url": "[Assumption] Dec 2024 stock option exercise price $1,284/sh (2024-12-31_Annual_Report.pdf Note 10); refresh live OTC quote before accumulate"
     },
-    "forecast_hash": "acfdb3733f2dc8d7caace60a80b1d9152929e0476318195308c64f52338277de",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -436,17 +435,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "f4a3c38691d1f05a09b98afd64470ae90ece7421cc2e73962a1e77ed793830f9"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-10",
+      "financial_period": null,
+      "model_as_of": "2026-06-10",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-10",
+    "calculation_id": "7cfa479533ddd019db1ecf6bedf8de68b59f2b28534e1566767b80201c115a00"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

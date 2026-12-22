@@ -336,7 +336,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "d0f51280c2144896a40c5042992dfcf93aa2a0618de790bc1773ddda474ce414",
+    "model_hash": "350c00fc3dba02b64d6d3c1e65e957893b6e2f44579268498ad2e6faf29ce2dd",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -344,9 +344,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "CSGP",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -354,11 +354,9 @@
     "model_as_of": "2026-05-26",
     "quote": {
       "value": 33.21,
-      "as_of": null,
-      "source_url": "NASDAQ close ~May 26, 2026 (Yahoo Finance)",
-      "currency": null
+      "source_url": "NASDAQ close ~May 26, 2026 (Yahoo Finance)"
     },
-    "forecast_hash": "d8eae9b001dba05bc4a6a4739f304734567b49bb03ab3a89428fc0849239680b",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -384,17 +382,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "25f68dad895202a6fc432631940417a9f0d5b128eeffece87e3db2f8851bc190"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-05-26",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-05-26",
+    "calculation_id": "255c27c229ffe05ac9e6c543b8ab41c06224975815aa0fa75780df1c005b2b18"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

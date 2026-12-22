@@ -352,7 +352,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "2adcc4e23fbfd2a6f5e23d11b87ee739e4e8b138d16ca50a4c60603d117421d5",
+    "model_hash": "8b9758810e50cd3b45ebbae5f0adfdb2f885d252e4a5eb384e883129ce913e2e",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -360,9 +360,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "HKHC",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -370,11 +370,9 @@
     "model_as_of": "2026-06-03",
     "quote": {
       "value": 27.5,
-      "as_of": null,
-      "source_url": "Stooq HKHC.US close 2026-06-02",
-      "currency": null
+      "source_url": "Stooq HKHC.US close 2026-06-02"
     },
-    "forecast_hash": "1979571f9f8a334047c0887ad1e5c6070461a5d4ea1745940b0e0f5e5e882dd3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -400,17 +398,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "a83d24803193960f995cd8fe0a1adeb40f8a3018c725df283b6ada8f4886d09e"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-03",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-03",
+    "calculation_id": "0449fc883df06be1ab6da753b73ced29f60dade3d3244c023d92b1b077e594e5"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

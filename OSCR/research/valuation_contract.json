@@ -288,7 +288,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "c46314e659366b1968029914c92ad6ed392d09af7dec9bbee27bf8b367f9878c",
+    "model_hash": "fd27a1bb0a9011fdcf56783f542c4e9ca1c5d3b7caff0cf4d700f64ff9ab5d29",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -296,21 +296,16 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "OSCR",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
     "as_of": "2026-07-28",
     "model_as_of": "2026-07-28",
-    "quote": {
-      "value": null,
-      "as_of": null,
-      "source_url": null,
-      "currency": null
-    },
-    "forecast_hash": "0e5672c1746db7064131aafc3ff30c2093227e26ab35fee97adc9ac2bd85378c",
+    "quote": {},
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -336,17 +331,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "87fb78f84608c2d445dd4da26e13d2f9cb4968147104543a11c26229f1422f20"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-07-28",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-28",
+    "calculation_id": "2d9e9ef5d31a309915a64270c7aaae70ee125d5e853128ccd045d1edd3c9b4b1"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

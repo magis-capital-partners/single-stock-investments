@@ -284,7 +284,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "b14f53c0e1516dd27ab62b4d9df9dd0abaa881ff091f2900b001b2d6eab94412",
+    "model_hash": "de2744183639a5a593a86b4cd0234101ebf2296f2c0e2482aa990cd2d3edd3ad",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -292,21 +292,16 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "LMN",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
     "as_of": "2026-07-20",
     "model_as_of": "2026-07-20",
-    "quote": {
-      "value": null,
-      "as_of": null,
-      "source_url": null,
-      "currency": null
-    },
-    "forecast_hash": "1ebec4edf252b32e9bffb71121e06ed60c7272e51bfeb72f3d9e1a8c68cd6a39",
+    "quote": {},
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -332,17 +327,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "fb2352c154ac3423dbe1dd1f55e5f3457dbf2be938f3f3920efbbc7e96ebe514"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-07-20",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-20",
+    "calculation_id": "4d945b119401da7450d0fbe5b246d2e889ea70e57365fdf9866afc907722cb59"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": false,

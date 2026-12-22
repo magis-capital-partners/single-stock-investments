@@ -397,7 +397,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "6b3849fd03920417abb873bed6de63e60a1432a92d1ed39c65403c512be5edd5",
+    "model_hash": "104da3d864e75bc366ef880feb51323f50e0aceaa608633fac45be13d88eb421",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -405,9 +405,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "NU",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -416,10 +416,9 @@
     "quote": {
       "value": 14.68,
       "as_of": "2026-07-28",
-      "source_url": "Yahoo NU quote 2026-07-28",
-      "currency": null
+      "source_url": "Yahoo NU quote 2026-07-28"
     },
-    "forecast_hash": "1240640003b2ce38ad1fb0f914f8e0073e682700ee17b61e09910984eedeb520",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -442,42 +441,37 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "operating_business_fallback",
-        "method": "owner_cash_dcf",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "code": "material_component_coverage_incomplete"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "low",
-        "code": "invalid_calculation_proof"
+        "code": "corporate_action_history_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "operating_business_fallback",
-        "case": "high",
-        "code": "invalid_calculation_proof"
+        "code": "financial_inputs_expired_or_undated"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "a2b722aceffa78c3a0382ea56fee746657ae31e4ab9be076c83fe568c7748375"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-28",
+      "financial_period": null,
+      "model_as_of": "2026-07-28",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-28",
+    "calculation_id": "dafda402f9767b04a1204b1b30237630439beee5bb11fc372cce07405f5a4384"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,
@@ -486,12 +480,12 @@
     "prose_only": 1,
     "untestable": 0,
     "invalid": 0,
-    "unanchored": 0,
+    "unanchored": 2,
     "resolvable": 0,
     "unresolvable": 0,
     "calibration_eligible": 0,
     "diagnostic_only": 0,
-    "spec_ref": null,
+    "spec_ref": "NU/research/falsifier_specs.json",
     "enforcement_enabled": false
   }
 }

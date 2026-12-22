@@ -388,7 +388,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "e382cbefc58b79a2a23280ab8954e146f60367c7c4b07981dacfd58185b5f842",
+    "model_hash": "60cf0a7bc5681e658e4e269a3f7ab3bac09d5bbca165cea19c8ef1657822e2ab",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -396,9 +396,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "BVERS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -407,10 +407,9 @@
     "quote": {
       "value": 2400.0,
       "as_of": "2026-06-10",
-      "source_url": "[Assumption] Yahoo Finance BVERS last sale ~$2,300 (2026-04-10); bid/ask ~$2,375\u2013$2,650; thin OTC Pink volume",
-      "currency": null
+      "source_url": "[Assumption] Yahoo Finance BVERS last sale ~$2,300 (2026-04-10); bid/ask ~$2,375\u2013$2,650; thin OTC Pink volume"
     },
-    "forecast_hash": "acfdb3733f2dc8d7caace60a80b1d9152929e0476318195308c64f52338277de",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -436,17 +435,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "2046d0a95a073a98cabac1472cf02fc9931a0f21bb6ab56b49aa796530158201"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-10",
+      "financial_period": null,
+      "model_as_of": "2026-06-10",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-10",
+    "calculation_id": "a6b4e7f5fca2bffcf25b7a20b2204fa54d634f43918b54e4754932bb39a40812"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

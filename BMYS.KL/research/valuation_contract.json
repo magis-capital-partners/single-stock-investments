@@ -412,7 +412,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "dfb35a8b50e2b2dfbda1ed800308409f470916c53ee0593683320a4ea3aac3e5",
+    "model_hash": "9a3620b3e3f4634636236547d16b43e45194cf6f7b8fb16b34a34cf50e82acf3",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -420,9 +420,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "BMYS.KL",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -430,11 +430,10 @@
     "model_as_of": "2026-06-11",
     "quote": {
       "value": 8.55,
-      "as_of": null,
       "source_url": "KLSE screener indicative 2026-06-11; confirm via fetch_equity_prices.py",
       "currency": "MYR"
     },
-    "forecast_hash": "36f0129509fe701d30dfa3091099a1f9831b739346f4002a1ff786e7531dc2d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -460,17 +459,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "30987227a8f411cc2d0ebfbb0a11c367e0db0f0dc259a1c27a11a02fa0f218e0"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-11",
+    "calculation_id": "2251e3f824db98be3f837f82c3c48d43e01d2c858228534d2283e7125eaf8326"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

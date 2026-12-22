@@ -424,7 +424,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "811d8a4c9d595618472aee0dcbb33618798455fb9c1f1de5e9fbfebccac1838a",
+    "model_hash": "5f7e3d8e5419c3cac97a624afa6f4a8ccf732efe000135c9ddfb244161792678",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -432,9 +432,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "WY",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -443,10 +443,9 @@
     "quote": {
       "value": 23.51,
       "as_of": "2026-07-10",
-      "source_url": "Yahoo Finance WY close 2026-07-10 (mechanical refresh will sync)",
-      "currency": null
+      "source_url": "Yahoo Finance WY close 2026-07-10 (mechanical refresh will sync)"
     },
-    "forecast_hash": "4b63595b783a205cce8b87a11e135fce039fa87166bb5029332cf2f8e6d94c61",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -472,17 +471,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "ec72c96b6f2a849efa09f651b00563c62dab34aafdd74d7d2ed288e0884912d0"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-10",
+      "financial_period": null,
+      "model_as_of": "2026-07-10",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-10",
+    "calculation_id": "4011b87d14e2cd173d43f546409ba584bca172f8c7cec47c6a639265e3edc926"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

@@ -404,7 +404,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "acc426ea15718f145b6885bb51a33a9c3e0f4b00fcfb6f190fe477733b6a25bd",
+    "model_hash": "02991c2b9b2f96c3a757ffbfde7aadb3504d14e1e748fb647bbd649ea180dfdd",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -412,9 +412,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "LMNR",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -422,11 +422,9 @@
     "model_as_of": "2026-06-06",
     "quote": {
       "value": 11.83,
-      "as_of": null,
-      "source_url": "Yahoo Finance LMNR regular market 2026-06-06",
-      "currency": null
+      "source_url": "Yahoo Finance LMNR regular market 2026-06-06"
     },
-    "forecast_hash": "97a991aa216daf0298a1379f63459f36681d4b86b7d2bbbb3c76e48682d347ed",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -452,17 +450,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "d983d9bae6df9dd6a7441d138a3f800aad0a049ef60095a32d37ace971fb7277"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-06",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-06",
+    "calculation_id": "06954353f596d07c9cbeab4ab43eaf093fc87590966919a4e4d3569a70e49fdb"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

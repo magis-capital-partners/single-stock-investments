@@ -977,7 +977,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "c8365575b7450c0af312d7d1bb362574746295d7bf39fc5f3c7810b9d4369e8d",
+    "model_hash": "02cf87e69ad0d5e2b58fa858df5e9b6f8e55cb0917488d537f68a30e3d57b2c7",
     "method_versions": [
       "owner_cash_or_dividend_discount@1.0"
     ],
@@ -998,9 +998,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "LSEG",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -1009,8 +1009,7 @@
     "quote": {
       "value": 90.0,
       "as_of": "2026-08-28",
-      "source_url": "Yahoo LSEG.L close 2026-08-28 (GBX converted to GBP)",
-      "currency": null
+      "source_url": "Yahoo LSEG.L close 2026-08-28 (GBX converted to GBP)"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -1038,16 +1037,34 @@
     "components": [],
     "gaps": [
       {
-        "code": "forecast_date_missing_or_future"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "model_assumptions_expired"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": "2025-12-31",
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-08-28",
+      "financial_period": "2025-12-31",
+      "model_as_of": "2026-09-01",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-09-01",
+    "calculation_id": "4de1ae367322d001b54e3ff3091c94448e64899d0353a507b4c30291e35f2cf9"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

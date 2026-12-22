@@ -396,7 +396,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "9744666cce7d7328eea19c21039c5b4f8fc61baae7be82457de4f5ffb1029cf3",
+    "model_hash": "628f7687fd2a3571ceb2cd4ff6566292b181adbb2967ca0d5e28f215a8256026",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -404,9 +404,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "SOC",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -415,10 +415,9 @@
     "quote": {
       "value": 3.08,
       "as_of": "2026-06-30",
-      "source_url": "NYSE close June 30, 2026 (stock fell 56% from $6.97 on financing news)",
-      "currency": null
+      "source_url": "NYSE close June 30, 2026 (stock fell 56% from $6.97 on financing news)"
     },
-    "forecast_hash": "2c8951d20573e4e5978b3e614121fd854a0c1a26436fcc29467024bc3687b719",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -444,17 +443,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "86e5879d76d6b0e39f054558083ada56931fa6b2496413bfedeabd40ec514fbd"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-30",
+      "financial_period": null,
+      "model_as_of": "2026-06-30",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-30",
+    "calculation_id": "aebf540e54622c240644cbc72e54ea7925d51d2a4869bf48bf847ef2fea59e19"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

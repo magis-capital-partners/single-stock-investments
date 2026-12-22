@@ -390,7 +390,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "1e2b41f3e87bd40d155e451d4f8ed4e7f1209fe91cdf31d03e16cd378ad3de16",
+    "model_hash": "e2f8ab503f305e5259fc1699253adb7a4dca2ff99815da42b928ced59122a542",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -398,9 +398,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "IONQ",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -409,10 +409,9 @@
     "quote": {
       "value": 34.78,
       "as_of": "2026-07-18",
-      "source_url": "Yahoo Finance IONQ close 2026-07-17",
-      "currency": null
+      "source_url": "Yahoo Finance IONQ close 2026-07-17"
     },
-    "forecast_hash": "f229191218861db7d59d10a460140e193dae1e3affc31b0e18f4e934ba09aa16",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -435,42 +434,37 @@
     },
     "forward_cashflow_schedule": {},
     "buy_prices": [],
-    "components": [
-      {
-        "component_id": "operating_business_fallback",
-        "method": "owner_cash_dcf",
-        "status": "model_gap",
-        "present_value_per_share": {}
-      }
-    ],
+    "components": [],
     "gaps": [
       {
-        "code": "material_component_coverage_incomplete"
+        "code": "listing_calendar_or_completed_close_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "low",
-        "code": "invalid_calculation_proof"
+        "code": "corporate_action_history_unverified"
       },
       {
-        "component_id": "operating_business_fallback",
-        "case": "base",
-        "code": "invalid_calculation_proof"
-      },
-      {
-        "component_id": "operating_business_fallback",
-        "case": "high",
-        "code": "invalid_calculation_proof"
+        "code": "financial_inputs_expired_or_undated"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "f8bb2e51356d3992aa36c91314418fd5d1d00a0a5f31e19d599888a1fdcf4345"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-18",
+      "financial_period": null,
+      "model_as_of": "2026-07-18",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-18",
+    "calculation_id": "00832ea570164bfd3d4290cfe84992d66d0c95985f8a8cf77ffc9f65f9219b4c"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

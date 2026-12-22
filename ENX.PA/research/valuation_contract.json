@@ -396,7 +396,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "24739a085583469f1cc2842f965221eb915ba66ca5dc2a7b0754e682e6a2936a",
+    "model_hash": "d36d2cafe206d7f9c8c376ced92eab7a2a32433360ff8d8882c5af2f879743e3",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -404,9 +404,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "ENX.PA",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -414,11 +414,9 @@
     "model_as_of": "2026-06-11",
     "quote": {
       "value": 145.7,
-      "as_of": null,
-      "source_url": "Yahoo Finance ENX.PA close 2026-06-11",
-      "currency": null
+      "source_url": "Yahoo Finance ENX.PA close 2026-06-11"
     },
-    "forecast_hash": "36f0129509fe701d30dfa3091099a1f9831b739346f4002a1ff786e7531dc2d3",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -444,17 +442,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "82f676b136ebba3ffb0108c803f7d0ea4df650e3bcdebb197596bfd02c09eb5c"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": null,
+      "financial_period": null,
+      "model_as_of": "2026-06-11",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-11",
+    "calculation_id": "134b985f28f76c0d853188bac29b4a461b8e14dc5d5b2b538eefb84e95a7f95d"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

@@ -354,7 +354,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "801ca122296e4d99af945afa7ab2684cfcd735ae5d796d9a355aa2b53ececc3e",
+    "model_hash": "4728065de3868e89f51db807e4055b79be8c8c46ed7664aab240b90fbf611f38",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -362,9 +362,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "ZTS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -373,10 +373,9 @@
     "quote": {
       "value": 76.59,
       "as_of": "2026-07-10",
-      "source_url": "Yahoo Finance ZTS close 2026-07-10",
-      "currency": null
+      "source_url": "Yahoo Finance ZTS close 2026-07-10"
     },
-    "forecast_hash": "4b63595b783a205cce8b87a11e135fce039fa87166bb5029332cf2f8e6d94c61",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -402,17 +401,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "de9acc053bc109cbb56b2d3558bba6f6ab56e4edd250eef642638c63b4219223"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-07-10",
+      "financial_period": null,
+      "model_as_of": "2026-07-10",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-07-10",
+    "calculation_id": "e1f02663b655f6d85a18ed4c3a37fa65bd7ee281cfae4e3419fe4ec8ca503ca2"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

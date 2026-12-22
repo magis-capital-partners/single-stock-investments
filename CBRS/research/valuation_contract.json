@@ -285,7 +285,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "978d0e3265bc832a66f8f2a9b83e242fe3349a3532a70614aa998bb737395cc2",
+    "model_hash": "f17e5911a86c3df114e6164eee52663fb717ec70c5af56eae985c7ad69c93276",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -293,9 +293,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "CBRS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -304,10 +304,9 @@
     "quote": {
       "value": 213.58,
       "as_of": "2026-06-16",
-      "source_url": "Yahoo CBRS close 2026-06-16",
-      "currency": null
+      "source_url": "Yahoo CBRS close 2026-06-16"
     },
-    "forecast_hash": "f22cd770c5cc1bee4c966136cfd4acb5b2061aae034dae1c174ade00ab5305eb",
+    "forecast_hash": null,
     "forward_irr_pct": {
       "low": null,
       "base": null,
@@ -333,17 +332,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
     "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
-    "calculation_id": "f7ebfc2c0c25a1d96e60109e40ea3afa74167bf3b523b155613d9dc0ada1d47d"
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-16",
+      "financial_period": null,
+      "model_as_of": "2026-06-16",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-16",
+    "calculation_id": "4e1dbbd1e6cfdf30f01a4ca1cce639d8aee15372aa006a0ccbfb150dfe4cd84d"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

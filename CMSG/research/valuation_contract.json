@@ -350,7 +350,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "a10bfc944bdcd25deae1607dbebe87bacc8181156d045b2c8b23e8160513ec6e",
+    "model_hash": "bd2280a274b095b7be7f6a7c6d104bc7d4417936f418511117261d4499c9083b",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -358,9 +358,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "CMSG",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -369,8 +369,7 @@
     "quote": {
       "value": 27.55,
       "as_of": "2026-06-05",
-      "source_url": "Yahoo CMSG close 2026-06-05",
-      "currency": null
+      "source_url": "Yahoo CMSG close 2026-06-05"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -398,16 +397,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-05",
+      "financial_period": null,
+      "model_as_of": "2026-06-08",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-08",
+    "calculation_id": "38d3d1563cc27d11625075041631517ec2942eb308dcff379db1730c0ea460c1"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

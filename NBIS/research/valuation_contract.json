@@ -352,7 +352,7 @@
     ]
   },
   "change_control": {
-    "model_hash": "50d622a9483d3e205ccecf668e7f5fd7bbb0914333467024bccd56481bb615cf",
+    "model_hash": "017ba7756780165bb8efafacc244c9eb264a4c1cb340ad64355347d4193d4ee3",
     "method_versions": [],
     "change_log": [],
     "rule": "A source fact is locked. Every assumption change requires a reason, author, timestamp, and before/after value."
@@ -360,9 +360,9 @@
   "decision_rule": "Proof status and investment readiness are separate. Every material claim must be valued exactly once by a valid calculation proof, every evidence blocker must be resolved, and the model must be stock-specific before committee review. Only a human decision can authorize capital.",
   "shared_forecast": {
     "schema_version": "1.0",
-    "method_version": "shared-valuation-forecast/1.1",
+    "method_version": "shared-valuation-forecast/1.3",
     "ticker": "NBIS",
-    "status": "model_gap",
+    "status": "sync_gap",
     "research_only": true,
     "requires_human_review": false,
     "capital_actionable": false,
@@ -371,8 +371,7 @@
     "quote": {
       "value": 227.81,
       "as_of": "2026-06-05",
-      "source_url": "Yahoo NBIS close 2026-06-05",
-      "currency": null
+      "source_url": "Yahoo NBIS close 2026-06-05"
     },
     "forecast_hash": null,
     "forward_irr_pct": {
@@ -400,16 +399,31 @@
     "components": [],
     "gaps": [
       {
-        "code": "issuer_forecast_missing"
+        "code": "listing_calendar_or_completed_close_unverified"
+      },
+      {
+        "code": "corporate_action_history_unverified"
       }
     ],
     "warnings": [],
     "source_refs": [],
-    "next_action": "automatic_model_refresh",
+    "next_action": "automatic_source_refresh",
     "reconciliation": {
       "passed": false
     },
-    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends."
+    "settlement_policy": "Explicit cash/debt additions in an operating DCF are time-zero acquisition adjustments; hypothetical settlement, not declared dividends.",
+    "financial_period": null,
+    "market_sync": {
+      "status": "updating",
+      "price_as_of": "2026-06-05",
+      "financial_period": null,
+      "model_as_of": "2026-06-08",
+      "price_policy": "latest_completed_exchange_session",
+      "basis_id": null,
+      "latest_report": {}
+    },
+    "assumptions_as_of": "2026-06-08",
+    "calculation_id": "61b8e8ca7643b88da989a3619e3e69d0db7d921e98c6626b20d7051685aee506"
   },
   "authority": "universal_valuation_contract",
   "legacy_reference_present": true,

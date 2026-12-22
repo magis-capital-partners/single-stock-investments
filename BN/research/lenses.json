@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-09-17",
+  "as_of": "2026-10-28",
   "consensus": {
     "agreement_pct": 0,
     "dissents": [],
@@ -285,7 +285,7 @@
       "key_metrics": [
         {
           "name": "payoff_lens",
-          "value": "operating"
+          "value": "pending"
         },
         {
           "name": "base_return_pct",
@@ -327,7 +327,7 @@
       "key_metrics": [
         {
           "name": "payoff_lens",
-          "value": "operating"
+          "value": "pending"
         },
         {
           "name": "base_return_pct",
@@ -363,10 +363,10 @@
         {
           "check": "cycle_not",
           "id": "cycle_known",
-          "met": true
+          "met": false
         }
       ],
-      "criteria_met": 1,
+      "criteria_met": 0,
       "criteria_total": 3,
       "falsifier": "Supply response, reinvestment requirements, or incremental returns cannot be measured.",
       "horizon_yrs": 7,
@@ -388,10 +388,11 @@
       "meets_bar": false,
       "metric_count": 3,
       "persona": "marathon_capital_cycle",
-      "relevance": 0.5,
+      "relevance": 0.0,
       "return_pct": null,
       "source": "_system/frameworks/investment_committee_personas.md#marathon--capital-cycle",
-      "verdict": "pending"
+      "verdict": "silent",
+      "why_silent": "Universe criteria not met: capacity_sensitive, reinvestment_material, cycle_known"
     },
     {
       "conviction": 0.0,
@@ -404,7 +405,7 @@
         {
           "check": "cycle_not",
           "id": "cycle_known",
-          "met": true
+          "met": false
         },
         {
           "check": "bear_case_present",
@@ -412,7 +413,7 @@
           "met": false
         }
       ],
-      "criteria_met": 1,
+      "criteria_met": 0,
       "criteria_total": 3,
       "falsifier": "Debt maturities, refinancing exposure, liquidity, or downside recovery cannot be reconciled.",
       "horizon_yrs": 5,
@@ -434,10 +435,11 @@
       "meets_bar": false,
       "metric_count": 3,
       "persona": "marks_credit_cycle",
-      "relevance": 0.5,
+      "relevance": 0.0,
       "return_pct": null,
       "source": "_system/frameworks/investment_committee_personas.md#howard-marks--credit-cycle",
-      "verdict": "pending"
+      "verdict": "silent",
+      "why_silent": "Universe criteria not met: credit_material, cycle_known, stress_modelable"
     },
     {
       "conviction": 0.0,
@@ -523,7 +525,7 @@
       "verdict": "pending"
     }
   ],
-  "shared_inputs_ref": "valuation.json@2026-09-17",
+  "shared_inputs_ref": "valuation.json@2026-10-28",
   "ticker": "BN",
   "valuation_blend": {
     "band_pct": [
@@ -541,7 +543,9 @@
       }
     ],
     "excluded_silent": [
-      "moi"
+      "moi",
+      "marathon_capital_cycle",
+      "marks_credit_cycle"
     ],
     "low_coverage": true,
     "median_mean_flag": false,
