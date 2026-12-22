@@ -170,24 +170,17 @@ def retained_event_count_issue(
     return ("warning" if deploy_only else "error", message)
 
 
-def load_dashboard_document(path: Path) -> dict:
-    """Read a dashboard JSON file, following a private snapshot without copying it.
+def load_validation_input(path: Path) -> tuple[dict, int]:
+    """Use verified source bytes for both dashboard and repository receipts."""
+    from private_dashboard_assets import read_resolved_json_with_size
+    base = ROOT / "dashboard" if path.is_relative_to(ROOT / "dashboard") else ROOT
+    document, _restored, size = read_resolved_json_with_size(base, path.relative_to(base).as_posix())
+    return document, size
 
-    Hydrated checkouts already hold the private bytes in the public path, so
-    this returns that file unchanged. A metadata placeholder is read from the
-    vault object and never written back.
-    """
-    document = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(document, dict) or document.get("private_snapshot") is not True:
-        return document if isinstance(document, dict) else {}
-    relative = path.relative_to(ROOT / "dashboard").as_posix()
-    from private_dashboard_assets import read_resolved_json
-    resolved, _restored = read_resolved_json(ROOT / "dashboard", relative)
-    if resolved.get("private_snapshot") is True:
-        raise ValueError(
-            f"{relative} is a private snapshot. Check out the research vault before validating."
-        )
-    return resolved
+
+def load_dashboard_document(path: Path) -> dict:
+    """Read a dashboard JSON document without writing over its placeholder."""
+    return load_validation_input(path)[0]
 
 
 def resolve_payload_path(
@@ -847,7 +840,7 @@ def main() -> int:
         corpus_preserved = si_health.get("status") == "preserved"
         if links_path.exists() and letter_index_len > 0:
             try:
-                links_doc = json.loads(links_path.read_text(encoding="utf-8"))
+                links_doc, _ = load_validation_input(links_path)
                 matched = int(links_doc.get("matched_count") or 0)
                 if matched == 0:
                     msg = "letter_drive_links matched_count=0 — run make letter-backfill"
@@ -865,6 +858,8 @@ def main() -> int:
                         (warnings if severity == "warn" else errors).append(msg)
             except json.JSONDecodeError:
                 warnings.append("letter_drive_links.json is invalid JSON")
+            except (OSError, RuntimeError, ValueError) as exc:
+                errors.append(f"Could not verify letter_drive_links.json: {exc}")
         provenance = insights.get("provenance") or {}
         if provenance.get("schema_version") != 2:
             errors.append("insights provenance schema_version must be 2")
@@ -1104,14 +1099,14 @@ def main() -> int:
     tickers_dir = ROOT / "dashboard" / "data" / "tickers"
     insights_dir = ROOT / "dashboard" / "data" / "insights"
     if core_path.exists():
-        core_mb = core_path.stat().st_size / 1e6
-        if core_mb > CORE_MAX_MB:
-            errors.append(
-                f"core.json is {core_mb:.2f} MB (budget {CORE_MAX_MB} MB) - "
-                "slim rows further in build_dashboard_shards.py"
-            )
         try:
-            core_doc = json.loads(core_path.read_text(encoding="utf-8"))
+            core_doc, core_bytes = load_validation_input(core_path)
+            core_mb = core_bytes / 1e6
+            if core_mb > CORE_MAX_MB:
+                errors.append(
+                    f"core.json is {core_mb:.2f} MB (budget {CORE_MAX_MB} MB) - "
+                    "slim rows further in build_dashboard_shards.py"
+                )
             core_count = len(core_doc.get("tickers") or [])
             if core_count != len(rows):
                 errors.append(
@@ -1119,6 +1114,8 @@ def main() -> int:
                 )
         except json.JSONDecodeError:
             errors.append("core.json is invalid JSON")
+        except (OSError, RuntimeError, ValueError) as exc:
+            errors.append(f"Could not verify core.json: {exc}")
         if tickers_dir.exists():
             shard_files = list(tickers_dir.glob("*.json"))
             if len(shard_files) < len(rows):

@@ -304,25 +304,33 @@ def read_resolved_json(source: Path, relative: str) -> tuple[dict, bool]:
     receipt, or a placeholder whose vault object is missing, raises rather
     than handing back the metadata stub.
     """
+    document, restored, _size = read_resolved_json_with_size(source, relative)
+    return document, restored
+
+
+def read_resolved_json_with_size(source: Path, relative: str) -> tuple[dict, bool, int]:
+    """Count the bytes actually parsed, including whitespace in the original snapshot."""
     safe_relative(relative)
     public = source / relative
     if not public.is_file():
-        return {}, False
-    document = json.loads(public.read_text(encoding="utf-8"))
+        return {}, False, 0
+    raw = public.read_bytes()
+    document = json.loads(raw.decode("utf-8"))
     if not isinstance(document, dict) or document.get("private_snapshot") is not True:
-        return document if isinstance(document, dict) else {}, False
+        return document if isinstance(document, dict) else {}, False, len(raw)
     view = _manifest_view(source, relative)
     if relative not in view.get("assets", {}):
         raise RuntimeError(f"Private snapshot placeholder has no vault receipt: {relative}")
     resolved = private_source(source, relative, view)
     if resolved == public:
-        return document, False
-    loaded = json.loads(resolved.read_text(encoding="utf-8"))
+        raise RuntimeError(f"Private snapshot was not restored: {relative}")
+    raw = resolved.read_bytes()
+    loaded = json.loads(raw.decode("utf-8"))
     if not isinstance(loaded, dict):
         raise ValueError(f"Private snapshot is not a JSON object: {relative}")
     if loaded.get("private_snapshot") is True:
         raise RuntimeError(f"Private snapshot was not restored: {relative}")
-    return loaded, True
+    return loaded, True, len(raw)
 
 
 def private_source(source: Path, relative: str, manifest: dict | None = None) -> Path:
