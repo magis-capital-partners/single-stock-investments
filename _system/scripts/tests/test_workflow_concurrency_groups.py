@@ -61,7 +61,12 @@ def test_valuation_and_universe_writers_cannot_displace_each_other():
         assert "concurrency" not in doc
         assert "concurrency" not in doc["jobs"]["gate"]
         assert doc["jobs"][writer]["needs"] == "gate"
-        assert doc["jobs"][writer]["concurrency"] == queue
+        # Both jobs update valuation inputs and LS also replaces the same
+        # immutable core and per-ticker receipts as the forecast job.
+        forecast = yaml.safe_load((WORKFLOWS / "autonomous-compounders.yml").read_text(encoding="utf-8"))
+        assert doc["jobs"][writer]["concurrency"] == forecast["jobs"]["refresh"]["concurrency"]
+        checkout = next(s for s in doc["jobs"][writer]["steps"] if "actions/checkout@" in s.get("uses", ""))
+        assert checkout["with"]["ref"] == "main"
     for workflow in ("committee-outcomes", "falsifier-resolution", "memory-digest"):
         doc = yaml.safe_load((WORKFLOWS / (workflow + ".yml")).read_text(encoding="utf-8"))
         assert doc["concurrency"] == queue
