@@ -105,7 +105,19 @@ def test_catalog_prefixes_become_read_only_prefix_arguments(tmp_path):
 
 
 def test_unit_tests_and_complete_company_assembly_narrow_their_restore():
-    """Other producers retain full defaults; company assembly retains its complete audit tree."""
+    """Check each opted-in writer, including private paths outside the public manifest."""
+    scoped = {
+        ("aggregates-screener.yml", "refresh"): (),
+        ("forced-flow-daily.yml", "refresh"): (),
+        ("two-phase-watch.yml", "watch"): (),
+        ("licensed-research-sync.yml", "plan"): (),
+        ("licensed-research-sync.yml", "ingest"): ("/valueline/", "/expert-calls/"),
+        ("power-zone-universe.yml", "route-value-gate"): ("/valuation-underwriting/packets/",),
+        ("ls-algo-universe.yml", "intake"): (
+            "/valuation-underwriting/packets/", "/dashboard-private/commodity-inputs/",
+            "/investment-wisdom/hk_ticker_index.json",
+        ),
+    }
     callers = set()
     for path in sorted(list(WORKFLOWS.glob("*.yml")) + list((ROOT / ".github/actions").glob("*/action.yml"))):
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -116,7 +128,15 @@ def test_unit_tests_and_complete_company_assembly_narrow_their_restore():
                 if step.get("uses") == "./.github/actions/checkout-vault" and (
                         options.get("publication-scope", "all") != "all" or options.get("catalog-prefixes")):
                     callers.add((path.name, name))
-                    if (path.name, name) == ("valuation-underwriting.yml", "underwrite"):
+                    if (path.name, name) in scoped:
+                        assert options["publication-only"] == "true"
+                        assert options["publication-scope"] == "workspace"
+                        assert tuple(options.get("extra-paths", "").splitlines()) == scoped[path.name, name]
+                        assert not options.get("catalog-prefixes")
+                        assert options.get("snapshot-validation-only", "false") == "false"
+                        if scoped[path.name, name]:
+                            assert options["hydrate"] == "false"
+                    elif (path.name, name) == ("valuation-underwriting.yml", "underwrite"):
                         assert options["publication-scope"] == "workspace"
                         assert str(options["publication-only"]).lower() == "true"
                         assert options["extra-paths"].splitlines() == ["/valuation-underwriting/"]
@@ -136,6 +156,6 @@ def test_unit_tests_and_complete_company_assembly_narrow_their_restore():
                         assert options["hydrate"] == "false"
                     elif name == "publish-dashboard":
                         assert options["include-source-archive"] == "false"
-    assert callers == {("repository-health-supervisor.yml", "supervise"), ("data-pipeline.yml", "activist"),
+    assert callers == set(scoped) | {("repository-health-supervisor.yml", "supervise"), ("data-pipeline.yml", "activist"),
                        ("letter-backfill.yml", "publish-dashboard"), ("market-close.yml", "refresh"), ("python-tests.yml", "unit-tests"), ("valuation-underwriting.yml", "underwrite"),
                        ("autonomous-compounders.yml", "refresh")}

@@ -355,10 +355,13 @@ test_main_writer_workflows_share_lock() {
   local -a writer_workflows=(
     letter-backfill.yml
     ls-algo-universe.yml
+    power-zone-universe.yml
+    committee-outcomes.yml
+    falsifier-resolution.yml
     memory-digest.yml
   )
 
-  local text
+  local text job lock
   for workflow in "${writer_workflows[@]}"; do
     # Earlier tests may leave HEAD on main; read the workflow from the ref this
     # script started on so new writers are validated on PR branches too.
@@ -378,12 +381,28 @@ test_main_writer_workflows_share_lock() {
       fi
       continue
     fi
-    if ! printf '%s\n' "$text" | grep -A2 '^concurrency:' | grep -qx '  group: data-commit-main'; then
-      echo "FAIL: $workflow must use the shared data-commit-main lock"
-      exit 1
-    fi
-    if ! printf '%s\n' "$text" | grep -A2 '^concurrency:' | grep -qx '  cancel-in-progress: false'; then
-      echo "FAIL: $workflow must keep queued writers instead of cancelling them"
+    # Only admitted valuation and screener jobs take the shared writer
+    # lock. Restrict the check to that job so a gate lock cannot satisfy it.
+    case "$workflow" in
+      ls-algo-universe.yml) job=intake ;;
+      power-zone-universe.yml) job=route-value-gate ;;
+      *) job="" ;;
+    esac
+    lock=$(awk -v job="$job" '
+      BEGIN { selected = (job == "") }
+      /^  [a-zA-Z0-9_-]+:$/ && job != "" { selected = ($0 == "  " job ":") }
+      selected && ((job == "" && $0 == "concurrency:") ||
+                   (job != "" && $0 == "    concurrency:")) { inside = 1; next }
+      inside {
+        if (match($0, /[^ ]/) != (job == "" ? 3 : 7)) exit
+        sub(/^ +/, "")
+        print
+      }
+    ' <<< "$text")
+    if ! grep -qx 'group: data-commit-main' <<< "$lock" ||
+       ! grep -qx 'cancel-in-progress: false' <<< "$lock" ||
+       ! grep -qx 'queue: max' <<< "$lock"; then
+      echo "FAIL: $workflow must serialize all admitted writers on data-commit-main"
       exit 1
     fi
   done
