@@ -199,6 +199,37 @@ class ScanTickerTests(unittest.TestCase):
         write(self.research / "valuation_contract.json", contract)
         self.assertIn("V4", self.scan())
 
+    def test_v4_legacy_sensitivity_without_a_proof_cannot_be_discarded(self):
+        write(self.research / "valuation_contract.json", {
+            "status": "evidence_blocked",
+            "economic_ownership_map": [
+                {"method": "owner_cash_dcf", "valuation_status": "legacy_sensitivity",
+                 "calculation_proof": None},
+            ],
+        })
+        self.assertNotIn("V4", self.scan())
+
+    def test_v4_legacy_label_cannot_supply_the_missing_nav_proof(self):
+        write(self.research / "valuation_contract.json", {
+            "status": "evidence_blocked",
+            "economic_ownership_map": [
+                {"method": "owner_cash_dcf", "calculation_proof": proof()},
+                {"method": "net_asset_value", "valuation_status": "legacy_sensitivity",
+                 "calculation_proof": None},
+            ],
+        })
+        self.assertIn("V4", self.scan())
+
+    def test_v4_preserves_a_mismatch_when_a_legacy_component_has_a_proof(self):
+        write(self.research / "valuation_contract.json", {
+            "status": "evidence_blocked",
+            "economic_ownership_map": [
+                {"method": "owner_cash_dcf", "valuation_status": "legacy_sensitivity",
+                 "calculation_proof": proof()},
+            ],
+        })
+        self.assertIn("V4", self.scan())
+
     def test_v5_missing_totals(self):
         write(self.research / "valuation.json", {"component_valuation_results": {
             "status": "compiled", "additive_components": [{"id": "a"}]}})

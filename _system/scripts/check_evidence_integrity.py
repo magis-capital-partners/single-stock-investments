@@ -344,7 +344,14 @@ def scan_ticker(ticker: str, research: Path, wave: set[str], today: date) -> dic
     identity = read_json(research / "security_identity.json")
     routed = str(identity.get("primary_method")
                  or (route.get("primary_methods") or [None])[0] or "")
-    proof_methods = {c.get("method") for c in (contract.get("economic_ownership_map") or [])}
+    # A legacy sensitivity names a method even when it has no authored proof.
+    # It can neither be discarded by recompilation nor satisfy a composite route.
+    proof_methods = {
+        component.get("method")
+        for component in contract.get("economic_ownership_map") or []
+        if component.get("valuation_status") != "legacy_sensitivity"
+        or component.get("calculation_proof")
+    }
     proof_methods.discard(None)
     if routed and proof_methods and not route_satisfied(routed, proof_methods):
         found["V4"] = (f"route={routed} proofs={sorted(proof_methods)}"
