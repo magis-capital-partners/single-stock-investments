@@ -326,14 +326,14 @@ Synced from `_system/portfolio/registry.json`. Last sync: 2026-12-23.
 | ES | ES/ | Eversource Energy | US | 2026-12-20 | 2026-12-23 | unknown | watch |
 | ESS | ESS/ | Essex Property Trust | US | 2026-12-20 | 2026-12-23 | unknown | watch |
 | ETHA | ETHA/ | ETHA | US | 2026-12-20 | 2026-12-23 | unknown | watch |
-| ETN | ETN/ | Eaton Corporation | US | 2026-07-29 | 2026-12-23 | unknown | watch |
-| ETOR | ETOR/ | eToro Group Ltd. | US | 2026-07-29 | 2026-12-23 | unknown | watch |
-| ETR | ETR/ | Entergy | US | 2026-07-29 | 2026-12-23 | unknown | watch |
-| EVO.ST | EVO.ST/ | Evolution AB | SE | — | 2026-12-23 | compounder | watch |
+| ETN | ETN/ | Eaton Corporation | US | 2026-12-23 | 2026-12-23 | unknown | watch |
+| ETOR | ETOR/ | eToro Group Ltd. | US | 2026-12-23 | 2026-12-23 | unknown | watch |
+| ETR | ETR/ | Entergy | US | 2026-12-23 | 2026-12-23 | unknown | watch |
+| EVO.ST | EVO.ST/ | Evolution AB | SE | 2026-12-23 | 2026-12-23 | compounder | watch |
 | EVR | EVR/ | Evolve Royalties Ltd | CA | 2026-06-11 | 2026-12-23 | unknown | watch |
-| EVRG | EVRG/ | Evergy | US | 2026-07-29 | 2026-12-23 | unknown | watch |
-| EW | EW/ | Edwards Lifesciences | US | 2026-07-29 | 2026-12-23 | unknown | watch |
-| EWJ | EWJ/ | EWJ | US | 2026-07-29 | 2026-12-23 | unknown | watch |
+| EVRG | EVRG/ | Evergy | US | 2026-12-23 | 2026-12-23 | unknown | watch |
+| EW | EW/ | Edwards Lifesciences | US | 2026-12-23 | 2026-12-23 | unknown | watch |
+| EWJ | EWJ/ | EWJ | US | 2026-12-23 | 2026-12-23 | unknown | watch |
 | EWW | EWW/ | EWW | US | 2026-07-29 | 2026-12-23 | unknown | watch |
 | EWY | EWY/ | EWY | US | 2026-07-29 | 2026-12-23 | unknown | watch |
 | EXC | EXC/ | Exelon | US | 2026-07-29 | 2026-12-23 | unknown | watch |
