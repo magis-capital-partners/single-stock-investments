@@ -488,6 +488,26 @@ class ExpectedSessionTest(unittest.TestCase):
             self.assertEqual([r["date"] for r in bcd.read_history(folder / bcd.HISTORY_NAME)],
                              ["2026-12-21", "2026-12-22"])
 
+    def test_vendor_lag_does_not_rewind_an_already_published_close(self):
+        series = _bars_ending(date(2026, 12, 22))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def rebuild(when, bars):
+                return bcd.build(output_dir=folder, fetcher=lambda _: bars, symbols={"SPY"},
+                                 workers=1, now=self._when(when))["payload"]
+            original = rebuild("2026-12-22T21:46:00+00:00", series)
+            history = (folder / bcd.HISTORY_NAME).read_bytes()
+            state = json.loads((folder / bcd.STATE_NAME).read_bytes())["symbols"]
+            delayed = rebuild("2026-12-23T01:56:00+00:00", series[:-1])
+            self.assertEqual(delayed["as_of"], "2026-12-22")
+            self.assertEqual(delayed["market"]["panic"], original["market"]["panic"])
+            self.assertEqual(delayed["quality_state"], "stale")
+            self.assertEqual(delayed["coverage"]["symbols_failed"], 1)
+            self.assertEqual(json.loads((folder / bcd.STATE_NAME).read_bytes())["symbols"], state)
+            self.assertEqual((folder / bcd.HISTORY_NAME).read_bytes(), history)
+            recovered = rebuild("2026-12-23T02:15:00+00:00", series)
+            self.assertEqual(recovered["quality_state"], "ready")
+
     def test_one_session_behind_is_lagging_not_ready(self):
         series = _bars_ending(date(2026, 9, 22))
         with tempfile.TemporaryDirectory() as tmp:

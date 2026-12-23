@@ -340,6 +340,52 @@ def test_complete_scheduled_lane_runs_from_only_its_declared_inputs(tmp_path, mo
     assert shard['valuation_decision']['dates']['model_as_of'] == '2026-10-26'
 
 
+@pytest.mark.parametrize("problem", [None, "symbol", "currency", "exchange", "session", "intraday", "empty", "failure"])
+def test_missing_monthly_bar_uses_only_a_matching_completed_daily_candle(problem):
+    from datetime import datetime, timezone
+    from valuation_market_sync import collect_market
+    def ts(value):
+        return int(datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp())
+    meta = {'symbol': 'BKNG', 'currency': 'USD', 'exchangeName': 'NMS',
+            'exchangeTimezoneName': 'America/New_York', 'firstTradeDate': -1000000000}
+    current = {'meta': meta, 'timestamp': [ts('2026-10-23T13:30'), ts('2026-10-26T13:30')],
+               'indicators': {'quote': [{'close': [100, None]}]}}
+    history = {'meta': meta, 'timestamp': [ts('2020-01-02T14:30')], 'events': {}}
+    daily = {'meta': {**meta, 'dataGranularity': '1d'}, 'timestamp': [ts('2026-10-26T20:03')],
+             'indicators': {'quote': [{'low': [101], 'high': [125], 'open': [102],
+                                       'close': [120], 'volume': [12000]}]}}
+    if problem == 'symbol':
+        daily['meta']['symbol'] = 'OTHER'
+    elif problem == 'currency':
+        daily['meta']['currency'] = 'CAD'
+    elif problem == 'exchange':
+        daily['meta']['exchangeName'] = 'TOR'
+    elif problem == 'session':
+        daily['timestamp'] = [ts('2026-10-23T20:00')]
+    elif problem == 'intraday':
+        daily['meta']['dataGranularity'] = '5m'
+    elif problem == 'empty':
+        daily['indicators']['quote'][0]['close'] = [None]
+    def get(url):
+        if 'range=1d&' in url:
+            if problem == 'failure':
+                raise TimeoutError()
+            result = daily
+        else:
+            result = history if 'events=splits' in url else current
+        return {'chart': {'result': [result]}}
+    now = datetime(2026, 10, 26, 22, tzinfo=timezone.utc)
+    q, ledger = collect_market('BKNG', '2026-10-26', '2020-01-01', get, now=now)
+    assert ledger['status'] == 'verified'
+    if problem:
+        assert q['as_of'] == '2026-10-23' and q['value'] == 100
+        assert 'range=1mo&' in q['source_url']
+    else:
+        assert q['as_of'] == '2026-10-26' and q['value'] == 120
+        assert 'range=1d&' in q['source_url']
+        assert q['close_basis'] == 'daily_bar'
+
+
 def test_market_collector_excludes_intraday_bars_and_a_split_in_an_unfinished_session():
     from datetime import datetime, timezone
 
