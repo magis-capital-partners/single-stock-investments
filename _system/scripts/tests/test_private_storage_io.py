@@ -38,6 +38,32 @@ def environment(tmp_path, monkeypatch):
     fake=storage.PrivateStorage(config={'catalog_repository_id':123},objects=Objects(),catalog=VersionCatalog())
     return vault,fake
 
+def test_source_parts_reuse_only_runner_verified_matching_hashes(environment, tmp_path, monkeypatch):
+    vault, fake = environment
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setattr(io, "enabled", lambda: True)
+    content = b"verified source part"
+    prefix = "dashboard-private/company-source-backfill-v2/"
+    relative = prefix + storage.sha(content) + ".zip"
+    fake.publish({relative: content})
+    io.initialize(vault, storage=fake)
+    path = io.materialize(vault, relative, storage=fake)
+    entry = io.view(vault, fake)[relative]
+    assert io.verified_immutable(vault, relative, entry, path)
+    assert not io.verified_immutable(vault, prefix + "manifest.json", entry, path, record=True)
+    assert not io.verified_immutable(vault, prefix + "a"*64 + ".zip", entry, path, record=True)
+    monkeypatch.setattr(fake, "reuse_file", lambda *args: pytest.fail("unexpected remote read"))
+    result = io.publish_paths(vault, {relative: path}, storage=fake)
+    assert result["files_preserved"] == 0
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    assert not io.verified_immutable(vault, relative, entry, path)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    path.write_bytes(b"X" + content[1:])
+    assert not io.verified_immutable(vault, relative, entry, path)
+
+
 def test_owned_scope_rejects_ordinary_checkout(environment,tmp_path):
     vault,_=environment
     assert io.owned(vault)==vault
