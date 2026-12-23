@@ -124,11 +124,12 @@ jobs:
             exit 1
           fi
           marker="${RUNNER_TEMP}/borrow-sync-deferred"
+          room="${RUNNER_TEMP}/borrow-sync-room"
           rm -f "$marker"
-          BORROW_SYNC_DEFERRED="$marker" python - <<'PY'
+          BORROW_SYNC_DEFERRED="$marker" BORROW_SYNC_ROOM="$room" python - <<'PY'
           import datetime, os, sys
           sys.path.insert(0, '.github/actions/deploy-cloudflare-dashboard')
-          from d1_budget import check, sync_blocked
+          from d1_budget import WRITE_THRESHOLD, check, sync_blocked
           budget=check(os.environ['CLOUDFLARE_ACCOUNT_ID'],os.environ['CLOUDFLARE_API_TOKEN'],datetime.datetime.now(datetime.timezone.utc).date().isoformat())
           print(budget.describe())
           if not budget.available:
@@ -141,6 +142,7 @@ jobs:
               print('::warning::'+deferred)
               open(os.environ['BORROW_SYNC_DEFERRED'],'w',encoding='utf-8').write(deferred)
               raise SystemExit(0)
+          open(os.environ['BORROW_SYNC_ROOM'],'w',encoding='utf-8').write(str(WRITE_THRESHOLD-budget.rows_written))
           PY
           if [ -f "$marker" ]; then
             exit 0
@@ -150,7 +152,7 @@ jobs:
           WRANGLER="$PWD/dashboard/cloudflare/node_modules/.bin/wrangler"
           "$WRANGLER" d1 list --json > _system/data/reverse_splits/local/borrow_monitor/databases.json
           python -c 'import json,os,pathlib; p=pathlib.Path("_system/data/reverse_splits/local/borrow_monitor"); raw=json.loads((p/"databases.json").read_text()); rows=raw if isinstance(raw,list) else raw["result"]; db=next(r for r in rows if r["name"]==os.environ["DATABASE_NAME"]); (p/"wrangler.json").write_text(json.dumps({"name":"ssi-short-borrow-sync","compatibility_date":"2026-10-22","d1_databases":[{"binding":"DB","database_name":db["name"],"database_id":db.get("uuid",db.get("database_id"))}]}))'
-          python -m _system.scripts.reverse_splits.public_borrow_sync "$WRANGLER" "$DATABASE_NAME"
+          python -m _system.scripts.reverse_splits.public_borrow_sync "$WRANGLER" "$DATABASE_NAME" --room "$(cat "$room")"
       - name: Save the derived archive
         if: always() && github.event.schedule != '17 0 * * *'
         run: |

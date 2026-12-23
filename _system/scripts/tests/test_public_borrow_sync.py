@@ -59,6 +59,29 @@ def test_current_first_then_yesterday_then_oldest_within_budget(tmp_path, databa
         sync.plan(tmp_path, query, NOW, 7)
 
 
+def test_replay_leaves_room_for_todays_dashboard_import(tmp_path, database):
+    query, execute = database
+    execute_sql = tmp_path / "runs.sql"
+    execute_sql.write_text("CREATE TABLE pipeline_runs (imported_at TEXT, status TEXT);")
+    execute(execute_sql)
+    seed_writes, retention = 3 * 12_756, 5_000
+    assert sync.allowance(query, NOW, 69_400) + seed_writes + retention < 69_400
+    # A partial valuation refresh or yesterday's import does not release the claim.
+    query("INSERT INTO pipeline_runs VALUES ('2026-12-17T00:40:00+00:00', 'partial')")
+    query("INSERT INTO pipeline_runs VALUES ('2026-12-16T23:59:59Z', 'complete')")
+    assert sync.allowance(query, NOW, 69_400) == 69_400 - sync.SEED_CLAIM
+    archive(tmp_path, "2026-12-16")
+    path = tmp_path / "d1.sql"
+    sync.sync(tmp_path, path, query, lambda _: pytest.fail("Import must wait"), NOW,
+              sync.allowance(query, NOW, 45_000))
+    assert not path.exists()
+    query("INSERT INTO pipeline_runs VALUES ('2026-12-17T00:59:00Z', 'complete')")
+    assert sync.allowance(query, NOW, 45_000) == sync.MAX_WRITES
+    assert sync.allowance(query, NOW, 30_000) == 30_000
+    sync.sync(tmp_path, path, query, execute, NOW, sync.allowance(query, NOW, 45_000))
+    assert len(query("SELECT id FROM short_borrow_sources")) == 1
+
+
 def test_interrupted_import_replays_without_partial_receipt(tmp_path, database):
     query, execute = database
     archive(tmp_path, "2026-12-16")

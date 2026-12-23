@@ -13,6 +13,12 @@ from . import profit_borrow as borrow
 # Leave room under the workflow's 40,000-write reservation. Count the table
 # plus every index for every insert, even if a prior partial import exists.
 MAX_WRITES = 32_000
+# The newest file alone costs about 12,600 (2,513 symbols, five writes each).
+MIN_WRITES = 16_000
+# The dashboard's daily import reserves three writes for each of its ~12,800
+# statements, and retention reserves 5,000. On 2026-12-23 two archive replays
+# spent 56,000 rows first, and the complete import had to be deferred.
+SEED_CLAIM = 45_000
 ARCHIVE = Path("_system/data/reverse_splits/borrow_monitor/daily")
 HEX = re.compile(r"[0-9a-f]{64}")
 
@@ -44,6 +50,13 @@ def check_receipt(source, receipt):
     if not receipt or any(source[k] != receipt[k] for k in
                           ("id", "as_of", "checksum_verified", "source_sha256", "source_rows")):
         raise ValueError(f"Missing or conflicting public borrow receipt {source['as_of']}")
+
+
+def allowance(query, now, room):
+    """Writes this replay may use, holding back today's unfinished dashboard import."""
+    row, = query("SELECT MAX(imported_at) AS at FROM pipeline_runs WHERE status='complete'")
+    seeded = (row["at"] or "") >= now.astimezone(timezone.utc).strftime("%Y-%m-%d")
+    return min(MAX_WRITES, room - (0 if seeded else SEED_CLAIM))
 
 
 def plan(directory, query, now, limit=MAX_WRITES):
@@ -115,8 +128,12 @@ def plan(directory, query, now, limit=MAX_WRITES):
     return sources, rows, latest, prune
 
 
-def sync(directory, path, query, execute, now):
-    sources, rows, latest, prune = plan(directory, query, now)
+def sync(directory, path, query, execute, now, limit=MAX_WRITES):
+    if limit < MIN_WRITES:
+        print("::warning::Public borrow replay waits for the dashboard import or the next UTC budget. "
+              "The dated archive is preserved.")
+        return
+    sources, rows, latest, prune = plan(directory, query, now, limit)
     if not sources and not prune:
         return
     borrow.write_sql(sources, rows, path, current_after=latest)
@@ -140,6 +157,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wrangler")
     parser.add_argument("database")
+    parser.add_argument("--room", type=int, required=True,
+                        help="rows left today under the shared write threshold")
     args = parser.parse_args()
     base = Path("_system/data/reverse_splits/local/borrow_monitor")
     command = [args.wrangler, "d1", "execute", args.database, "--remote", "--yes",
@@ -160,7 +179,8 @@ def main():
         schema = base / "schema.sql"
         schema.write_text(borrow.SCHEMA, encoding="utf-8")
         execute(schema)
-    sync(ARCHIVE, base / "d1.sql", query, execute, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    sync(ARCHIVE, base / "d1.sql", query, execute, now, allowance(query, now, args.room))
 
 
 if __name__ == "__main__":
