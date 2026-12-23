@@ -66,6 +66,46 @@ def test_never_rewind_a_verified_same_session_close_on_an_empty_bar(change):
     assert prefer_verified_close(current, actions, cached) is (current if change else previous)
 
 
+@pytest.mark.parametrize("problem", [None, "untraded", "mismatch", "suspended", "holiday",
+                                      "different_price", "not_open", "unsettled", "invalid", "timeout"])
+def test_verify_provider_previous_close_only_for_the_exact_prior_traded_session(problem):
+    from valuation_market_sync import recover_previous_close
+    old = {'symbol': 'TEST', 'calendar': 'XNYS', 'exchange': 'NYQ', 'currency': 'USD',
+           'exchange_timezone': 'America/New_York', 'checked_at': '2026-10-26T15:00:00+00:00',
+           'as_of': '2026-10-22', 'expected_close': '2026-10-23', 'value': 100}
+    opening = ts('2026-10-26T13:30')
+    if problem == 'not_open':
+        old["checked_at"] = "2026-10-26T13:29:00+00:00"
+    if problem == 'unsettled':
+        old["expected_close"] = '2026-10-26'
+    def get(url):
+        if problem == 'timeout':
+            raise TimeoutError
+        meta = {'symbol': 'OTHER' if problem == 'mismatch' else 'TEST',
+                'currency': 'USD', 'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York',
+                'dataGranularity': url.split('interval=')[-1],
+                'currentTradingPeriod': {'regular': {'start': opening, 'end': ts('2026-10-26T20:00')}},
+                'previousClose': True if problem == 'invalid' else 103,
+                'chartPreviousClose': 104 if problem == 'different_price' else 103}
+        last = ts('2026-10-23T19:55')
+        if problem == 'holiday':
+            last = ts('2026-10-24T19:55')
+        stamps = [last] if 'range=5d' in url else [opening]
+        if problem == 'suspended':
+            stamps = [last]
+        return {'chart': {'result': [{'meta': meta, 'timestamp': stamps,
+                                     'indicators': {'quote': [{'volume': [0 if problem == 'untraded' else 50],
+                                                               'close': [999]}]}}]}}
+    recovered = recover_previous_close(old, get)
+    if problem:
+        assert recovered is old
+    else:
+        assert recovered["as_of"] == "2026-10-23" and recovered["value"] == 103
+        assert recovered["close_basis"] == "provider_previous_close"
+        assert len(recovered["previous_close_evidence"]["sources"]) == 3
+        assert old["as_of"] == "2026-10-22"
+
+
 def test_missing_bar_uses_the_verified_closing_tick_and_records_its_provenance():
     quote, _ = collect()
     assert quote['as_of'] == '2026-10-26'
