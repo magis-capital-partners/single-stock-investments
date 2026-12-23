@@ -35,7 +35,8 @@ class ProductionChecks(unittest.TestCase):
     def test_broad_close_and_exact_snapshot(self):
         expected = health.index(self.rows)
         self.assertEqual(health.verify_rows(self.rows, expected, self.now)["current"], 20)
-        for key, wrong in (("forecast_id", "old"), ("price_as_of", None), ("value_base", 10)):
+        for key, wrong in (("forecast_id", "old"), ("price_as_of", None), ("value_base", 10),
+                           ("price_per_share", 20), ("status", "available"), ("reason", "old")):
             changed = [{**self.rows[0], key: wrong}] + self.rows[1:]
             with self.subTest(field=key), self.assertRaises(ValueError):
                 health.verify_rows(changed, expected, self.now)

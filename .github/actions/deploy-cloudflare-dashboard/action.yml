@@ -478,3 +478,14 @@ runs:
             exit 1
           fi
         done
+
+    - name: Refresh valuations after a budget-deferred full seed
+      if: steps.d1.outputs.valuation_refresh == 'true'
+      shell: bash
+      env:
+        PROJECT_NAME: ${{ inputs.project-name }}
+        PRIOR_READS: ${{ steps.d1.outputs.d1_rows_read }}
+        PRIOR_WRITES: ${{ steps.d1.outputs.d1_rows_written }}
+      run: |
+        set -euo pipefail
+        python .github/actions/deploy-cloudflare-dashboard/d1_valuation_refresh.py | tee -a "$GITHUB_STEP_SUMMARY"

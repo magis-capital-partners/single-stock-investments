@@ -30,7 +30,11 @@ def binding(project, now, commit=None):
 
 
 def index(rows):
-    values = {r["ticker"]: (r["price_as_of"], r["forecast_id"], r["value_base"], r.get("valid_until")) for r in rows}
+    values = {
+        r["ticker"]: (r["price_as_of"], r["forecast_id"], r["value_base"], r.get("valid_until"),
+                      r.get("price_per_share"), r.get("status"), r.get("reason"))
+        for r in rows
+    }
     if not values or len(values) != len(rows):
         raise ValueError("Missing or duplicate valuation rows")
     return values
@@ -43,6 +47,9 @@ def expected_snapshot(core):
         rows.append({"ticker": row["ticker"].upper(),
                      "price_as_of": (decision.get("dates") or {}).get("price_as_of"),
                      "forecast_id": decision.get("forecast_id"),
+                     "price_per_share": decision.get("price_per_share"),
+                     "status": decision.get("calculation_status"),
+                     "reason": decision.get("calculation_reason"),
                      "valid_until": (decision.get("market_sync") or {}).get("valid_until"),
                      "value_base": (decision.get("value_per_share") or {}).get("base")})
     return index(rows)
@@ -68,11 +75,11 @@ def coverage(live, now):
     # a valid price and a deliberately null PV.
     session = completed_session(now, delay_minutes=20)
     count = sum(valuation_close_current(price, expiry, session, now)
-                for price, _, _, expiry in live.values())
+                for price, _, _, expiry, *_ in live.values())
     if count < 0.95 * len(live):
         raise ValueError(f"Production prices at {session}: {count}/{len(live)} below 95%")
     return {"total": len(live), "current": count, "session": session,
-            "with_base": sum(value is not None for _, _, value, _ in live.values())}
+            "with_base": sum(value is not None for _, _, value, *_ in live.values())}
 
 
 def cloudflare(path, data=None):
@@ -93,7 +100,9 @@ def check(project_name, expected, commit=None):
     project = cloudflare("pages/projects/" + quote(project_name, safe=""))
     now = datetime.now(timezone.utc)
     db = binding(project, now, commit)
-    sql = ("SELECT ticker, price_as_of, value_base, "
+    sql = ("SELECT ticker, price_as_of, value_base, price_per_share, "
+           "json_extract(payload_json, '$.calculation_status') AS status, "
+           "json_extract(payload_json, '$.calculation_reason') AS reason, "
            "json_extract(payload_json, '$.forecast_id') AS forecast_id, "
            "json_extract(payload_json, '$.market_sync.valid_until') AS valid_until FROM valuation_current")
     result = cloudflare("d1/database/" + quote(db, safe="") + "/query", {"sql": sql})[0]

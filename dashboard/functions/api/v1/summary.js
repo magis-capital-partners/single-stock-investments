@@ -29,7 +29,7 @@ async function produce(context) {
       db.prepare(`
         SELECT run_id, generated_at, source_sha256, status, ticker_count, imported_at
         FROM pipeline_runs
-        ORDER BY generated_at DESC
+        ORDER BY generated_at DESC, (status = 'complete') DESC, imported_at DESC
         LIMIT 1
       `),
     ]);
