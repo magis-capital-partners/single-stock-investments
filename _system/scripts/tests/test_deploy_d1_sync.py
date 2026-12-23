@@ -284,10 +284,10 @@ def test_nothing_new_writes_nothing(tmp_path):
 
 
 def seed_result():
-    tickers = {"ABC": "a" * 16, "XYZ": "b" * 16}
+    tickers = {"ABC": "a" * 56, "XYZ": "b" * 56}
     globals_hash = "c" * 16
-    content = hashlib.sha256(f"format:2\nglobals:{globals_hash}\nABC:{tickers['ABC']}\nXYZ:{tickers['XYZ']}\n".encode()).hexdigest()
-    state = {"format": 2, "run_id": "dashboard:test", "content_sha256": content,
+    content = hashlib.sha256(f"format:3\nglobals:{globals_hash}\nABC:{tickers['ABC']}\nXYZ:{tickers['XYZ']}\n".encode()).hexdigest()
+    state = {"format": 3, "run_id": "dashboard:test", "content_sha256": content,
              "globals": globals_hash, "tickers": tickers}
     report = {**PENDING_SEED, "run_id": state["run_id"], "content_sha256": content,
               "ticker_count": len(tickers), "changed_ticker_count": len(tickers)}
@@ -642,6 +642,15 @@ def test_partial_valuation_refresh_only_after_projected_budget_deferral(tmp_path
     sync = sync_with(cloud, tmp_path, budget=budget(63_000), full_resync=True)
     sync.run()
     assert sync.outputs()["valuation_refresh"] == "false"
+
+
+def test_seed_reservation_counts_index_writes(tmp_path):
+    report = {**PENDING_SEED, "statement_count": 1_000, "upsert_writes": 6_000}
+    for written, blocked in ((64_500, True), (63_500, False)):
+        cloud = FakeCloud(seed_report=report)
+        sync = sync_with(cloud, tmp_path, budget=budget(written=written))
+        sync.stage_seed()
+        assert (sync.stages[-1].status == "deferred") is blocked
 
 
 def test_refresh_only_changes_deltas_and_invalidates_full_receipt():
