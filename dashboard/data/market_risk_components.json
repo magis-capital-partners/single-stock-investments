@@ -964,9 +964,9 @@
     },
     {
       "as_of": "2026-12-22T21:00:00+00:00",
-      "atm_iv_30d": 0.138351,
-      "atm_iv_91d": 0.158643,
-      "bf_25d_30d": 0.002599,
+      "atm_iv_30d": 0.140251,
+      "atm_iv_91d": 0.158593,
+      "bf_25d_30d": 0.002299,
       "cadence": "daily",
       "component": "options_stress",
       "description": "EOD SPX chain marks from this dashboard's own SPX tab (CBOE delayed quotes), scored against the listed vol complex. No orders, positions, fills or P&L are involved.",
@@ -975,7 +975,7 @@
       "label": "SPX surface stress",
       "latest": {
         "realized_vs_implied_z": -1.5561,
-        "skew_z": null,
+        "skew_z": 1.2674,
         "straddle_residual_z": null,
         "term_ratio_z": -0.4843
       },
@@ -984,7 +984,7 @@
       "model_version": "market-risk-components-v1",
       "observations": 2630,
       "quality_state": "ready",
-      "rr_25d_30d": -0.0511,
+      "rr_25d_30d": -0.0513,
       "scope": "market",
       "score": 38.9,
       "session_date": "2026-12-22",
@@ -992,10 +992,10 @@
       "spx_eod_mark": 7318.0698,
       "spx_rv20": 20.9583,
       "symbol": "SPX",
-      "term_ratio": 0.87209,
+      "term_ratio": 0.884345,
       "term_state": "contango",
       "unit": "z_score",
-      "value": null,
+      "value": 1.2674,
       "z_basis": "trailing 252-session z-scores from vol_metrics_latest.json; straddle_residual_z retired with the spx-0dte intraday feed"
     },
     {
@@ -1027,9 +1027,9 @@
     {
       "as_of": "2026-12-22T21:00:00+00:00",
       "cadence": "daily",
-      "call_gamma_notional": 194123184781.57,
+      "call_gamma_notional": 194822484103.95,
       "component": "dealer_gamma",
-      "contracts_used": 29309,
+      "contracts_used": 29326,
       "description": "Open-interest gamma proxy from the delayed CBOE chain. This is NOT licensed dealer positioning: the sign convention is an assumption and open interest is start-of-day, so intraday positioning is invisible.",
       "entitlement_mode": "derived",
       "formula": "sum(sign * gamma * open_interest * 100 * spot^2 * 0.01)",
@@ -1038,22 +1038,22 @@
       "label": "Dealer gamma (open-interest proxy)",
       "method": "proxy",
       "model_version": "market-risk-components-v1",
-      "net_gamma_notional": -2454611420.15,
+      "net_gamma_notional": -796901752.74,
       "oi_caveat": "Open interest from the 15-minute-delayed CBOE feed is start-of-day and excludes today's trading, so intraday positioning changes are invisible here.",
-      "put_gamma_notional": 196577796201.71,
+      "put_gamma_notional": 195619385856.68,
       "quality_state": "ready",
       "research_only": true,
       "scope": "market",
-      "score": 0.63,
+      "score": 0.2,
       "session_basis": "Latest completed US cash-equity session; delayed chain snapshot time is separate",
       "session_date": "2026-12-22",
       "sign_convention": "ASSUMPTION, not an observation: dealers assumed long calls (+1) and short puts (-1). Dealer positioning is not published; if this convention is wrong for the current regime the sign of this value is wrong.",
-      "snapshot_timestamp": "2026-12-22 21:44:34",
+      "snapshot_timestamp": "2026-12-23 01:04:41",
       "source": "single-stock-investments:dashboard/data/spx_surface_latest.json",
       "symbol": "SPX",
       "unit": "USD",
       "unit_description": "USD delta change per 1% move in spot",
-      "value": -2454611420.15
+      "value": -796901752.74
     },
     {
       "as_of": "2026-12-22T21:00:00+00:00",
@@ -1099,7 +1099,7 @@
       "value": 0.316062
     },
     {
-      "as_of": "2026-12-23T00:51:23.089860+00:00",
+      "as_of": "2026-12-23T02:10:46.267626+00:00",
       "cadence": "daily",
       "component": "observed_vol_target_flows",
       "description": "Observed vol-control and risk-parity holdings are not public; current vol-target output remains a scenario estimate.",
@@ -1124,7 +1124,7 @@
     "unavailable": 1
   },
   "expected_session": "2026-12-22",
-  "generated_at": "2026-12-23T00:51:23.089931+00:00",
+  "generated_at": "2026-12-23T02:10:46.267704+00:00",
   "model_version": "market-risk-components-v1",
   "reconciliation": {
     "basis": "Matching trading session and underlying universe only; both legs are modeled estimates.",
