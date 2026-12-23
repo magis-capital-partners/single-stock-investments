@@ -270,12 +270,13 @@ def refresh_quote(ticker, row, root, as_of, *, model_currency=None):
     old = read(path)
     try:
         from autonomous_compounders import get_json
-        from valuation_market_sync import collect_market
+        from valuation_market_sync import collect_market, recover_previous_close
         from valuation_share_basis import history_start
         valuation = read(root/ticker/'research/valuation.json')
         facts = read(root/FUNDAMENTALS/(ticker+'.json'))
         current, actions = collect_market(symbol, as_of, min('2000-01-01', history_start(valuation, facts)), get_json)
         current = prefer_verified_close(current, actions, old)
+        current = recover_previous_close(current, get_json)
         old['corporate_actions'] = actions
         prior_identity = old.get('identity') or {}
         old.update({'quote': current, 'error': None})

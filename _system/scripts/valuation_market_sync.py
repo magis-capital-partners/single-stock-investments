@@ -104,6 +104,73 @@ def normalize_quote_units(value, currency):
     return value, currency
 
 
+def recover_previous_close(quote, get_json):
+    """Use an explicit previous close, never an intraday trade, for a missing daily bar."""
+    day = quote.get('expected_close')
+    if not day or (quote.get('as_of') or '') >= day:
+        return quote
+    try:
+        checked = datetime.fromisoformat(quote['checked_at'])
+        name = quote['calendar']
+        cal = exchange_calendar(name, checked.year)
+        following = cal.next_session(day)
+        opening = cal.session_open(following).timestamp()
+        closing = cal.session_close(following).timestamp()
+        if not opening <= checked.timestamp() < closing:
+            return quote
+        base = ('https://query1.finance.yahoo.com/v8/finance/chart/'
+                + urllib.parse.quote(quote['symbol'], safe=''))
+        sources = []
+
+        def series(span, interval):
+            url = base + f'?range={span}&interval={interval}'
+            data = get_json(url)['chart']['result'][0]
+            meta = data['meta']
+            if (meta.get('symbol') != quote['symbol'] or meta.get('exchangeName') != quote['exchange']
+                    or CALENDARS.get(meta['exchangeName']) != name
+                    or meta.get('exchangeTimezoneName') != quote['exchange_timezone']
+                    or meta.get('dataGranularity') != interval
+                    or normalize_quote_units(1, meta.get('currency'))[1] != quote['currency']):
+                raise ValueError('Unexpected listing or interval')
+            sources.append(url)
+            return data
+
+        def previous(interval, field):
+            data = series('1d', interval)
+            meta = data['meta']
+            regular = meta['currentTradingPeriod']['regular']
+            if (regular['start'] != opening or regular['end'] != closing
+                    or not data['timestamp'] or not all(opening <= t <= checked.timestamp()
+                                                        for t in data['timestamp'])):
+                raise ValueError('Chart does not describe the following regular session')
+            price = meta[field]
+            if isinstance(price, bool) or not math.isfinite(price) or price <= 0:
+                raise ValueError('Invalid previous close')
+            return normalize_quote_units(price, meta['currency'])[0]
+
+        value = previous('5m', 'previousClose')
+        if value != previous('1d', 'chartPreviousClose'):
+            return quote
+        # Do not carry forward a thinly traded security through a no-trade day.
+        data = series('5d', '5m')
+        prior_open = cal.session_open(day).timestamp()
+        prior_close = cal.session_close(day).timestamp()
+        bars = data['indicators']['quote'][0]
+        traded = next((stamp for stamp, volume in zip(data['timestamp'], bars['volume'])
+                       if prior_open <= stamp < prior_close and type(volume) in (int, float)
+                       and math.isfinite(volume) and volume > 0), None)
+        if traded is None:
+            return quote
+        return {**quote, 'as_of': day, 'value': value, 'source_url': sources[0],
+                'close_basis': 'provider_previous_close',
+                'previous_close_evidence': {'price_field': 'meta.previousClose',
+                                            'cross_check_field': 'meta.chartPreviousClose',
+                                            'following_session_open': opening,
+                                            'prior_session_volume_at': traded, 'sources': sources}}
+    except (OSError, KeyError, TypeError, ValueError, OverflowError, IndexError, AttributeError):
+        return quote
+
+
 def collect_market(symbol, as_of, history_start, get_json, *, now=None):
     checked = observation_time(as_of, now).isoformat()
     base = 'https://query1.finance.yahoo.com/v8/finance/chart/' + urllib.parse.quote(symbol, safe='')
