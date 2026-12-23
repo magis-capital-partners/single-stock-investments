@@ -1,31 +1,47 @@
 # Event triage — human review queue
 
-**Date:** 2026-12-20
-**Rows:** 6197
+**Date:** 2026-12-23
+**Rows:** 6201
 
 | Date | Ticker | Source | Tier | Materiality | Rules | Title |
 |------|--------|--------|------|-------------|-------|-------|
-| 2026-12-19 | MPC | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Marathon Petroleum (MPC) Joins Russell Top 200 Following Ind |
-| 2026-12-19 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | If You Had Invested $10,000 in Amazon Stock 20 Years Ago, He |
-| 2026-12-19 | UNP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Can Union Pacific (UNP) Justify Its Valuation Following Its  |
-| 2026-12-19 | VZ | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Prediction: Here's the Verizon Stock Price I Expect in 5 Yea |
-| 2026-12-19 | TSLA | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Tesla (TSLA) CFO Taneja acquired 7,200 shares at $21.03 - Qu |
-| 2026-12-19 | TGT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Target Stock Is Up About 66% in 2026. Here's the Price at Wh |
+| 2026-12-22 | HAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Hasbro EVP & CFO Goetter Sells 2,839 Shares - StockTitan |
+| 2026-12-22 | CSCO | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Cisco’s CFO Says He’s “Never Seen More Opportunity” in His 2 |
+| 2026-12-22 | KHC | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | How CEO Chair Appointment At Kraft Heinz (KHC) Has Changed I |
+| 2026-12-22 | MSFT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Microsoft's outages since Nov. 12 hit Outlook, Azure, and Xb |
+| 2026-12-22 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | X-energy CEO Says Nuclear Can Bring Power Prices Back To ‘Mo |
+| 2026-12-22 | CRM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Salesforce CEO dismissed the ‘SaaSpocalypse.’ Now it’s back  |
+| 2026-12-22 | MS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Morgan Stanley’s 2027 Outlook: What’s Next for SpaceX and Te |
+| 2026-12-22 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | This Is Amazon's Secret Weapon for 2027 |
+| 2026-12-22 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Better Bargain AI Stock For 2027: Nvidia vs. Alphabet |
+| 2026-12-22 | MSFT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Microsoft Stock a Buy After Its Best 4-Day Run Since Augu |
+| 2026-12-22 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Alphabet Stock a Buy After Google's Gemini Tied Claude Op |
+| 2026-12-22 | RCAT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Red Cat to Participate in the Needham Growth Conference |
+| 2026-12-22 | SOFI | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Prediction: A $10,000 Investment in SoFi Stock Will Be Worth |
+| 2026-12-22 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm (QCOM) CFO Akash Palkhiwala Sells 2,500 Shares - Gu |
+| 2026-12-22 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | James C. Flores — SC 13D/A |
+| 2026-12-22 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Christopher B. Sarofim — SC 13D/A |
+| 2026-12-22 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Saba Capital Management — SC 13G/A |
+| 2026-12-21 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Stock Market Today, Dec. 21: Google Parent Alphabet Rises on |
+| 2026-12-21 | CSGP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | CoStar Group jumps as investors appear to revisit its buybac |
+| 2026-12-21 | CSGP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | CoStar Group climbs 7% alongside multifamily recovery outloo |
+| 2026-12-21 | VZ | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Verizon VZ Business CEO Malady Acquires Phantom Stock - Stoc |
+| 2026-12-21 | HD | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Home Depot's Roofing Business Faces Pressure: Can SRS Reboun |
+| 2026-12-21 | DLTR | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Dollar Tree's Raised FY26 Guidance Signaling Stronger Gro |
+| 2026-12-21 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Why Alphabet Stock Rallied on Monday |
+| 2026-12-21 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm Slides as Layoff Disclosure Adds to Handset and Mar |
+| 2026-12-21 | DASH | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Advance Auto Parts vs. DoorDash: Which Consumer Stock Is Enj |
+| 2026-12-21 | WMT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Walmart Raises Fiscal 2027 Outlook: Can Profit Growth Outpac |
+| 2026-12-21 | COF | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Capital One (COF) to Acquire Cars.com for $17.00 Per Share - |
+| 2026-12-21 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DEFC14A (proxy solicitation) |
+| 2026-12-21 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DFAN14A (proxy solicitation) |
 | 2026-12-19 | CRM | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | PX14A6G · CRM · 2024-03-28 |
 | 2026-12-19 | CRM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | ValueAct Capital — DEFA14A |
 | 2026-12-19 | CRM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — PX14A6G |
 | 2026-12-19 | CRM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Teleios Capital — PX14A6G |
-| 2026-12-18 | BEN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Franklin Resources (BEN) Raises Quarterly Dividend 3% to $0. |
-| 2026-12-18 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | 2 Reasons to Buy Alphabet Stock Heading Into 2027, and 1 Rea |
-| 2026-12-18 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm Layoffs Are the Least of the Stock’s Worries - Barr |
-| 2026-12-18 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry adds 14% on Q3 results, higher full-year outlook  |
-| 2026-12-18 | MSFT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Microsoft Corp (MSFT) Stock Price and Data - Business Inside |
-| 2026-12-18 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Amazon.Com Inc (AMZN) Stock Price and Data - Business Inside |
 | 2026-12-18 | CTAS | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | Cintas Corp. |
 | 2026-12-18 | CTAS | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | DFAN14A (proxy solicitation) · CTAS · 2025-12-22 |
 | 2026-12-18 | CTAS | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | Cintas Corp — SC 13D |
-| 2026-12-18 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DEFC14A (proxy solicitation) |
-| 2026-12-18 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DFAN14A (proxy solicitation) |
 | 2026-12-18 | CTAS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Summer Hill Partners, LLLP – 27-0228576 — SC 13D/A |
 | 2026-12-18 | BB | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
 | 2026-12-18 | MP | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | JHL Capital Group — SC 13D/A |
@@ -189,19 +205,3 @@
 | 2026-12-16 | NVTS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Capricorn-Libra Investment Group, L.P. — SC 13D |
 | 2026-12-16 | NVTS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13G/A |
 | 2026-12-16 | NVTS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Singh Ranbir — SC 13D/A |
-| 2026-12-16 | TFPM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — SC 13D/A |
-| 2026-12-16 | CVNA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Verde Investments, Inc. — SC 13D/A |
-| 2026-12-16 | PSX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Link Co — SC 13D |
-| 2026-12-16 | PSX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — DFAN14A (proxy solicitation) |
-| 2026-12-16 | PSX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — DEFA14A |
-| 2026-12-16 | TKO | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
-| 2026-12-16 | TKO | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Silver (+1) — SC 13D/A |
-| 2026-12-16 | XOM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Engine (+7) — DEFC14A (proxy solicitation) |
-| 2026-12-16 | XOM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Engine (+7) — DFAN14A (proxy solicitation) |
-| 2026-12-16 | GPGI | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Roman DBDR Tech Sponsor LLC — SC 13D/A |
-| 2026-12-16 | CIFR | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
-| 2026-12-16 | OXY | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | OLCV Net Power, LLC — SC 13D |
-| 2026-12-16 | TSLA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Strategic Organizing Center — PX14A6G |
-| 2026-12-16 | TSLA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Quintessential Capital — DEFA14A |
-| 2026-12-16 | GOOGL | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Teleios Capital — PX14A6G |
-| 2026-12-16 | LCID | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | The Public Investment Fund — SC 13D/A |

@@ -1,11 +1,11 @@
 # Core compounder review: FER
 
 Research only; pending human review.
-Proposal: `tci-a91e4213dadf54729599`
+Proposal: `tci-ea9c36b0d6d214bf99c5`
 
 ## Evidence and underwriting gaps
 
-- {'id': 'complete_component_model_required', 'priority': 'critical', 'component_ids': [], 'question': 'A complete primary-sourced component valuation has not been built.', 'evidence_required': 'normalized owner earnings; incremental return on capital; reinvestment runway; diluted share count; competitive-advantage mechanism', 'acceptance_test': 'Every material economic claim is valued exactly once with causal low/base/high assumptions and primary evidence.', 'valuation_effect': 'Blocks decision-grade value and committee voting.', 'status': 'open', 'source': 'cohort_scaffold'} — FER/research/valuation_workbench.json (as of 2026-10-27; inference)
+- {'id': 'complete_component_model_required', 'priority': 'critical', 'component_ids': [], 'question': 'A complete primary-sourced component valuation has not been built.', 'evidence_required': 'normalized owner earnings; incremental return on capital; reinvestment runway; diluted share count; competitive-advantage mechanism', 'acceptance_test': 'Every material economic claim is valued exactly once with causal low/base/high assumptions and primary evidence.', 'valuation_effect': 'Blocks decision-grade value and committee voting.', 'status': 'open', 'source': 'cohort_scaffold'} — FER/research/valuation_workbench.json (as of 2026-12-22; inference)
 - Typed moat-impairment falsifiers are missing. — FER/research/valuation_contract.json (as of ; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — FER/research/latest.json (as of ; opinion)
