@@ -146,6 +146,7 @@ class D1Sync:
         self.quota_hit = False
         self.retention_size_limit_hit = False
         self.pruned_today = False
+        self.valuation_refresh = False
         self.ops_state: dict[str, str] | None = None
 
     # -- plumbing -----------------------------------------------------------
@@ -397,6 +398,13 @@ class D1Sync:
         statements = max(1, int(report.get("statement_count") or 0))
         blocked = self._write_blocked(reads=10*statements+100, writes=3*statements)
         if blocked:
+            # Recheck usage and the canonical binding after Pages ships.
+            # A quota rejection or a storage incident is never retried here.
+            self.valuation_refresh = bool(
+                self.budget and self.budget.available and not self.budget.over
+                and not self.quota_hit and not self.retention_size_limit_hit
+                and not self.full_resync and not report.get("removed_ticker_count")
+            )
             self._record(Stage("dashboard seed", "deferred", f"{detail} pending; {blocked}"), started)
             return
         proc = self.execute_file(seed_path)
@@ -445,7 +453,7 @@ class D1Sync:
             return self.budget.describe()
         if self.quota_hit:
             return "Cloudflare refused a write: the D1 free-tier daily row quota is exhausted (code 7500)"
-        return ""
+        return next((stage.detail for stage in self.deferred() if stage.detail), "")
 
     def outputs(self) -> dict[str, str]:
         deploy_stages = [s for s in self.stages if s.name != "budget guard"]
@@ -454,6 +462,7 @@ class D1Sync:
             "d1_deferred_stages": ",".join(s.name for s in self.deferred()),
             "d1_deferred_reason": self.deferred_reason(),
             "d1_failed": "true" if self.failed() else "false",
+            "valuation_refresh": "true" if self.valuation_refresh else "false",
             "d1_utc_date": self.today,
             "d1_pruned_today": "true" if self.pruned_today else "false",
             "d1_rows_read": str(sum(s.rows_read or 0 for s in deploy_stages)),

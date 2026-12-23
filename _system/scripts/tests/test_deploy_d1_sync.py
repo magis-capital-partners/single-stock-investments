@@ -625,3 +625,109 @@ def test_contract_migrations_and_seed_target_distinct_bindings(tmp_path):
     assert migration_targets == ["DB", "FUND_LETTERS_DB"]
     sync_reads = [call for call in cloud.calls if cloud.kind(call) == "query"]
     assert sync_reads and all(call[3] == "DB" for call in sync_reads)
+
+
+def test_partial_valuation_refresh_only_after_projected_budget_deferral(tmp_path):
+    cloud = FakeCloud(seed_report={**PENDING_SEED, "statement_count": 12_750})
+    sync = sync_with(cloud, tmp_path, budget=budget(written=63_000))
+    sync.run()
+    assert sync.outputs()["valuation_refresh"] == "true"
+    assert "dashboard seed" in sync.outputs()["d1_deferred_stages"]
+    assert "reserve" in sync.outputs()["d1_deferred_reason"]
+    assert "file:dashboard_seed.sql" not in cloud.kinds()
+    for usage in [budget(71_000), d1_budget.Budget(False)]:
+        sync = sync_with(cloud, tmp_path, budget=usage)
+        sync.run()
+        assert sync.outputs()["valuation_refresh"] == "false"
+    sync = sync_with(cloud, tmp_path, budget=budget(63_000), full_resync=True)
+    sync.run()
+    assert sync.outputs()["valuation_refresh"] == "false"
+
+
+def test_refresh_only_changes_deltas_and_invalidates_full_receipt():
+    import sqlite3
+
+    refresh = load_module("d1_valuation_refresh", ACTION / "d1_valuation_refresh.py")
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE valuation_current(ticker TEXT PRIMARY KEY, model_level TEXT, price_per_share REAL,
+                                       latest_run_id TEXT, updated_at TEXT);
+        CREATE TABLE pipeline_runs(run_id TEXT PRIMARY KEY, generated_at TEXT, source_sha256 TEXT,
+                                   status TEXT CHECK(status IN ('partial','complete','failed')),
+                                   ticker_count INTEGER, summary_json TEXT, imported_at TEXT);
+        CREATE TABLE ops_state(key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO ops_state VALUES ('seed:state:000','old'), ('sleeve:sql_sha256','keep');
+        INSERT INTO valuation_current VALUES ('A', 'L1', 1, 'old', '2026-12-17'),
+                                             ('B', 'L1', 1, 'old', '2026-12-17');
+    """)
+
+    def read():
+        return {r["ticker"]: dict(r) for r in db.execute("SELECT * FROM valuation_current")}
+
+    def plan():
+        return refresh.plan(model, read(), "digest", "commit", "now")
+
+    model = {"generated_at": "2026-12-23", "tickers": {
+        t: {"valuation": [{"ticker": t, "model_level": "L1", "price_per_share": price}]}
+        for t, price in (("A", 2), ("B", 1))
+    }}
+    sql, writes = plan()
+    assert writes == 3 * len(sql) == 12
+    assert "model_level=" not in "".join(sql)
+    model["tickers"]["A"]["valuation"][0]["model_level"] = "L2"
+    assert plan()[1] == writes + 4
+    model["tickers"]["A"]["valuation"][0]["model_level"] = "L1"
+
+    db.execute("UPDATE valuation_current SET latest_run_id='other' WHERE ticker='A'")
+    db.commit()
+    with pytest.raises(sqlite3.IntegrityError), db:
+        for statement in sql:
+            db.execute(statement)
+    assert not db.execute("SELECT * FROM pipeline_runs").fetchall()
+    assert read()["A"]["price_per_share"] == 1
+    with db:
+        for statement in plan()[0]:
+            db.execute(statement)
+    assert read()["A"]["price_per_share"] == 2
+    assert read()["B"]["latest_run_id"] == "old"
+    assert db.execute("SELECT status FROM pipeline_runs").fetchone()[0] == "partial"
+    assert dict(db.execute("SELECT * FROM ops_state")) == {"sleeve:sql_sha256": "keep"}
+    assert plan() == ([], 0)
+    model["generated_at"] = "2026-12-20"
+    with pytest.raises(ValueError, match="newer"):
+        plan()
+    del model["tickers"]["A"]
+    with pytest.raises(ValueError, match="roster"):
+        plan()
+
+
+def test_refresh_rejects_mismatched_production_database(tmp_path, monkeypatch):
+    refresh = load_module("d1_valuation_refresh", ACTION / "d1_valuation_refresh.py")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"d1_databases": [{"binding": "DB", "database_id": "other"}]}))
+    monkeypatch.setattr(refresh.production, "cloudflare", lambda path: {})
+    monkeypatch.setattr(refresh.production, "binding", lambda *args: "live")
+    with pytest.raises(ValueError, match="published binding"):
+        refresh.confirm_binding("site", "sha", config)
+
+
+@pytest.mark.parametrize("usage,prior,expected_calls", [
+    (d1_budget.Budget(False), 0, []),
+    (budget(69_990), 6, ["read"]),
+    (budget(65_000), 0, ["read", "write", "verified"]),
+])
+def test_valuation_patch_rechecks_budget_and_verifies_release(monkeypatch, usage, prior, expected_calls):
+    refresh = load_module("d1_valuation_refresh", ACTION / "d1_valuation_refresh.py")
+    calls = []
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "test")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test")
+    monkeypatch.setattr(refresh.d1_budget, "check", lambda *args: usage)
+    monkeypatch.setattr(refresh.production, "preflight", lambda *args: None)
+    monkeypatch.setattr(refresh.production, "check", lambda *args: calls.append("verified"))
+    monkeypatch.setattr(refresh, "confirm_binding", lambda *args: "db")
+    monkeypatch.setattr(refresh, "read_rows", lambda db: calls.append("read"))
+    monkeypatch.setattr(refresh, "plan", lambda *args: (["UPDATE test;"], 5))
+    monkeypatch.setattr(refresh.subprocess, "run", lambda *args, **kwargs: calls.append("write"))
+    refresh.refresh("site", "commit", "cfg", b'{"tickers":[{"ticker":"A"}]}', ["wrangler"], 0, prior)
+    assert calls == expected_calls
