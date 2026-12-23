@@ -14,6 +14,7 @@ from private_storage import (ROOT, ConcurrentUpdate, PrivateStorage, StorageErro
 
 MARKER = '.private-storage-view.json'
 TICKER_PACK_BYTES = 16 * 1024 * 1024
+SOURCE_PACK_BYTES = 48 * 1024 * 1024
 # The shared receipt index every dashboard producer updates; the legacy vault
 # rebase merged exactly these two paths and nothing else.
 RECEIPT_PATHS = frozenset({'dashboard-private/manifest.json', 'dashboard-private/migration-journal.jsonl'})
@@ -355,15 +356,38 @@ def selected_files(vault, pathspec):
     return paths
 
 
-def _pack_new_tickers(vault, paths, expected, objects):
+def _pack_new_immutable(vault, paths, expected, objects):
     """Batch new immutable snapshots in the order the dashboard restores them."""
     workspace = os.environ.get('GITHUB_WORKSPACE')
     if os.environ.get('GITHUB_ACTIONS') != 'true' or not workspace:
         return {}
-    manifest = Path(workspace) / 'dashboard/private-assets.json'
-    if not manifest.is_file() or vault != (Path(workspace) / '_external/research-vault').resolve():
+    if vault != (Path(workspace) / '_external/research-vault').resolve():
         return {}
 
+    # The source publisher supplies ZIPs in manifest order. Keep them together
+    # for sequential restore, including jobs without a dashboard manifest.
+    parts = []
+    for relative in paths:
+        match = re.fullmatch(r'dashboard-private/company-source-backfill-v2/([0-9a-f]{64})\.zip', relative)
+        if match:
+            parts.append((relative, match.group(1)))
+    updates = _pack_new_files(vault, paths, expected, objects, parts, SOURCE_PACK_BYTES)
+
+    manifest = Path(workspace) / 'dashboard/private-assets.json'
+    if manifest.is_file():
+        tickers = []
+        for name, receipt in json.loads(manifest.read_bytes()).get('assets', {}).items():
+            if not name.startswith('data/tickers/') or not name.endswith('.json'):
+                continue
+            identity = receipt.get('private_sha256', '')
+            if not re.fullmatch(r'[0-9a-f]{64}', identity):
+                raise StorageError('Invalid ticker snapshot identity')
+            tickers.append(('dashboard-private/objects/' + identity, identity))
+        updates.update(_pack_new_files(vault, paths, expected, objects, tickers, TICKER_PACK_BYTES))
+    return updates
+
+
+def _pack_new_files(vault, paths, expected, objects, candidates, limit):
     updates, pending, sources = {}, {}, {}
 
     def flush():
@@ -381,28 +405,24 @@ def _pack_new_tickers(vault, paths, expected, objects):
         sources.clear()
 
     size = 0
-    for name, receipt in json.loads(manifest.read_bytes()).get('assets', {}).items():
-        if not name.startswith('data/tickers/') or not name.endswith('.json'):
-            continue
-        identity = receipt.get('private_sha256', '')
-        if not re.fullmatch(r'[0-9a-f]{64}', identity):
-            raise StorageError('Invalid ticker snapshot identity')
-        relative = 'dashboard-private/objects/' + identity
+    for relative, identity in candidates:
         if relative not in paths or relative in expected or relative in pending or relative in updates:
             continue
         path = path_in(vault, relative)
         if not path.is_file():
             raise StorageError('Only regular private files can be archived')
         before = path.stat()
-        if before.st_size > TICKER_PACK_BYTES:
+        if before.st_size > limit:
             continue  # Preserve streaming for larger files.
-        if size + before.st_size > TICKER_PACK_BYTES:
+        if size + before.st_size > limit:
             flush()
             size = 0
         with path.open('rb') as source:
             raw = source.read(before.st_size + 1)
         if len(raw) != before.st_size:
             raise StorageError('Private source changed during archival')
+        if sha(raw) != identity:
+            raise StorageError('Immutable file identity does not match its content')
         pending[relative] = raw
         sources[relative] = (path, before)
         size += len(raw)
@@ -423,7 +443,7 @@ def publish_paths(vault, paths, *, storage=None):
         raise StorageError("A packet-validation view cannot publish private files")
     expected = view(vault, storage)
     # Complete upload/read-back precedes the one atomic catalog update.
-    updates = _pack_new_tickers(vault, paths, expected, storage.objects)
+    updates = _pack_new_immutable(vault, paths, expected, storage.objects)
     control = {}
     for relative, path in paths.items():
         if relative in updates:

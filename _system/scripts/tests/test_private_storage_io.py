@@ -408,6 +408,39 @@ def _ticker_upload(vault, tmp_path, bodies):
     return files
 
 
+def test_new_source_zips_share_packs_in_restore_order(environment, monkeypatch):
+    vault, fake = environment
+    io.initialize(vault, storage=fake)
+    bodies = [b"PK\x03\x04" + bytes([i]) * 36 for i in range(5)]
+    files = {}
+    for raw in bodies:
+        name = "dashboard-private/company-source-backfill-v2/" + storage.sha(raw) + ".zip"
+        path = vault / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        files[name] = path
+    monkeypatch.setattr(io, "SOURCE_PACK_BYTES", 80, raising=False)
+    io.publish_paths(vault, files, storage=fake)
+    assert len(fake.objects.data) == 3
+    for i, name in enumerate(files):
+        chunk = fake.catalog.records[name]["chunks"][0]
+        assert chunk["encoding"] == "packed-raw"
+        assert chunk["packed_offset"] == 40 * (i % 2)
+        assert fake.restore(name) == bodies[i]
+
+
+def test_source_zip_name_must_match_bytes_before_packing(environment):
+    vault, fake = environment
+    io.initialize(vault, storage=fake)
+    name = "dashboard-private/company-source-backfill-v2/" + "a" * 64 + ".zip"
+    path = vault / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"PK\x03\x04modified")
+    with pytest.raises(storage.StorageError, match="identity"):
+        io.publish_paths(vault, {name: path}, storage=fake)
+    assert not fake.catalog.records
+
+
 def test_new_ticker_objects_use_verified_packs_in_manifest_order(environment, tmp_path, monkeypatch):
     vault, fake = environment
     io.initialize(vault, storage=fake)
