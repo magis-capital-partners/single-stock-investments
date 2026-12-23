@@ -265,6 +265,57 @@ class IncrementalSeedTests(unittest.TestCase):
         runs = dict(self.db.execute("SELECT ticker, latest_run_id FROM valuation_current").fetchall())
         self.assertNotEqual(runs["AAA"], runs["BBB"])
 
+    def test_price_change_leaves_the_tickers_other_tables_alone(self):
+        # Every price moves every session. Re-sending each ticker's evidence,
+        # facts and documents too made that a 12,756-statement import, whose
+        # write reservation no longer fit beside the day's other D1 work.
+        core = base_core("2026-09-24T18:00:00Z")
+        core["tickers"][0]["valuation_decision"]["price_per_share"] = 51.5
+        report, seed = self.fx.export(core, self.db)
+        touched = {sql.split(" ", 3)[2] for sql in statements(seed) if not sql.startswith("PRAGMA")}
+        self.assertEqual(touched, {"pipeline_runs", "valuation_current", "ops_state"})
+        self.assertEqual(report["upsert_writes"], 2 + 6 + 2)
+
+    def test_incremental_imports_end_where_a_fresh_full_import_does(self):
+        def content(connection):
+            out = {}
+            for table in DATA_TABLES:
+                columns = [
+                    row[1] for row in connection.execute(f"PRAGMA table_info('{table}')")
+                    if row[1] not in exporter.BOOKKEEPING_COLUMNS | {"created_at", "retrieved_at"}
+                ]
+                out[table] = sorted(connection.execute(f"SELECT {', '.join(columns)} FROM {table}"), key=repr)
+            return out
+
+        core = base_core()
+        queue = json.loads(self.fx.queue.read_text(encoding="utf-8"))
+        tasks = queue["items"][0]["task_packet"]["tasks"]
+
+        def edit_task():
+            tasks[0]["question"] = "Find audited revenue again."
+            self.fx.queue.write_text(json.dumps(queue), encoding="utf-8")
+
+        steps = [
+            lambda: core["tickers"][0]["valuation_decision"].update(price_per_share=61.0),
+            lambda: core["tickers"][1].update(company="BBB Renamed"),
+            edit_task,
+            lambda: self.fx.shard("AAA", workbench("AAA", [("revenue", 101.0), ("cash", 3.0)])),
+            lambda: self.fx.shard("BBB", workbench("BBB", [("revenue", 7.0)], model_hash="model-9")),
+            lambda: core["tickers"].append(ticker_row("CCC")),
+            lambda: self.fx.shard("AAA", {}),
+            lambda: core["tickers"].pop(1),
+        ]
+        for number, step in enumerate(steps):
+            step()
+            core["generated_at"] = f"2026-09-25T{number:02d}:00:00Z"
+            report, seed = self.fx.export(core, self.db)
+            self.assertEqual(report["mode"], "incremental", number)
+            apply(self.db, seed)
+            fresh = schema()
+            apply(fresh, self.fx.export(core, full=True)[1])
+            self.assertEqual(content(self.db), content(fresh), number)
+            self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_removed_rows_are_deleted_by_key_set(self):
         self.fx.shard("AAA", workbench("AAA", [("revenue", 100.0)]))  # margin fact gone
         queue = json.loads(self.fx.queue.read_text(encoding="utf-8"))
@@ -385,6 +436,10 @@ class SeedWiringTests(unittest.TestCase):
                     return True
             return False
 
+        self.assertEqual(exporter.UPSERT_WRITES, {
+            table: 1 + len(connection.execute(f"PRAGMA index_list('{table}')").fetchall())
+            for table in exporter.UPSERT_WRITES
+        })
         self.assertTrue(indexed("facts", ["source_document_id"]))
         self.assertTrue(indexed("task_attempts", ["ticker", "task_id"]))
         self.assertEqual(

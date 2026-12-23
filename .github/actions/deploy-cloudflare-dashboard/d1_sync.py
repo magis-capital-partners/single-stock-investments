@@ -396,7 +396,10 @@ class D1Sync:
             f"{report.get('removed_ticker_count')} removed, {report.get('statement_count')} statements"
         )
         statements = max(1, int(report.get("statement_count") or 0))
-        blocked = self._write_blocked(reads=10*statements+100, writes=3*statements)
+        # A price-only import is mostly valuation rows, which carry more
+        # indexes than three writes per statement allows for.
+        writes = max(3*statements, int(report.get("upsert_writes") or 0))
+        blocked = self._write_blocked(reads=10*statements+100, writes=writes)
         if blocked:
             # Recheck usage and the canonical binding after Pages ships.
             # A quota rejection or a storage incident is never retried here.

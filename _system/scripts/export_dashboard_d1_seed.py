@@ -22,11 +22,12 @@ The seed is now incremental:
 * Change detection compares content. ``updated_at``, ``imported_at``,
   ``latest_run_id`` and ``run_id`` are bookkeeping: they are written when a
   row's content changes but never cause a write on their own.
-* Every ticker's rows hash to one per-ticker digest. The seed persists those
+* Every ticker's rows hash to one digest per table. The seed persists those
   digests in ``ops_state`` (inside the same import, so they are atomic with the
-  rows). The next export emits only tickers whose digest changed, and the
-  deploy skips the import entirely when the whole-content hash is unchanged.
-* Removed rows are garbage-collected by key set, per changed ticker, through
+  rows). The next export emits only the tables whose digest changed, so a new
+  closing price does not re-send that ticker's evidence, facts and documents.
+  The deploy skips the import when the whole-content hash is unchanged.
+* Removed rows are garbage-collected by key set, per changed table, through
   index-backed deletes (``ticker = ? AND id NOT IN (...)``). No statement scans
   a whole table except the one-time sweep of a full export.
 
@@ -62,11 +63,12 @@ PROFILE_DEFAULT_METHOD = {
 
 # Bump when the row mapping or identity scheme changes: a different format in
 # the persisted state forces one FULL export, which re-keys every row.
-SEED_FORMAT = 2
+SEED_FORMAT = 3
 STATE_PREFIX = "seed:state:"
 STATE_RANGE_END = "seed:state;"  # ';' sorts right after ':' -- a PK range
 STATE_CHUNK_CHARS = 50_000       # D1 caps one SQL statement at 100 KB
-TICKER_HASH_CHARS = 16
+GLOBALS_HASH_CHARS = 16
+TABLE_HASH_CHARS = 8             # one per TICKER_TABLES entry, in that order
 MAX_STATEMENT_BYTES = 100_000    # D1's documented statement limit
 KEY_LIST_CHUNK = 400             # keeps IN (...) lists far below that limit
 
@@ -84,6 +86,20 @@ TICKER_TABLES = (
     ("valuation_components", "components", ("valuation_run_id", "component_id")),
     ("facts", "facts", ("fact_id",)),
 )
+# Rows D1 bills for one upsert: the row, plus one per index on the table.
+UPSERT_WRITES = {
+    "pipeline_runs": 2,
+    "securities": 4,
+    "valuation_current": 6,
+    "evidence_tasks": 3,
+    "source_documents": 4,
+    "valuation_runs": 3,
+    "valuation_components": 2,
+    "facts": 4,
+    "criticality_snapshots": 5,
+    "flow_stress_snapshots": 5,
+    "ops_state": 2,
+}
 RUN_ID_COLUMNS = {
     "securities": "latest_run_id",
     "valuation_current": "latest_run_id",
@@ -595,20 +611,32 @@ def seed_content_hash(ticker_hashes: dict[str, str], globals_hash: str) -> str:
 
 
 def content_hashes(model: dict) -> tuple[dict[str, str], str, str]:
-    """(per-ticker digests, globals digest, whole-content sha256)."""
+    """(per-ticker digests, globals digest, whole-content sha256).
+
+    A ticker's digest is its table digests joined in TICKER_TABLES order.
+    """
     per_ticker = {
-        ticker: _digest(
-            _content(table, row)
+        ticker: "".join(
+            _digest(_content(table, row) for row in sections.get(section) or [])[:TABLE_HASH_CHARS]
             for table, section, _key in TICKER_TABLES
-            for row in sections.get(section) or []
-        )[:TICKER_HASH_CHARS]
+        )
         for ticker, sections in model["tickers"].items()
     }
     globals_hash = _digest(
         [_content("criticality_snapshots", row) for row in model["criticality"]]
         + [_content("flow_stress_snapshots", row) for row in model["flow"]]
-    )[:TICKER_HASH_CHARS]
+    )[:GLOBALS_HASH_CHARS]
     return per_ticker, globals_hash, seed_content_hash(per_ticker, globals_hash)
+
+
+def changed_tables(old: str, new: str) -> set[str]:
+    """Tables whose digest differs; every table for a ticker D1 has not seen."""
+    return {
+        table
+        for index, (table, _section, _key) in enumerate(TICKER_TABLES)
+        for part in [slice(index * TABLE_HASH_CHARS, (index + 1) * TABLE_HASH_CHARS)]
+        if old[part] != new[part]
+    }
 
 
 def load_previous_state(ops_state: dict[str, str] | None) -> dict | None:
@@ -659,10 +687,10 @@ def _delete_not_in(table: str, where: str, id_column: str, keep: list[str]) -> s
     return f"DELETE FROM {table} WHERE {where} AND {id_column} NOT IN ({_in_list(keep)});"
 
 
-def _ticker_statements(ticker: str, sections: dict, run_id: str) -> list[str]:
+def _ticker_statements(ticker: str, sections: dict, run_id: str, tables: set[str]) -> list[str]:
     sql = [
         _row_upsert(table, key, row, run_id)
-        for table, section, key in TICKER_TABLES
+        for table, section, key in TICKER_TABLES if table in tables
         for row in sections.get(section) or []
     ]
     # Garbage collection by key set, child before parent. Every delete seeks
@@ -671,33 +699,30 @@ def _ticker_statements(ticker: str, sections: dict, run_id: str) -> list[str]:
     # idx_documents_ticker, the evidence_tasks primary key) -- see
     # test_seed_statements_never_scan_a_table.
     who = f"ticker = {quote(ticker)}"
-    sql.append(_delete_not_in(
-        "facts", who, "fact_id", [row["fact_id"] for row in sections.get("facts") or []],
-    ))
-    for run in sections.get("runs") or []:
-        run_key = run["valuation_run_id"]
+    if "facts" in tables:
         sql.append(_delete_not_in(
-            "valuation_components",
-            f"valuation_run_id = {quote(run_key)}",
-            "component_id",
-            [
-                row["component_id"]
-                for row in sections.get("components") or []
-                if row["valuation_run_id"] == run_key
-            ],
+            "facts", who, "fact_id", [row["fact_id"] for row in sections.get("facts") or []],
         ))
-    sql.append(_delete_not_in(
-        "valuation_runs", who, "valuation_run_id",
-        [row["valuation_run_id"] for row in sections.get("runs") or []],
-    ))
-    sql.append(_delete_not_in(
-        "source_documents", who, "document_id",
-        [row["document_id"] for row in sections.get("documents") or []],
-    ))
-    sql.append(_delete_not_in(
-        "evidence_tasks", who, "task_id",
-        [row["task_id"] for row in sections.get("tasks") or []],
-    ))
+    if "valuation_components" in tables:
+        for run in sections.get("runs") or []:
+            run_key = run["valuation_run_id"]
+            sql.append(_delete_not_in(
+                "valuation_components",
+                f"valuation_run_id = {quote(run_key)}",
+                "component_id",
+                [
+                    row["component_id"]
+                    for row in sections.get("components") or []
+                    if row["valuation_run_id"] == run_key
+                ],
+            ))
+    for table, section, column in (
+        ("valuation_runs", "runs", "valuation_run_id"),
+        ("source_documents", "documents", "document_id"),
+        ("evidence_tasks", "tasks", "task_id"),
+    ):
+        if table in tables:
+            sql.append(_delete_not_in(table, who, column, [row[column] for row in sections.get(section) or []]))
     return sql
 
 
@@ -754,10 +779,10 @@ def render(
         return [], info
 
     previous_tickers = (previous or {}).get("tickers") or {}
-    changed = [
-        ticker for ticker in model["tickers"]
-        if previous is None or previous_tickers.get(ticker) != per_ticker[ticker]
-    ]
+    changed = {
+        ticker: tables for ticker, digest in per_ticker.items()
+        if (tables := changed_tables(previous_tickers.get(ticker, ""), digest))
+    }
     removed = sorted(set(previous_tickers) - set(model["tickers"])) if previous else []
     globals_changed = previous is None or previous.get("globals") != globals_hash
     info.update({
@@ -781,8 +806,8 @@ def render(
         f"INSERT INTO pipeline_runs ({', '.join(pipeline_columns)}) VALUES "
         f"({', '.join(quote(value) for value in pipeline_values)}) ON CONFLICT (run_id) DO NOTHING;",
     ]
-    for ticker in changed:
-        sql.extend(_ticker_statements(ticker, model["tickers"][ticker], run_id))
+    for ticker, tables in changed.items():
+        sql.extend(_ticker_statements(ticker, model["tickers"][ticker], run_id, tables))
     for batch in _chunks(removed):
         # Cascades to valuation_current, evidence_tasks (-> task_attempts),
         # source_documents, facts and valuation_runs (-> components); every
@@ -858,6 +883,9 @@ def export(
         "removed_ticker_count": info["removed_ticker_count"],
         "globals_changed": info["globals_changed"],
         "statement_count": len(statements),
+        "upsert_writes": sum(
+            UPSERT_WRITES[sql.split(" ", 3)[2]] for sql in statements if sql.startswith("INSERT INTO ")
+        ),
         "ticker_count": len(tickers),
         "task_count": sum(len(s["tasks"]) for s in tickers.values()),
         "blocked_without_source_task_count": model["blocked_without_source_task"],
