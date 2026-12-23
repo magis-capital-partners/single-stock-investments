@@ -63,6 +63,10 @@ SEC_TAGS = {
     'net_income': ['NetIncomeLossAvailableToCommonStockholdersBasic', 'ProfitLossAttributableToOwnersOfParent', 'NetIncomeLoss'],
 }
 SYMBOLS = {'CSU': 'CSU.TO', 'LMN': 'LMN.V', 'LIFCO.ST': 'LIFCO-B.ST', 'LSEG': 'LSEG.L', 'BRK.B': 'BRK-B', 'BF.B': 'BF-B', 'HEI.A': 'HEI-A', 'BN': 'BN', 'FRMO': 'FRMO', 'BYMA': 'BYMA.BA', 'BMYS.KL': '1818.KL', 'PSH': 'PSHD.L'}
+# BKRB is the Class B portfolio folder. Retain the explicit class and
+# the listing exchange for Toronto, TSX Venture and Tel Aviv securities.
+SYMBOLS.update({'BKRB': 'BRK-B', 'DC.A.TO': 'DC-A.TO', 'URB.A.TO': 'URB-A.TO',
+                'SUM': 'SUM.V', 'TASE': 'TASE.TA'})
 # Bursa listing identity: https://bursa.listedcompany.com/interactive_chart.html (stock code 1818).
 # BYMA provider symbol is also recorded in BYMA/research/valuation.json inputs.price_source.
 # PSH USD listing: https://www.londonstockexchange.com/stock/PSHD/pershing-square-holdings-ltd
@@ -136,9 +140,8 @@ def quote(symbol, as_of):
     if not rows:
         raise ValueError('No positive dated quote')
     d, value = max(rows)
-    currency = meta.get('currency')
-    if currency == 'GBp':
-        value, currency = value / 100, 'GBP'
+    from valuation_market_sync import normalize_quote_units
+    value, currency = normalize_quote_units(value, meta.get('currency'))
     return {'value': value, 'currency': currency, 'as_of': d, 'symbol': symbol,
             'company_name': meta.get('longName') or meta.get('shortName'),
             'source_url': url, 'retrieved_at': stamp(), 'claim_type': 'provider_observation'}
