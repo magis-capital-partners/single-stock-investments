@@ -241,6 +241,28 @@ def quote_identity(ticker, row, quote, registry, aliases=None):
     return {**identity, 'status': 'mismatch'}
 
 
+def prefer_verified_close(current, actions, cached):
+    """A null provider bar can make the last reported date retreat overnight."""
+    from valuation_market_sync import quote_gaps
+    from valuation_share_basis import basis_id
+    previous = cached.get('quote') or {}
+    prior_actions = cached.get('corporate_actions') or {}
+    checked = current.get('checked_at')
+    if (not checked or cached.get('error') or (cached.get('identity') or {}).get('status') == 'mismatch'
+            or not previous.get('as_of') or previous['as_of'] != current.get('expected_close')
+            or previous.get('expected_close') != previous['as_of']
+            or previous['as_of'] <= (current.get('as_of') or '')
+            or any(previous.get(k) != current.get(k) for k in
+                   ('symbol', 'exchange', 'calendar', 'exchange_timezone', 'currency', 'company_name'))
+            or prior_actions.get('status') != 'verified' or actions.get('status') != 'verified'
+            or basis_id(prior_actions, previous) != basis_id(actions, current)
+            or quote_gaps(previous, checked[:10], checked)):
+        return current
+    # Keep the original evidence and timestamps. A newer observation or expired
+    # listing session always wins, and the fresh action ledger is still checked.
+    return previous
+
+
 def refresh_quote(ticker, row, root, as_of, *, model_currency=None):
     from autonomous_compounders import SYMBOLS, quote
     symbol = SYMBOLS.get(ticker) or row.get('quote_ticker') or ticker
@@ -253,6 +275,7 @@ def refresh_quote(ticker, row, root, as_of, *, model_currency=None):
         valuation = read(root/ticker/'research/valuation.json')
         facts = read(root/FUNDAMENTALS/(ticker+'.json'))
         current, actions = collect_market(symbol, as_of, min('2000-01-01', history_start(valuation, facts)), get_json)
+        current = prefer_verified_close(current, actions, old)
         old['corporate_actions'] = actions
         prior_identity = old.get('identity') or {}
         old.update({'quote': current, 'error': None})

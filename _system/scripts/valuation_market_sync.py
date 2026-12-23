@@ -97,6 +97,13 @@ def _single_session_close(get_json, url, listing, expected, checked, tz):
     return None
 
 
+def normalize_quote_units(value, currency):
+    # Yahoo denotes London pence and Tel Aviv agorot in hundredths.
+    if currency in ('GBp', 'ILA'):
+        return value / 100, 'GBP' if currency == 'GBp' else 'ILS'
+    return value, currency
+
+
 def collect_market(symbol, as_of, history_start, get_json, *, now=None):
     checked = observation_time(as_of, now).isoformat()
     base = 'https://query1.finance.yahoo.com/v8/finance/chart/' + urllib.parse.quote(symbol, safe='')
@@ -139,9 +146,7 @@ def collect_market(symbol, as_of, history_start, get_json, *, now=None):
     if not rows:
         raise ValueError('No positive completed session close')
     day, value = max(rows)
-    currency = meta.get('currency')
-    if currency == 'GBp':
-        value, currency = value / 100, 'GBP'
+    value, currency = normalize_quote_units(value, meta.get('currency'))
     quote = {'value': value, 'currency': currency, 'as_of': day, 'symbol': symbol,
              'company_name': meta.get('longName') or meta.get('shortName'),
              'source_url': quote_url, 'retrieved_at': checked, 'checked_at': checked,
