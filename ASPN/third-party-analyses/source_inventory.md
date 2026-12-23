@@ -1,7 +1,7 @@
 # ASPN — Third-party source inventory
 
-**Date:** 2026-12-16
-**Sources:** 122 total (0 approved, 0 pending, 122 context)
+**Date:** 2026-12-23
+**Sources:** 123 total (0 approved, 0 pending, 123 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -127,5 +127,6 @@
 | activist_long | acc0001171843 26 006048 | `ASPN/third-party-analyses/activist_reports/long/8-K_20260915_acc0001171843_26_006048.htm` | context | activist/long — local |
 | activist_long | acc0001171843 26 007142 | `ASPN/third-party-analyses/activist_reports/long/8-K_20261105_acc0001171843_26_007142.htm` | context | activist/long — local |
 | activist_long | acc0001193125 26 492144 | `ASPN/third-party-analyses/activist_reports/long/8-K_20261209_acc0001193125_26_492144.htm` | context | activist/long — local |
+| activist_long | acc0001171843 26 008227 | `ASPN/third-party-analyses/activist_reports/long/8-K_20261222_acc0001171843_26_008227.htm` | context | activist/long — local |
 
-Cross-check required: `ASPN/research/cross_check_third_party_2026-12-16.md`
+Cross-check required: `ASPN/research/cross_check_third_party_2026-12-23.md`
