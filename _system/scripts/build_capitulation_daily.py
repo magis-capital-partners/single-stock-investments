@@ -117,7 +117,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from build_technical_signals import _finite, _request  # noqa: E402
+from build_technical_signals import _finite, _request, recover_us_close  # noqa: E402
 from market_sessions import completed_session  # noqa: E402
 
 # The criticality model (criticality.flow_stress -> numpy/scipy) is imported
@@ -346,6 +346,7 @@ def fetch_daily_history(symbol: str) -> list[dict]:
     if not results:
         raise ValueError(f"Yahoo returned no result for {symbol}")
     result = results[0]
+    recover_us_close(symbol, result, end)
     timestamps = result.get("timestamp") or []
     indicators = result.get("indicators") or {}
     quote = (indicators.get("quote") or [{}])[0]

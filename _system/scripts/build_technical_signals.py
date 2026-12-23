@@ -161,6 +161,32 @@ def fetch_stooq_history(symbol: str) -> tuple[list[dict], str]:
     return rows, f"stooq:{symbol.lower()}"
 
 
+def recover_us_close(symbol: str, result: dict, end: datetime) -> None:
+    """Fill a null US daily close only from that listing's settled one-day candle."""
+    meta = result.get("meta") or {}
+    if (meta.get("symbol") != symbol or meta.get("exchangeTimezoneName") != "America/New_York"
+            or meta.get("currency") != "USD" or meta.get("dataGranularity") != "1d"):
+        return
+    times = result.get("timestamp") or []
+    closes = (((result.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+    if not times or len(times) != len(closes) or closes[-1] is not None:
+        return
+
+    from market_sessions import NEW_YORK, completed_session
+    from valuation_market_sync import CALENDARS, _single_session_close
+
+    expected = completed_session(end, delay_minutes=20)
+    if (CALENDARS.get(meta.get("exchangeName")) != "XNYS"
+            or datetime.fromtimestamp(times[-1], NEW_YORK).date().isoformat() != expected):
+        return
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+           + urllib.parse.quote(symbol, safe="") + "?range=1d&interval=1d")
+    close = _single_session_close(lambda u: json.loads(_request(u)), url, meta, expected,
+                                  end.isoformat(), NEW_YORK)
+    if close is not None:
+        closes[-1] = close
+
+
 def fetch_yahoo_history(symbol: str, *, require_us=False) -> tuple[list[dict], str]:
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=LOOKBACK_DAYS)
@@ -184,6 +210,7 @@ def fetch_yahoo_history(symbol: str, *, require_us=False) -> tuple[list[dict], s
                 or meta.get("exchangeTimezoneName") != "America/New_York"
                 or meta.get("instrumentType") != ("ETF" if symbol == "SPY" else "EQUITY")):
             raise ValueError("Unconfirmed US listing")
+    recover_us_close(symbol, result, end)
     timestamps = result.get("timestamp") or []
     quote = ((result.get("indicators") or {}).get("quote") or [{}])[0]
     opens = quote.get("open") or []
