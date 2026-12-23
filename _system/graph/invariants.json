@@ -1,8 +1,8 @@
 {
- "run_date": "2026-12-22",
- "git_head": "2b29b76bfcb7bd79afa977383c833e0e2bda49f2",
- "nodes": 8653,
- "edges": 7510,
+ "run_date": "2026-12-23",
+ "git_head": "b0620c6803a05aa26850b14b2c1d27c4ec5e1d5a",
+ "nodes": 9042,
+ "edges": 7873,
  "exit_code": 0,
  "ratchet": {
   "armed": [
@@ -124,7 +124,7 @@
    "count": 0,
    "delta": "0",
    "status": "OK",
-   "note": "14/14 feeds fresh (buyback_radar 16h, capitulation_daily 8h, criticality_summary 8h, desk_briefs 25h, market_risk_components_committed 14h, podcast_catalog 126h, reverse_splits 18h, separations 18h, short_alpha 41h, special_situations 25h, spx_surface 8h, technical_summary 8h, vol_metrics 8h, warrant_monitor 18h)",
+   "note": "14/14 feeds fresh (buyback_radar 14h, capitulation_daily 8h, criticality_summary 8h, desk_briefs 2h, market_risk_components_committed 13h, podcast_catalog 149h, reverse_splits 2h, separations 2h, short_alpha 17h, special_situations 2h, spx_surface 8h, technical_summary 8h, vol_metrics 8h, warrant_monitor 2h)",
    "violations": [],
    "violations_total": 0,
    "waived": []
@@ -136,7 +136,7 @@
    "count": 0,
    "delta": "0",
    "status": "OK",
-   "note": "0/0 live feeds fresh; 1 SKIPPED -- databento_flow_monitor (evidence absent: ~/.magis-market-risk/logs/databento-flow-monitor.out.log) -- an absent evidence file is reported, never a violation (this evidence is machine-local and does not exist in CI)",
+   "note": "0/0 live feeds fresh",
    "violations": [],
    "violations_total": 0,
    "waived": []
@@ -145,32 +145,26 @@
    "id": "P8",
    "severity": "report",
    "base_severity": "report",
-   "count": 9,
-   "delta": "-2",
+   "count": 3,
+   "delta": "-6",
    "status": "VIOLATIONS",
-   "note": "36 lanes fresh; stale lanes alert through the repository-health supervisor, never through this gate",
+   "note": "42 lanes fresh; stale lanes alert through the repository-health supervisor, never through this gate",
    "violations": [
-    "aggregates-screener: last work-done receipt 998.2h old (window 102h)",
-    "company-underwriting: last work-done receipt 978.4h old (window 96h)",
-    "daily-sync: last work-done receipt 1038.3h old (window 56h)",
-    "dashboard-d1-usage: last work-done receipt 101.9h old (window 7h)",
-    "forced-flow: last work-done receipt 1021.2h old (window 102h)",
-    "licensed-research: last work-done receipt 1076.0h old (window 342h)",
-    "ls-algo: last work-done receipt 1038.3h old (window 54h)",
-    "two-phase-watch: last work-done receipt 1046.7h old (window 342h)",
-    "valuation: last work-done receipt 1348.1h old (window 56h)"
+    "company-underwriting: last work-done receipt 1002.0h old (window 96h)",
+    "dashboard-d1-usage: last work-done receipt 125.5h old (window 7h)",
+    "deploy: no work-done receipt (latest run: failure)"
    ],
-   "violations_total": 9,
+   "violations_total": 3,
    "waived": []
   },
   {
    "id": "E1",
    "severity": "report",
    "base_severity": "report",
-   "count": 365,
-   "delta": "0",
+   "count": 366,
+   "delta": "+1",
    "status": "VIOLATIONS",
-   "note": "typed coverage 22/387 (5.7%) -- net_asset_value 3/93; owner_cash_or_dividend_discount 4/43; owner_earnings_reinvestment_dcf 14/122; reinvestment_return_dcf 1/1; 57 methods 0/128",
+   "note": "typed coverage 21/387 (5.4%) -- net_asset_value 3/93; owner_cash_or_dividend_discount 4/43; owner_earnings_reinvestment_dcf 13/122; reinvestment_return_dcf 1/1; 57 methods 0/128",
    "violations": [
     "0388.HK:core_engine [owner_cash_or_dividend_discount]",
     "0388.HK:downside_reserve [midcycle_capacity_value]",
@@ -193,7 +187,7 @@
     "9984.T:investment_portfolio_uplift [net_asset_value]",
     "AAL:aadvantage_co_brand_option [risk_adjusted_milestone_value]"
    ],
-   "violations_total": 365,
+   "violations_total": 366,
    "waived": []
   },
   {
@@ -203,7 +197,7 @@
    "count": 0,
    "delta": "0",
    "status": "OK",
-   "note": "44 typed, 16 matured",
+   "note": "42 typed, 14 matured",
    "violations": [],
    "violations_total": 0,
    "waived": []
@@ -372,16 +366,11 @@
    "id": "L3",
    "severity": "report",
    "base_severity": "report",
-   "count": 43,
-   "delta": "0",
+   "count": 35,
+   "delta": "-8",
    "status": "VIOLATIONS",
-   "note": "40 stale, 0 missing where required, 3 undatable, over 742 tickers x 2 artifacts",
+   "note": "35 stale, 0 missing where required, 0 undatable, over 742 tickers x 2 artifacts",
    "violations": [
-    "BN: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
-    "CPRT: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
-    "DNP.WA: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
-    "MA: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
-    "V: research/lenses.json behind research/valuation.json -- heal: python _system/scripts/persona_lens.py --all --skip-valuation (power-zone-universe lane; Makefile persona-lens for the f",
     "AAOI: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
     "ABX: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
     "ACMR: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
@@ -396,9 +385,14 @@
     "AXON: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
     "AXP: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
     "BB: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
-    "BBAI: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)"
+    "BBAI: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
+    "BIIB: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
+    "BTDR: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
+    "C: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
+    "CAMT: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)",
+    "CEG: research/valuation_route.json behind research/valuation.json -- heal: python _system/scripts/power_zone_router.py --scope valued (power-zone-universe cron 30 5 * * 1; ls-algo lane daily)"
    ],
-   "violations_total": 43,
+   "violations_total": 35,
    "waived": []
   },
   {
@@ -441,7 +435,7 @@
    "count": 0,
    "delta": "0",
    "status": "OK",
-   "note": "735 tickers with lenses.json",
+   "note": "742 tickers with lenses.json",
    "violations": [],
    "violations_total": 0,
    "waived": []
