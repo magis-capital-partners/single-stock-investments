@@ -286,9 +286,14 @@ def view(vault, storage):
 
 def verified_immutable(vault, relative, entry, path, *, record=False):
     """Reuse only bytes read back successfully from this job's pinned catalog."""
-    if (os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("RUNNER_TEMP")
-            or not entry or not re.fullmatch(r"dashboard-private/objects/[0-9a-f]{64}", relative)):
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("RUNNER_TEMP") or not entry:
         return False
+    # The source checkout restores each current ZIP before extraction. Only
+    # that exact content-addressed part can use its read-back receipt.
+    part = re.fullmatch(r"dashboard-private/company-source-backfill-v2/([0-9a-f]{64})\.zip", relative)
+    if not re.fullmatch(r"dashboard-private/objects/[0-9a-f]{64}", relative):
+        if not part or part.group(1) != entry.get("sha256"):
+            return False
     identity = sha(encoded_json([str(vault), os.environ.get("GITHUB_RUN_ID"),
                                 os.environ.get("GITHUB_RUN_ATTEMPT"), relative, entry]))
     proof = Path(os.environ["RUNNER_TEMP"]) / "verified-snapshot-inputs" / identity
