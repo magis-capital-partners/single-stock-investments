@@ -1,12 +1,12 @@
 {
   "schema_version": "3.0",
   "ticker": "1211.HK",
-  "updated_at": "2026-11-09T10:41:11Z",
-  "method_id": null,
-  "method_profile": null,
-  "route_status": null,
+  "updated_at": "2026-12-23T02:51:59Z",
+  "method_id": "owner_earnings_reinvestment_dcf",
+  "method_profile": "quality_reinvestment",
+  "route_status": "routed",
   "ready_count": 0,
-  "task_count": 1,
+  "task_count": 2,
   "terminal_count": 0,
   "tasks": [
     {
@@ -24,6 +24,23 @@
       "last_attempt_at": null,
       "next_attempt_at": null,
       "last_error": null,
+      "evidence_refs": []
+    },
+    {
+      "id": "contract_blocker:f43037c7757f",
+      "priority": "critical",
+      "field_id": null,
+      "method_id": null,
+      "question": "operating_business_fallback: material component is legacy_sensitivity; a valid calculation proof is required",
+      "evidence_required": "operating_business_fallback: material component is legacy_sensitivity; a valid calculation proof is required",
+      "acceptance_test": "The blocker is absent after rebuilding the universal valuation contract.",
+      "collector": "sec_primary_documents",
+      "status": "retry_scheduled",
+      "attempts": 1,
+      "max_attempts": 5,
+      "last_attempt_at": "2026-12-23T02:51:39Z",
+      "next_attempt_at": "2026-12-23T03:51:39Z",
+      "last_error": "Valuation contract rebuild already recorded this blocker; collection has not cleared it.",
       "evidence_refs": []
     }
   ]
