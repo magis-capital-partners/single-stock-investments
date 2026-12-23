@@ -67,6 +67,36 @@ def close_valid_until(calendar, price_day):
     return (cal.session_close(next_session)+timedelta(minutes=10)).isoformat()
 
 
+def _single_session_close(get_json, url, listing, expected, checked, tz):
+    """Try the provider's separate daily candle when its monthly series ends in null."""
+    try:
+        data = get_json(url)['chart']['result'][0]
+        meta = data['meta']
+        if meta.get('dataGranularity') != '1d' or any(
+                not listing.get(key) or meta.get(key) != listing[key]
+                for key in ('symbol', 'exchangeName', 'exchangeTimezoneName', 'currency')):
+            return None
+        stamp, = data['timestamp']
+        if (datetime.fromtimestamp(stamp, tz).date().isoformat() != expected
+                or stamp > datetime.fromisoformat(checked).timestamp()):
+            return None
+        candle, = data['indicators']['quote']
+        fields = []
+        for key in ('open', 'high', 'low', 'close', 'volume'):
+            value, = candle[key]
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value <= 0):
+                return None
+            fields.append(value)
+        opened, high, low, close, _ = fields
+        if low <= min(opened, close) <= max(opened, close) <= high:
+            return close
+    except (OSError, ValueError, TypeError, IndexError, KeyError, OverflowError, AttributeError):
+        # Keep the original dated observation. The normal gap check will block it.
+        return None
+    return None
+
+
 def collect_market(symbol, as_of, history_start, get_json, *, now=None):
     checked = observation_time(as_of, now).isoformat()
     base = 'https://query1.finance.yahoo.com/v8/finance/chart/' + urllib.parse.quote(symbol, safe='')
@@ -100,6 +130,12 @@ def collect_market(symbol, as_of, history_start, get_json, *, now=None):
             rows.append((expected, price))
             closing_evidence = {'regular_market_time': tick, 'session_close': session_close,
                                 'price_field': 'meta.regularMarketPrice', 'time_field': 'meta.regularMarketTime'}
+    if not any(d == expected for d, _ in rows):
+        daily_url = base + '?range=1d&interval=1d'
+        daily = _single_session_close(get_json, daily_url, meta, expected, checked, tz)
+        if daily is not None:
+            rows.append((expected, daily))
+            quote_url = daily_url
     if not rows:
         raise ValueError('No positive completed session close')
     day, value = max(rows)

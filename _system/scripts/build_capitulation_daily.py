@@ -634,7 +634,14 @@ def build(
         bars = [bar for bar in fetcher(symbol) if bar["date"] <= closed]
         if not bars:
             raise ValueError("No completed session bars")
-        return calculate_symbol(symbol, bars, prior_state_by_symbol.get(symbol))
+        result = calculate_symbol(symbol, bars, prior_state_by_symbol.get(symbol))
+        prior_day = (prior_by_symbol.get(symbol) or {}).get("as_of") or ""
+        observed = result["row"]["as_of"]
+        # The provider sometimes drops the last bar after UTC midnight.
+        # Keep the verified row and its state, and expose the failed refresh.
+        if observed < prior_day <= closed:
+            raise ValueError(f"Provider close {observed} predates published close {prior_day}")
+        return result
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(build_one, symbol): symbol for symbol in selected}
@@ -713,7 +720,7 @@ def build(
 
     history_rows = merge_history(
         read_history(history_path),
-        history_row(market_row, generated_at) if market_row else None,
+        history_row(market_row, generated_at) if market_row and MARKET_SYMBOL not in errors else None,
     )
     history_text = "".join(_dump(item) + "\n" for item in history_rows)
     state_payload = {
