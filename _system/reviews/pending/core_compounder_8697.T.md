@@ -46,4 +46,4 @@ re_pass: false
 | Internal consistency | pass | lint_adversarial |
 | Disclosure scan | pass | no 8-K scan this batch |
 | Short activist scan | no_hit | No Tier-1 forensic short in `short_sca — 8697.T/research/adversarial_2026-07-21.md (as of 2026-07-21; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/8697.T.json (as of 2026-12-22; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/8697.T.json (as of 2026-12-23; inference)

@@ -1,38 +1,31 @@
 # Event triage — human review queue
 
 **Date:** 2026-12-23
-**Rows:** 6201
+**Rows:** 6190
 
 | Date | Ticker | Source | Tier | Materiality | Rules | Title |
 |------|--------|--------|------|-------------|-------|-------|
+| 2026-12-23 | SBUX | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Starbucks (SBUX) CEO’s $48M Award Was on Track to Pay $0 - F |
+| 2026-12-23 | SYK | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | SYK INVESTOR ALERT: Stryker Corporation Investors with Subst |
+| 2026-12-23 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry (BB) CEO John Giamatteo Sells 100,000 Shares - Gu |
+| 2026-12-22 | HAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Hasbro (HAS) CFO Gina Goetter Sells 2,839 Shares - GuruFocus |
+| 2026-12-22 | HAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Insider Selling: Hasbro (NASDAQ:HAS) CFO Sells 2,839 Shares  |
+| 2026-12-22 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | 3 Reasons to Buy Amazon Stock Like There's No Tomorrow |
+| 2026-12-22 | TGT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Meet the Dividend Stock That Keeps Raising Its Payout No Mat |
 | 2026-12-22 | HAS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Hasbro EVP & CFO Goetter Sells 2,839 Shares - StockTitan |
+| 2026-12-22 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Amazon Is 1 of the Best Large-Cap Growth Stocks to Buy in De |
+| 2026-12-22 | QDEL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | QuidelOrtho: 3 Key Takeaways for Long-Term Investors |
 | 2026-12-22 | CSCO | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Cisco’s CFO Says He’s “Never Seen More Opportunity” in His 2 |
+| 2026-12-22 | CRM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Salesforce Is Down by 36% in 5 Years. This Is Getting Ridicu |
 | 2026-12-22 | KHC | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | How CEO Chair Appointment At Kraft Heinz (KHC) Has Changed I |
+| 2026-12-22 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry's Improving Cash Generation Expands Investment Ca |
 | 2026-12-22 | MSFT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Microsoft's outages since Nov. 12 hit Outlook, Azure, and Xb |
-| 2026-12-22 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | X-energy CEO Says Nuclear Can Bring Power Prices Back To ‘Mo |
-| 2026-12-22 | CRM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Salesforce CEO dismissed the ‘SaaSpocalypse.’ Now it’s back  |
-| 2026-12-22 | MS | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Morgan Stanley’s 2027 Outlook: What’s Next for SpaceX and Te |
-| 2026-12-22 | AMZN | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | This Is Amazon's Secret Weapon for 2027 |
-| 2026-12-22 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Better Bargain AI Stock For 2027: Nvidia vs. Alphabet |
-| 2026-12-22 | MSFT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Microsoft Stock a Buy After Its Best 4-Day Run Since Augu |
-| 2026-12-22 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Alphabet Stock a Buy After Google's Gemini Tied Claude Op |
-| 2026-12-22 | RCAT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Red Cat to Participate in the Needham Growth Conference |
-| 2026-12-22 | SOFI | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Prediction: A $10,000 Investment in SoFi Stock Will Be Worth |
-| 2026-12-22 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm (QCOM) CFO Akash Palkhiwala Sells 2,500 Shares - Gu |
+| 2026-12-22 | GE | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | GE Aerospace Sees Costs Climb: Will Rising Expenses Hurt Mar |
+| 2026-12-22 | BB | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | BlackBerry Gains 20.6% in 1 Week: Can Earnings Sustain the R |
+| 2026-12-22 | RF | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | OptimumBank (OPHC) Soars 6.1%: Is Further Upside Left in the |
 | 2026-12-22 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | James C. Flores — SC 13D/A |
 | 2026-12-22 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Christopher B. Sarofim — SC 13D/A |
 | 2026-12-22 | SOC | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Saba Capital Management — SC 13G/A |
-| 2026-12-21 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Stock Market Today, Dec. 21: Google Parent Alphabet Rises on |
-| 2026-12-21 | CSGP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | CoStar Group jumps as investors appear to revisit its buybac |
-| 2026-12-21 | CSGP | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | CoStar Group climbs 7% alongside multifamily recovery outloo |
-| 2026-12-21 | VZ | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Verizon VZ Business CEO Malady Acquires Phantom Stock - Stoc |
-| 2026-12-21 | HD | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Home Depot's Roofing Business Faces Pressure: Can SRS Reboun |
-| 2026-12-21 | DLTR | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Is Dollar Tree's Raised FY26 Guidance Signaling Stronger Gro |
-| 2026-12-21 | GOOGL | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Why Alphabet Stock Rallied on Monday |
-| 2026-12-21 | QCOM | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Qualcomm Slides as Layoff Disclosure Adds to Handset and Mar |
-| 2026-12-21 | DASH | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Advance Auto Parts vs. DoorDash: Which Consumer Stock Is Enj |
-| 2026-12-21 | WMT | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Walmart Raises Fiscal 2027 Outlook: Can Profit Growth Outpac |
-| 2026-12-21 | COF | news | context | 38 | rule_conflict, activist_cross_link, neutral_low_impact | Capital One (COF) to Acquire Cars.com for $17.00 Per Share - |
 | 2026-12-21 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DEFC14A (proxy solicitation) |
 | 2026-12-21 | CORZ | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Two Seas Capital — DFAN14A (proxy solicitation) |
 | 2026-12-19 | CRM | third_party | context | 25 | rule_conflict, activist_cross_link, neutral_low_impact | PX14A6G · CRM · 2024-03-28 |
@@ -205,3 +198,10 @@
 | 2026-12-16 | NVTS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Capricorn-Libra Investment Group, L.P. — SC 13D |
 | 2026-12-16 | NVTS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13G/A |
 | 2026-12-16 | NVTS | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Singh Ranbir — SC 13D/A |
+| 2026-12-16 | TFPM | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — SC 13D/A |
+| 2026-12-16 | CVNA | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Verde Investments, Inc. — SC 13D/A |
+| 2026-12-16 | PSX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Link Co — SC 13D |
+| 2026-12-16 | PSX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — DFAN14A (proxy solicitation) |
+| 2026-12-16 | PSX | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Elliott Management — DEFA14A |
+| 2026-12-16 | TKO | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | HoldCo Asset Management — SC 13D/A |
+| 2026-12-16 | TKO | third_party | context | 5 | rule_conflict, activist_cross_link, entity_mismatch, neutral_low_impact, subject | Silver (+1) — SC 13D/A |
