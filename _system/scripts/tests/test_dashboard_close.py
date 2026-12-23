@@ -27,6 +27,32 @@ def test_after_close_cutoff_in_exchange_time(tmp_path, time, expected):
     assert result['due'] and result['warrants'] and result['spac']
 
 
+@pytest.mark.parametrize("condition", ["verified", "intraday", "other_session", "invalid", "existing"])
+def test_recover_only_the_missing_settled_us_close(monkeypatch, condition):
+    import build_technical_signals as technical
+    stamp = lambda value: int(datetime.fromisoformat(value + "+00:00").timestamp())
+    meta = {"symbol": "SPY", "exchangeName": "PCX", "exchangeTimezoneName": "America/New_York",
+            "currency": "USD", "dataGranularity": "1d"}
+    closes = [50, 75 if condition == "existing" else None]
+    history = {"meta": meta, "timestamp": [stamp("2026-12-21T14:30"), stamp("2026-12-22T14:30")],
+               "indicators": {"quote": [{"close": closes}]}}
+    daily = {"meta": dict(meta), "timestamp": [stamp("2026-12-22T21:00")],
+             "indicators": {"quote": [{"open": [65], "high": [72], "low": [61],
+                                       "close": [70], "volume": [5000]}]}}
+    if condition == "other_session":
+        daily["timestamp"] = [stamp("2026-12-21T21:00")]
+    if condition == "invalid":
+        daily["meta"]["symbol"] = "OTHER"
+    def request(url):
+        assert condition not in ("existing", "intraday")
+        assert "SPY?range=1d&interval=1d" in url
+        return json.dumps({"chart": {"result": [daily]}}).encode()
+    monkeypatch.setattr(technical, "_request", request)
+    when = "2026-12-22T19:00" if condition == "intraday" else "2026-12-23T02:00"
+    technical.recover_us_close("SPY", history, datetime.fromisoformat(when + "+00:00"))
+    assert closes == [50, {"verified": 70, "existing": 75}.get(condition)]
+
+
 def test_recover_just_the_missing_feeds(tmp_path):
     day = '2026-12-11'
     now = datetime(2026, 12, 12, 6, 13, tzinfo=NEW_YORK)
