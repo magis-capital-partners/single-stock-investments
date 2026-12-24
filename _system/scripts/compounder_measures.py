@@ -8,7 +8,8 @@ rated issuance or cloud backlog, come from the store that fetch_operating_kpis.p
 
 Every measure names the period it describes and where it was read. What is not reported stays empty:
 nothing is estimated or carried forward. When a company cannot be read today its last row is kept
-and marked ``kept_from``.
+and marked ``kept_from``. ``trail`` holds cash and sales a share at each recent period end, which the
+page uses to bring a model forward to new results.
 
 Output: dashboard/data/compounder_measures.json. It is public, and holds only filings and prices.
 
@@ -64,6 +65,7 @@ MOST_FIGURES = 8
 STEADY = 2.0        # points of growth: smaller moves are called steady
 CHART_YEARS = 17    # of prices, and of the splits listed with them
 MOST_GROWTH = 60.0  # percent a year: faster growth in cash a share means it started near zero
+TRAIL_DAYS = 800    # of period ends kept, so that a model can be brought forward to the newest one
 PERIOD_END = "outstanding at period end, Yahoo"
 
 FLOWS = {
@@ -837,6 +839,8 @@ def compute(ticker, series, balances, shares, chart, fx, as_of, *, annual, curre
         "net_debt_m": rounded((held["debt"] - held["cash"]) / 1e6) if held else None,
         "multiple": multiple_range(per_share, monthly_closes(chart), fx, as_of, annual=annual or mixed),
         "book": None,
+        "trail": trail(per_share, series["revenue"], share_at, end),
+        "fx": {"from": currency, "to": price_currency(chart)[0], "rate": rounded(fx[max(fx)], 5)} if fx else None,
     }
     multiple = out["multiple"]
     # Cash struck before growth spending cannot be read this way: that growth has to be paid for.
@@ -849,6 +853,23 @@ def compute(ticker, series, balances, shares, chart, fx, as_of, *, annual, curre
             out[name] = {k: rounded(v) if isinstance(v, float) else v for k, v in out[name].items()}
     out["warnings"] = warnings(out, chief)
     return out
+
+
+def trail(per_share, revenue, share_at, end):
+    """Cash and sales a share over twelve months at each recent period end, oldest first and on today's split basis."""
+    ends = [e for e in sorted(per_share) if e <= end and (_day(end) - _day(e)).days <= TRAIL_DAYS]
+    return [{"period": e, "cash_a_share": rounded(per_share[e], 4), "sales_a_share": rounded(revenue[e] / share_at[e], 4) if e in revenue else None} for e in ends]
+
+
+def keep_trail(row, before, split):
+    """Add the period ends published before that this read no longer gives. Yahoo has only the last twelve months, so
+    without this a company outside the SEC would lose the point its model starts from with the next report."""
+    if not before or row["currency"] != before.get("currency") or split and split["date"] > (before.get("read_on") or ""):
+        return row["trail"]
+    have = {p["period"] for p in row["trail"]}
+    kept = [p for p in before.get("trail") or [] if p["period"] < row["period"] and p["period"] not in have
+            and (_day(row["period"]) - _day(p["period"])).days <= TRAIL_DAYS]
+    return sorted([*row["trail"], *kept], key=lambda p: p["period"])
 
 
 def book_value(equity, share_at, closes, as_of):
@@ -1075,7 +1096,7 @@ def collect(as_of, reader, tickers=None, previous=None):
                 raise unread
             if lost_its_rent(row, old.get(ticker), as_of):
                 raise ValueError("today's reply leaves out its rent on long leases")
-            companies[ticker] = {**row, "read_on": as_of.isoformat()}
+            companies[ticker] = {**row, "trail": keep_trail(row, old.get(ticker), dates["split"]), "read_on": as_of.isoformat()}
         except Unusable as exc:
             errors[ticker] = str(exc)
         except Exception as exc:  # one company must not stop the others

@@ -87,7 +87,24 @@ def policy_problems(policy):
         out.append("policy: the sell-review test is incomplete")
     if not all(engine.number((policy.get("models") or {}).get(k)) for k in ("max_age_days", "max_price_age_days")):
         out.append("policy: how old a model or price may be is missing")
+    carry = (policy.get("models") or {}).get("carry")
+    if carry is not None and not all(engine.number(carry.get(k)) and carry[k] > 0 for k in ("cash_pct", "sales_pct")):
+        out.append("policy: how far results may land from a model that is brought forward is incomplete")
+    if not out and policy.get("confidence") is not None:
+        out += confidence_problems(policy)
     return out
+
+
+def confidence_problems(policy):
+    """The levels of confidence, and whether they say the same as the return targets the owner set."""
+    c, hurdles = policy["confidence"], policy["hurdles"]
+    if not all(engine.number(c.get(k)) for k in ("counted", "error_pts", "near_sure", "start_sure", "full_sure", "full_size_pct")):
+        return ["policy: the confidence settings are incomplete"]
+    if not (0 < c["counted"] <= 1 and c["error_pts"] > 0 and 50 <= c["near_sure"] < c["start_sure"] < c["full_sure"] < 100 and c["full_size_pct"] > 0):
+        return ["policy: the levels of confidence must rise from 50 to under 100, and count part of the gap with some error left"]
+    apart = [(name, level, found, hurdles[key]) for name, level, found, key in
+             zip(("first purchase", "full size"), (c["start_sure"], c["full_sure"]), engine.targets(policy), ("start_pct", "full_pct")) if abs(found - hurdles[key]) > .25]
+    return [f"policy: {level:g}% sure for the {name} works out at a return of {found:.1f}%, but the target is {want:g}%" for name, level, found, want in apart]
 
 
 def claim_problems(claims):

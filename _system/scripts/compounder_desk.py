@@ -23,6 +23,7 @@ END_GROWTH = 3.25      # percent a year that every business fades to
 FADE_YEARS = 15        # how long the fade takes after year ten
 BUYER_RETURN = 9.0     # percent a year the year-ten buyer wants, in the base case
 LOWEST_MULTIPLE = 4.0  # below this, buybacks would retire the whole company
+EIGHT_IN_TEN = 1.2816  # this many standard errors either side hold 80% of a normal curve
 
 
 def number(value):
@@ -184,13 +185,43 @@ def parts(model, case, price):
     return {"growth": growth, "fewer_shares": shares, "price_to_cash": rerate, "dividends_and_other": total - growth - shares - rerate}
 
 
+def confidence(pct, policy):
+    """What a base case of ``pct`` a year says about the price, or None when the settings do not say how to read it.
+
+    A fair price returns BUYER_RETURN. A higher return is partly real and partly our own error: ``counted`` is
+    the part of the gap taken as real and ``error_pts`` the error left in it, both from a replay that
+    docs/COMPOUNDER_DESK.md describes. ``sure`` is the chance in percent that the stock is cheap.
+    """
+    c = policy.get("confidence")
+    if not c or not number(pct):
+        return None
+    gap, side = c["counted"] * (pct - BUYER_RETURN), EIGHT_IN_TEN * c["error_pts"]
+    return {"sure": 50 * (1 + math.erf(gap / c["error_pts"] / math.sqrt(2))), "likely": BUYER_RETURN + gap,
+            "low": BUYER_RETURN + gap - side, "high": BUYER_RETURN + gap + side}
+
+
+def return_for(sure, policy):
+    """The base case that makes us so sure."""
+    low, high = BUYER_RETURN - 60, BUYER_RETURN + 60
+    for _ in range(60):
+        middle = (low + high) / 2
+        low, high = (middle, high) if confidence(middle, policy)["sure"] < sure else (low, middle)
+    return high
+
+
+def targets(policy):
+    """What the base case has to return for a first purchase, and for the full size."""
+    c = policy.get("confidence")
+    return (return_for(c["start_sure"], policy), return_for(c["full_sure"], policy)) if c else (policy["hurdles"]["start_pct"], policy["hurdles"]["full_pct"])
+
+
 def summary(model, price, policy):
     """Everything the page shows for one model at one price, both in the currency of the price."""
     if model.get("price_currency") != model.get("currency") and not (number(model.get("fx")) and model["fx"] > 0):
         raise ValueError("No exchange rate")
     fx = float(model.get("fx") or 1)      # price currency per unit of the accounts' currency
     own = price / fx
-    buy, full, value = policy["hurdles"]["start_pct"], policy["hurdles"]["full_pct"], policy["sell_review"]["value_return_pct"]
+    (buy, full), value = targets(policy), policy["sell_review"]["value_return_pct"]
     base = float(model["cash_ps"])
     at = {name: price_for(model, "base", want) for name, want in (("buy", buy), ("full", full), ("value", value))}
     return {

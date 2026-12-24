@@ -91,6 +91,24 @@ def test_an_incomplete_policy_is_refused(folder, change, says):
     assert any(says in text for text in channel.problems(folder, channel.build(folder, NOW)))
 
 
+def with_confidence(**changes):
+    # Levels of confidence that match the return targets of the invented policy.
+    start, full = POLICY["hurdles"]["start_pct"], POLICY["hurdles"]["full_pct"]
+    error = 3.0
+    level = lambda pct: channel.engine.confidence(pct, {"confidence": {"counted": .6, "error_pts": error}})["sure"]  # noqa: E731
+    return {**POLICY, "confidence": {"counted": .6, "error_pts": error, "near_sure": 52, "start_sure": level(start), "full_sure": level(full), "full_size_pct": 6, **changes}}
+
+
+@pytest.mark.parametrize("policy, says", [
+    (with_confidence(), None), (with_confidence(error_pts=None), "are incomplete"), (with_confidence(near_sure=99), "must rise"), (with_confidence(counted=0), "must rise"),
+    (with_confidence(full_sure=100), "must rise"), (with_confidence(counted=.3), "for the first purchase works out at a return of"),
+    ({**POLICY, "models": {**POLICY["models"], "carry": {"cash_pct": 10, "sales_pct": 5}}}, None), ({**POLICY, "models": {**POLICY["models"], "carry": {"cash_pct": 10}}}, "brought forward is incomplete")])
+def test_confidence_settings_have_to_agree_with_the_return_targets(folder, policy, says):
+    save(folder, "policy.json", policy)
+    found = channel.problems(folder, channel.build(folder, NOW))
+    assert any(says in text for text in found) if says else found == []
+
+
 @pytest.mark.parametrize("change, says", [({"who": ""}, "needs a company"), ({"date": "Feb 2027"}, "YYYY-MM-DD"), ({"stance": "loves"}, "stance"), ({"measure": None}, "needs the measure")])
 def test_a_claim_without_its_source_is_refused(change, says):
     assert channel.claim_problems([CLAIM]) == []

@@ -142,6 +142,81 @@ test("the state follows the base return, the size already held and nothing else"
   assert.ok(Math.abs(at(9).buy_price - priceAt(11)) < 1e-6, "the buy price is the price that returns the hurdle");
 });
 
+// Invented settings: 60% of the gap to a fair return counts, and a first purchase needs 65%, which is a base case of about 11%.
+const SURE = { ...POLICY, confidence: { counted: .6, error_pts: 3.1, near_sure: 55, start_sure: 65, full_sure: 83, full_size_pct: 6 } };
+test("with confidence settings the state and the size follow how sure we are that the price is low", () => {
+  const at = (wanted, more = {}) => decide({ price: priceAt(wanted), policy: SURE, ...more }), sure = (wanted) => Desk.engine.confidence(wanted, SURE).sure;
+  assert.equal(sure(9), 50, "a fair price is as likely dear as cheap"); assert.ok(sure(13) > sure(12) && sure(4) < 20);
+  assert.ok(Math.abs(sure(12.1) - 72.57) < .01, "0.6 x 3.1 points over an error of 3.1 is 0.6 standard errors");
+  assert.deepEqual([at(9.2).state, at(9.2, { owned: true, weight: .02 }).state, at(9.2).reason], ["wait", "hold", "51% sure it is cheap. A buy needs 65%"]);
+  const near = at(10.5);
+  assert.deepEqual([near.state, near.label, near.reason], ["near", "Nearly a buy", "61% sure it is cheap. A buy needs 65%"]); assert.equal(at(10.5, { owned: true, weight: .02 }).state, "near", "owned or not");
+  assert.match(at(10.95).reason, /^64% sure/, "never rounded up to a line it did not reach"); assert.equal(at(10.95).state, "near");
+  assert.deepEqual([at(11.1).state, at(11.1).reason], ["buy", "65% sure it is cheap. Size up to 2.5%"]);
+  assert.deepEqual([11.1, 12, 13, 13.8, 14.1, 19].map((r) => at(r).size), [2.5, 3.5, 5, 6, 6, 6], "it grows in half points and stops at the full size");
+  assert.ok(Math.abs(at(9).buy_price - priceAt(Desk.engine.returnFor(65, SURE))) < 1e-6); assert.equal(at(9).buy_price > at(9).result.full_price, true);
+  const { trust } = at(12);
+  assert.ok(Math.abs(trust.likely - 10.8) < 1e-6 && Math.abs(trust.high - trust.low - 2 * 1.2816 * 3.1) < 1e-6 && Math.abs((trust.high + trust.low) / 2 - trust.likely) < 1e-9);
+  assert.equal(decide({ price: priceAt(12) }).trust, null, "without the settings nothing changes");
+});
+
+test("a holding within a quarter point of its size is not worth a trade", () => {
+  const held = (weight) => decide({ price: priceAt(12), policy: SURE, owned: true, weight });
+  assert.equal(held(.012).reason, "71% sure it is cheap. Size up to 3.5%; you hold 1.2%"); assert.equal(held(.032).state, "buy");
+  assert.deepEqual([held(.0335).state, held(.0335).reason], ["hold", "71% sure it is cheap, but you hold 3.4% against a 3.5% limit"]); assert.equal(held(.09).state, "hold", "never a call to trim");
+  assert.match(held(null).reason, /how much you hold is not known$/); assert.equal(held(null).state, "buy");
+});
+
+test("an older study is read with the same confidence, and an egregious price still comes first", () => {
+  const study = decide({ model: null, policy: SURE, other: { return_pct: 12, buy_price: 100, as_of: "2027-02-01", label: "Owner study" } });
+  assert.deepEqual([study.state, study.reason], ["buy", "71% sure it is cheap. Size up to 3.5%"]);
+  const high = priceAt(9) * 3.05, bull = Desk.engine.outcome(MODEL, MODEL.cases.bull, high);
+  assert.equal(decide({ price: high, policy: SURE, owned: true, weight: .05, treasury: bull + 1 }).state, "sell_review");
+});
+
+// A quarter later: results to March 31 are on file and today is May 10.
+const LATER = { today: "2027-05-10", price_as_of: "2027-05-07", newest: { period: "2027-03-31", filed: "2027-04-28" }, reports: { loaded: true, read: "2027-05-09" } };
+const CARRY = { ...POLICY, models: { ...POLICY.models, carry: { cash_pct: 10, sales_pct: 5 } } };
+const point = (period, cash_a_share, sales_a_share) => ({ period, cash_a_share, sales_a_share });
+const found = (cash, sales, more = {}) => ({ period: "2027-03-31", trail: [point("2025-12-31", 4.6, 900), point("2026-03-31", 4.7, 925), point("2026-12-31", 5.1, 1000), point("2027-03-31", cash, sales)], ...more });
+test("results in line with the model bring it forward, and every assumption stays", () => {
+  const price = priceAt(10), go = (row, more = {}) => decide({ price, policy: CARRY, ...LATER, found: row, ...more });
+  assert.match(go(found(5.25, 1028), { policy: POLICY }).reason, /^New results to Mar 31, 2027\. The model stops at Dec 31, 2026$/, "not without the setting");
+  const d = go(found(5.4, 1020));
+  assert.equal(d.state, "wait"); assert.equal(d.model_as_of, "2027-03-31"); assert.ok(Math.abs(d.used.cash_ps - 5 * Math.sqrt(5.4 / 5.1 * 1.02)) < 1e-9, "its own cash moves halfway between sales and cash");
+  assert.deepEqual([d.carried.from, d.carried.to, d.carried.sales, d.carried.cash, d.carried.moves], ["2026-12-31", "2027-03-31", "+2.0%", "+5.9%", "+3.9%"]); assert.match(d.carried.expected, /^\+[23]\.\d%$/);
+  assert.equal(d.used.cases, MODEL.cases); assert.equal(MODEL.cash_ps, 5, "the model on file is left as it was"); assert.ok(d.return_pct > 10, "more cash at the same price");
+  assert.equal(go(found(5.25, 1028), { price_as_of: "2027-05-10", today: "2027-08-20", newest: { period: "2027-06-30" }, reports: { loaded: true, read: "2027-08-19" }, policy: { ...CARRY, models: { ...CARRY.models, max_age_days: 300, max_price_age_days: 200 } } }).reason,
+    "New results to Jun 30, 2027. The model stops at Mar 31, 2027", "the next report overtakes it again");
+});
+
+test("results out of line leave the model for a person", () => {
+  const go = (row, more = {}) => decide({ price: priceAt(10), policy: CARRY, ...LATER, found: row, ...more });
+  assert.match(go(found(4.4, 1028)).reason, /^Cash a share changed −13\.7% in the results to Mar 31, 2027, against \+[23]\.\d% in the model$/); assert.equal(go(found(4.4, 1028)).state, "update");
+  assert.match(go(found(6.1, 1028)).reason, /changed \+19\.6%/, "a leap needs a look as much as a fall");
+  assert.equal(go(found(5.25, 930)).reason, "Sales a share changed −7.0% in the results to Mar 31, 2027, against a trend of +2.6%");
+  const since = (...points) => go({ period: "2027-03-31", trail: [...points, point("2026-12-31", 5.1, 1000), point("2027-03-31", 5.25, 930)] });
+  assert.match(since(point("2026-03-31", 4.7, 925)).reason, /against a trend of \+2\.6%$/, "nine months of sales give a trend too");
+  assert.match(since(point("2026-09-30", 4.9, 970)).reason, /^Sales a share changed −7\.0% .* against \+[23]\.\d% in the model$/, "three months do not, so the model's own growth is the measure");
+  for (const lost of [found(5.25, null), found(null, 1028)]) assert.match(go(lost).reason, /^New results to/, "without both figures nothing is known"); assert.match(go({ ...found(5.25, 1028), trail: [point("2027-03-31", 5.25, 1028)] }).reason, /^New results to/);
+  assert.match(go(undefined).reason, /^New results to/); assert.match(go(found(-1, 1028)).reason, /^New results to/);
+  assert.match(go(found(5.25, 1028), { split: { date: "2027-02-20", ratio: 2 } }).reason, /^2-for-1 split/, "the trail counts it and the model does not");
+});
+
+test("two quarters may move twice as far, and three are too many", () => {
+  const go = (period, cash, sales, today) => decide({ price: priceAt(8), policy: { ...CARRY, models: { ...CARRY.models, max_age_days: 400 } }, today, price_as_of: today, newest: { period }, reports: { loaded: true, read: today },
+    found: { period, trail: [point("2025-12-31", 4.6, 900), point("2026-12-31", 5.1, 1000), point(period, cash, sales)] } });
+  assert.match(go("2027-03-31", 5.9, 1030, "2027-05-10").reason, /^Cash a share changed \+15\.7%/); assert.equal(go("2027-06-30", 5.9, 1060, "2027-08-10").state, "wait");
+  assert.match(go("2027-09-30", 5.3, 1080, "2027-11-10").reason, /^New results to Sep 30, 2027/);
+});
+
+test("a price in another currency is read at the latest exchange rate", () => {
+  const abroad = { ...MODEL, price_currency: "CAD", fx: 1.4 }, price = priceAt(10) * 1.4, rate = (fx, policy = CARRY) => decide({ model: abroad, price, policy, found: { period: "2026-12-31", trail: [], fx } });
+  assert.ok(rate({ from: "USD", to: "CAD", rate: 1.5 }).return_pct > 10.5, "each dollar of cash buys more of the price"); assert.equal(rate({ from: "USD", to: "CAD", rate: 1.5 }).used.fx, 1.5);
+  for (const fx of [undefined, null, { from: "USD", to: "EUR", rate: .9 }, { from: "USD", to: "CAD", rate: null }]) assert.ok(Math.abs(rate(fx).return_pct - 10) < 1e-6, "another pair, or none");
+  assert.ok(Math.abs(rate({ from: "USD", to: "CAD", rate: 1.5 }, POLICY).return_pct - 10) < 1e-6);
+});
+
 test("only an egregious price asks for a sale: both tests, and an owned stock", () => {
   const value = priceAt(POLICY.sell_review.value_return_pct), high = value * 3.05;
   const bull = Desk.engine.outcome(MODEL, MODEL.cases.bull, high);
@@ -175,6 +250,14 @@ test("a call is sold only on a holding, never into a buy or an old model, and ne
   assert.match(call({ holding: null }).text, /No call: positions are unavailable/, "calls may already be open");
   assert.match(call({ holding: { shares: -500, options: [] } }).text, /No call: the broker feed shows a short position/);
   assert.match(call({ holding: { shares: 0, options: [], other: ["AAA.B"] } }).text, /No call: you hold AAA\.B, which the scan does not read/);
+});
+
+test("the closer a stock is to a buy, the less of it a call may cap", () => {
+  assert.equal(call({ call_share: 1 }).lots, 4); assert.deepEqual([call({ state: "near", call_share: .8 }).cover, call({ state: "near", call_share: .8 }).lots], [30, 3]);
+  assert.match(call({ state: "near", call_share: .3, holding: { shares: 500, options: [] } }).text, /No call: 10% of your shares is less than one contract/);
+  assert.equal(call({ state: "near", call_share: .2 }).text, "No call: this is nearly a buy");
+  const share = (wanted) => decide({ price: priceAt(wanted), policy: SURE }).call_share;
+  assert.ok(Math.abs(share(Desk.engine.returnFor(60, SURE)) - .5) < 1e-6, "half way between the two lines"); assert.equal(share(9), undefined); assert.ok(share(10.95) < .1);
 });
 
 test("a call from an old scan is not sold: it may have expired, or the price may have passed it", () => {
@@ -343,8 +426,40 @@ test("buys come first, then the closest to a buy, then names without a current m
   const state = View.columns(rows)[0], order = window.ResearchData.sort(rows, [state], [["cd-state", 1]]).map((r) => r.ticker);
   assert.deepEqual(plain(order), ["3BBB", "2BBB", "1AAA", "0CCC"]);
   const text = View.summary(rows);
-  assert.match(text, /4 compounders<\/strong> · 1 to buy · 1 within 10% of a buy · 0 calls worth selling · 1 need a current model/);
-  assert.match(text, /Prices Mar 9, 2027 · Estimates Mar 8, 2027 · Calls Mar 9, 2027 · Positions Mar 9, 2027/);
+  assert.match(text, /4 compounders<\/strong> · 1 to buy · 1 within 10% of a buy · 0 calls worth selling · 1 without a current model/);
+  assert.match(text, /Prices Mar 9 · Estimates Mar 8 · Rates Mar 9 · Calls Mar 9 · Positions Mar 9</);
+});
+
+test("the line above the list dates every feed, marks a late one, and names who reports next", async () => {
+  const scan = (more) => ({ "data/darwin_cc.json": { schema: "darwin_cc.v2", trading_date: "2027-03-09", names: [{ symbol: "AAA", status: "ok", next_earnings: "2027-04-27", earnings_estimate: true }, { symbol: "BBB", status: "ok", next_earnings: "2027-04-20" }, { symbol: "CCC", status: "ok", next_earnings: "2027-03-20" }], ...more } });
+  const text = async (answers) => { const { View } = await filled(answers); return View.summary(["AAA", "BBB", "CCC"].map((t) => ({ ticker: t, desk: View.row(quote(t, priceAt(10))) }))); };
+  const fine = await text({ ...scan(), "data/compounder_measures.json": { ...MEASURES, as_of: "2027-03-08" } });
+  assert.match(fine, /Results read Mar 8 · /); assert.doesNotMatch(fine, /late|cd-warn/); assert.match(fine, /Next to report: BBB Apr 20, AAA Apr 27</, "only companies with a model, the first to come first");
+  const late = await text({ ...scan({ trading_date: "2027-03-01" }), "data/compounder_measures.json": { ...MEASURES, as_of: "2026-12-30" } });
+  assert.match(late, /<span class="cd-warn">Results read Dec 30, 2026, late<\/span>/, "with its year when that is not this one"); assert.match(late, /<span class="cd-warn">Calls Mar 1, late<\/span>/); assert.match(late, /· Estimates Mar 8 ·/);
+});
+
+test("with confidence settings the list shows the likely range and counts what is nearly a buy", async () => {
+  const { View } = await filled({ "/api/compounder-desk": { ...DESK, policy: SURE } });
+  const rows = [[9.2, "AAA"], [10.5, "BBB"], [12, "BBB"]].map(([wanted, t]) => ({ ticker: t, desk: View.row(quote(t, priceAt(wanted))) })), columns = View.columns(rows), html = (id, r) => columns.find((c) => c.id === id).html(r);
+  assert.match(View.summary(rows), /1 to buy · 1 nearly a buy · 0 calls/); assert.doesNotMatch(View.summary(rows), /within 10%/); assert.match(View.summary(rows), /cd-key.*Likely return above 9% a year, what a fair price gives/);
+  assert.equal(columns.find((c) => c.id === "cd-return").label, "Likely return a year"); assert.match(columns[0].help, /Buy from 65%, nearly a buy from 55%, full size at 83%/);
+  const cell = html("cd-return", rows[2]);
+  assert.match(cell, /aria-label="Likely 6\.8% to 14\.8% a year, against 9% at a fair price"/); assert.match(cell, /<i style="left:34\.1%;width:10\.9%"><\/i><i class="cd-above" style="left:45\.0%;width:28\.9%"><\/i>/, "split at 9% on a scale to 20%");
+  assert.match(cell, /cd-span">6\.8% to 14\.8%<\/span><small>Base case 12\.0%/); assert.match(html("cd-state", rows[1]), /cd-near">Nearly a buy</);
+  const order = [...rows].sort((a, b) => columns[0].value(a) - columns[0].value(b)).map((r) => r.desk.decision.state); assert.deepEqual(order, ["buy", "near", "hold"]);
+});
+
+test("the company page says how sure we are, when results were taken in and when the next ones come", async () => {
+  const measures = { ...MEASURES, companies: { AAA: { ...MEASURES.companies.AAA, period: "2027-02-28", newest_report: { period: "2027-02-28", filed: "2027-03-08" }, trail: [point("2026-12-31", 5.1, 1000), point("2027-02-28", 5.2, 1010)] } } };
+  const { View } = await filled({ "/api/compounder-desk": { ...DESK, policy: { ...SURE, models: { ...SURE.models, carry: { cash_pct: 10, sales_pct: 5 } } } }, "data/compounder_measures.json": measures,
+    "data/darwin_cc.json": { schema: "darwin_cc.v2", trading_date: "2027-03-09", names: [{ symbol: "AAA", status: "ok", next_earnings: "2027-05-27", earnings_estimate: true }] } });
+  const html = View.sectionHTML(quote("AAA", priceAt(12)), h);
+  assert.match(html, /Made Feb 1, 2027 from results to Dec 31, 2026\. Brought forward to Feb 28, 2027: sales a share changed \+1\.0% and cash a share \+2\.0%, so its cash moves \+1\.5%\. It expected \+\d\.\d%\. Next report: about May 27, 2027\./);
+  assert.match(html, /How sure we are that it is cheap<\/dt><dd>7\d%/); assert.match(html, /Buy below, where we are 65% sure/); assert.match(html, /Full size below, at 83% sure/); assert.match(html, /It counts 60% of the gap/);
+  assert.match(html, /\$5\.00 of cash a share on 100m shares\. From the cover\. Brought forward to Feb 28, 2027: \$5\.07\./, "the lines above it add up to the first figure");
+  assert.match(View.columns([{ desk: View.row(quote("AAA", priceAt(12))) }])[0].html({ desk: View.row(quote("AAA", priceAt(12))) }), /Draft model, brought forward to Feb 28, 2027/);
+  assert.match((await filled()).View.sectionHTML(quote("AAA", priceAt(12)), h), /A description, not a signal/, "as before without the settings");
 });
 
 test("a price in another currency is never compared with the model", async () => {
@@ -381,7 +496,7 @@ test("a split or spin-off is seen for a company whose accounts are not published
 test("one model that cannot be read leaves the list and its own page standing", async () => {
   const { View } = await filled(withModel({ cases: { ...MODEL.cases, base: { ...MODEL.cases.base, growth: ["9", "7"] } } }));
   const rows = ["AAA", "BBB"].map((ticker) => ({ ticker, desk: View.row(quote(ticker, priceAt(11.4))) }));
-  assert.deepEqual(rows.map((r) => r.desk.decision.state), ["update", "buy"]); assert.match(View.summary(rows), /1 to buy .* 1 need a current model/);
+  assert.deepEqual(rows.map((r) => r.desk.decision.state), ["update", "buy"]); assert.match(View.summary(rows), /1 to buy .* · 1 needs an update \(AAA\)</, "named, because there is a fault to clear up");
   const html = View.sectionHTML(quote("AAA", 90), h);
   assert.match(html, /The model could not be read\./); assert.match(html, /<h4>Measures<\/h4>/); assert.match(html, /Another fund/); assert.equal(View.ownerRow(quote("AAA", 90)), null);
 });
