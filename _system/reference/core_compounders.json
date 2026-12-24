@@ -285,8 +285,9 @@
       "kpi_ids": [
         "payments_volume_growth_pct",
         "cross_border_volume_growth_pct",
-        "processed_transactions",
-        "net_revenue_yield_pct"
+        "processed_transactions_growth_pct",
+        "client_incentives_growth_pct",
+        "services_revenue_growth_pct"
       ],
       "existing_kpi_ids": [],
       "primary_source": "MA/research/evidence/filing_facts.json",
@@ -304,7 +305,7 @@
         "payments_volume_growth_pct",
         "cross_border_volume_growth_pct",
         "processed_transactions",
-        "net_revenue_yield_pct"
+        "client_incentives_growth_pct"
       ],
       "existing_kpi_ids": [],
       "primary_source": "V/research/evidence/filing_facts.json",
@@ -319,10 +320,11 @@
       "sector": "ratings_data",
       "driver_to_fcf": "rated_issuance * fee_yield + subscription_ABR * retention + index_AUM * fee_bps / 10000; cash margin less capex per share",
       "kpi_ids": [
-        "rated_issuance_m",
         "ratings_revenue_m",
+        "ratings_transaction_revenue_m",
+        "rated_issuance_growth_pct",
         "analytics_revenue_m",
-        "subscription_retention_pct"
+        "analytics_recurring_revenue_m"
       ],
       "existing_kpi_ids": [
         "spy_20d_realized_vol",
@@ -341,12 +343,12 @@
       "sector": "ratings_data",
       "driver_to_fcf": "rated_issuance * fee_yield + subscription_ABR * retention + index_AUM * fee_bps / 10000; cash margin less capex per share",
       "kpi_ids": [
-        "rated_issuance_m",
         "ratings_revenue_m",
-        "subscription_retention_pct",
-        "subscription_abr_m",
-        "index_linked_aum_m",
-        "index_fee_bps"
+        "ratings_transaction_revenue_m",
+        "rated_issuance_m",
+        "subscription_revenue_m",
+        "index_asset_fees_m",
+        "index_linked_aum_m"
       ],
       "existing_kpi_ids": [
         "spy_20d_realized_vol",
@@ -364,8 +366,9 @@
       "sector": "ratings_data",
       "driver_to_fcf": "rated_issuance * fee_yield + subscription_ABR * retention + index_AUM * fee_bps / 10000; cash margin less capex per share",
       "kpi_ids": [
-        "subscription_retention_pct",
         "subscription_abr_m",
+        "subscription_organic_growth_pct",
+        "subscription_retention_pct",
         "index_linked_aum_m",
         "index_fee_bps"
       ],
@@ -512,9 +515,7 @@
       "kpi_ids": [
         "organic_growth_pct",
         "acquisition_capital_deployed_m",
-        "acquisition_hurdle_pct",
-        "acquired_capital_roic_pct",
-        "fcfa2s_per_share"
+        "fcfa2s_m"
       ],
       "existing_kpi_ids": [],
       "primary_source": "CSU/research/evidence/filing_facts.json",
@@ -591,10 +592,8 @@
       "driver_to_fcf": "organic_owner_cash + acquisition_capital * incremental_ROIC - financing_cost - minority_claims; per diluted_share, acquisitions funded once",
       "kpi_ids": [
         "organic_growth_pct",
-        "acquisition_capital_deployed_m",
-        "acquisition_hurdle_pct",
-        "acquired_capital_roic_pct",
-        "fcfa2s_per_share"
+        "ebita_margin_pct",
+        "free_cash_flow_m"
       ],
       "existing_kpi_ids": [],
       "primary_source": "TEQ.ST/research/evidence/filing_facts.json",
@@ -624,10 +623,10 @@
       "sector": "serial_acquirers",
       "driver_to_fcf": "auction_units * revenue_per_unit - cash_costs - cash_tax - maintenance_and_growth_capex; attributable_to_diluted_shares",
       "kpi_ids": [
-        "auction_units",
-        "revenue_per_unit",
-        "cash_margin_pct",
-        "maintenance_capex_m"
+        "us_service_revenue_m",
+        "international_service_revenue_m",
+        "operating_margin_pct",
+        "cash_margin_pct"
       ],
       "existing_kpi_ids": [],
       "primary_source": "CPRT/research/evidence/filing_facts.json",
@@ -664,9 +663,9 @@
       "sector": "holdcos",
       "driver_to_fcf": "look_through_owner_cash + distributable_earnings - parent_costs; NAV marks kept separate from distributions; no forced FCF multiple",
       "kpi_ids": [
-        "nav_per_share",
         "distributable_earnings_per_share",
-        "fee_related_earnings_m"
+        "fee_related_earnings_growth_pct",
+        "fee_bearing_capital_m"
       ],
       "existing_kpi_ids": [],
       "primary_source": "BN/research/evidence/filing_facts.json",
@@ -776,9 +775,9 @@
       "sector": "infrastructure",
       "driver_to_fcf": "traffic * tariff_or_price_mix - operating_costs - tax - maintenance_and_growth_capex; adjust net_debt once",
       "kpi_ids": [
-        "organic_growth_pct",
         "price_mix_pct",
         "collection_volume_growth_pct",
+        "organic_growth_pct",
         "operating_margin_pct",
         "capex_m"
       ],
@@ -858,7 +857,8 @@
         "search_revenue_m",
         "cloud_revenue_m",
         "cloud_operating_income_m",
-        "hyperscaler_capex_guide_bn"
+        "cloud_backlog_m",
+        "capital_spending_m"
       ],
       "existing_kpi_ids": [
         "henry_hub_gas",
@@ -878,8 +878,9 @@
       "kpi_ids": [
         "aws_revenue_m",
         "aws_operating_income_m",
+        "cloud_backlog_m",
         "retail_operating_income_m",
-        "hyperscaler_capex_guide_bn"
+        "capital_spending_m"
       ],
       "existing_kpi_ids": [
         "henry_hub_gas",
@@ -895,7 +896,11 @@
     },
     "AXP": {
       "sector": "payments",
-      "kpi_ids": [],
+      "kpi_ids": [
+        "billed_business_m",
+        "net_card_fees_m",
+        "net_write_off_rate_pct"
+      ],
       "existing_kpi_ids": [],
       "cadence": "quarterly",
       "non_us_ingestion_gap": false,
@@ -931,7 +936,10 @@
     },
     "HEI": {
       "sector": "acquirers",
-      "kpi_ids": [],
+      "kpi_ids": [
+        "flight_support_organic_growth_pct",
+        "electronic_organic_growth_pct"
+      ],
       "existing_kpi_ids": [],
       "cadence": "quarterly",
       "non_us_ingestion_gap": false,

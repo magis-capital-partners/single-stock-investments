@@ -9,7 +9,7 @@ import statistics
 from datetime import date
 from itertools import pairwise
 
-from autonomous_compounders import HOLDINGS, economics, observed_rows
+from autonomous_compounders import ASSET_BUYERS, HOLDINGS, economics, observed_rows
 
 
 def implied_growth(forecast):
@@ -64,6 +64,8 @@ def missing_inputs(ticker, data, row, as_of):
     if gaps:
         return gaps
     history = economics(data)
+    if not history and data.get('ticker') in ASSET_BUYERS:
+        return ['asset_purchases_not_separated_from_upkeep']
     if not history:
         return ['annual_period_or_currency_reconciliation_missing']
     latest = history[-1]

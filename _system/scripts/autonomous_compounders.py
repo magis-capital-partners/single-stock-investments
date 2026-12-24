@@ -62,6 +62,17 @@ SEC_TAGS = {
     'sbc': ['ShareBasedCompensation'],
     'net_income': ['NetIncomeLossAvailableToCommonStockholdersBasic', 'ProfitLossAttributableToOwnersOfParent', 'NetIncomeLoss'],
 }
+# Royalty, stream and land owners buy the assets they earn from, and the provider's capital
+# expenditure adds those purchases to upkeep. TPL's $514m for 2025 was $454m of royalties and
+# $36m of land. Counting all of it as upkeep put a $2 buy price on a $276 stock.
+ASSET_BUYERS = {'FNV', 'LB', 'OR', 'PSK.TO', 'RGLD', 'TFPM', 'TPL', 'WPM'}
+ASSET_PURCHASE_TAGS = {
+    'royalty_purchases': ['PaymentsToAcquireRoyaltyInterestsInMiningProperties', 'PaymentsToAcquireMiningAssets',
+                          'PaymentsToAcquireOilAndGasProperty'],
+    'land_purchases': ['PaymentsToAcquireRealEstate', 'PaymentsToAcquireLand'],
+}
+# Upkeep at these companies is a few percent of cash. A larger figure includes purchases.
+UPKEEP_LIMIT = .10
 SYMBOLS = {'CSU': 'CSU.TO', 'LMN': 'LMN.V', 'LIFCO.ST': 'LIFCO-B.ST', 'LSEG': 'LSEG.L', 'BRK.B': 'BRK-B', 'BF.B': 'BF-B', 'HEI.A': 'HEI-A', 'BN': 'BN', 'FRMO': 'FRMO', 'BYMA': 'BYMA.BA', 'BMYS.KL': '1818.KL', 'PSH': 'PSHD.L'}
 # BKRB is the Class B portfolio folder. Retain the explicit class and
 # the listing exchange for Toronto, TSX Venture and Tel Aviv securities.
@@ -71,6 +82,9 @@ SYMBOLS.update({'BKRB': 'BRK-B', 'DC.A.TO': 'DC-A.TO', 'URB.A.TO': 'URB-A.TO',
 # BYMA provider symbol is also recorded in BYMA/research/valuation.json inputs.price_source.
 # PSH USD listing: https://www.londonstockexchange.com/stock/PSHD/pershing-square-holdings-ltd
 HOLDINGS = {'BRK.B', 'BRK-B', 'BN', 'MKL', 'FRMO'}
+# Where book value would mislead, no figure is better than a mechanical one.
+NO_BOOK_VALUE = {**dict.fromkeys(ASSET_BUYERS, 'Royalties and land are carried at cost, so book value says little about what they earn'),
+                 'BN': "Book value leaves out much of what BN's fee business is worth"}
 
 
 def read(path):
@@ -173,10 +187,10 @@ def provider_facts(symbol, as_of):
     return facts
 
 
-def primary_facts(payload, url, as_of):
+def primary_facts(payload, url, as_of, wanted=None):
     """Annual duration checks prevent a Q4/YTD context becoming a full year."""
     facts = []
-    for field, tags in SEC_TAGS.items():
+    for field, tags in (wanted or SEC_TAGS).items():
         chosen = {}
         for tag in tags:
             for namespace in ('us-gaap', 'ifrs-full'):
@@ -447,6 +461,8 @@ def collect(ticker, entry, as_of, root=ROOT, inputs_dir=INPUTS, *, financials_on
             with _PRIMARY_SEC_LOCK:
                 payload = _PRIMARY_SEC_CLIENT.get_json(url, timeout=30)
             primary = primary_facts(payload, url, as_of)
+            if ticker in ASSET_BUYERS:
+                primary += primary_facts(payload, url, as_of, ASSET_PURCHASE_TAGS)
             result['latest_report'] = latest_primary_report(payload, url, as_of)
             result['primary_observations'] = primary_observations(payload, url, as_of)
             # Replace only the same field, period AND currency. Preserve other history.
@@ -570,6 +586,25 @@ def observed_rows(data, field):
     return by_period
 
 
+def upkeep(data, ocf, capex):
+    """Capital spending without purchases of new royalties, streams or land.
+
+    Those purchases are growth spending, paid for by the retained share of cash as acquisitions
+    are. Returns None when they cannot be separated: a guess here moves the value of the whole
+    company.
+    """
+    if (data.get('ticker') not in ASSET_BUYERS or capex.get('source_kind') == 'primary'
+            or abs(capex['value']) <= UPKEEP_LIMIT * abs(ocf['value'])):
+        return capex
+    bought = [p for p in (observed_rows(data, f).get(capex['period']) for f in ASSET_PURCHASE_TAGS)
+              if p and p['currency'] == capex['currency'] and p['value']]
+    left = abs(capex['value']) - sum(abs(p['value']) for p in bought)
+    if not bought or left < 0:
+        return None
+    return {**capex, 'value': left, 'source_kind': 'derived', 'derived_from': [capex, *bought],
+            'locator': f"{capex.get('locator')} less reported royalty and land purchases"}
+
+
 def economics(data):
     """Use matching annual periods/currencies; no zero substitution for cash inputs."""
     fields = {f: observed_rows(data, f) for f in FIELDS}
@@ -577,6 +612,9 @@ def economics(data):
     for end in sorted(set(fields['ocf']) & set(fields['capex']) & set(fields['shares'])):
         ocf, capex, shares = (fields[f][end] for f in ('ocf', 'capex', 'shares'))
         if ocf['currency'] != capex['currency'] or shares['value'] <= 0:
+            continue
+        capex = upkeep(data, ocf, capex)
+        if capex is None:
             continue
         cash = ocf['value'] - abs(capex['value'])
         refs = [ocf, capex, shares]
@@ -702,11 +740,16 @@ def estimate(ticker, data, as_of):
     material_minority = bool(end and abs(minority[end]['value']) > .05 * abs(equity[end]['value']))
     if ticker in HOLDINGS or material_minority or (history and history[-1]['owner_cash'] <= 0):
         history, route = book_history(data), 'parent_book_value'
+        if ticker in NO_BOOK_VALUE:
+            history = []
+            result['blockers'].append(NO_BOOK_VALUE[ticker])
     elif ticker == 'DRR.AX':
         history, route = distribution_history(data), 'royalty_distribution'
     result['model_route'] = route
     result['owner_cash_history'] = history
-    if not history:
+    if not history and ticker in ASSET_BUYERS and route == 'retained_owner_cash':
+        result['blockers'].append('Purchases of royalties, streams or land are not reported apart from upkeep')
+    elif not history and NO_BOOK_VALUE.get(ticker) not in result['blockers']:
         result['blockers'].append(f'Matched annual inputs unavailable for {route}')
     if result['blockers']:
         return result

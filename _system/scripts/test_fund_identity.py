@@ -10,13 +10,56 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 
 from fund_identity import consolidate_letter_funds, consolidate_letter_funds_stable, identity_core  # noqa: E402
+from fund_registry import normalize_fund_key  # noqa: E402
 
 
 def letter(fund_id: str, fund: str, quarter: str) -> dict:
     return {"fund_id": fund_id, "fund": fund, "quarter": quarter, "positions": []}
 
 
+def filed(stem: str, quarter: str) -> dict:
+    """A letter as the nightly build reads it: the fund's name comes from the file's."""
+    fund_id, fund = normalize_fund_key(stem)
+    return {**letter(fund_id, fund, quarter), "source_file": f"_system/reference/superinvestor-letters/{quarter}/{stem}.txt"}
+
+
 class FundIdentityTests(unittest.TestCase):
+    def test_a_firm_named_after_its_own_initials_is_one_firm(self) -> None:
+        for stem in (
+            "ACM_Alder_Capital_Investor_Letter_2026Q2",
+            "Alder Capital Management - 2026-09-30",
+            "Alder-Capital_2026-Q3-Investor-Letter",
+        ):
+            self.assertEqual(normalize_fund_key(stem), ("alder", "Alder"), stem)
+        self.assertEqual(normalize_fund_key("ABC Alder Birch Capital 2026Q2")[0], "alder-birch")
+
+    def test_letters_that_only_look_like_initials_stay_in_the_name(self) -> None:
+        self.assertEqual(normalize_fund_key("KEDM Kids Eat Dessert Monthly")[0], "kedm-kids-eat-dessert")
+        self.assertEqual(normalize_fund_key("ABC Alder Birch 2026Q2")[0], "abc-alder-birch")
+        self.assertEqual(normalize_fund_key("ABC Birch Capital 2026Q2")[0], "abc-birch")
+
+    def test_two_firms_with_the_same_first_word_stay_apart(self) -> None:
+        rows = [
+            filed("Alder Capital Management - 2025-12-31", "2025Q4"),
+            filed("Alder Capital - 2026-07-16", "2026Q2"),
+            filed("Alder Partners Q3 2026", "2026Q3"),
+            filed("Alder Capital - Week of December 14-19 Daily Letters - 2026-12-20", "2026Q4"),
+            filed("Alder River", "2012Q2"),
+        ]
+        merged, audit = consolidate_letter_funds_stable(rows)
+        self.assertEqual([row["fund_id"] for row in merged], ["alder"] * 4 + ["alder-river"])
+        self.assertEqual(audit["residual_redundancy_groups"], 0)
+
+    def test_a_short_file_name_still_joins_the_firm_it_is_short_for(self) -> None:
+        rows = [
+            filed("Alder Q1 2024", "2024Q1"),
+            filed("Alder Q2 2024", "2024Q2"),
+            filed("Alder 2024 Q3 FINAL", "2024Q3"),
+            filed("Alder Road Capital 2024 Q4", "2024Q4"),
+        ]
+        merged, _audit = consolidate_letter_funds_stable(rows)
+        self.assertEqual(len({row["fund_id"] for row in merged}), 1)
+
     def test_bounded_fixed_point_keeps_unique_result(self):
         rows = [
             {"fund_id": "jpmorgan-asset", "fund": "JPMorgan Asset", "quarter": "2020Q1"},

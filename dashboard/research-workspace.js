@@ -20,9 +20,14 @@
   }
   function metricValue(m, value) {
     if (number(value) == null) return 'Unavailable';
-    if (m.unit === '%' || /margin|yield|roe|roic|ratio/.test(m.metric || '')) return pct(Number(value) * (m.unit === '%' ? 1 : 100));
+    // The unit decides. Only a series without one is taken for a fraction by its name.
+    if (/^(%|pct|share_pct)$/.test(m.unit || '')) return pct(Number(value));
+    if (!m.unit && /margin|yield|roe|roic|ratio/.test(m.metric || '')) return pct(Number(value) * 100);
+    const money = /^([a-z]{3})_m$/.exec(m.unit || '');
+    if (money) return new Intl.NumberFormat(undefined, { style: 'currency', currency: money[1].toUpperCase(), notation: 'compact', maximumFractionDigits: 2 }).format(value * 1e6);
     return new Intl.NumberFormat(undefined, { notation: Math.abs(value) >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 2 }).format(value) + (m.unit ? ` ${m.unit}` : '');
   }
+  const changeText = m => m.yoy_basis === 'percentage_points' ? `${Number(m.growth_latest) > 0 ? '+' : ''}${Number(m.growth_latest).toFixed(1)} points` : pct(Number(m.growth_latest) * 100);
   function sparkline(m, h) {
     const points = (m.points || []).filter(p => number(p.value) != null);
     if (points.length < 2) return '';
@@ -49,7 +54,7 @@
       if (observations.length) return `<div class="rw-kpis">${observations.map(m => `<article class="rw-kpi"><h4>${h.escapeHtml(text(m.kpi_id))}</h4><div class="rw-kpi-number">${new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:2}).format(Number(m.value))}</div><p>${h.escapeHtml(text(m.unit || 'unit unspecified'))}</p><p class="rw-meta">${h.escapeHtml(date(m.period))} · ${sourceLink(m.source?.ref,h)}</p><p class="rw-meta">Latest observation · trend unavailable</p></article>`).join('')}</div>`;
       return '<p class="rw-empty">No current, comparable KPI series is cleared for display. Operating-driver observations and gaps are retained in Business &amp; KPIs.</p>';
     }
-    return `<div class="rw-kpis">${rows.map(m => `<article class="rw-kpi"><h4>${h.escapeHtml(m.label || m.metric)}</h4><div class="rw-kpi-number">${h.escapeHtml(metricValue(m, m.level_latest))}</div>${sparkline(m, h)}<p>${historical ? 'Historical series · not a current signal' : h.escapeHtml(text(m.direction || 'trend unavailable'))}${historical || number(m.growth_latest) == null ? '' : ` · ${pct(Number(m.growth_latest) * 100)} ${h.escapeHtml(m.basis || 'change')}`}</p><p class="rw-meta">${h.escapeHtml(date(m.latest_period))} · ${sourceLink(m.evidence_ref, h)}</p><p class="rw-meta">${h.escapeHtml(m.unit || 'Units not published; see source')}${historical ? (m.stale ? ' · stale' : ' · signal not cleared') : ''}</p><p class="rw-meta">${h.escapeHtml(m.human_summary || '')}</p></article>`).join('')}</div>`;
+    return `<div class="rw-kpis">${rows.map(m => `<article class="rw-kpi"><h4>${h.escapeHtml(m.label || m.metric)}</h4><div class="rw-kpi-number">${h.escapeHtml(metricValue(m, m.level_latest))}</div>${sparkline(m, h)}<p>${historical ? 'Historical series · not a current signal' : h.escapeHtml(text(m.direction || 'trend unavailable'))}${historical || number(m.growth_latest) == null ? '' : ` · ${changeText(m)} ${h.escapeHtml(m.basis || 'change')}`}</p><p class="rw-meta">${h.escapeHtml(date(m.latest_period))} · ${sourceLink(m.evidence_ref, h)}</p><p class="rw-meta">${h.escapeHtml(m.unit || 'Units not published; see source')}${historical ? (m.stale ? ' · stale' : ' · signal not cleared') : ''}</p><p class="rw-meta">${h.escapeHtml(m.human_summary || '')}</p></article>`).join('')}</div>`;
   }
   function range(t, h) {
     const d = decision(t), values = d.present_value_today_per_share || d.value_per_share || {};

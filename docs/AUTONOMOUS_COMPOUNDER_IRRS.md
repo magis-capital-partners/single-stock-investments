@@ -94,6 +94,17 @@ The existing Copart/ICE/SPGI owner-earnings proof bridge separately reads its
 undiscounted post-reinvestment cash nodes. Changing a present value alone cannot
 change that diagnostic. It adds no cash/debt to an equity terminal multiple.
 
+## Royalty, stream and land owners
+
+These companies buy the assets they earn from, and the provider's capital expenditure adds
+those purchases to upkeep. When it exceeds 10% of operating cash, reported royalty and land
+purchases are taken out of it. They are growth spending, funded like acquisitions from the
+retained share. If the purchases cannot be separated, the company gets no estimate. Book
+value is not used in its place for these companies or for Brookfield.
+
+The estimate does not set a state on the Compounders page.
+[COMPOUNDER_DESK.md](COMPOUNDER_DESK.md) describes what does.
+
 ## KPI and quality coverage
 
 Annual financial observations are also published to the existing operating-KPI

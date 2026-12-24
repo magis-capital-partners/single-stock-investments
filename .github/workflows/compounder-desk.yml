@@ -1,0 +1,98 @@
+name: Compounder desk
+# What the Quality compounders page shows beside each owner model:
+#   public   dashboard/data/compounder_measures.json, read from filings (compounder_measures.py)
+#   private  weekly analyst estimates and daily rates, added to the owner's file in private storage
+# The private half waits until the owner has published models once, by hand. It adds snapshots and
+# never changes a model, a claim or a setting. Its log is public, so no private figure is printed.
+# Each reading step has its own time limit, so a source that hangs cannot use up the others' time.
+# There is no workflow_dispatch: test_llm_workflow_governance.py bans a manual run.
+on:
+  schedule:
+    - cron: "38 23 * * 1-5"  # 18:38 in New York in winter, 19:38 in summer: after the close all year
+  repository_dispatch:
+    types: [heal-compounder-desk]
+permissions:
+  contents: write
+concurrency:
+  group: compounder-desk
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RESEARCH_VAULT_CLONE_TOKEN: ${{ secrets.RESEARCH_VAULT_CLONE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /_system/scripts/
+            /_system/config/private_storage.json
+            /_system/portfolio/registry.json
+            /_system/reference/market-data/compounders/
+            /_system/reference/market-data/operating_kpis/
+            /_system/reference/core_compounders.json
+            /dashboard/data/compounders.json
+            /dashboard/data/owned_holdings.json
+            /dashboard/data/compounder_measures.json
+            /dashboard/private-assets.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the estimates reader
+        run: pip install yfinance==1.5.1
+      - name: Read reported measures
+        id: measures
+        continue-on-error: true
+        timeout-minutes: 12
+        run: python _system/scripts/compounder_measures.py --collect
+      - name: Publish reported measures
+        id: publish_measures
+        if: steps.measures.outcome == 'success'
+        continue-on-error: true
+        run: |
+          git add dashboard/data/compounder_measures.json
+          bash _system/scripts/ci_push_main.sh 'chore(compounders): refresh reported measures'
+      - name: Bring back the owner's private pieces
+        id: restore_private_file
+        continue-on-error: true
+        run: |
+          desk="$RUNNER_TEMP/compounder-desk"
+          python _system/scripts/compounder_desk_channel.py restore "$desk"
+          if [ -f "$desk/policy.json" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No owner models are published yet, so no estimates or rates were read."
+          fi
+      - name: Read rates and credit spreads
+        id: rates
+        if: steps.restore_private_file.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: python _system/scripts/compounder_market_inputs.py rates "$RUNNER_TEMP/compounder-desk"
+      - name: Read analyst estimates once a week
+        id: estimates
+        if: steps.restore_private_file.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python _system/scripts/compounder_market_inputs.py estimates "$RUNNER_TEMP/compounder-desk" --every 6
+      - name: Add the new snapshots to the private file
+        id: publish_private_file
+        if: steps.rates.outputs.saved == 'true' || steps.estimates.outputs.saved == 'true'
+        continue-on-error: true
+        run: python _system/scripts/compounder_desk_channel.py publish "$RUNNER_TEMP/compounder-desk"
+      # One part failing does not stop the others, but it has to show as a failed run. A published file can
+      # also hide a company that has not been read for days, or a results release its reader no longer
+      # understands. The nightly build passes over those; this run fails on them.
+      # This step comes last, and its last line names everything that went wrong: GitHub lists a job's
+      # errors newest first, and the health supervisor files a failed run under the first one listed.
+      - name: Report what failed and what was not read
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: python _system/scripts/compounder_measures.py --check

@@ -1,5 +1,6 @@
 """Offline browser regression for the real dashboard shell, including lazy company shards."""
 import csv
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 import os
@@ -74,8 +75,64 @@ def fixtures():
     return detail
 
 
+def desk_fixtures():
+    """Four of the same companies with owner models, dated around today because the page reads the clock. All of it is invented."""
+    day = lambda back: (datetime.now(timezone.utc).date() - timedelta(days=back)).isoformat()  # noqa: E731
+    published, watched = fixtures(), ["TEST01", "TEST02", "TEST03", "TEST04"]
+    rows = {r["ticker"]: r for r in published["/data/core.json"]["tickers"]}
+    for ticker in watched:
+        rows[ticker]["valuation_decision"]["dates"]["price_as_of"] = day(1)
+    case = lambda growth, multiple: dict(growth=growth, payout=30, buyback=60, reinvest=10, exit_multiple=multiple, why="Invented")  # noqa: E731
+    model = lambda ticker, cash: dict(  # noqa: E731
+        schema="compounder_model.v1", ticker=ticker, name=ticker, status="draft", made_on=day(5), currency="USD", price_currency="USD", fx=1,
+        report=dict(form="10-Q", period=day(60), filed=day(30), url="https://example.org/10-q"), shares_m=100, shares_note="", cash_ps=cash, net_cash_ps=0,
+        price_when_made=dict(close=91.23, as_of=day(5)), cash_lines=[], net_cash_lines=[], breaks=[], notes=[], exit=dict(fair_multiple=20, how="Invented"),
+        cases=dict(bear=case([3, 2], 13), base=case([9, 7], 20), bull=case([12, 10], 24)))
+    measure = dict(period=day(60), currency="USD", basis="last twelve months", read_on=day(0), source="https://example.org/facts", shares=dict(count_m=100),
+                   newest_report=dict(period=day(60), filed=day(30)), cash={}, uses={}, warnings=[])
+    published["/data/compounders.json"] = dict(groups=[], companies=[dict(ticker=t, name=rows[t]["company"], aliases=[]) for t in watched])
+    published["/data/compounder_measures.json"] = dict(schema="compounder_measures.v1", as_of=day(0), companies={t: measure for t in watched}, business={}, errors={})
+    published["/api/compounder-desk"] = dict(
+        schema="compounder-desk/1", models={t: model(t, 5 if t == "TEST03" else 3) for t in watched}, reviews={}, claims={},
+        policy=dict(schema="compounder_policy.v1", hurdles=dict(start_pct=11, full_pct=14), sizes=[dict(return_pct=11, size_pct=1), dict(return_pct=14, size_pct=6)],
+                    sell_review=dict(price_to_value=3, value_return_pct=9), models=dict(max_age_days=150, max_price_age_days=6)))
+    return published
+
+
 def test_research_browser(tmp_path):
-    published = fixtures()
+    in_dashboard(fixtures(), "#/research/coverage", lambda page: _exercise(page, tmp_path))
+
+
+def test_an_exported_list_gives_nothing_private_away(tmp_path):
+    """The page puts the stock to buy first. A file that may be passed on must not, in its columns, its rows or their order."""
+    in_dashboard(desk_fixtures(), "#/research/compounders", _export_from_the_desk)
+
+
+def _export_from_the_desk(page):
+    at = page.locator
+
+    def exported():
+        with page.expect_download() as download:
+            page.click('[data-list-act="export"]')
+        with download.value.path().open(encoding="utf-8", newline="") as f:
+            return list(csv.reader(f))
+    at("#tbody .cd-buy").wait_for()
+    assert page.evaluate("ResearchList.order()")[0] == "TEST03" and at("#tbody .cd-buy").count() == 1
+    private = page.evaluate("CompounderView.columns([]).filter(c => c.owner).map(c => c.label)")
+    header, *rows = exported()
+    assert [r[0] for r in rows] == ["TEST01", "TEST02", "TEST03", "TEST04"]
+    assert "Company" in header and len(private) >= 4 and not set(private) & set(header)
+    assert not any(word in cell for r in rows for cell in r for word in ("Buy", "Wait", "Hold", "Needs update"))
+    assert "which are private" in at("#rl-notice").inner_text()
+    # Shown: only what is cheap enough by the owner's limits. In the file: what the shared record says, which is nothing here.
+    at(".filter-drawer > summary").first.click()
+    page.select_option('[data-list-field="review"]', "entry")
+    page.wait_for_function("ResearchList.order().length === 1")
+    assert page.evaluate("ResearchList.order()") == ["TEST03"] and "TEST03" not in {r[0] for r in exported()[1:]}
+
+
+def in_dashboard(published, start, visit):
+    """Open the real dashboard on these answers, call visit(page), and fail on any script error."""
     errors = []
 
     def route(req):
@@ -98,9 +155,9 @@ def test_research_browser(tmp_path):
             page.set_default_timeout(8000)
             page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
             page.route("**/*", route)
-            page.goto("https://test.invalid/#/research/coverage")
+            page.goto("https://test.invalid/" + start)
             try:
-                _exercise(page, tmp_path)
+                visit(page)
             finally:
                 print("Dashboard", page.url, page.locator("#detail").text_content()[:240], errors[:4])
                 if os.getenv("RESEARCH_SHOTS"):

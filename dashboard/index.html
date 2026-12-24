@@ -1840,7 +1840,7 @@
 <link rel="stylesheet" href="display-system.css?v=20261029">
 <link rel="stylesheet" href="coverage-results.css?v=20261212">
 <link rel="stylesheet" href="atlas/atlas.css">
-<link rel="stylesheet" href="research-list.css?v=20261216">
+<link rel="stylesheet" href="research-list.css?v=20261223">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to dashboard</a>
@@ -2065,7 +2065,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="darwin-cc-viz.js"></script>
+<script src="darwin-cc-viz.js?v=20261223"></script>
 <script src="equity-model-viz.js"></script>
 <script src="search-match.js"></script>
 <script src="energy-model-viz.js?v=20261015-energy"></script>
@@ -2075,11 +2075,11 @@
 <script src="strategy-workbench.js?v=20261029"></script>
 <link rel="stylesheet" href="fund-letters/reader.css?v=8">
 <script src="fund-letters/reader.js?v=8"></script>
-<script src="research-data.js?v=20261222"></script>
-<script src="valuation-viz.js?v=20261216-coverage"></script>
+<script src="research-data.js?v=20261223"></script>
+<script src="valuation-viz.js?v=20261223"></script>
 <script src="market-sessions.js?v=20261023"></script>
 <script src="market-risk-data.js?v=20261023"></script>
-<script src="criticality-viz.js?v=20261022-session-comparison"></script>
+<script src="criticality-viz.js?v=20261223"></script>
 <script src="vol-viz.js?v=20261009-volume-residual"></script>
 <script src="technical-viz.js?v=20261009-volume-residual"></script>
 <script src="technical-picture-viz.js?v=20261001-signal-study"></script>
@@ -2108,11 +2108,13 @@
 <script src="sleeve-realized-viz.js?v=20261215-borrow"></script>
 <script src="sleeve-viz.js?v=20261027-realized"></script>
 <script src="ui-format.js?v=20261029"></script>
-<script src="display-system.js?v=20261215"></script>
-<script src="portfolio-viz.js?v=20261218-layout"></script>
+<script src="display-system.js?v=20261223"></script>
+<script src="portfolio-viz.js?v=20261223"></script>
 <script src="oauth.js"></script>
 <script src="compounder-study.js?v=20261221"></script>
-<script src="compounders.js?v=20261221"></script>
+<script src="compounders.js?v=20261223"></script>
+<script src="compounder-desk.js?v=20261223"></script>
+<script src="compounder-desk-view.js?v=20261223"></script>
 <script src="company-models.js?v=20261028"></script>
 <script src="commodity-resolution.js?v=20261113"></script>
 <script src="commodity-model-viz.js?v=20261113"></script>
@@ -2128,8 +2130,8 @@
 <script src="stock-one-pager.js?v=20261216"></script>
 <script src="research-workspace.js?v=20261221"></script>
 <script src="research-tables.js?v=20261216"></script>
-<script src="research-list.js?v=20261221"></script>
-<script src="research-reader.js?v=20261221"></script>
+<script src="research-list.js?v=20261223"></script>
+<script src="research-reader.js?v=20261223"></script>
 <script src="company-research.js?v=20261216"></script>
 <script>
 const GH_REPO = 'magis-capital-partners/single-stock-investments';
@@ -4054,12 +4056,13 @@ function renderMarketRiskView() {
     : '';
   const volElevated = Number(data.vol_metrics?.vix_zscore_1y ?? 0) >= 1.5;
   const foldedVol = volPanel ? `<details class="risk-fold"${volElevated ? ' open' : ''}><summary>Volatility surface, term structure &amp; volume residual</summary>${volPanel}</details>` : '';
-  content.innerHTML = `${riskClock}${quotesLine}${CriticalityViz.renderRegimeVerdict(riskOptions)}${CriticalityViz.renderRiskView(
+  content.innerHTML = `${riskClock}${quotesLine}${CriticalityViz.renderRegimeVerdict(riskOptions)}<div data-market-backdrop></div>${CriticalityViz.renderRiskView(
     data.market_risk,
     data.market_risk_details || {},
     riskOptions,
   )}${foldedVol}`;
   content.querySelector('[data-risk-refresh]')?.addEventListener('click',()=>void refreshMarketRisk());
+  window.CompounderView?.mountBackdrop(content.querySelector('[data-market-backdrop]'),()=>({history:data.vol_metrics_history,tickers:data.tickers}));
 }
 
 async function loadShortAlpha() {
@@ -4420,7 +4423,7 @@ function setView(view, opts = {}) {
   if (view === 'spx-0dte' && window.PortfolioViz) PortfolioViz.openStrategy('spx_0dte', () => syncRouteHash());
   if (view === 'letf' && window.PortfolioViz) PortfolioViz.openStrategy('ls_risk', () => syncRouteHash());
   if (opts.syncHash !== false) syncRouteHash();
-  window.DashboardDisplay?.activate(location.hash, data?.feed_status);
+  window.DashboardDisplay?.activate(window.ResearchList?.address() || location.hash, data?.feed_status);
 }
 
 function renderOperationalEvidenceQueue() {
@@ -7054,7 +7057,11 @@ document.querySelectorAll('#view-tabs .view-tab, .workspace-subnav .view-tab').f
         .slice(0, 20);
       list.innerHTML = matches.map(t => {
         const best = window.ResearchData?.bestCompleted?.(t);
-        const badge = best?.pv?.base != null ? `${best.label} · $${Number(best.pv.base).toFixed(2)}` : (best?.label || '');
+        // A value shows only while its model is current. An old model shows its name and date.
+        const current = window.ResearchData?.standing ? ResearchData.standing(best).usable : true;
+        const badge = window.CompounderView?.row(t)?.decision.label
+          || (best?.pv?.base != null && current ? `${best.label} · ${DashboardFormat.quote(best.pv.base, { currency: best.currency }, { minimumFractionDigits: 2 })}`
+            : [best?.label, best?.as_of && DashboardFormat.date(best.as_of)].filter(Boolean).join(' · '));
         return `<li><a href="#/research/coverage/${encodeURIComponent(t.ticker)}" data-qj-ticker="${escapeHtml(t.ticker)}"><strong>${escapeHtml(t.display_ticker || t.ticker)}</strong> <span>${escapeHtml(t.company || '')}</span>${badge ? `<small>${escapeHtml(badge)}</small>` : ''}</a></li>`;
       }).join('') || '<li class="qj-empty">No matching stocks</li>';
     }

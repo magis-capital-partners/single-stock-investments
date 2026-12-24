@@ -16,7 +16,7 @@
     return order.map(k=>tabs.find(([id])=>id===k));
   }
   function header(t,h) {
-    const v=D.describe(t),d=v.d,owner=!v.ready && g.Compounders?.ownerModel?.(t);
+    const own=g.CompounderView?.ownerRow(t),v=own?{...D.describe(t),ready:false}:D.describe(t),d=v.d,owner=own || !v.ready && g.Compounders?.ownerModel?.(t);
     const idx=owner || (!v.ready?D.indexedPrimary?.(t):null);
     const money=n=>fmt.quote(n,d.quote_currency?{currency:d.quote_currency}:h.quoteUnitsOf(t),{minimumFractionDigits:2});
     const idxMoney=n=>fmt.quote(n,idx?.currency?{currency:idx.currency}:(d.quote_currency?{currency:d.quote_currency}:h.quoteUnitsOf(t)),{minimumFractionDigits:2});
@@ -25,6 +25,8 @@
     const headIrrVal=owner?owner.irr_pct.base:v.ready?v.irr:(idx?.irr_pct?.base??idx?.companion_irr_pct?.base??v.irr);
     const headHz=v.ready?d.horizon_years:(idx?.irr_pct?.base!=null?idx.horizon_years:null);
     const headIrrLabel=v.ready||headIrrVal==null?'Forward IRR'+(headHz?' · '+headHz+' yr':''):`Forward IRR · ${idx?.irr_pct?.base!=null?(headHz?headHz+' yr':idx.label):(idx?.companion_irr_label||'ref')}`;
+    // A compounder whose model is out of date shows that model's date, never its value or return.
+    const desk=g.CompounderView?.row(t)?.decision, outdated=!own&&desk?.state==='update'&&desk.model_as_of;
     const related=g.ResearchList.related(t.ticker);
     const title=`<div class="rl-company"><strong>${e(t.display_ticker||t.ticker)}</strong> ${e(t.company)}
         <small>${e([t.exchange||t.market,d.quote_currency,t.quote_ticker!==t.ticker?t.quote_ticker:null].filter(Boolean).join(' · '))}</small>
@@ -36,8 +38,8 @@
       <button type="button" data-tab-move="-1">Move current tab left</button><button type="button" data-tab-move="1">Move current tab right</button>
       <button type="button" data-tab-move="0">Restore order</button></div></details></div>
       <div class="rl-headline">${title}${value('Close · '+date(owner?.price_as_of||d.dates?.price_as_of),owner?idxMoney(owner.price_used):money(v.close),'overview')}
-      ${value(headBaseLabel,headBase,'valuation')}${value(headIrrLabel,pct(headIrrVal),'valuation')}
-      <button type="button" class="rl-state ${v.ready?'':'rl-gap'}" data-rw-go="valuation">${e(v.label)}</button></div>`;
+      ${own?value('Buy below',idxMoney(own.entry_12pct),'valuation'):outdated?value('Last model',date(outdated),'valuation'):value(headBaseLabel,headBase,'valuation')}${outdated?'':value(own?'Return a year · '+own.label.toLowerCase():headIrrLabel,pct(headIrrVal),'valuation')}
+      <button type="button" class="rl-state ${v.ready?'':'rl-gap'}" data-rw-go="valuation">${e(own?.state||[desk?.label,!desk||desk.state==='update'&&!v.ready?v.label:''].filter(Boolean).join(' · '))}</button></div>`;
   }
   function bind(root,tabs,activate){
     root.querySelectorAll('[data-tab-move]').forEach(b=>b.onclick=()=>{
@@ -82,7 +84,7 @@
       const pvSpan=m.pv?.low!=null&&m.pv?.high!=null?`<small>${e(qVal(m.pv.low))} – ${e(qVal(m.pv.high))}</small>`:'';
       const irrCell=m.irr_pct?.base!=null?e(pct(m.irr_pct.base))+(m.horizon_years?`<small>${e(m.horizon_years)} yr</small>`:''):(m.output_basis==='present_value_today'?'<span class="rw-meta">Unavailable · undated PV</span>':'—');
       const statusText=m.reference_only?'Reference only · not Contract v3':m.active_status==='available'?'Active forecast':m.gaps?.length?m.gaps.map(gName=>g.ValuationViz?.forecastGapLabel?.(gName)||String(gName).replaceAll('_',' ')).join('; '):String(m.active_status||'Recorded').replaceAll('_',' ');
-      return `<tr><th scope="row">${e(m.label)}${m.method?`<small>${e(String(m.method).replaceAll('_',' '))}</small>`:''}</th><td>${date(m.as_of)}${m.financial_period?`<small>Period ${date(m.financial_period)}</small>`:''}</td><td><strong>${e(pvBase)}</strong>${pvSpan}</td><td>${irrCell}</td><td>${m.entry_12pct!=null?e(qVal(m.entry_12pct)):'—'}</td><td>${e(statusText)}<small>${sourceLink(m.source_ref,h,m.deep_dive_date?'Deep dive '+date(m.deep_dive_date):'Source')}</small></td></tr>`;
+      return `<tr><th scope="row">${e(m.label)}${m.method?`<small>${e(String(m.method).replaceAll('_',' '))}</small>`:''}</th><td>${date(m.as_of)}${m.financial_period?`<small>Period ${date(m.financial_period)}</small>`:''}</td><td><strong>${e(pvBase)}</strong>${pvSpan}</td><td>${irrCell}</td><td>${D.buyPrice(m)!=null?e(qVal(m.entry_12pct)):'<span class="rw-meta">'+e(D.standing(m).label)+'</span>'}</td><td>${e(statusText)}<small>${sourceLink(m.source_ref,h,m.deep_dive_date?'Deep dive '+date(m.deep_dive_date):'Source')}</small></td></tr>`;
     }).join('');
     return `<section class="rl-block" data-completed-valuations><h3>Completed valuations on file · ${models.length}</h3><p class="rw-meta">Every completed valuation for ${e(t.ticker)} is preserved below with its model tier, dates and publication status. Reference and prior-filing models never override active ranking gates or capital authority.</p><div class="rl-scroll"><table><thead><tr><th scope="col">Model tier</th><th scope="col">Model date</th><th scope="col">Present value / share</th><th scope="col">Implied IRR</th><th scope="col">12% entry</th><th scope="col">Status &amp; source</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
@@ -114,7 +116,7 @@
     const archive=t.archived_forecast?fold('Conflicting publication · historical record only','<pre>'+e(JSON.stringify(t.archived_forecast,null,2))+'</pre>'):'';
     const cases=v.ready?`<div class="rl-band"><span>Bear <b>${e(quote(d.value_per_share.low))}</b></span>
       <span>Bull <b>${e(quote(d.value_per_share.high))}</b></span><span>Margin of safety <b>${pct(d.margin_of_safety_pct?.base)}</b></span></div>`:'';
-    return `<section class="rl-block"><h3>Shared forecast · ${e(String(label).replaceAll('_',' ').replace(/^./,c=>c.c?c:c.toUpperCase()))}</h3>
+    return `<div data-compounder-section></div><section class="rl-block"><h3>Shared forecast · ${e(String(label).replaceAll('_',' ').replace(/^./,c=>c.c?c:c.toUpperCase()))}</h3>
       <p>${e(v.reason)}</p>${gaps.length?'<ul>'+gaps.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul>':''}${cases}${archive}
       <div class="rl-line">Model · ${date(d.dates?.model_as_of)}<span>Financial period · ${date(d.dates?.financial_period)}</span>
       <span>Filing · ${date(v.filed)}</span>${report?.source_url?h.linkHtml(report.source_url,'Open '+e(report.form||'filing')):''}</div>
@@ -208,6 +210,7 @@
   function hydrate(panel,t,h,id){
     D.loadCompletedIndex?.();
     panel.querySelectorAll('[data-rl-review]').forEach(el=>review(el,t,h));
+    panel.querySelectorAll('[data-compounder-section]').forEach(el=>g.CompounderView?.mount(el,t,h));
     panel.querySelectorAll('[data-connected-screens]').forEach(el=>g.CompanyModels?.mountConnectedScreens?.(el,t.ticker,h));
     const owner=panel.querySelector('[data-rl-owner]');
     if(owner)owner.ontoggle=()=>{if(owner.open&&!owner.dataset.started){

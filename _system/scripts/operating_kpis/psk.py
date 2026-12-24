@@ -4,7 +4,9 @@ import html as _h
 import json
 import re
 from operating_kpis.model import LayoutError, make_point
-from operating_kpis.http_util import http_get
+from operating_kpis.http_util import PLAIN_AGENT, http_get
+# Since October 2026 PrairieSky posts a two-line notice that links to the full release here. Its robots file allows /news-release/.
+FULL_TEXT = re.compile(r'href="(https://www\.globenewswire\.com/news-release/[^"?]+\.html)"')
 API = "https://www.prairiesky.com/wp-json/wp/v2/posts?per_page=100&search=quarter%20results&_fields=date,link,title,content"
 QW = {"first": 1, "second": 2, "third": 3, "fourth": 4}
 
@@ -58,9 +60,30 @@ def parse_psk_posts(posts, *, fetched_at: str, backfill=False):
         raise LayoutError("PSK: no royalty production parsed from prairiesky.com releases")
     return out
 
+def fill_in(posts):
+    """Replace a results notice with the full release it links to. Returns what could not be read."""
+    problems = []
+    for post in posts[:8]:
+        link = FULL_TEXT.search(post["content"]["rendered"])
+        if not link or "Royalty production volumes" in post["content"]["rendered"] or not re.search(r"Quarter .*Results|Results .*Quarter", post["title"]["rendered"], re.I):
+            continue
+        status, raw, error = http_get(link.group(1), timeout=30, agent=PLAIN_AGENT)
+        if status != 200:
+            problems.append({"ticker": "PSK.TO", "status": "blocked", "source_url": link.group(1), "note": error})
+            continue
+        post["content"]["rendered"], post["link"] = raw.decode("utf-8", "replace"), link.group(1)
+    return problems
+
+
 def fetch_psk(fetched_at: str):
     status, raw, error = http_get(API, timeout=30)
     if status != 200:
         return [], [{"ticker": "PSK.TO", "status": "blocked", "source_url": API, "note": error}]
-    points = [p for p in parse_psk_posts(json.loads(raw), fetched_at=fetched_at) if p.get("value") is not None]
-    return points, [{"ticker": "PSK.TO", "status": "ok", "source_url": API}]
+    posts = json.loads(raw)
+    sources = fill_in(posts)
+    rows = parse_psk_posts(posts, fetched_at=fetched_at)
+    points = [p for p in rows if p.get("value") is not None]
+    # A quarter whose table is missing is said out loud. It used to be dropped while the source read "ok".
+    sources += [{"ticker": "PSK.TO", "status": "partial", "source_url": p["source_url"], "as_of": p["source_as_of"], "note": f"{p['period']}: {p['note']}"}
+                for p in rows if p.get("value") is None]
+    return points, [{"ticker": "PSK.TO", "status": "ok", "source_url": API}, *sources]

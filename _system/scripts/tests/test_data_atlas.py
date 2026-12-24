@@ -42,7 +42,7 @@ def test_build_from_migrations_and_schedules(tmp_path):
     assert "price_observations" not in tables["DB"]
     assert "rs_events" in tables["RS"]
     assert "fl_letters" in tables["FL"]
-    assert len(data["r"]) == 30
+    assert len(data["r"]) == 31
     for route in data["r"]:
         assert len(route) in (12, 13)
         if route[10] in tables:

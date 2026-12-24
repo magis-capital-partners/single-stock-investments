@@ -35,6 +35,8 @@ jobs:
           python _system/scripts/build_rock_aggregates_screener.py --check
       - name: Screen and risk rendering contracts
         run: node --test dashboard/cloudflare/test-dashboard-expansion.mjs dashboard/cloudflare/test-spa-risk-quality.mjs _system/scripts/tests/test_buyback_radar_ui.cjs
+      - name: Compounder states, positions and covered calls
+        run: node --test dashboard/cloudflare/test-compounder-desk.mjs dashboard/cloudflare/test-covered-call-view.mjs
       - name: Inflections company overview and evidence contracts
         run: |
           python -m unittest discover -s _system/scripts/tests -p test_inflections.py

@@ -37,7 +37,8 @@ jobs:
       group: darwin-covered-call
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 34 for the signal, 5 for the paper record, and the steps around them.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +46,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             /_system/scripts/build_darwin_covered_call.py
+            /_system/scripts/covered_call_paper.py
             /_system/scripts/darwin_nasdaq.py
             /_system/scripts/darwin_monthly.py
             /_system/scripts/fetch_float_adv.py
@@ -57,6 +59,8 @@ jobs:
             /_system/reference/market-data/index/sp500_constituents.json
             /dashboard/data/technical_signals.json
             /dashboard/data/darwin_cc.json
+            /dashboard/data/covered_call_paper.json
+            /dashboard/data/compounders.json
             /_system/scripts/darwin_technicals.py
             /_system/scripts/build_technical_signals.py
             /_system/scripts/technical_model_v3.json
@@ -96,13 +100,20 @@ jobs:
         timeout-minutes: 34
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
-        run: python _system/scripts/build_darwin_covered_call.py
+        run: python _system/scripts/build_darwin_covered_call.py --reference "$RUNNER_TEMP/covered_call_reference.json"
+      # The reference file holds raw bids. It stays on the runner: never commit or upload it.
+      - name: Keep the rule's record on paper
+        id: paper
+        if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python _system/scripts/covered_call_paper.py --reference "$RUNNER_TEMP/covered_call_reference.json"
       - name: Publish the signal
         if: github.event_name != 'workflow_run' || steps.catchup.outputs.due == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dashboard/data/darwin_cc.json _system/reference/market-data/index/sp500_constituents.json
+          git add dashboard/data/darwin_cc.json dashboard/data/covered_call_paper.json _system/reference/market-data/index/sp500_constituents.json
           if git diff --cached --quiet; then
             echo "No change to publish."
             exit 0
@@ -116,4 +127,9 @@ jobs:
             sleep $((attempt * 15))
           done
           echo "Could not push the refreshed signal after three attempts." >&2
+          exit 1
+      - name: Report a paper record that was not kept
+        if: steps.paper.outcome == 'failure'
+        run: |
+          echo "The signal was published, but the covered-call paper record was not updated." >&2
           exit 1

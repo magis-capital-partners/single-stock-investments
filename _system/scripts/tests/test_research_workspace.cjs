@@ -75,6 +75,13 @@ test('current observations retain period, unit and source without inventing a tr
  const html=rw.kpis({compounder_monitor:{kpi_coverage:[{kpi_id:'adv',status:'current',value:0,unit:'contracts_per_day',period:'2026-09',source:{ref:'https://example.com/source'}}]}},h,3);
  assert.match(html,/Sep 2026/); assert.match(html,/contracts per day/); assert.match(html,/trend unavailable/); assert.match(html,/https:\/\/example.com\/source/); assert.doesNotMatch(html,/<svg/);
 });
+test('the unit of a series decides how it is shown',()=>{
+ const shown=(name,unit,value)=>rw.metricValue({metric:name,unit},value);
+ assert.equal(shown('cash_margin_pct','pct',34.04),shown('retention','share_pct',34.04)); assert.match(shown('cash_margin_pct','pct',34.04),/^34(\.0)?%$/);
+ assert.match(shown('cfo_margin',undefined,.2764),/^27\.6%$/); assert.equal(shown('cloud_revenue_m','usd_m',30709),'$30.71B'); assert.equal(shown('adv','contracts_per_day',163),'163 contracts_per_day');
+ const row={...metric,yoy_basis:'percentage_points',growth_latest:-7.19};
+ assert.match(rw.kpis({kpi_trends:{metrics:[row]}},h),/-7\.2 points yoy/); assert.match(rw.kpis({kpi_trends:{metrics:[metric]}},h),/25(\.0)?% yoy/);
+});
 test('historical series are explicitly separated from current signals',()=>{
  const t={kpi_trends:{metrics:[{...metric,display:false,stale:true}]}};
  assert.match(rw.kpis(t,h),/No current/);
