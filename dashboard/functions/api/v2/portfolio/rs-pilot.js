@@ -3,6 +3,7 @@ import { privateJson, requireHumanViewer } from "../../../_lib/auth.js";
 export const PILOT_STATUS_KEY = "pilot/ny4/status-latest.json";
 const MAX_BYTES = 96_000;
 const MAX_PILOT_TARGET_NOTIONAL = 10_000;
+const MAX_PILOT_NAMES = 4;
 const orderRef = /^RSLIVE\|[a-f0-9]{20}$/;
 const pick = (value, keys) => Object.fromEntries(keys.split(" ").flatMap(key => {
   const field = value?.[key];
@@ -20,7 +21,8 @@ export function publicPilotStatus(report) {
     || !Number.isFinite(Date.parse(report.observed_at))
     || !/^\d{4}-\d{2}-\d{2}$/.test(report.session_day ?? "")
     || !/^U\*\*\*\d{4}$/.test(report.account ?? "")
-    || report.client_id !== 60 || report.max_names !== 1
+    || report.client_id !== 60
+    || !Number.isInteger(report.max_names) || report.max_names < 1 || report.max_names > MAX_PILOT_NAMES
     || !Number.isFinite(report.target_notional) || report.target_notional <= 0
     || report.target_notional > MAX_PILOT_TARGET_NOTIONAL
     || typeof report.armed !== "boolean" || typeof report.host_approved !== "boolean"

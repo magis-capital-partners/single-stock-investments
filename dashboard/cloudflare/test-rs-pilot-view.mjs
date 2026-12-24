@@ -62,6 +62,17 @@ test("the owner can see a $10,000 pilot report and the route rejects a higher ca
   assert.equal((await setup({...approved, target_notional: 10_001}).request("owner")).status, 503);
 });
 
+test("the owner sees reports for one to four names, and other limits are refused", async () => {
+  for (const names of [1, 2, 4]) {
+    const response = await setup({...report, max_names: names}).request("owner");
+    assert.equal(response.status, 200, `${names} names`);
+    assert.equal((await response.json()).snapshot.max_names, names);
+  }
+  for (const names of [0, 5, 1.5, "2", null]) {
+    assert.equal((await setup({...report, max_names: names}).request("owner")).status, 503, `${names} names`);
+  }
+});
+
 test("publisher credentials, broker account numbers and paper refs are omitted", async () => {
   const body = {
     ...report, signer_key: "secret",
