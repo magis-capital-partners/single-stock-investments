@@ -180,7 +180,7 @@
       col('cd-state', 'State', r => Desk.ORDER[r.decision.state] * 10000 + Math.max(-9000, Math.min(number(r.distance) ? r.distance : 5000, 5000)), stateCell,
         `${states} Needs update: no model, or one the latest results do not fit.`, { owner: true, first: 1 }),
       col('cd-price', 'Price', r => r.distance, r => priceCell(r, usual), `Last close, and the highest price at which ${c ? `we are ${c.start_sure}% sure` : `the base case returns ${need}% a year`}. Sorted by how close the two are.`, { owner: true, first: 1 }),
-      c ? col('cd-return', 'Likely return a year', r => r.decision.return_pct, returnCell, `The average return to expect from the last close: the true figure lies in this range eight times in ten. What one stock returns varies more. It counts ${Math.round(100 * c.counted)}% of the gap between the base case and ${FAIR}%, because about that much was real in a replay. The filled part is above ${FAIR}%.`, { owner: true })
+      c ? col('cd-return', 'Likely return a year', r => r.decision.return_pct, returnCell, `The average return to expect from the last close: the true figure lies in this range eight times in ten. What one stock returns varies more. It counts ${Math.round(100 * c.counted)}% of the gap between the base case and ${FAIR}%, because only part of such a gap was real in a replay. The filled part is above ${FAIR}%.`, { owner: true })
         : col('cd-return', 'Return a year', r => r.decision.return_pct, returnCell, 'Base case over ten years at the last close, dividends included. Underneath: bear case to bull case. A description, not a signal: it is only as good as the growth assumed.', { owner: true }),
       col('cd-call', 'Position and call', r => hasPosition(r) ? r.position?.weight ?? 0 : null, callCell,
         'What you hold, calls already sold, and whether a call is worth selling now. The usual answer is no.', { owner: true }),
@@ -252,11 +252,13 @@
     const p = result.parts, m = r.model, c = bySure(), trust = Desk.engine.confidence(result.return_pct.base, policy());
     const goal = Desk.engine.targets(policy()), start = +goal.start.toFixed(1), full = +goal.full.toFixed(1);
     const share = p && `Growth gives ${change(p.growth)} a year, a falling share count ${change(p.fewer_shares)}, a change in the multiple ${change(p.price_to_cash)}, and dividends and leftover cash ${change(p.dividends_and_other)}.`;
-    return `<dl class="cd-facts">
-      ${trust ? `<div><dt>How sure we are that it is cheap</dt><dd>${Math.floor(trust.sure + 1e-9)}%</dd></div>
+    // These say what to do, so a model that needs an update leaves them out. The rest helps to redo it.
+    const acts = r.decision.state === 'update' ? '' : `${trust ? `<div><dt>How sure we are that it is cheap</dt><dd>${Math.floor(trust.sure + 1e-9)}%</dd></div>
       <div><dt>Likely return a year, 80% range</dt><dd>${esc(rangeText(trust))}${rangeBar(trust)}</dd></div>` : ''}
       <div><dt>Buy below, ${c ? `where we are ${c.start_sure}% sure` : `for ${start}% a year`}</dt><dd>${esc(r.money(result.buy_price))}</dd></div>
-      <div><dt>Full size below, ${c ? `at ${c.full_sure}% sure` : `for ${full}% a year`}</dt><dd>${esc(r.money(result.full_price))}</dd></div>
+      <div><dt>Full size below, ${c ? `at ${c.full_sure}% sure` : `for ${full}% a year`}</dt><dd>${esc(r.money(result.full_price))}</dd></div>`;
+    return `<dl class="cd-facts">
+      ${acts}
       <div><dt>Base return if it sells at the bear multiple</dt><dd>${esc(pct(result.low_exit_pct))}</dd></div>
       <div><dt>Growth the price needs for 9% a year</dt><dd>${esc(pct(result.growth_in_price_pct))}</dd></div>
       <div><dt>Growth it needs for ${start}% a year</dt><dd>${esc(pct(result.growth_for_buy_pct))}</dd></div>
@@ -341,7 +343,7 @@
   function modelHTML(r, h) {
     const m = r.model, c = cases(r);
     return `<p class="rw-meta">${m.status === 'draft' ? 'Draft. Not yet confirmed. ' : ''}${esc(dated(r))} ${link(h, m.report.url, `Open ${m.report.form}`)}</p>
-        ${c.html}${bySure() ? sureNote(bySure()) : REPLAY}${c.result ? reading(r, c.result) : ''}
+        ${c.html}${bySure() && r.decision.state !== 'update' ? sureNote(bySure()) : REPLAY}${c.result ? reading(r, c.result) : ''}
         ${(m.breaks || []).length ? `<h4>What would prove this wrong</h4><ul>${m.breaks.map(b => `<li>${esc(stop(b))}</li>`).join('')}</ul>` : ''}`;
   }
   /** The section at the top of a compounder's Valuation tab. */

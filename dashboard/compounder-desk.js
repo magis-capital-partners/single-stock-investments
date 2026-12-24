@@ -148,6 +148,7 @@
 
   // ---------------------------------------------------------------- newer results
   const SAME_END = 20, CARRY_DAYS = 200;             // days: one period end under two calendars, and two more quarters
+  const FX_MOVE = [.85, 1.18];                       // a rate further from the model's is a slip in the feed, or needs a person
   const days = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
   const reportedAt = (trail, day) => (trail || []).filter(r => Math.abs(days(r.period, day)) <= SAME_END).sort((a, b) => Math.abs(days(a.period, day)) - Math.abs(days(b.period, day)))[0];
   /** Sales a share about a year before a day, from the nearest period end on file between six months and two years back. */
@@ -162,24 +163,35 @@
    * and only about half of a change in the margin lasted in a test. A model that smoothed a bad year is then also less
    * likely to count the recovery twice.
    * This is only safe while the results are in line, so a report that lands too far from the base case, or sales too far
-   * from their own trend, needs a person.
+   * from their own trend, needs a person. Every report since the model counts: one that did not fit still waits for that
+   * person after the next one does.
    *
    * `found` is the company's row in the measures file, `policy.models.carry` the distance allowed for each quarter gone by.
    * Gives { model }, with `carried` once it was brought forward or `refused` with the reason it was not.
    */
   function bringForward(model, found, policy, price) {
-    const limit = policy?.models?.carry, from = model.report.period, to = found?.period, rate = found?.fx;
+    const limit = policy?.models?.carry, from = model.report.period, to = found?.period, trail = found?.trail || [], rate = found?.fx;
     if (!limit) return { model };
-    if (rate?.rate > 0 && rate.from === model.currency && rate.to === model.price_currency) model = { ...model, fx: rate.rate };
-    const gap = to > from ? days(from, to) : 0, was = reportedAt(found?.trail, from), now = reportedAt(found?.trail, to);
-    const whole = r => r?.cash_a_share > 0 && r.sales_a_share > 0;
-    if (!(gap > SAME_END) || gap > CARRY_DAYS || !whole(was) || !whole(now)) return { model };
-    const quarters = Math.max(1, Math.round(gap / 91)), years = gap / 365.25, far = (ratio, usual, most) => 100 * Math.abs(ratio / usual - 1) > most * quarters;
-    const cash = now.cash_a_share / was.cash_a_share, sales = now.sales_a_share / was.sales_a_share, expected = (project(model, model.cases.base, price / (model.fx || 1)).rows[0].cash / model.cash_ps) ** years;
-    if (far(cash, expected, limit.cash_pct)) return { model, refused: `Cash a share changed ${change(cash)} in the results to ${nice(to)}, against ${change(expected)} in the model` };
+    // A rate from a month before the model was made is older than the model's own.
+    if (rate?.rate > 0 && rate.from === model.currency && rate.to === model.price_currency && rate.month >= (model.made_on || '').slice(0, 7)) {
+      const ratio = rate.rate / model.fx;
+      if (beyond(ratio, FX_MOVE)) return { model, refused: `The exchange rate has moved ${Math.round(100 * Math.abs(ratio - 1))}% since the model was made. Check it first` };
+      model = { ...model, fx: rate.rate };
+    }
+    const gap = to > from ? days(from, to) : 0, was = reportedAt(trail, from), whole = r => r?.cash_a_share > 0 && r.sales_a_share > 0;
+    if (!(gap > SAME_END) || gap > CARRY_DAYS || !whole(was) || !whole(reportedAt(trail, to))) return { model };
     // A company new to the market has no trend yet, so its sales are held against the model's growth.
-    const before = yearBefore(found.trail, from), usual = before ? (was.sales_a_share / before.sales) ** (years / before.years) : expected;
-    if (far(sales, usual, limit.sales_pct)) return { model, refused: `Sales a share changed ${change(sales)} in the results to ${nice(to)}, against ${before ? `a trend of ${change(usual)}` : `${change(usual)} in the model`}` };
+    const growth = project(model, model.cases.base, price / (model.fx || 1)).rows[0].cash / model.cash_ps, before = yearBefore(trail, from);
+    let cash, sales, expected;
+    for (const end of [...trail.map(r => r.period).filter(p => days(from, p) > SAME_END && p < to).sort(), to]) {
+      const now = reportedAt(trail, end), passed = days(from, end), years = passed / 365.25;
+      if (!whole(now)) continue;
+      const far = (ratio, usual, most) => 100 * Math.abs(ratio / usual - 1) > most * Math.max(1, Math.round(passed / 91));
+      cash = now.cash_a_share / was.cash_a_share; sales = now.sales_a_share / was.sales_a_share; expected = growth ** years;
+      if (far(cash, expected, limit.cash_pct)) return { model, refused: `Cash a share changed ${change(cash)} in the results to ${nice(end)}, against ${change(expected)} in the model` };
+      const usual = before ? (was.sales_a_share / before.sales) ** (years / before.years) : expected;
+      if (far(sales, usual, limit.sales_pct)) return { model, refused: `Sales a share changed ${change(sales)} in the results to ${nice(end)}, against ${before ? `a trend of ${change(usual)}` : `${change(usual)} in the model`}` };
+    }
     const moves = Math.sqrt(cash * sales);
     return { model: { ...model, cash_ps: model.cash_ps * moves }, carried: { from, to, start: model.cash_ps, cash: change(cash), sales: change(sales), moves: change(moves), expected: change(expected) } };
   }
@@ -213,12 +225,12 @@
   const weightText = w => pct(w * 100);
   const nice = day => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-  /** The most to hold, in percent of the book. It grows with how sure we are, to the nearest half point. */
+  /** The most to hold, in percent of the book. It grows with how sure we are, in half points and rounded down. */
   function sizeFor(policy, result) {
     const c = policy.confidence;
     if (!c) return (policy.sizes || []).filter(s => result >= s.return_pct).reduce((most, s) => Math.max(most, s.size_pct), 0);
     const { sure } = confidence(result, policy);
-    return sure < c.start_sure ? 0 : Math.round(2 * c.full_size_pct * Math.min(1, (sure - c.near_sure) / (c.full_sure - c.near_sure))) / 2;
+    return sure < c.start_sure ? 0 : Math.floor(2 * c.full_size_pct * Math.min(1, (sure - c.near_sure) / (c.full_sure - c.near_sure)) + 1e-9) / 2;
   }
 
   const splitText = ratio => ratio > 1 ? `${+ratio.toFixed(2)}-for-1 split` : `1-for-${+(1 / ratio).toFixed(2)} reverse split`;
@@ -276,7 +288,7 @@
     const says = trust ? `${Math.floor(trust.sure + 1e-9)}% sure it is cheap` : `Returns ${pct(base)}`, c = policy?.confidence;
     if (trust ? trust.sure >= c.start_sure : base >= hurdle) {
       const size = policy ? sizeFor(policy, base) : 0, have = number(weight) ? weight * 100 : null;
-      if (owned && have !== null && size && have > size - (trust ? ROOM : 1e-9)) return finish('hold', `${says}, but you hold ${weightText(weight)} against a ${size}% limit`, { size });
+      if (owned && have !== null && size && have > size - (trust ? ROOM : 1e-9)) return finish('hold', `${says}, but you hold ${weightText(weight)} against a ${size}% limit`, { size, ...(trust && { call_share: 0 }) });
       const holds = have === null ? '; how much you hold is not known' : have > 0 ? `; you hold ${weightText(weight)}` : have < 0 ? '; the broker feed shows it sold short' : '';
       return finish('buy', `${trust ? says : `${says} a year, needs ${hurdle}%`}${size ? `. Size up to ${size}%${holds}` : ''}`, { size });
     }
@@ -297,7 +309,8 @@
    * What to do about calls on one holding: `open` lists calls already sold, `text` the answer today.
    * `holding` is null when positions are unavailable. `owned` without shares means the stock sits in an
    * account the broker feed does not cover. `currency` is the currency of `price`. `call_share` is how much of the
-   * signal's cover the state leaves: less as the stock comes closer to a buy.
+   * signal's cover the state leaves: less as the stock comes closer to a buy, and none once it is cheap enough to buy,
+   * even when the position is already at its size.
    */
   function callPlan({ state, signal, holding, owned, price, currency, today, stale, call_share: share = 1 }) {
     const open = (holding?.options || []).filter(o => o.right === 'C' && o.contracts < 0 && o.expiry >= today).map(o => {
@@ -323,7 +336,7 @@
     if (currency && currency !== 'USD') return answer('No call: only calls in dollars are scanned');
     if (!(number(price) && price < signal.call.strike)) return answer(number(price) ? `No call: the price has passed the $${signal.call.strike} strike` : 'No call: no price');
     const cover = Math.floor(signal.cover * share / 10 + 1e-9) * 10;
-    if (!cover) return answer('No call: this is nearly a buy');
+    if (!cover) return answer(state === 'near' ? 'No call: this is nearly a buy' : 'No call: the price is low enough to buy');
     const contract = `${nice(signal.call.expiry)} $${signal.call.strike} call`, more = { cover, call: signal.call, open, outside: !!signal.outside };
     if (stale) return answer('No call: positions are out of date');
     if (holding.options?.some(o => o.unread && !o.other)) return answer('No call: an option on this stock could not be read');

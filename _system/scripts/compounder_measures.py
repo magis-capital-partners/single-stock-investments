@@ -66,6 +66,7 @@ STEADY = 2.0        # points of growth: smaller moves are called steady
 CHART_YEARS = 17    # of prices, and of the splits listed with them
 MOST_GROWTH = 60.0  # percent a year: faster growth in cash a share means it started near zero
 TRAIL_DAYS = 800    # of period ends kept, so that a model can be brought forward to the newest one
+FX_LEAP = 1.15      # times last month's exchange rate: more is a slip in the feed
 PERIOD_END = "outstanding at period end, Yahoo"
 
 FLOWS = {
@@ -374,17 +375,30 @@ def plausible(shares):
     return {end: v for end, v in shares.items() if typical and .05 < v / typical < 20}
 
 
+def share_counts(facts, splits):
+    """(quarters, years) of diluted shares on today's split basis. A filing made before a split uses the old count."""
+    return [{end: p["value"] * math.prod(ratio for day, ratio in splits if p["filed"] < day) for end, p in points.items()}
+            for points in flow(facts, SHARES, "shares", additive=False)]
+
+
 def share_series(facts, splits, annual=False):
-    """Diluted shares on today's split basis. A filing made before a split uses the old count."""
-    quarters, years = flow(facts, SHARES, "shares", additive=False)
-    out = {}
-    for end, point in (years if annual else {**years, **quarters}).items():
-        value = point["value"]
-        for day, ratio in splits:
-            if point["filed"] < day:
-                value *= ratio
-        out[end] = value
-    return plausible(out)
+    """The average diluted shares of each quarter, and of the whole year where its last quarter is not reported."""
+    quarters, years = share_counts(facts, splits)
+    return plausible(years if annual else {**years, **quarters})
+
+
+def last_quarters(facts, splits):
+    """The shares of each fiscal year's last quarter: four times the year's average, less the other three quarters.
+
+    A filing gives only the whole year's average. Beside the quarters around it, that would read buybacks and new
+    shares as a change in the business.
+    """
+    (quarters, years), out = share_counts(facts, splits), {}
+    for end, average in years.items():
+        others = [quarters.get(_nearest(quarters, _day(end) - timedelta(days=back))) for back in (91, 182, 273)]
+        if end not in quarters and all(others) and .7 < (count := 4 * average - sum(others)) / average < 1.4:
+            out[end] = count
+    return out
 
 
 def yahoo_counts(provider, splits):
@@ -618,6 +632,7 @@ def from_filings(ticker, facts, chart, fx, submissions, read, as_of, provider=No
     source = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(facts['cik']):010d}.json"
     row = compute(ticker, series, balances, shares, chart, fx, as_of, annual=annual and not later, currency=unit, share_basis=share_basis,
                   growth=growth, source=source, newest=newest, mixed=bool(later),
+                  closing={end: count * SHARE_CLASS.get(ticker, 1) for end, count in last_quarters(facts, real_splits(chart)).items()},
                   filed=max((p["filed"] for q, y in lines.values() for p in [*q.values(), *y.values()]), default=None),
                   chief=finance_chief_change(submissions, read, as_of) if read else None,
                   no_shares=unsure if later or share_basis == PERIOD_END else None)
@@ -756,7 +771,7 @@ def owner_cash(ticker, series):
     return out
 
 
-def compute(ticker, series, balances, shares, chart, fx, as_of, *, annual, currency, share_basis, growth, source, filed, newest, chief, mixed=False, no_shares=None):
+def compute(ticker, series, balances, shares, chart, fx, as_of, *, annual, currency, share_basis, growth, source, filed, newest, chief, mixed=False, no_shares=None, closing=None):
     cash = owner_cash(ticker, series)
     ends = sorted(cash) or sorted(set(series["net_income"]) | set(balances.get("owners_equity") or {}))
     if not ends:
@@ -839,8 +854,8 @@ def compute(ticker, series, balances, shares, chart, fx, as_of, *, annual, curre
         "net_debt_m": rounded((held["debt"] - held["cash"]) / 1e6) if held else None,
         "multiple": multiple_range(per_share, monthly_closes(chart), fx, as_of, annual=annual or mixed),
         "book": None,
-        "trail": trail(per_share, series["revenue"], share_at, end),
-        "fx": {"from": currency, "to": price_currency(chart)[0], "rate": rounded(fx[max(fx)], 5)} if fx else None,
+        "trail": trail(cash, series["revenue"], {e: (closing or {}).get(e) or count for e, count in share_at.items()}, end),
+        "fx": {"from": currency, "to": price_currency(chart)[0], "rate": rounded(fx[max(fx)], 5), "month": max(fx)} if fx else None,
     }
     multiple = out["multiple"]
     # Cash struck before growth spending cannot be read this way: that growth has to be paid for.
@@ -855,10 +870,10 @@ def compute(ticker, series, balances, shares, chart, fx, as_of, *, annual, curre
     return out
 
 
-def trail(per_share, revenue, share_at, end):
+def trail(cash, revenue, shares, end):
     """Cash and sales a share over twelve months at each recent period end, oldest first and on today's split basis."""
-    ends = [e for e in sorted(per_share) if e <= end and (_day(end) - _day(e)).days <= TRAIL_DAYS]
-    return [{"period": e, "cash_a_share": rounded(per_share[e], 4), "sales_a_share": rounded(revenue[e] / share_at[e], 4) if e in revenue else None} for e in ends]
+    ends = [e for e in sorted(cash) if shares.get(e) and e <= end and (_day(end) - _day(e)).days <= TRAIL_DAYS]
+    return [{"period": e, "cash_a_share": rounded(cash[e] / shares[e], 4), "sales_a_share": rounded(revenue[e] / shares[e], 4) if e in revenue else None} for e in ends]
 
 
 def keep_trail(row, before, split):
@@ -980,7 +995,11 @@ class Reader:
         """Month -> price currency per unit of the accounts' currency. None when they are the same."""
         if reports == priced:
             return None
-        return monthly_closes(self.chart(reports + priced, f"{reports}{priced}=X", as_of))
+        rates = monthly_closes(self.chart(reports + priced, f"{reports}{priced}=X", as_of))
+        before, last = [None, None, *(rates[month] for month in sorted(rates))][-2:]
+        if before and not 1 / FX_LEAP < last / before < FX_LEAP:
+            raise ValueError(f"the {reports}{priced} rate leaps from {before:.4g} last month to {last:.4g}")
+        return rates
 
 
 def measure(ticker, cik, reader, as_of):

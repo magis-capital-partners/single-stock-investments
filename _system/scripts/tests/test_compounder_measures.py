@@ -440,7 +440,7 @@ def test_the_recent_period_ends_are_published_so_a_model_can_be_brought_forward(
     for key in ("cash_a_share", "sales_a_share"):
         assert [p[key] for p in measured(px=chart(splits=split))["trail"]] == pytest.approx([p[key] / 2 for p in m["trail"]], abs=1e-4)
     assert measured("BN")["trail"] == [], "no cash a share, so nothing to bring a model forward with"
-    assert cm.trail({"2026-06-30": 1.9, "2026-09-30": 2.0, "2026-12-31": 3.0}, {"2026-06-30": 500.0}, {"2026-06-30": 100.0}, "2026-09-30") == [
+    assert cm.trail({"2026-03-31": 180.0, "2026-06-30": 190.0, "2026-09-30": 200.0, "2026-12-31": 300.0}, {"2026-06-30": 500.0}, {"2026-06-30": 100.0, "2026-09-30": 100.0, "2026-12-31": 100.0}, "2026-09-30") == [
         {"period": "2026-06-30", "cash_a_share": 1.9, "sales_a_share": 5.0}, {"period": "2026-09-30", "cash_a_share": 2.0, "sales_a_share": None}], "nothing after the newest period"
 
 
@@ -484,10 +484,52 @@ def test_the_night_s_run_keeps_the_points_and_the_newest_exchange_rate(monkeypat
                                   trailingCapitalExpenditure={self.end: -10.}, annualOperatingRevenue=YEARS, trailingOperatingRevenue={self.end: 5 * self.cash},
                                   annualOrdinarySharesNumber={**{e: 10. for e in YEARS}, self.end: 10.})
     first = cm.collect(AS_OF, Yahoo("2026-06-30", 140.))
-    assert first["companies"]["CSU"]["fx"] == {"from": "USD", "to": "CAD", "rate": 1.41235}, "the newest month"
+    assert first["companies"]["CSU"]["fx"] == {"from": "USD", "to": "CAD", "rate": 1.41235, "month": "2026-12"}, "the newest month"
     second = cm.collect(AS_OF + timedelta(days=1), Yahoo("2026-09-30", 150.), previous=first)
     assert [(p["period"], p["cash_a_share"]) for p in second["companies"]["CSU"]["trail"]] == [("2024-12-31", 11.1), ("2025-12-31", 12.31), ("2026-06-30", 13.0), ("2026-09-30", 14.0)]
     assert measured()["fx"] is None, "accounts and price in one currency"
+
+
+def test_a_year_end_counts_the_shares_of_its_last_quarter():
+    """Filings give the whole year's average there. Beside the next quarter, MSCI's buybacks then looked like 7.9% more sales a share, not 3.4%."""
+    facts, plain = company(), measured()["trail"]
+    counts = facts["facts"]["us-gaap"]["WeightedAverageNumberOfDilutedSharesOutstanding"]["units"]["shares"]
+    in_year = lambda year, rows: [r for r in rows if r["end"].startswith(year)]  # noqa: E731
+
+    def filed_by_year(scale=1.0, drop=(), split_on=None):
+        """The last quarter of each year is missing, and the year's average stands in its place."""
+        rows = [r for r in counts if not r["end"].endswith("12-31") and r["end"] not in drop]
+        rows += [row(f"{y}-01-01", f"{y}-12-31", scale * sum(r["val"] for r in in_year(y, counts)) / 4, form="10-K") for y in ("2023", "2024", "2025")]
+        rows = [{**r, "val": r["val"] * (10 if split_on and r["filed"] >= split_on else 1)} for r in rows]
+        return {**facts, "facts": {"us-gaap": {**facts["facts"]["us-gaap"], "WeightedAverageNumberOfDilutedSharesOutstanding": {"units": {"shares": rows}}}}}
+
+    def same(found, wanted, times=1.0):
+        return [p["period"] for p in found] == [p["period"] for p in wanted] and all(
+            f[key] == pytest.approx(w[key] * times, abs=2e-4) for f, w in zip(found, wanted) for key in ("cash_a_share", "sales_a_share"))
+    assert same(measured(facts=filed_by_year())["trail"], plain), "as if every quarter had been filed"
+    stamp = int(datetime(2025, 6, 1, tzinfo=timezone.utc).timestamp())
+    ten = chart(splits={"a": {"date": stamp, "numerator": 10, "denominator": 1}})
+    assert same(measured(facts=filed_by_year(split_on="2025-06-01"), px=ten)["trail"], plain, .1), "with a split between the quarters of one year"
+    at = lambda m: next(p for p in m["trail"] if p["period"] == "2025-12-31")["cash_a_share"]  # noqa: E731
+    average = sum(r["val"] for r in in_year("2025", counts)) / 4
+    cash = next(p for p in plain if p["period"] == "2025-12-31")["cash_a_share"] * next(r["val"] for r in counts if r["end"] == "2025-12-31")
+    assert at(measured(facts=filed_by_year(drop=("2025-06-30",)))) == pytest.approx(cash / average, abs=1e-3), "without all three quarters the average has to do"
+    assert at(measured(facts=filed_by_year(scale=1.6))) == pytest.approx(cash / average / 1.6, abs=1e-3), "and so it does when the result makes no sense"
+    assert measured(facts=filed_by_year())["shares"] == measured()["shares"], "nothing else on the page uses it"
+
+
+def test_an_exchange_rate_that_leaps_is_a_slip_in_the_feed():
+    def rates(last):
+        reader = cm.Reader.__new__(cm.Reader)
+        reader.chart = lambda *_: chart(lambda i: last if i == 139 else 1.40)
+        return reader.exchange_rate("USD", "CAD", AS_OF)
+    assert rates(1.44)["2026-12"] == 1.44 and rates(1.25)["2026-12"] == 1.25
+    for slip in (14.4, .144, 1.62, 1.2):
+        with pytest.raises(ValueError, match="USDCAD rate leaps from 1.4 last month to"):
+            rates(slip)
+    young = cm.Reader.__new__(cm.Reader)
+    young.chart = lambda *_: chart(lambda i: 1.4, months=1)
+    assert young.exchange_rate("USD", "CAD", AS_OF) == {"2026-12": 1.4} and young.exchange_rate("USD", "USD", AS_OF) is None
 
 
 def test_newer_months_are_added_to_an_annual_filer():

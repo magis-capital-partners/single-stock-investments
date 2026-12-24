@@ -101,6 +101,7 @@ def with_confidence(**changes):
 
 @pytest.mark.parametrize("policy, says", [
     (with_confidence(), None), (with_confidence(error_pts=None), "are incomplete"), (with_confidence(near_sure=99), "must rise"), (with_confidence(counted=0), "must rise"),
+    (with_confidence(near_sure=with_confidence()["confidence"]["start_sure"] - .5), "first purchase would have no size"),
     (with_confidence(full_sure=100), "must rise"), (with_confidence(counted=.3), "for the first purchase works out at a return of"),
     ({**POLICY, "models": {**POLICY["models"], "carry": {"cash_pct": 10, "sales_pct": 5}}}, None), ({**POLICY, "models": {**POLICY["models"], "carry": {"cash_pct": 10}}}, "brought forward is incomplete")])
 def test_confidence_settings_have_to_agree_with_the_return_targets(folder, policy, says):

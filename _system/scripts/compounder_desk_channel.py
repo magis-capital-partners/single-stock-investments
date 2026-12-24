@@ -102,6 +102,8 @@ def confidence_problems(policy):
         return ["policy: the confidence settings are incomplete"]
     if not (0 < c["counted"] <= 1 and c["error_pts"] > 0 and 50 <= c["near_sure"] < c["start_sure"] < c["full_sure"] < 100 and c["full_size_pct"] > 0):
         return ["policy: the levels of confidence must rise from 50 to under 100, and count part of the gap with some error left"]
+    if 2 * c["full_size_pct"] * (c["start_sure"] - c["near_sure"]) / (c["full_sure"] - c["near_sure"]) < 1:     # the page rounds down to half a point
+        return ["policy: a first purchase would have no size. Set near_sure further below start_sure"]
     apart = [(name, level, found, hurdles[key]) for name, level, found, key in
              zip(("first purchase", "full size"), (c["start_sure"], c["full_sure"]), engine.targets(policy), ("start_pct", "full_pct")) if abs(found - hurdles[key]) > .25]
     return [f"policy: {level:g}% sure for the {name} works out at a return of {found:.1f}%, but the target is {want:g}%" for name, level, found, want in apart]
