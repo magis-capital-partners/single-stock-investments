@@ -3,18 +3,35 @@
 Primary source: the PDF linked from https://ir.miaxglobal.com/volume-rpc-reports.
 MIAX does not file these statistics on an 8-K. The parser takes ``pdftotext
 -layout`` text so tests never need the PDF or the network.
+
+That site has refused automated reading since October 2026. Its monthly press
+release carries the same volumes and shares, so it stands in; revenue per
+contract is only in the PDF.
 """
 from __future__ import annotations
 
+import html
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
-from operating_kpis.http_util import http_get
+from operating_kpis.http_util import PLAIN_AGENT, http_get
 from operating_kpis.model import LayoutError, make_point, month_period, parse_number
 
 INDEX_URL = "https://ir.miaxglobal.com/volume-rpc-reports"
+RELEASES_URL = "https://www.prnewswire.com/news/miax/?page=1&pagesize=100"
+RELEASE_HREF = re.compile(r'href="(/news-releases/miami-international-holdings-reports-[a-z0-9-]*trading-results[a-z0-9-]*-\d{9}\.html)"')
+RELEASE_ROWS = (
+    (r"U\.S\. Equity Options Industry ADV", "options_industry_adv", "contracts_per_day", 1000.0, "ratio"),
+    (r"MIAX Exchange Group Options ADV", "options_adv", "contracts_per_day", 1000.0, "ratio"),
+    (r"MIAX Exchange Group Options Market Share", "options_share", "share_pct", 1.0, "percentage_points"),
+    (r"U\.S\. Equities Industry ADV", "equities_industry_adv", "shares_per_day", 1_000_000.0, "ratio"),
+    (r"MIAX Pearl ADV", "equities_adv", "shares_per_day", 1_000_000.0, "ratio"),
+    (r"MIAX Pearl Market Share", "equities_share", "share_pct", 1.0, "percentage_points"),
+    (r"MIAX Futures ADV(?: . Agricultural)?$", "futures_ag_adv", "contracts_per_day", 1.0, "ratio"),
+    (r"MIAX Futures ADV . Financial", "futures_financial_adv", "contracts_per_day", 1.0, "ratio"),
+)
 PDF_HREF = re.compile(r'href="(image/MIH_Volume_and_RPC_Report[^"]+\.pdf)"', re.I)
 MONTH_TOKEN = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2}\b")
 STOP_TOKEN = re.compile(r"\bQ[1-4]\b|\bYear\b")
@@ -202,18 +219,65 @@ def parse_pdf_file(path: Path, *, source_url: str, fetched_at: str) -> list[dict
     return parse_miax_text(text, source_url=source_url, doc=path.name, fetched_at=fetched_at)
 
 
+def parse_miax_release(raw: str, *, source_url: str, fetched_at: str) -> list[dict]:
+    """The month's own column of the table in a press release."""
+    from operating_kpis.releases import Page, plain
+
+    page = Page(plain(raw))
+    top = page.at(r"Average Daily Trading Volume")
+    header = next((line for line in page.lines[top:top + 4] if len(MONTH_TOKEN.findall(line)) >= 4), "")
+    period = month_period(header)
+    if not period:
+        raise LayoutError(f"MIAX release has no month header: {source_url}")
+    points = []
+    for label, kpi, unit, scale, basis in RELEASE_ROWS:
+        try:
+            values = page.row(label, after=top, need=1)
+        except LayoutError:
+            continue  # financial futures began in May 2026
+        points.append(make_point(ticker="MIAX", kpi=kpi, period=period, value=round(values[0] * scale, 6), unit=unit, source_url=source_url,
+                                 doc=source_url.rsplit("/", 1)[-1], fetched_at=fetched_at, yoy_basis=basis))
+    if not {"options_adv", "options_share"} <= {p["kpi"] for p in points}:
+        raise LayoutError(f"MIAX release lost its options rows: {source_url}")
+    return points
+
+
+def fetch_miax_releases(fetched_at: str, *, months: int = 4) -> tuple[list[dict], list[dict]]:
+    status, body, err = http_get(RELEASES_URL, timeout=30, agent=PLAIN_AGENT)
+    if status != 200:
+        return [], [{"ticker": "MIAX", "status": "blocked", "source_url": RELEASES_URL, "http_status": status, "note": err}]
+    links = list(dict.fromkeys(RELEASE_HREF.findall(html.unescape(body.decode("utf-8", errors="replace")))))
+    if not links:
+        raise LayoutError("The press wire lists no monthly MIAX releases")
+    points: dict[tuple[str, str], dict] = {}
+    sources = []
+    for link in links[:months * 2]:  # each month is posted twice
+        named = month_period(re.sub(r"-", " ", link))
+        if named and ("options_adv", named) in points:
+            continue
+        url = "https://www.prnewswire.com" + link
+        code, raw, problem = http_get(url, timeout=30, agent=PLAIN_AGENT)
+        if code != 200:
+            sources.append({"ticker": "MIAX", "status": "blocked", "source_url": url, "http_status": code, "note": problem})
+            continue
+        for point in parse_miax_release(raw.decode("utf-8", errors="replace"), source_url=url, fetched_at=fetched_at):
+            points.setdefault((point["kpi"], point["period"]), point)
+        sources.append({"ticker": "MIAX", "status": "ok", "source_url": url})
+    return list(points.values()), sources
+
+
 def fetch_miax(fetched_at: str) -> tuple[list[dict], list[dict]]:
     status, body, err = http_get(INDEX_URL)
     if status != 200:
-        return [], [{
+        points, sources = fetch_miax_releases(fetched_at)
+        return points, [{
             "ticker": "MIAX",
             "status": "blocked",
             "source_url": INDEX_URL,
             "http_status": status,
             "note": err or "volume-rpc index was not readable",
-        }]
-    html = body.decode("utf-8", errors="replace")
-    urls = discover_pdf_urls(html)
+        }, *sources]
+    urls = discover_pdf_urls(body.decode("utf-8", errors="replace"))
     if not urls:
         raise LayoutError("MIAX volume-rpc page linked no Volume and RPC PDFs")
     points: list[dict] = []

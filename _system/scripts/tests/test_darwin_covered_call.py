@@ -10,6 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
@@ -34,7 +36,8 @@ def chain(symbol: str, spot: float = 100.0, iv: float = 0.30, call_skew: float =
             d1 = (math.log(spot / k) + 0.5 * iv * iv * t) / (iv * math.sqrt(t))
             for cp, delta in (("C", _ncdf(d1)), ("P", _ncdf(d1) - 1)):
                 vol = iv + (call_skew if cp == "C" and k > spot else 0.0)
-                mid = max(0.05, spot * vol * math.sqrt(t) * 0.4 * math.exp(-abs(math.log(k / spot)) * 8))
+                intrinsic = max(0.0, spot - k if cp == "C" else k - spot)
+                mid = intrinsic + max(0.05, spot * vol * math.sqrt(t) * 0.4 * math.exp(-abs(math.log(k / spot)) * 8))
                 options.append({"option": f"{symbol}{exp:%y%m%d}{cp}{int(k * 1000):08d}",
                                 "bid": round(mid * 0.97, 2), "ask": round(mid * 1.03, 2), "iv": vol,
                                 "delta": delta, "open_interest": oi})
@@ -153,10 +156,10 @@ def test_scoring_veto_and_published_fields():
     assert all(c["expiry"] < earnings["EARN"] for c in earn["calls"])
     assert all(r["symbol"] != "EARN" or r["expiry"] < earnings["EARN"] for r in out["top"])
 
-    # The cross-index list only carries liquid, positive, well-evidenced cells.
+    # The cross-index list only carries liquid, positive, well-evidenced calls that meet every condition.
     for r in out["top"]:
-        assert r["ev_bp"] > 0 and r["liquid"] and (r["cell_t"] or 0) >= cc.MIN_TOP_CELL_T
-        assert r["score"] >= cc.MIN_TOP_SCORE
+        assert r["value_bp"] > 0 and r["liquid"] and r["cell_t"] >= cc.MIN_TOP_CELL_T
+        assert r["score"] == len(cc.CONDITIONS) and r["cover_pct"] > 0 and r["blocked"] is None
 
     # Public-data rule: no raw quote fields anywhere in the published document.
     text = json.dumps(out)
@@ -165,13 +168,162 @@ def test_scoring_veto_and_published_fields():
     assert out["universe"]["scored"] == 3 and out["universe"]["missing"] == ["NOCHAIN"]
 
 
-def test_premium_is_rounded_to_five_basis_points():
+def _dated_chain(symbol, today, dte, spot, quotes, *, spread=0.10, oi=1000):
+    """Calls at one expiry from (strike, midpoint, delta, iv)."""
+    exp = today + timedelta(days=dte)
+    return {"current_price": spot, "options": [
+        {"option": f"{symbol}{exp:%y%m%d}C{int(strike * 1000):08d}", "bid": mid * (1 - spread / 2),
+         "ask": mid * (1 + spread / 2), "iv": iv, "delta": delta, "open_interest": oi}
+        for strike, mid, delta, iv in quotes]}
+
+
+def test_costar_quotes_of_23_dec_2026_cannot_name_a_115_dollar_call_on_a_31_dollar_stock():
+    # The published January calls that day. Midpoints are rebuilt from the published premiums, so no
+    # vendor quote is stored here. The $115 and $125 strikes were priced above the $32 and $33 ones.
+    day, spot = date(2026, 12, 23), 31.22
+    published = ((32, 3.45, 0.48, 0.45), (33, 2.35, 0.39, 0.44), (115, 9.65, 0.30, 0.60), (125, 6.95, 0.21, 0.60))
+    chain_ = _dated_chain("CSGP", day, 23, spot, [(k, spot * pct / 100, d, iv) for k, pct, d, iv in published])
+    out = cc.build_payload(["CSGP", "OTHER"], {"CSGP": tech(0.4, -20), "OTHER": tech(1.2, -30)},
+                           {"CSGP": chain_, "OTHER": chain_}, {}, LOOKUP, today=day, now=NOW)
+    csgp = out["names"][0]
+    assert csgp["status"] == "ok" and csgp["calls"]
+    assert {c["strike"] for c in csgp["calls"]} == {32, 33}
+    assert all(r["strike"] < 40 for r in out["top"])
+
+
+def test_a_chain_with_only_impossible_strikes_is_not_scored():
+    # Fastenal on 2026-12-23: a $51.60 stock whose only quotes were 40% to 94% above the price. They
+    # agree with each other, so only the volatility forecast (25% here) shows they are not a market.
+    day, spot = date(2026, 12, 23), 51.60
+    chain_ = _dated_chain("FAST", day, 23, spot, [(72.5, 11.66, 0.40, 3.4), (87.5, 7.35, 0.30, 3.4), (100, 4.21, 0.20, 3.3)])
+    assert len(cc.parse_chain(chain_, day)[1]) == 3
+    out = cc.build_payload(["FAST", "AAA"], {"FAST": tech(0.4, -5), "AAA": tech(1.0, -20)},
+                           {"FAST": chain_, "AAA": _dated_chain("AAA", day, 23, 100, [(105, 1.2, 0.2, 0.3)])},
+                           {}, LOOKUP, today=day, now=NOW)
+    fast = out["names"][0]
+    assert fast["status"] == "no_liquid_calls" and fast["rejected_quotes"] == 3 and "calls" not in fast
+
+
+def test_a_consistent_chain_loses_no_quotes():
+    listed = chain("AAA")
+    assert len(cc.parse_chain(listed, TODAY)[1]) == len(listed["options"])
+    # One stale put, bid above a higher strike's ask, goes; the rest stay.
+    exp = TODAY + timedelta(days=21)
+    for o in listed["options"]:
+        if o["option"] == f"AAA{exp:%y%m%d}P{85000:08d}":
+            o.update(bid=9.0, ask=9.2)
+    left = cc.parse_chain(listed, TODAY)[1]
+    assert len(left) == len(listed["options"]) - 1
+    assert not [r for r in left if r["right"] == "P" and r["strike"] == 85 and r["dte"] == 21]
+
+
+def test_one_contract_shows_one_value():
+    # S&P Global's $490 call sat near both 20 and 30 delta and was published twice, at +22 and +18 bp.
+    for delta, target in ((0.26, 0.30), (0.24, 0.20), (0.25, 0.20)):
+        spot, rows = cc.parse_chain(_dated_chain("SPGI", TODAY, 21, 468.0, [(490, 3.6, delta, 0.2)]), TODAY)
+        calls = cc.candidate_calls(rows, spot)
+        assert [(c["strike"], c["delta_target"]) for c in calls] == [(490, target)]
+
+
+def test_a_call_is_valued_at_its_own_quote():
+    cell = {"owed_share": 0.45}
+    # $1.00 bid, $1.10 midpoint on a $100 stock: 45% of $1.10 plus $0.0065 is owed or paid away.
+    at_bid, at_mid, floor = cc.own_value({"bid": 1.00, "mid": 1.10}, cell, 100.0)
+    assert floor == pytest.approx(0.5015)
+    assert at_bid == pytest.approx(49.85) and at_mid == pytest.approx(59.85)
+    # The same midpoint behind a wide spread is worth less to a seller now, and is asked the same floor.
+    wide = cc.own_value({"bid": 0.80, "mid": 1.10}, cell, 100.0)
+    assert wide[0] == pytest.approx(29.85) and wide[2] == floor
+
+
+def test_cover_rises_with_value_and_is_measured_per_month():
+    assert cc.cover_pct(-5, 35) == cc.cover_pct(0, 35) == 0
+    assert [cc.cover_pct(bp, 30) for bp in (3.5, 17.5, 35, 500)] == [10, 50, 100, 100]
+    assert cc.cover_pct(17.5, 60) == 30 and cc.cover_pct(17.5, 15) == 100
+    steps = [cc.cover_pct(bp / 2, 35) for bp in range(0, 120)]
+    assert steps == sorted(steps)
+
+
+def _all_four(symbol, mid=1.6, **kw):
+    """Low beta, near its high, rich skew, dear volatility: every condition holds next to a weak name."""
+    return _dated_chain(symbol, TODAY, 35, 100.0, [(100, 3.6, 0.52, 0.28), (106, mid, 0.21, 0.34), (111, 0.9, 0.11, 0.36)], **kw)
+
+
+def _weak(symbol):
+    return _dated_chain(symbol, TODAY, 35, 100.0, [(100, 3.0, 0.52, 0.30), (106, 1.0, 0.21, 0.24), (111, 0.4, 0.11, 0.22)])
+
+
+def test_every_no_carries_its_reason():
+    technicals = {"GOOD": tech(0.4, -2), "THIN": tech(0.4, -2), "SOON": tech(0.4, -2), "POOR": tech(0.4, -2),
+                  **{f"W{i}": tech(1.6, -35) for i in range(6)}}
+    chains = {"GOOD": _all_four("GOOD"), "THIN": _all_four("THIN", oi=40), "SOON": _all_four("SOON"),
+              # A spread of 24% passes the liquidity check, but on a 45%-owed call it eats the value.
+              "POOR": _dated_chain("POOR", TODAY, 35, 100.0, [(100, 3.6, 0.52, 0.28), (106, 0.02, 0.21, 0.34)], spread=0.24),
+              **{f"W{i}": _weak(f"W{i}") for i in range(6)}}
+    out = cc.build_payload(sorted(chains), technicals, chains, {"SOON": (TODAY + timedelta(days=12)).isoformat()},
+                           LOOKUP, today=TODAY, now=NOW)
+    names = {n["symbol"]: n for n in out["names"]}
+    assert {s: n["blocked"] for s, n in names.items()} == {
+        "GOOD": None, "THIN": "thin", "SOON": "earnings", "POOR": "value", **{f"W{i}": "score" for i in range(6)}}
+    assert [r["symbol"] for r in out["top"]] == ["GOOD"]
+    good = names["GOOD"]["calls"][0]
+    assert good["score"] == 4 and good["cover_pct"] == 100 and good["value_mid_bp"] > good["value_bp"] > 0
+    assert good["floor_price"] == 0.75 and good["floor_price"] / 0.05 == pytest.approx(round(good["floor_price"] / 0.05))
+    # A thin quote never shows a value, even though the call meets all four conditions.
+    for c in names["THIN"]["calls"]:
+        assert c["value_bp"] is None and c["value_mid_bp"] is None and c["floor_price"] is None and c["cover_pct"] == 0
+    # Three of four conditions lost money after the spread, so they never earn any cover.
+    assert all(c["cover_pct"] == 0 for n in out["names"] for c in n["calls"] if c["score"] < 4)
+
+
+def test_a_name_with_no_date_cannot_run_past_a_day_the_calendar_failed_to_load():
+    technicals = {"GOOD": tech(0.4, -2), "DATED": tech(0.4, -2), **{f"W{i}": tech(1.6, -35) for i in range(6)}}
+    chains = {"GOOD": _all_four("GOOD"), "DATED": _all_four("DATED"), **{f"W{i}": _weak(f"W{i}") for i in range(6)}}
+    later = {"DATED": (TODAY + timedelta(days=60)).isoformat()}
+
+    def scan(*failed):
+        meta = {"source": "nasdaq_earnings_calendar", "failed_days": [(TODAY + timedelta(days=d)).isoformat() for d in failed]}
+        out = cc.build_payload(sorted(chains), technicals, chains, later, LOOKUP, today=TODAY, now=NOW, earnings_meta=meta)
+        return {n["symbol"]: n for n in out["names"]}, [r["symbol"] for r in out["top"]]
+    names, top = scan(20)
+    assert names["GOOD"]["blocked"] == "earnings" and names["GOOD"]["earnings_unknown"] and names["GOOD"]["vetoed_calls"] > 0
+    assert names["GOOD"]["next_earnings"] is None and not any(c["cover_pct"] for c in names["GOOD"]["calls"])
+    assert names["DATED"]["blocked"] is None and "earnings_unknown" not in names["DATED"], "its own date is known"
+    assert top == ["DATED"]
+    names, top = scan(36, -3)
+    assert names["GOOD"]["blocked"] is None and "earnings_unknown" not in names["GOOD"], "the failed days are past, or after expiry"
+    assert sorted(top) == ["DATED", "GOOD"]
+
+
+def test_outside_names_are_scored_without_moving_the_index():
+    technicals = {"GOOD": tech(0.4, -2), "BN": tech(0.3, -1), **{f"W{i}": tech(1.6, -35) for i in range(6)}}
+    chains = {"GOOD": _all_four("GOOD"), "BN": _all_four("BN", mid=1.7), **{f"W{i}": _weak(f"W{i}") for i in range(6)}}
+    index = [s for s in chains if s != "BN"]
+    alone = cc.build_payload(index, technicals, chains, {}, LOOKUP, today=TODAY, now=NOW)
+    both = cc.build_payload(index, technicals, chains, {}, LOOKUP, today=TODAY, now=NOW, extra=["BN", "RGLD", "GOOD"])
+    assert both["medians"] == alone["medians"] and both["top"] == alone["top"]
+    assert both["universe"] == alone["universe"] and both["score_histogram"] == alone["score_histogram"]
+    assert both["outside_index"] == {"count": 2, "scored": 1, "missing": ["RGLD"]}
+    names = {n["symbol"]: n for n in both["names"]}
+    assert names["BN"]["outside_index"] and names["BN"]["blocked"] is None and names["BN"]["calls"][0]["cover_pct"] == 100
+    assert "outside_index" not in names["GOOD"]
+
+
+def test_extra_names_are_listed_once_and_skip_the_toronto_listing():
+    # One that joins the index later is not counted twice. The test above covers that.
+    extra = cc.load_extra()
+    assert "CSU" not in extra and len(extra) == len(set(extra)) >= 20
+
+
+def test_premium_and_value_are_rounded_to_five_basis_points():
     spot, rows = cc.parse_chain(chain("AAA"), TODAY)
     out = cc.build_payload(["AAA", "BBB"], {"AAA": tech(0.5, -5), "BBB": tech(1.0, -20)},
                            {"AAA": chain("AAA"), "BBB": chain("BBB")}, {}, LOOKUP, today=TODAY, now=NOW)
     for n in out["names"]:
         for c in n.get("calls", []):
             assert abs(c["premium_pct"] / 0.05 - round(c["premium_pct"] / 0.05)) < 1e-6
+            for key in ("value_bp", "value_mid_bp"):
+                assert c[key] is None or c[key] % 5 == 0
 
 
 class _FakeNasdaq:
@@ -283,11 +435,19 @@ def test_fetch_earnings_recovers_from_a_transient_failure(monkeypatch):
     script = [503, _day("AAPL", "BRK.B"), _day(), _day("MSFT"), _day("AAPL"), _day()]
     monkeypatch.setattr(cc.urllib.request, "urlopen", _FakeNasdaq(script))
     found, meta = cc.fetch_earnings(start, days=5, sleep=lambda s: None, now=NOW)
-    assert meta["days_requested"] == 5 and meta["days_ok"] == 5
+    assert meta["days_requested"] == 5 and meta["days_ok"] == 5 and meta["failed_days"] == []
     assert found == {"AAPL": "2026-11-09", "BRKB": "2026-11-09", "MSFT": "2026-11-11"}
     assert meta["attempts"] == {"http_503": 1, "ok": 5}
     assert meta["fetched_at"] == "2026-10-16T20:00:00Z"
     assert cc.calendar_loaded(meta)
+
+
+def test_fetch_earnings_names_the_days_that_did_not_load(monkeypatch):
+    script = [_day("AAPL"), *[503] * cc.EARNINGS_ATTEMPTS, _day("MSFT"), _day(), _day()]
+    monkeypatch.setattr(cc.urllib.request, "urlopen", _FakeNasdaq(script))
+    found, meta = cc.fetch_earnings(date(2026, 11, 9), days=5, sleep=lambda s: None, now=NOW)
+    assert found == {"AAPL": "2026-11-09", "MSFT": "2026-11-11"}
+    assert meta["days_ok"] == 4 and meta["failed_days"] == ["2026-11-10"] and cc.calendar_loaded(meta)
 
 
 def test_fetch_earnings_stops_once_the_guard_cannot_pass(monkeypatch):
@@ -296,7 +456,7 @@ def test_fetch_earnings_stops_once_the_guard_cannot_pass(monkeypatch):
     found, meta = cc.fetch_earnings(date(2026, 11, 10), days=50, sleep=lambda s: None, now=NOW)
     requested = meta["days_requested"]
     allowed_failures = requested - math.ceil(cc.MIN_EARNINGS_DAYS * requested)
-    assert found == {} and meta["days_ok"] == 0
+    assert found == {} and meta["days_ok"] == 0 and len(meta["failed_days"]) == requested, "days never asked for count too"
     assert len(fake.requests) == (allowed_failures + 1) * cc.EARNINGS_ATTEMPTS
     assert not cc.calendar_loaded(meta)
 
@@ -352,6 +512,10 @@ def test_guard_still_refuses_when_calendar_is_empty_and_fallback_stale_or_missin
     assert cc.choose_earnings({}, BLIND, legacy, universe, NOW) is None, "no fetch time, no fallback"
     partial = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"}, days_ok=10)
     assert cc.choose_earnings({}, BLIND, partial, universe, NOW) is None, "previous load was itself blind"
+    unnamed = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"}, days_ok=34)
+    assert cc.choose_earnings({}, BLIND, unnamed, universe, NOW) is None, "two days are missing and nothing says which"
+    named = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"}, days_ok=34, failed_days=["2026-10-20", "2026-10-21"])
+    assert cc.choose_earnings({}, BLIND, named, universe, NOW)[1]["failed_days"] == ["2026-10-20", "2026-10-21"]
     future = _published("2026-10-16T21:00:00Z", {"AAPL": "2026-10-30"})
     assert cc.choose_earnings({}, BLIND, future, universe, NOW) is None
     fresh = _published("2026-10-16T19:00:00Z", {"AAPL": "2026-10-30"})
@@ -378,6 +542,20 @@ def test_main_publishes_from_a_fresh_fallback_and_says_so(monkeypatch, tmp_path,
     doc = json.loads(out_path.read_text(encoding="utf-8"))
     assert doc["earnings"]["fallback"] == "previous_publish" and doc["earnings"]["fetched_at"] == fetched
     assert doc["names"][0]["next_earnings"] == "2099-01-01"
+
+
+def test_the_paper_record_gets_every_35_day_call_and_the_page_gets_no_quote(monkeypatch, tmp_path):
+    out_path, reference = tmp_path / "darwin_cc.json", tmp_path / "reference.json"
+    fetched = (datetime.now(timezone.utc) - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out_path.write_text(json.dumps(_published(fetched, {"AAA": "2099-01-01"}, days_ok=35, failed_days=["2099-01-05"])), encoding="utf-8")
+    _patch_main(monkeypatch, BLIND)
+    assert cc.main(["--output", str(out_path), "--reference", str(reference)]) == 0
+    got, doc = json.loads(reference.read_text(encoding="utf-8")), json.loads(out_path.read_text(encoding="utf-8"))
+    assert got["trading_date"] == doc["trading_date"] and got["coverage"] == 1 and got["failed_days"] == ["2099-01-05"]
+    assert {r["delta"] for r in got["rows"]} >= {0.1, 0.2} and all(r["bid"] > 0 and r["stock"] == 100 for r in got["rows"])
+    shown = {(c["expiry"], c["strike"]): c["blocked"] for c in doc["names"][0]["calls"]}
+    assert all(shown[(r["expiry"], r["strike"])] == r["blocked"] for r in got["rows"] if (r["expiry"], r["strike"]) in shown)
+    assert '"bid"' not in out_path.read_text(encoding="utf-8")
 
 
 def _patch_main(monkeypatch, live_meta):
@@ -417,6 +595,8 @@ def test_lookup_cells_cover_every_bucket_delta_and_score():
         for delta in cc.DELTAS:
             for score in range(5):
                 assert (tenor, round(delta, 2), score) in keys
+    for c in LOOKUP["cells"]:
+        assert 0 < c["owed_share"] < 2 and c["bid_bp"] < c["ev_bp"], "selling at the bid earns less than at mid"
 
 
 def test_chain_outage_is_bounded_and_keeps_the_coverage_gate():
@@ -647,7 +827,8 @@ def test_the_workflow_checks_out_every_script_the_job_imports():
     root = Path(__file__).resolve().parents[3]
     workflow = (root / ".github/workflows/darwin-covered-call.yml").read_text(encoding="utf-8")
     checked_out = set(re.findall(r"^\s+/(_system/scripts/\S+\.py)$", workflow, re.M))
-    pending, needed = ["_system/scripts/build_darwin_covered_call.py"], set()
+    pending, needed = re.findall(r"python (_system/scripts/\S+\.py)", workflow), set()
+    assert {"_system/scripts/build_darwin_covered_call.py", "_system/scripts/covered_call_paper.py"} <= set(pending)
     while pending:
         path = pending.pop()
         if path in needed:

@@ -7,11 +7,14 @@
   const $=id=>document.getElementById(id), pageSize=50;
   const query=()=>new URLSearchParams(location.hash.split('?')[1]||'');
   const defaults=()=>({view:'coverage',list:'all',group:'',stage:'',priority:'',due:'',needs:false,status:'',review:'',profile:'',mode:'quarter',measure:'change',
-    screen:'',rules:[],compare:false,extras:[],orders:{coverage:[['filed',-1]],changes:[['filed',-1]]}});
+    screen:'',rules:[],compare:false,extras:[],orders:{coverage:[['filed',-1]],changes:[['filed',-1]],desk:[['cd-state',1]]}});
   const s=defaults(), picked=new Set(), opened=new Set();
   let ctx, root, prefs, report, metrics, loadError='', metricError='', resolve=x=>x, selectedCell, scroll=0;
   let positions=new Map(), activeColumns=[], allColumns=[], ordered=[], allRows=[], ready=false, initialized=false, lastTicker;
   const prefKey='research-list-v2';
+  // Quality compounders has its own columns and its own sort order: value and the call decision on one row.
+  const View=g.CompounderView, deskList=()=>!!View&&s.list==='compounders'&&s.view==='coverage';
+  const orderKey=()=>deskList()?'desk':s.view;
   const layout=()=>({view:s.view,list:s.list,group:s.group,stage:s.stage,priority:s.priority,due:s.due,needs:s.needs,status:s.status,review:s.review,
     profile:s.profile,mode:s.mode,measure:s.measure,screen:s.screen,rules:s.rules,extras:s.extras,orders:s.orders});
   const saved=()=>prefs?.saved||[];
@@ -23,7 +26,7 @@
       if(typeof base[key]==='string'&&typeof settings[key]==='string'||typeof base[key]==='boolean'&&typeof settings[key]==='boolean')s[key]=settings[key];
     }
     for(const key of ['extras','rules'])s[key]=Array.isArray(settings[key])?[...settings[key]]:[];
-    for(const view of ['coverage','changes']){
+    for(const view of Object.keys(base.orders)){
       const keys=settings.orders?.[view];
       s.orders[view]=Array.isArray(keys)?keys.filter(p=>Array.isArray(p)&&typeof p[0]==='string'&&[1,-1].includes(p[1])).slice(0,2):base.orders[view];
     }
@@ -88,15 +91,16 @@
       jobs.sort((a,b)=>(b.priority==='critical')-(a.priority==='critical')||D.compare(a.next_attempt_at,b.next_attempt_at));
       const units=v.d.quote_currency?{currency:v.d.quote_currency,minor_unit_factor:1}:ctx.units(t);
       const best=D.bestCompleted?.(t)||null;
-      const owner=!v.ready && g.Compounders.ownerModel?.(t);
+      const owner=View?.ownerRow(t) || !v.ready && g.Compounders.ownerModel?.(t);
       const idx=owner || D.indexedPrimary?.(t)||null;
       const bestUnits=(idx?.currency||best?.currency)?{currency:idx?.currency||best?.currency,minor_unit_factor:1}:units;
-      return {t,ticker,a,b,idea:ideas.has(ticker),company,v,best,idx,bestUnits,units,q,jobs,screen:metrics?.get(ticker),
+      return {t,ticker,a,b,idea:ideas.has(ticker),company,v,best,idx,bestUnits,units,q,jobs,desk:a?View?.row(t):null,screen:metrics?.get(ticker),
         needs:!v.ready||!!q||jobs.length>0||v.d.critical_gap_count>0,
         reason:jobs[0]?.question||q?.next_action||q?.next_gap_question||v.reason};
     });
   }
-  function apply(rows){
+  /** `shared` leaves out every test that reads owner data, for a file that may be passed on. */
+  function apply(rows,shared=false){
     const custom=ready&&s.list.startsWith('saved-')?P.get('watchlists',s.list.slice(6)):null;
     const tickers=new Set((custom?.tickers||[]).map(resolve));
     const screen=ready&&s.screen?P.get('screens',s.screen):null;
@@ -116,7 +120,7 @@
       if(s.review==='queue'&&!r.q||s.review==='due'&&!r.jobs.length||s.review==='critical'&&!r.jobs.some(j=>j.priority==='critical')&&!r.v.d.critical_gap_count)return false;
       if(s.review==='divergence'&&(!r.company||!FC.matchesDivergence(r.company,s.mode)))return false;
       if(s.review==='gaps'&&r.company&&!Object.values(r.company[s.mode]||{}).some(c=>c.status!=='na'&&(c.status!=='ok'||!Number.isFinite(c.prior))))return false;
-      if(s.review==='entry'&&!(r.v.distance!=null&&r.v.distance<=0))return false;
+      if(s.review==='entry'&&!(r.desk&&!shared?r.desk.decision.state==='buy':r.v.distance!=null&&r.v.distance<=0))return false;
       if(screen||rules.length){
         if(!r.screen||!M.screen([r.screen],rules).length)return false;
         if(fields['screen-profile']&&fields['screen-profile']!==r.screen.profile)return false;
@@ -126,20 +130,21 @@
     });
   }
   const unit=r=>r.units?.currency||'';
-  const valUnit=r=>r.v.ready?unit(r):(r.idx?.currency||unit(r));
-  const ownerRow=r=>r.idx?.tier==='owner_study';
+  const ownerRow=r=>['owner_study','owner_model'].includes(r.idx?.tier);
+  const published=r=>r.v.ready&&!ownerRow(r);
+  const valUnit=r=>published(r)?unit(r):(r.idx?.currency||unit(r));
   const shownClose=r=>ownerRow(r)?r.idx.price_used:r.v.close;
   const priceDate=r=>ownerRow(r)?r.idx.price_as_of:r.v.d.dates?.price_as_of;
-  const shownBase=r=>r.v.ready?r.v.base:(r.idx?.pv?.base??null);
-  const shownIrr=r=>r.v.ready?r.v.irr:(r.idx?.irr_pct?.base??r.idx?.companion_irr_pct?.base??null);
-  const shownEntry=r=>r.v.ready?r.v.entry:(r.idx?.entry_12pct??r.idx?.companion_entry_12pct??null);
+  const shownBase=r=>published(r)?r.v.base:(r.idx?.pv?.base??null);
+  const shownIrr=r=>published(r)?r.v.irr:(r.idx?.irr_pct?.base??r.idx?.companion_irr_pct?.base??null);
+  const shownEntry=r=>published(r)?r.v.entry:D.buyPrice(r.idx);
   const shownDistance=r=>{
-    if(r.v.ready)return r.v.distance;
+    if(published(r))return r.v.distance;
     const ent=shownEntry(r), cl=shownClose(r);
     if(ent>0&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r)))return 100*(cl/ent-1);
     return null;
   };
-  const shownMoney=(v,r)=>F.quote(v,r.v.ready?r.units:r.bestUnits,{minimumFractionDigits:2});
+  const shownMoney=(v,r)=>F.quote(v,published(r)?r.units:r.bestUnits,{minimumFractionDigits:2});
   function metric(r,k){
     const c=r.company?.[s.mode]?.[k];
     if(c?.status!=='ok')return null;
@@ -156,23 +161,23 @@
       col('base','Base value',shownBase,shownMoney,'valuation',valUnit),
       col('irr','Forward IRR',shownIrr,pct),
       col('filed','Filed',r=>[r.v.filed,r.company?.filed].filter(Boolean).sort().at(-1),date,'sources'),
-      col('model','Model',r=>r.v.label),
+      col('model','Model',r=>r.idx?.state||r.v.label),
       col('period',s.mode==='ttm'?'TTM end':'Period end',r=>r.company?.fiscal_date,date,'financials'),
       col('method','Method',r=>(ownerRow(r)?r.idx.method:r.v.d.method_profile||r.idx?.method)?.replaceAll('_',' ')),
       col('modelDate','Model date',r=>ownerRow(r)?r.idx.as_of:r.v.d.dates?.model_as_of||r.idx?.as_of,date),
       col('priceDate','Price date',r=>priceDate(r)||r.idx?.price_as_of,date,'overview'),
       col('margin','Margin of safety',r=>{
-        if(r.v.ready)return r.v.d.margin_of_safety_pct?.base;
+        if(published(r))return r.v.d.margin_of_safety_pct?.base;
         const pv=shownBase(r), cl=shownClose(r);
         return pv>0&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r))?100*(pv-cl)/pv:null;
       },pct),
       col('upside','Upside',r=>{
-        if(r.v.ready)return r.v.d.upside_to_value_pct?.base;
+        if(published(r))return r.v.d.upside_to_value_pct?.base;
         const pv=shownBase(r), cl=shownClose(r);
         return pv!=null&&cl>0&&(!r.idx?.currency||!unit(r)||r.idx.currency===unit(r))?100*(pv/cl-1):null;
       },pct),
-      col('low','Bear',r=>r.v.ready?r.v.d.value_per_share?.low:(r.idx?.pv?.low??null),shownMoney,'valuation',valUnit),
-      col('high','Bull',r=>r.v.ready?r.v.d.value_per_share?.high:(r.idx?.pv?.high??null),shownMoney,'valuation',valUnit),
+      col('low','Bear',r=>published(r)?r.v.d.value_per_share?.low:(r.idx?.pv?.low??null),shownMoney,'valuation',valUnit),
+      col('high','Bull',r=>published(r)?r.v.d.value_per_share?.high:(r.idx?.pv?.high??null),shownMoney,'valuation',valUnit),
       col('entry','12% entry',shownEntry,shownMoney,'valuation',valUnit),
       col('distance','Above 12% entry',shownDistance,pct),
       col('completedBase','Completed PV',r=>r.best?.pv?.base,(v,r)=>F.quote(v,r.bestUnits,{minimumFractionDigits:2}),'valuation',r=>r.bestUnits?.currency||''),
@@ -185,7 +190,8 @@
       col('stage','Review stage',r=>r.q?.readiness_state||r.v.d.status||r.jobs[0]?.status,null,'sources'),
       col('priority','Priority',r=>r.q?.priority?.rank??(r.jobs.some(j=>j.priority==='critical')?0:null),null,'updates'),
       col('due','Next attempt',r=>r.jobs[0]?.next_attempt_at,date,'updates'),
-      col('tasks','Tasks',r=>r.jobs.length+Number(!!r.q),null,'updates')
+      col('tasks','Tasks',r=>r.jobs.length+Number(!!r.q),null,'updates'),
+      ...(View?.columns(allRows)||[])
     ];
     for(const [k,label] of Object.entries(report?.labels||{})){
       fields.push(col('fc-'+k,label+(s.measure==='change'?' YoY':''),r=>metric(r,k)?.v,(n,r)=>FC.format(n,metric(r,k)?.u),'financials',r=>metric(r,k)?.u||''));
@@ -206,6 +212,7 @@
     return fields;
   }
   function visible(){
+    if(deskList())return [...new Set(['ticker',...View.IDS,...(s.needs?['action','tasks','due']:[]),...s.extras])].map(id=>allColumns.find(c=>c.id===id)).filter(Boolean);
     const pair=report?.profiles?.[s.profile||'operating']?.slice(0,2)||[];
     const front=s.view==='changes'?['period',...pair.map(k=>'fc-'+k)]:['close','base','irr'];
     const extra=s.list==='compounders'||s.list==='serial-acquirers'||['both','either'].includes(s.list)?['entry','distance','buyback']:[];
@@ -214,14 +221,14 @@
     return [...new Set(ids)].map(id=>allColumns.find(c=>c.id===id)).filter(Boolean);
   }
   function sortKeys(){
-    const keys=s.orders[s.view].filter(([id])=>activeColumns.some(c=>c.id===id));
-    if(!keys.length)keys.push(['filed',-1]);
+    const keys=s.orders[orderKey()].filter(([id])=>activeColumns.some(c=>c.id===id));
+    if(!keys.length)keys.push(deskList()?['cd-state',1]:['filed',-1]);
     return keys;
   }
   function sortBy(key,secondary=false){
     const keys=sortKeys(), existing=keys.find(([id])=>id===key);
-    const dir=existing?-existing[1]:['ticker','name','model','action','method','priority'].includes(key)?1:-1;
-    s.orders[s.view]=secondary&&keys[0][0]!==key?[keys[0],[key,dir]]:[[key,dir]];
+    const dir=existing?-existing[1]:activeColumns.find(c=>c.id===key)?.first||(['ticker','name','model','action','method','priority'].includes(key)?1:-1);
+    s.orders[orderKey()]=secondary&&keys[0][0]!==key?[keys[0],[key,dir]]:[[key,dir]];
     change();
     const btn=$('holdings-thead').querySelector('[data-list-sort="'+CSS.escape(key)+'"]');
     btn?.focus({preventScroll:true});
@@ -269,14 +276,14 @@
       select('priority','Task priority',priorities,s.priority,'All priorities')+select('stage','Review stage',stages,s.stage,'All stages')+
       '<label>Due by <input type="date" data-list-field="due" value="'+esc(s.due)+'"></label>'+
       '<div class="rl-line"><strong>Screen</strong>'+screensUI+(s.screen?btn('delete-screen','Delete saved screen'):'')+'</div>';
-    $('rl-stats').innerHTML=`<button type="button" class="rl-count" data-list-act="counts"><strong>${ordered.length.toLocaleString()} stocks</strong> · ${stats} with estimates${completedCount>stats?' · '+completedCount+' completed models':''}</button>${tags.length?' · '+esc(tags.join(' · ')):''}`+
+    $('rl-stats').innerHTML=(deskList()?`<span class="cd-summary">${View.summary(ordered)}</span>`:`<button type="button" class="rl-count" data-list-act="counts"><strong>${ordered.length.toLocaleString()} stocks</strong> · ${stats} with estimates${completedCount>stats?' · '+completedCount+' completed models':''}</button>`)+`${tags.length?' · '+esc(tags.join(' · ')):''}`+
       (s.view==='changes'?select('profile','Change profile',profiles,s.profile,'All profiles')+select('mode','Window',[['quarter','Quarter'],['ttm','Trailing 12 months']],s.mode)+select('measure','Measure',[['change','Year over year'],['level','Latest level']],s.measure):'')+
       (s.view==='changes'&&!report&&!loadError?'<span>Loading reported figures…</span>':'')+
       (loadError?btn('retry',loadError+' · Retry'):'')+(metricError?btn('retry-index',metricError+' · Retry'):'')+
       (loadingIndex?'<span>Loading screen data…</span>':'')+
       (s.rules.length||s.screen?btn('clear-screen','Clear screen'):'')+
       (s.review||s.status||s.group||s.profile||s.due||s.stage||s.priority?btn('clear-state',[s.review,s.status,s.group,s.profile,s.stage,s.priority,s.due].filter(Boolean).join(' · ')+' ×'):'')+
-      (s.orders[s.view].some(([id])=>!activeColumns.some(c=>c.id===id))?'Sort field unavailable. Showing '+esc(activeColumns.find(c=>c.id===keys[0][0])?.label)+' order.':'')+
+      (s.orders[orderKey()].some(([id])=>!activeColumns.some(c=>c.id===id))?'Sort field unavailable. Showing '+esc(activeColumns.find(c=>c.id===keys[0][0])?.label)+' order.':'')+
       '<span class="rl-spacer"></span>'+btn('studies','Specialist research')+btn('reset','Clear filters');
   }
 
@@ -298,17 +305,20 @@
       if(c.id==='ticker'){
         body=`<div class="rl-stock"><input aria-label="Compare ${esc(r.ticker)}" type="checkbox" data-pick="${esc(r.ticker)}" ${picked.has(r.ticker)?'checked':''}>${link(c,`<strong>${esc(r.t.display_ticker||r.ticker)}</strong>${r.t.owned?.role==='long'?' <small>Owned</small>':''}<span>${esc(r.t.company||r.ticker)}</span>`)}<button class="rl-more" type="button" data-list-act="stock-menu" aria-label="Stock menu for ${esc(r.ticker)}">⋯</button></div>`;
       }else if(c.id==='model'){
-        const tierSub=!r.v.ready&&r.idx?`<small class="rl-prior-note">${esc(r.idx.label)}</small>`:'';
+        const tierSub=!published(r)&&r.idx?`<small class="rl-prior-note">${esc(r.idx.label)}</small>`:'';
         body=link(c,`<span class="rl-state ${r.v.ready?'':'rl-gap'}">${body}</span>${tierSub}`);
+      }else if(c.html){
+        body=link(c,c.html(r));
       }else{
         if(c.id==='close'&&val!=null&&priceDate(r))body+='<small>'+esc(date(priceDate(r)))+'</small>';
-        if(c.id==='base'&&val!=null&&!r.v.ready&&r.idx)body+='<small class="rl-prior-note">'+esc(r.idx.label+(r.idx.as_of?' · '+date(r.idx.as_of):''))+'</small>';
+        if(c.id==='base'&&val!=null&&!published(r)&&r.idx)body+='<small class="rl-prior-note">'+esc(r.idx.label+(r.idx.as_of?' · '+date(r.idx.as_of):''))+'</small>';
         if(c.id==='completedBase'&&val!=null&&r.best?.as_of)body+='<small>'+esc(date(r.best.as_of))+'</small>';
         if(c.id==='completedIrr'&&val!=null&&r.best?.reference_only)body+='<small>ref</small>';
         if(c.id==='irr'&&val!=null){
-          const hz=r.v.ready?r.v.d.horizon_years:(r.idx?.irr_pct?.base!=null?r.idx.horizon_years:null);
-          const subLabel=!r.v.ready&&r.idx?.irr_pct?.base==null&&r.idx?.companion_irr_label?r.idx.companion_irr_label:(hz?hz+' yr':'');
+          const hz=published(r)?r.v.d.horizon_years:(r.idx?.irr_pct?.base!=null?r.idx.horizon_years:null);
+          const subLabel=!published(r)&&r.idx?.irr_pct?.base==null&&r.idx?.companion_irr_label?r.idx.companion_irr_label:(hz?+Number(hz).toFixed(1)+' yr':'');
           if(subLabel)body+='<small>'+esc(subLabel)+'</small>';
+          if(!published(r)&&r.idx?.irr_pct?.base!=null&&r.idx.as_of)body+='<small class="rl-prior-note">'+esc('Model '+date(r.idx.as_of))+'</small>';
         }
         if(c.id==='action'&&r.jobs.length>1)body+='<small>+'+(r.jobs.length-1)+' more</small>';
         if(c.id.startsWith('screen-')&&val!=null)body+='<small>'+esc(date(r.screen.latest[c.id.slice(7)].period))+'</small>';
@@ -324,7 +334,7 @@
     const keys=sortKeys();
     $('holdings-thead-row').innerHTML=activeColumns.map(c=>{
       const i=keys.findIndex(([id])=>id===c.id),dir=keys[i]?.[1];
-      return `<th scope="col" aria-sort="${i!==0?'none':dir===1?'ascending':'descending'}"><button type="button" data-list-sort="${esc(c.id)}">${esc(c.label)} <span class="rt-arrow" aria-hidden="true">${i<0?'↕':(dir===1?'↑':'↓')+(keys.length>1?i+1:'')}</span></button></th>`;
+      return `<th scope="col" aria-sort="${i!==0?'none':dir===1?'ascending':'descending'}"><button type="button" data-list-sort="${esc(c.id)}"${c.help?' title="'+esc(c.help)+'"':''}>${esc(c.label)} <span class="rt-arrow" aria-hidden="true">${i<0?'↕':(dir===1?'↑':'↓')+(keys.length>1?i+1:'')}</span></button></th>`;
     }).join('');
     const max=Math.max(0,Math.ceil(ordered.length/pageSize)-1), page=Math.min(max,Math.max(0,parseInt(query().get('page'),10)||0));
     const first=page*pageSize;
@@ -353,7 +363,7 @@
     if(env.selected){
       const tab=env.tab||'overview';
       rail.innerHTML=`<div class="rw-list-count">${ordered.length} matching stocks</div>`+ordered.map(r=>
-        `<a class="rw-stock-link" href="${esc(target(r.ticker,tab,query().get('metric')))}" data-research-ticker="${esc(r.ticker)}" aria-current="${env.selected===r.ticker}"><strong>${esc(r.ticker)}</strong><span>${esc(r.t.company)}</span><small>${esc(r.v.label)}</small></a>`).join('');
+        `<a class="rw-stock-link" href="${esc(target(r.ticker,tab,query().get('metric')))}" data-research-ticker="${esc(r.ticker)}" aria-current="${env.selected===r.ticker}"><strong>${esc(r.ticker)}</strong><span>${esc(r.t.company)}</span><small>${esc(r.desk?.decision.label||r.v.label)}</small></a>`).join('');
       if(lastTicker!==env.selected)rail.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
     }else{
       controlsHTML();renderGrid();
@@ -373,7 +383,10 @@
     try{localStorage.setItem('stock-research-columns-v2',JSON.stringify({extras:s.extras,orders:s.orders,mode:s.mode,measure:s.measure}))}catch{}
     if(resetPage)$('main-grid').querySelector('.table-wrap').scrollTop=0;
     ctx.paint();
+    g.DashboardDisplay?.activate(address());
   }
+  /** The compounders list shares the coverage address, but it has its own title and sources. */
+  function address(){return deskList()&&/^#\/research\/coverage(\?|$)/.test(location.hash)?'#/research/compounders':location.hash}
   function route(scope){
     if(query().has('metric')&&['quarter','ttm'].includes(query().get('window')))s.mode=query().get('window');
     if(scope==='valuation'){
@@ -412,17 +425,20 @@
       if(typeof v==='string'&&/^[\s]*[=+@-]/.test(v))text="'"+text;
       return '"'+text.replaceAll('"','""')+'"';
     };
-    const fields=[...activeColumns,...[
-      ['company','Company',r=>r.t.company],['currency','Currency',unit],['priceDate','Price date',r=>r.v.d.dates?.price_as_of],
+    const fields=[...activeColumns.filter(c=>!c.owner),...[
+      ['company','Company',r=>r.t.company],['currency','Currency',unit],['close','Close',shownClose],['priceDate','Price date',r=>r.v.d.dates?.price_as_of],
       ['modelDate','Model date',r=>r.v.d.dates?.model_as_of],['horizon','Horizon years',r=>r.v.d.horizon_years],
       ['id','Forecast ID',r=>r.v.d.forecast_id],['reason','Model basis or issue',r=>r.v.reason],['window','Window',()=>s.mode]
     ].filter(([id])=>!activeColumns.some(c=>c.id===id)).map(([id,label,value])=>({id,label,value}))];
     const cells=fields.flatMap(c=>c.id.startsWith('fc-')?[c,{label:c.label+' unit',value:c.unit},{label:c.label+' period',value:r=>r.company?.[s.mode]?.[c.id.slice(3)]?.period}]:[c]);
-    // This export carries the shared research record, never private estimates.
-    const exports=ordered.map(r=>ownerRow(r)?{...r,idx:D.indexedPrimary?.(r.t)||null}:r);
+    // This export carries the shared research record, never private estimates. Which rows it has and their
+    // order would give those away too, so both are worked out again from the shared record.
+    const shared=apply(allRows,true).map(r=>ownerRow(r)?{...r,idx:D.indexedPrimary?.(r.t)||null}:r);
+    const exports=D.sort(shared,activeColumns,sortKeys().filter(([id])=>!activeColumns.find(c=>c.id===id)?.owner));
     const csv=[cells.map(c=>quote(c.label)).join(','),...exports.map(r=>cells.map(c=>quote(c.value(r))).join(','))].join('\r\n');
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='research-'+s.view+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    if(activeColumns.some(c=>c.owner))notice('The file leaves out states, buy prices and positions, which are private, and any filter or order based on them.');
   }
   function tasksFor(ticker){
     const r=allRows.find(r=>r.ticker===ticker);
@@ -574,7 +590,9 @@
     loadReport();
     D.loadCompletedIndex?.().then(()=>redraw());
     g.addEventListener?.('owner-valuations',redraw);
-    const refresh=()=>{if(ctx?.active()&&!document.hidden)g.Compounders.refreshStudies?.();};
+    View?.load();
+    g.addEventListener?.('compounder-desk',redraw);
+    const refresh=()=>{if(ctx?.active()&&!document.hidden){g.Compounders.refreshStudies?.();View?.load();}};
     g.addEventListener?.('focus',refresh);
     document.addEventListener('visibilitychange',refresh);
     g.setInterval?.(refresh,5*60*1000);
@@ -592,7 +610,7 @@
       if(key==='sort')return sortBy(el.value);
       if(key==='second'){
         if(el.value)return sortBy(el.value,true);
-        s.orders[s.view]=sortKeys().slice(0,1);
+        s.orders[orderKey()]=sortKeys().slice(0,1);
       }else if(key==='saved')return applySaved(el.value);
       else if(key==='screen'){
         s.screen=el.value;
@@ -633,7 +651,7 @@
       !ctx.data.ticker_aliases?.[t.ticker]).map(t=>t.ticker);
   }
   function reset(){Object.assign(s,defaults());picked.clear()}
-  g.ResearchList={enabled,render,route,target,resolve:t=>resolve(t),stock,alternateFiles,reset,footerFor,tasksFor,
+  g.ResearchList={enabled,render,route,target,address,resolve:t=>resolve(t),stock,alternateFiles,reset,footerFor,tasksFor,
     related:ticker=>allRows.filter(r=>r.ticker!==ticker&&r.t.security_identity?.issuer_id&&r.t.security_identity.issuer_id===stock(ticker)?.security_identity?.issuer_id).map(r=>r.ticker),
     picked:()=>[...picked],change:()=>change(),order:()=>ordered.map(r=>r.ticker)};
 })(window);

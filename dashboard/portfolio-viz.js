@@ -114,20 +114,20 @@
     || (row?.market_value_base_decimal != null && row?.fx_source
         && row.fx_source !== 'fx_unavailable' && hasUsableRate(row));
 
-  const scopeToOwner = (row, value) => {
-    if (value == null || state.scope === 'all') return value;
+  const scopeToOwner = (row, value, scope = state.scope) => {
+    if (value == null || scope === 'all') return value;
     const brokerQty = num(row.quantity_decimal);
     const allocatedQty = (row.allocations || []).reduce((sum, allocation) => sum + (num(allocation.quantity_decimal) || 0), 0);
     return brokerQty ? value * allocatedQty / brokerQty : null;
   };
 
   /** A figure in account base currency, or null when it cannot be stated in base. */
-  const scopedValue = (row, field) => {
+  const scopedValue = (row, field, scope) => {
     const baseField = BASE_FIELD[field];
     // Never fall back across currencies: a missing base figure on a foreign row
     // means "unknown in base", not "same as native".
     const raw = isNativeBase(row) ? (row?.[baseField] ?? row?.[field]) : (hasBaseValue(row) ? row?.[baseField] : null);
-    return scopeToOwner(row, num(raw));
+    return scopeToOwner(row, num(raw), scope);
   };
 
   /** The same figure in the currency it was quoted in, which always exists. */
@@ -544,6 +544,8 @@
       const hit = (window.data?.tickers || []).find((t) => t.ticker === sym || t.quote_ticker === sym) || { ticker: sym };
       const active = window.ResearchData.describe?.(hit);
       const best = window.ResearchData.bestCompleted?.(hit);
+      const standing = active?.ready ? { usable: true } : window.ResearchData.standing(best);
+      if (!standing.usable && best) return `<td><a class="ph-symbol-link ph-dim" href="#/research/coverage/${encodeURIComponent(sym)}?section=valuation">${esc(standing.label)}</a>${best.as_of ? `<br><span class="ph-dim">Model ${esc(best.as_of)}</span>` : ''}</td>`;
       const pv = active?.ready ? active.base : best?.pv?.base;
       const irr = active?.ready ? active.irr : best?.irr_pct?.base;
       const cur = (active?.ready ? active.d?.quote_currency : best?.currency) || row.native_currency || row.currency || 'USD';
@@ -1588,8 +1590,8 @@
     };
   }
 
-  async function overlayDrewSleeve(book) {
-    if (state.scope !== 'drew' || !book) return book;
+  async function overlayDrewSleeve(book, scope = state.scope) {
+    if (scope !== 'drew' || !book) return book;
     let sleeve;
     try {
       sleeve = await getJson('/api/v1/sleeves/book?owner=drew');
@@ -1609,6 +1611,65 @@
     book.positions = [...rows, ...kept];
     if (book.status !== 'complete') book.status = 'complete';
     return book;
+  }
+
+  /** The stock an option is on, when its contract string cannot be read: "MSCI 16APR27 190 C" is on MSCI, and so is an adjusted "MSCI1". */
+  const onStock = (row) => {
+    const [, root, digit] = /^(.*?)(\d?)$/.exec(String(row.symbol || row.local_symbol || '').replace(/\s+(?:[a-z]{3})?\d.*$/i, '').trim());
+    return { root, adjusted: digit !== '' };
+  };
+
+  /** One option row as { root, expiry, right, strike, adjusted }, from IBKR's contract string or the row's own fields. */
+  function contractOf(row) {
+    // Underlying, expiry, right, strike in thousandths. A digit after the underlying marks a contract adjusted for a split or a deal.
+    const text = String(row.local_symbol || row.symbol || '').trim().toUpperCase();
+    const parts = /^([A-Z0-9.]{1,6}?)(\d?)\s*(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(text);
+    if (parts) return { root: parts[1], expiry: `20${parts[3]}-${parts[4]}-${parts[5]}`, right: parts[6], strike: Number(parts[7]) / 1000, adjusted: parts[2] !== '' };
+    const day = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(String(row.expiry || '').trim()), right = String(row.right_code || '').trim().charAt(0).toUpperCase(), strike = num(row.strike_decimal);
+    return day && strike > 0 && (right === 'C' || right === 'P') ? { ...onStock(row), expiry: day.slice(1).join('-'), right, strike } : null;
+  }
+
+  /**
+   * Drew's holdings for the Compounders page: the same two reads and the same
+   * overlay as the Drew scope here, folded to one entry per underlying and currency.
+   * Symbols lose their punctuation, because the broker writes BRK B, BRKB and BRK.B for one
+   * stock. Weight is market value over the gross value of the scope, as in the table above, and
+   * null when a holding has no value in the base currency. `held` is null, never empty, when the
+   * account has not been divided between its owners. An option that cannot be read is kept as `unread`.
+   * Nothing is cached or written.
+   */
+  async function drewHoldings() {
+    const book = await overlayDrewSleeve(await getJson('/api/v2/portfolio/book?owner=drew'), 'drew');
+    const rows = book.positions || [], run = book.snapshot || {}, held = new Map();
+    const entry = (symbol, row) => {
+      const plain = String(symbol).toUpperCase().replace(/[^A-Z0-9]/g, ''), currency = row.native_currency || row.currency || null, key = `${plain}|${currency}`;
+      if (!held.has(key)) held.set(key, { symbol: plain, name: String(symbol).trim().toUpperCase(), currency, shares: 0, value: 0, options: [] });
+      return held.get(key);
+    };
+    let gross = 0;
+    for (const row of rows) {
+      const value = scopedValue(row, 'market_value_decimal', 'drew');
+      gross += Math.abs(value || 0);
+      const quantity = scopeToOwner(row, num(row.quantity_decimal), 'drew') || 0;
+      const type = String(row.sec_type || '').toUpperCase();
+      if (type === 'STK') {
+        const stock = entry(row.symbol || row.local_symbol || '', row);
+        stock.shares += quantity;
+        stock.value = value === null && quantity || stock.value === null ? null : stock.value + (value || 0);
+      } else if (type === 'OPT') {
+        const { root, ...contract } = contractOf(row) || { ...onStock(row), unread: true };
+        if (root) entry(root, row).options.push({ ...contract, contracts: quantity, multiplier: num(row.multiplier_decimal) || 100 });
+      }
+    }
+    for (const row of held.values()) row.weight = gross && row.value !== null ? row.value / gross : null;
+    // The server gives Drew a few pinned names before anything else is divided. They say nothing about the rest.
+    const pinned = row => row.allocations?.length > 0 && row.allocations.every(a => a.confidence === 'operator_hold_pin');
+    const known = rows.some(row => !pinned(row)) || book.status === 'complete' && book.allocation_status !== 'upstream_absent';
+    // The server expects a statement for every weekday, so after an exchange holiday it calls the last one old. It is
+    // old only once a session has closed since, and that session's own statement has had the night (17 hours) to arrive.
+    const missed = window.MarketSessions?.age(run.session_date, new Date(Date.now() - 17 * 3600000)) ?? 1;
+    return { held: known ? [...held.values()] : null, gross, status: book.status || 'unknown', as_of: run.session_date || String(run.as_of || '').slice(0, 10) || null,
+      stale: run.stale !== false && missed > 0 };
   }
 
   let bookRequest = 0;
@@ -1745,5 +1806,6 @@
     setStrategyRoute(section) { if (strategySections.includes(section)) state.strategySection = section; else if (buckets.includes(section)) { state.strategySection = 'positions'; state.strategyBucket = section; } },
     openPortfolio(onRoute) { state.onRoute = onRoute; loadBook(); },
     openStrategy,
+    drewHoldings,
   };
 })();

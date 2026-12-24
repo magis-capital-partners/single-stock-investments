@@ -123,7 +123,7 @@
     setTheme(theme);host.querySelector('[data-display-theme]').addEventListener('change',event=>setTheme(event.target.value));
     if(global.Chart)Chart.register({id:'ssi-display-theme',beforeUpdate:chartTheme});
     request=fetch('display-registry.json',{credentials:'same-origin',cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Display registry unavailable');return r.json();}).then(doc=>{registry=doc;refresh();}).catch(()=>{request=null;host.hidden=true;});
-    global.addEventListener('hashchange',()=>{activeHash=global.location.hash;refresh();});
+    global.addEventListener('hashchange',()=>{activeHash=global.ResearchList?.address() || global.location.hash;refresh();});
     return request;
   }
   global.DashboardDisplay={start,activate,record,recordClock,updatePublication,stateFor,sourceRow,pageFor,findStamp,setDensity,setTheme,registry:()=>registry};

@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
+from fund_identity import FIRM_WORDS  # noqa: E402
 from vault_paths import letters_root  # noqa: E402
 
 LETTERS_ROOT = letters_root()
@@ -93,9 +94,28 @@ def slugify(name: str) -> str:
     return s or "unknown-fund"
 
 
+def _drop_own_initials(name: str) -> str:
+    """Drop a firm's initials when its name follows them.
+
+    "ABC Alder Birch Capital" and "ACM Alder Capital" are the firms the words
+    name. The last letter may stand for a word the file name leaves out, such
+    as Management. One of the words must be a firm's, so that a fund known by
+    its letters keeps them in front of an ordinary title.
+    """
+    first, *rest = name.split() or [""]
+    if not re.fullmatch(r"[A-Z]{3,5}", first):
+        return name
+    for count in (len(first), len(first) - 1):
+        spelled = rest[:count]
+        initials = "".join(word[0] for word in spelled).upper()
+        if initials == first[:count] and FIRM_WORDS & {word.lower() for word in spelled}:
+            return " ".join(rest)
+    return name
+
+
 def normalize_fund_key(stem: str) -> tuple[str, str]:
     """Return (fund_id, display_name) from a raw filename stem."""
-    s = stem.replace("_", " ").replace("-", " ")
+    s = _drop_own_initials(stem.replace("_", " ").replace("-", " "))
     s = re.sub(r"\(.*?\)", " ", s)  # drop parentheticals like (1), (Prospect)
     s = _DATE_TOKENS.sub(" ", s)  # drop dates / years / quarters
     s = _BOILERPLATE.sub(" ", s)  # drop boilerplate words

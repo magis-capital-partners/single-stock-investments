@@ -98,7 +98,9 @@ PROFILES: dict[str, list[list[str]]] = {
         ["_system/scripts/build_fico_watch.py"],
         # Before KPI trends so the nightly monolith and the shards pick up
         # issuer operating series. A blocked source keeps the last file.
-        ["_system/scripts/fetch_operating_kpis.py"],
+        # Warn-only: a company rewording one release would otherwise stop every
+        # step below. compounder-desk.yml reads the status file and turns red.
+        ["_system/scripts/fetch_operating_kpis.py", "--warn-only"],
         ["_system/scripts/build_kpi_trends.py"],
         ["_system/scripts/build_compounder_roster.py"],
         ["_system/scripts/check_roster_sources.py"],

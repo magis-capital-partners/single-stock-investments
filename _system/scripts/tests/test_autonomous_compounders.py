@@ -79,6 +79,66 @@ def test_invalid_inputs_withhold_automatically(change):
     assert row['requires_human_review'] is False
 
 
+def tpl_inputs(purchases=True):
+    """TPL's annual figures in $m, from its 10-K facts and the provider's combined capital expenditure."""
+    facts = []
+    rows = {2024: dict(ocf=490.7, capex=-425.3, sbc=12.5, shares=69.06, royalty_purchases=395.6, land_purchases=1.5),
+            2025: dict(ocf=545.9, capex=-513.8, sbc=15.13, shares=69.03, royalty_purchases=454.2, land_purchases=36.0)}
+    for year, row in rows.items():
+        for field, value in row.items():
+            if field.endswith('_purchases') and not purchases:
+                continue
+            facts.append({'field': field, 'value': value * 1e6, 'period': f'{year}-12-31',
+                          'currency': None if field == 'shares' else 'USD', 'source_url': 'https://data.sec.gov/tpl',
+                          'locator': 'annualCapitalExpenditure' if field == 'capex' else field,
+                          'source_kind': 'provider_reported' if field == 'capex' else 'primary', 'filed': f'{year+1}-02-20'})
+    return {'ticker': 'TPL', 'facts': facts, 'quote': {'value': 276, 'currency': 'USD', 'as_of': '2026-12-18',
+                                                       'source_url': 'https://provider.test/quote'}}
+
+
+def test_royalty_and_land_purchases_are_growth_spending_not_upkeep():
+    latest = ac.economics(tpl_inputs())[-1]
+    # 545.9 cash - 23.6 upkeep - 15.13 stock pay, not 545.9 - 513.8 - 15.13.
+    assert latest['owner_cash'] / 1e6 == pytest.approx(507.17, abs=.01)
+    capex = next(s for s in latest['sources'] if s['field'] == 'capex')
+    assert capex['value'] / 1e6 == pytest.approx(23.6) and capex['source_kind'] == 'derived'
+    assert [s['field'] for s in capex['derived_from']] == ['capex', 'royalty_purchases', 'land_purchases']
+    row = ac.estimate('TPL', tpl_inputs(), '2026-12-23')
+    assert row['status'] == 'available'
+    twelve = next(z['price'] for z in row['buy_prices'] if z['hurdle_pct'] == 12)
+    assert twelve == pytest.approx(137.4, abs=.5), 'the old formula put this at $2'
+
+
+@pytest.mark.parametrize('ticker', ['WPM', 'TFPM', 'OR', 'PSK.TO'])
+def test_mixed_spending_withholds_the_formula_with_a_reason(ticker):
+    data = dict(tpl_inputs(purchases=False), ticker=ticker)
+    row = ac.estimate(ticker, data, '2026-12-23')
+    assert row['status'] == 'data_unavailable' and row['forward_irr_pct'] is None and 'buy_prices' not in row
+    assert row['blockers'] == ['Purchases of royalties, streams or land are not reported apart from upkeep']
+    import automatic_forecast_model as fm
+    assert fm.missing_inputs(ticker, data, {}, '2026-12-23') == ['asset_purchases_not_separated_from_upkeep']
+
+
+def test_small_or_primary_upkeep_is_used_as_reported():
+    data = tpl_inputs(purchases=False)
+    for p in data['facts']:
+        if p['field'] == 'capex':
+            p['value'] = -4.2e6
+    assert ac.economics(data)[-1]['owner_cash'] / 1e6 == pytest.approx(545.9 - 4.2 - 15.13)
+    # A business that does not buy royalties keeps the provider's figure whatever its size.
+    other = dict(tpl_inputs(purchases=False), ticker='MA')
+    assert ac.economics(other)[-1]['owner_cash'] / 1e6 == pytest.approx(545.9 - 513.8 - 15.13)
+
+
+@pytest.mark.parametrize('ticker,word', [('BN', 'fee business'), ('LB', 'at cost'), ('RGLD', 'at cost')])
+def test_book_value_is_not_offered_where_it_misleads(ticker, word):
+    data = dict(inputs(), ticker=ticker)
+    data['facts'] += [{**p, 'field': 'minority', 'value': 200} for p in data['facts'] if p['field'] == 'equity']
+    row = ac.estimate(ticker, data, '2026-10-26')
+    assert row['status'] == 'data_unavailable' and 'buy_prices' not in row
+    assert len(row['blockers']) == 1 and word in row['blockers'][0]
+
+
 def test_fx_cannot_be_silently_assumed():
     data = inputs()
     data['quote']['currency'] = 'CAD'

@@ -11,8 +11,16 @@ stock conditions, each stable across 2016-20 and 2021-26, separated the calls th
   iv_above_forecast   the call's IV over the technical-fear-v3 21-day vol forecast above median
   near_52w_high       distance below the 52-week high smaller than median
 
-and an earnings report inside the call's window is a veto. A call's expected value is the
-historical average for its (tenor bucket, delta, score) cell in _system/data/darwin_cc/lookup_v1.json.
+and an earnings report inside the call's window is a veto.
+
+A call is valued at its own price, not at the average price of calls like it. Its (tenor bucket,
+delta, score) cell in _system/data/darwin_cc/lookup_v2.json supplies one number, the share of the
+midpoint such calls went on to owe at expiry. What is left of the bid after that and the commission
+is the value of selling it now. Only calls meeting all four conditions kept an edge after paying the
+spread, so nothing less is ever suggested. How much of a position to cover rises with that value.
+
+Quotes that cannot be right are removed first: a call bid above a lower strike's ask, or one priced
+at more than four times the stock's volatility forecast.
 
 Inputs
   * chains: dated Nasdaq composite and Yahoo Finance monthly quotes with modeled IV and delta,
@@ -21,10 +29,12 @@ Inputs
   * earnings: Nasdaq calendar or Yahoo Finance dated earnings windows. The latter
     excludes names without a verified event window and marks estimates. Cached
     Nasdaq calendars expire after 24 hours at the original retrieval clock.
-  * universe: _system/reference/market-data/index/sp500_constituents.json
+  * universe: _system/reference/market-data/index/sp500_constituents.json, plus the followed names
+    outside the index in _system/data/darwin_cc/extra_names.json. Medians, coverage and the ranked
+    list use index members only, because that is the group the evidence comes from
 
 Output: dashboard/data/darwin_cc.json -- derived values only (scores, flags, strikes, rounded premium
-as % of price, expected value). No raw bid/ask/IV/open-interest tables are written: vendor datasets
+and value as % of price). No raw bid/ask/IV/open-interest tables are written: vendor datasets
 may not be copied to public exports (_system/trading/portfolio_hub/MARKET_DATA_SOURCES.md).
 """
 from __future__ import annotations
@@ -41,7 +51,7 @@ import urllib.error
 import urllib.request
 import urllib.parse
 import os
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -50,7 +60,8 @@ from darwin_monthly import SOURCE as MONTHLY, fetch_monthly
 from market_sessions import completed_session
 
 ROOT = Path(__file__).resolve().parents[2]
-LOOKUP = ROOT / "_system/data/darwin_cc/lookup_v1.json"
+LOOKUP = ROOT / "_system/data/darwin_cc/lookup_v2.json"
+EXTRA_NAMES = ROOT / "_system/data/darwin_cc/extra_names.json"
 TECHNICALS = ROOT / "dashboard/data/technical_signals.json"
 UNIVERSE = ROOT / "_system/reference/market-data/index/sp500_constituents.json"
 OUTPUT = ROOT / "dashboard/data/darwin_cc.json"
@@ -67,20 +78,26 @@ EARNINGS_BACKOFF_CAP = 30.0
 MIN_EARNINGS_DAYS = 0.80       # refuse to publish if fewer calendar days than this loaded
 FALLBACK_MAX_AGE = timedelta(hours=24)
 
-# Research windows from lookup_v1.json. They are contiguous except 25-29 days, the hole
+# Research windows from lookup_v2.json. They are contiguous except 25-29 days, the hole
 # between the 21-day and 35-day buckets. tenor_for_dte fills that hole; do not widen these
 # tuples or the bucket centre used to pick an expiry will move.
 TENORS = {"7d": (4, 10), "14d": (11, 17), "21d": (18, 24), "35d": (30, 38), "42d": (39, 46)}
 DELTAS = (0.10, 0.20, 0.30, 0.40, 0.50)
 DELTA_TOLERANCE = 0.07
 MAX_REL_SPREAD = 0.50          # the backtest dropped quotes wider than this
-LIQUID_OPEN_INTEREST = 500     # display flag only
+LIQUID_OPEN_INTEREST = 500     # a thinner quote is shown without a value
 LIQUID_REL_SPREAD = 0.25
-MIN_CELL_MONTHS = 24           # a cell needs this much history before it is ranked
-MIN_TOP_CELL_T = 1.5           # the cross-index list only shows cells that were clearly positive
-MIN_TOP_SCORE = 3              # walk-forward: score 3-4 weeklies paid (t 1.9 / 3.8); score 2 did not (t 1.2)
+MAX_IV_TO_FORECAST = 4.0       # a quote above this multiple of the volatility forecast is not a market
+COMMISSION = 0.0065            # dollars a share, $0.65 a contract
+MIN_CELL_MONTHS = 24           # a cell needs this much history before it counts as evidence
+MIN_TOP_CELL_T = 2.0           # and its average must have been clearly positive when sold at the bid
+MIN_TOP_SCORE = 4              # sold at the bid, three of four conditions lost money (35-day 20-delta: -7 bp)
+FULL_COVER_BP = 35.0           # value at the bid per 30 days that supports covering the whole position
 MIN_COVERAGE = 0.80            # refuse to publish if fewer names than this scored
 CONDITIONS = ("low_beta", "rich_call_skew", "iv_above_forecast", "near_52w_high")
+# Why a call is not worth selling, in the order the checks run. A name reports the check that its
+# best candidate failed, so "no call" always comes with a reason.
+GATES = ("score", "earnings", "evidence", "thin", "value")
 OCC = re.compile(r"^(?P<root>.+?)(?P<yy>\d{2})(?P<mm>\d{2})(?P<dd>\d{2})(?P<cp>[CP])(?P<strike>\d{8})$")
 
 
@@ -343,14 +360,18 @@ def fetch_calendar_day(url: str, *, attempts: int = EARNINGS_ATTEMPTS, timeout: 
 
 def fetch_earnings(start: date, days: int = 50, *, sleep=time.sleep,
                    now: datetime | None = None) -> tuple[dict[str, str], dict]:
-    """Next report date per symbol from the Nasdaq calendar (business days only)."""
+    """Next report date per symbol from the Nasdaq calendar (business days only).
+
+    ``failed_days`` in the second value lists the days that did not load. A company may report on one
+    of them, so a missing date is not proof of no report (see build_payload)."""
     business_days = [start + timedelta(days=i) for i in range(days) if (start + timedelta(days=i)).weekday() < 5]
     requested = len(business_days)
     # Past this many failed days the publish guard cannot pass, so stop instead of spending the
     # step's time budget on a calendar that is blocked.
     max_failed = requested - math.ceil(MIN_EARNINGS_DAYS * requested)
     found: dict[str, str] = {}
-    ok = failed = 0
+    loaded: set[date] = set()
+    failed = 0
     outcomes: Counter = Counter()
     # Preserve the alternative provider's time budget after a slow quote run.
     deadline = time.monotonic()+120
@@ -369,14 +390,15 @@ def fetch_earnings(start: date, days: int = 50, *, sleep=time.sleep,
                       "stopping early", file=sys.stderr, flush=True)
                 break
         else:
-            ok += 1
+            loaded.add(day)
             for row in data.get("rows") or []:
                 key = _norm((row or {}).get("symbol", ""))
                 if key and key not in found:
                     found[key] = day.isoformat()
         sleep(min(0.2, max(0, deadline-time.monotonic())))
     fetched_at = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return found, {"source": "nasdaq_earnings_calendar", "days_requested": requested, "days_ok": ok,
+    return found, {"source": "nasdaq_earnings_calendar", "days_requested": requested, "days_ok": len(loaded),
+                   "failed_days": [d.isoformat() for d in business_days if d not in loaded],
                    "symbols": len(found), "fetched_at": fetched_at, "attempts": dict(sorted(outcomes.items()))}
 
 
@@ -409,11 +431,13 @@ def previous_calendar(previous: dict | None, universe: list[str],
     age = now - fetched
     if age < timedelta(0) or age >= FALLBACK_MAX_AGE:
         return None
+    if meta.get("days_ok") != meta.get("days_requested") and "failed_days" not in meta:
+        return None  # days are missing and nothing says which
     names = [n for n in previous.get("names") or [] if n.get("symbol")]
     if {_norm(s) for s in universe} - {_norm(n["symbol"]) for n in names}:
         return None
     dates = {_norm(n["symbol"]): n["next_earnings"] for n in names if n.get("next_earnings")}
-    fallback_meta = {k: meta[k] for k in ("days_requested", "days_ok", "symbols", "fetched_at") if k in meta}
+    fallback_meta = {k: meta[k] for k in ("days_requested", "days_ok", "failed_days", "symbols", "fetched_at") if k in meta}
     fallback_meta.update(source=meta.get("source", "nasdaq_earnings_calendar"),
                          fallback="previous_publish", age_hours=round(age.total_seconds() / 3600, 1))
     return dates, fallback_meta
@@ -453,7 +477,39 @@ def parse_chain(chain: dict, today: date) -> tuple[float | None, list[dict]]:
         rows.append({"expiry": exp, "dte": dte, "right": m["cp"], "strike": int(m["strike"]) / 1000.0,
                      "bid": float(bid), "ask": float(ask), "mid": mid, "rel_spread": (ask - bid) / mid,
                      "iv": float(iv), "delta": float(delta), "oi": float(o.get("open_interest") or 0)})
-    return (float(spot) if spot else None), rows
+    return (float(spot) if spot else None), (drop_impossible(rows, float(spot)) if spot else rows)
+
+
+def drop_impossible(rows: list[dict], spot: float) -> list[dict]:
+    """Remove quotes that contradict another strike in the same expiry.
+
+    A call can never be worth more than the same call at a lower strike (for puts, at a higher one).
+    A bid above that strike's ask is therefore stale or belongs to an adjusted contract. On
+    2026-12-23 CoStar traded at $31 with a $115 call quoted at 9.65% of the price beside a $33 call
+    at 2.35%, and the $115 call was published as its best one. The quote contradicting the most
+    others goes first; on a tie, the strike farthest from the price.
+    """
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for row in rows:
+        groups[(row["expiry"], row["right"])].append(row)
+    kept = []
+    for (_, right), group in groups.items():
+        group.sort(key=lambda r: r["strike"], reverse=right == "P")  # dearest option first
+        while True:
+            clashes = [0] * len(group)
+            cheapest_ask = math.inf
+            for j, row in enumerate(group):
+                if row["bid"] > cheapest_ask:
+                    for i in range(j):
+                        if row["bid"] > group[i]["ask"]:
+                            clashes[i] += 1
+                            clashes[j] += 1
+                cheapest_ask = min(cheapest_ask, row["ask"])
+            if not any(clashes):
+                break
+            group.pop(max(range(len(group)), key=lambda i: (clashes[i], abs(group[i]["strike"] - spot))))
+        kept.extend(group)
+    return kept
 
 
 def name_skew(rows: list[dict], spot: float) -> tuple[float | None, float | None]:
@@ -508,7 +564,11 @@ def tenor_for_dte(dte: int) -> str | None:
 
 
 def candidate_calls(rows: list[dict], spot: float) -> list[dict]:
-    """One expiry per tenor bucket (nearest the bucket's centre), one call per delta target."""
+    """One expiry per tenor bucket (nearest the bucket's centre), one call per delta target.
+
+    When strikes are far apart, one contract can be the nearest to two targets. It keeps the closer
+    one (the lower delta on a tie), so a contract is never shown with two different values.
+    """
     calls = [r for r in rows if r["right"] == "C" and r["rel_spread"] <= MAX_REL_SPREAD]
     grouped: dict[str, list[dict]] = {tenor: [] for tenor in TENORS}
     for row in calls:
@@ -525,16 +585,39 @@ def candidate_calls(rows: list[dict], spot: float) -> list[dict]:
         # list of days, which is what the in-window picker did before the hole was filled.
         dte = min({r["dte"] for r in group}, key=lambda d: (abs(d - centre), d))
         q = [r for r in group if r["dte"] == dte]
+        chosen: dict[float, tuple[float, float, dict]] = {}
         for target in DELTAS:
             r = min(q, key=lambda x: abs(x["delta"] - target))
-            if abs(r["delta"] - target) > DELTA_TOLERANCE:
+            gap = abs(r["delta"] - target)
+            if gap > DELTA_TOLERANCE:
                 continue
+            if r["strike"] not in chosen or gap < chosen[r["strike"]][0] - 1e-9:
+                chosen[r["strike"]] = (gap, target, r)
+        for _, target, r in sorted(chosen.values(), key=lambda item: item[1]):
             premium = r["mid"] - 0.25 * (r["ask"] - r["bid"])
             out.append({"tenor": tenor, "delta_target": target, "expiry": r["expiry"].isoformat(), "dte": r["dte"],
                         "strike": r["strike"], "otm_pct": (r["strike"] / spot - 1) * 100,
-                        "premium_pct": premium / spot * 100, "iv": r["iv"],
+                        "premium_pct": premium / spot * 100, "iv": r["iv"], "bid": r["bid"], "mid": r["mid"],
                         "liquid": r["oi"] >= LIQUID_OPEN_INTEREST and r["rel_spread"] <= LIQUID_REL_SPREAD})
     return out
+
+
+def own_value(call: dict, cell: dict, spot: float) -> tuple[float, float, float]:
+    """What selling this call is worth: (at its bid, at its midpoint) in basis points of the stock
+    price, and the lowest price a share worth accepting.
+
+    The cell says what share of the midpoint such calls went on to owe. A call's own price carries
+    information the cell average misses: walk-forward 2019-2026, calls in the top third by this
+    value beat the bottom third by 9, 15 and 32 bp at 7, 14 and 21 days.
+    """
+    owed = cell["owed_share"] * call["mid"] + COMMISSION
+    return (call["bid"] - owed) / spot * 1e4, (call["mid"] - owed) / spot * 1e4, owed
+
+
+def cover_pct(value_bp: float, dte: int) -> int:
+    """How much of a position to cover, 0 to 100 in tens, rising with value at the bid per 30 days."""
+    share = value_bp * 30 / dte / FULL_COVER_BP
+    return int(min(max(share, 0.0), 1.0) * 10 + 0.5) * 10
 
 
 def _round_to(x: float, step: float) -> float:
@@ -542,13 +625,22 @@ def _round_to(x: float, step: float) -> float:
 
 
 def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict], earnings: dict[str, str],
-                  lookup: dict, *, today: date, now: datetime, earnings_meta: dict | None = None) -> dict:
+                  lookup: dict, *, today: date, now: datetime, earnings_meta: dict | None = None,
+                  extra: list[str] | tuple = (), reference: list | None = None) -> dict:
+    """Score index members and, against the same medians, the followed names outside the index.
+
+    ``reference`` collects every 35-day call as the rule judged it, for the paper record
+    (covered_call_paper.py). It holds raw bids, so it is never written into the repository.
+    """
     cells = {(c["tenor"], round(c["delta"], 2), c["score"]): c for c in lookup["cells"]}
+    # A name with no date may report on a day the calendar could not load, so its calls must end before the first such day.
+    unread = min((d for d in (earnings_meta or {}).get("failed_days") or [] if d >= today.isoformat()), default=None)
     names = []
-    for sym in universe:
+    outside = [s for s in extra if s not in set(universe)]
+    for sym in [*universe, *outside]:
         tech = technicals.get(sym) or technicals.get(sym.replace(".", "-")) or {}
         chain = chains.get(sym)
-        rec = {"symbol": sym, "status": "ok"}
+        rec = {"symbol": sym, "status": "ok", "_outside": sym in outside}
         beta = ((tech.get("context") or {}).get("beta_252d"))
         dd = ((tech.get("measures") or {}).get("drawdown_1y_pct"))
         vol = (((tech.get("outlook") or {}).get("risk") or {}).get("expected_vol_21d_pct"))
@@ -567,6 +659,10 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
                 rec["status"] = "no_earnings_window"
             rec["earnings_estimate"] = _norm(sym) in earnings_meta["estimated"]
         if rec["status"] == "ok":
+            listed = len(rows)
+            # Before the skew is read: a bad strike can also fake a rich call skew.
+            rows = [r for r in rows if r["iv"] <= MAX_IV_TO_FORECAST * rec["_vol"]]
+            rec["_spot"], rec["_rejected"] = spot, listed - len(rows)
             rec["_atm_iv"], rec["_skew"] = name_skew(rows, spot)
             rec["_calls"] = candidate_calls(rows, spot)
             for c in rec["_calls"]:
@@ -576,16 +672,19 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
         names.append(rec)
 
     live = [n for n in names if n["status"] == "ok"]
-    contracts = [c for n in live for c in n["_calls"]]
+    members = [n for n in live if not n["_outside"]]
+    contracts = [c for n in members for c in n["_calls"]]
+    if not contracts:
+        live = []  # no index medians to compare anything with
 
     def median(values):
         values = [v for v in values if v is not None]
         return statistics.median(values) if values else None
     # Medians over every candidate contract, as in the backtest (a name counts once per contract).
-    med = {"beta": median(n["_beta"] for n in live for _ in n["_calls"]),
-           "skew": median(n["_skew"] for n in live for _ in n["_calls"]),
+    med = {"beta": median(n["_beta"] for n in members for _ in n["_calls"]),
+           "skew": median(n["_skew"] for n in members for _ in n["_calls"]),
            "iv_fc": median(c["iv_fc"] for c in contracts),
-           "dd": median(n["_dd"] for n in live for _ in n["_calls"])}
+           "dd": median(n["_dd"] for n in members for _ in n["_calls"])}
 
     top = []
     for n in live:
@@ -597,33 +696,48 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
             c_flags = dict(flags, iv_above_forecast=c["iv_fc"] > med["iv_fc"])
             score = sum(bool(c_flags[k]) for k in CONDITIONS)
             # Today counts: a call written before tonight's after-close report carries it.
-            veto = bool(n["next_earnings"]) and today.isoformat() <= n["next_earnings"] <= c["expiry"]
+            veto = (today.isoformat() <= n["next_earnings"] <= c["expiry"] if n["next_earnings"]
+                    else unread is not None and unread <= c["expiry"])
             cell = cells.get((c["tenor"], round(c["delta_target"], 2), score))
-            ev = cell["ev_bp"] if cell else None
+            at_bid, at_mid, floor = own_value(c, cell, n["_spot"]) if cell else (None, None, None)
+            priced = cell is not None and c["liquid"]  # a thin quote has no price to value
+            shown = _round_to(at_bid, 5) if priced else None
+            cover = cover_pct(at_bid, c["dte"]) if priced and shown > 0 else 0
+            proven = bool(cell and cell["months"] >= MIN_CELL_MONTHS and cell["bid_t"] >= MIN_TOP_CELL_T)
+            passed = {"score": score >= MIN_TOP_SCORE, "earnings": not veto, "evidence": proven,
+                      "thin": c["liquid"], "value": cover > 0}
+            blocked = next((gate for gate in GATES if not passed[gate]), None)
             row = {"tenor": c["tenor"], "delta": c["delta_target"], "expiry": c["expiry"], "dte": c["dte"],
                    "strike": c["strike"], "otm_pct": round(c["otm_pct"], 1),
                    "premium_pct": _round_to(c["premium_pct"], 0.05), "score": score,
                    "conditions": [k for k in CONDITIONS if c_flags[k]], "earnings_veto": veto,
-                   "liquid": c["liquid"], "ev_bp": ev,
-                   "ev_annual_pct": round(ev / 1e4 * 365 / c["dte"] * 100, 2) if ev is not None else None,
-                   "cell_t": cell["t"] if cell else None, "cell_months": cell["months"] if cell else 0}
+                   "liquid": c["liquid"], "value_bp": shown,
+                   "value_mid_bp": _round_to(at_mid, 5) if priced else None,
+                   "floor_price": round(math.ceil(floor / 0.05 - 1e-9) * 0.05, 2) if priced else None,
+                   "cover_pct": cover if blocked is None else 0, "blocked": blocked,
+                   "cell_bp": cell["bid_bp"] if cell else None,
+                   "cell_t": cell["bid_t"] if cell else None, "cell_months": cell["months"] if cell else 0}
             best.append(row)
-        ranked = sorted((r for r in best if r["ev_bp"] is not None and not r["earnings_veto"]),
-                        key=lambda r: r["ev_annual_pct"], reverse=True)
+            if reference is not None and c["tenor"] == "35d":
+                reference.append({**{k: row[k] for k in ("expiry", "delta", "strike", "score", "liquid", "earnings_veto", "value_bp", "cover_pct", "blocked")},
+                                  "symbol": n["symbol"], "outside": n["_outside"], "stock": n["_spot"], "bid": c["bid"]})
+        # A call worth selling first, then the highest value at its bid.
+        ranked = sorted((r for r in best if not r["earnings_veto"]), reverse=True,
+                        key=lambda r: (r["blocked"] is None, r["value_bp"] if r["value_bp"] is not None else -1e9,
+                                       r["score"]))
         # Every positive call (the screener filters by tenor and delta) plus the two best others,
         # so a stock with nothing worth selling still shows its least-bad option.
-        positive = [r for r in ranked if r["ev_bp"] > 0]
-        n["calls"] = positive + [r for r in ranked if r["ev_bp"] <= 0][:2]
+        positive = [r for r in ranked if (r["value_bp"] or 0) > 0]
+        n["calls"] = positive + [r for r in ranked if (r["value_bp"] or 0) <= 0][:2]
         n["score"] = max((r["score"] for r in best), default=0)
         n["conditions"] = {k: bool(v) for k, v in flags.items()}
         n["vetoed_calls"] = sum(r["earnings_veto"] for r in best)
-        for r in ranked:
-            if (r["ev_bp"] > 0 and r["liquid"] and r["cell_months"] >= MIN_CELL_MONTHS
-                    and (r["cell_t"] or 0) >= MIN_TOP_CELL_T and r["score"] >= MIN_TOP_SCORE):
-                top.append(dict(r, symbol=n["symbol"],quote_provider=chains[n["symbol"]].get("provider")))
-                break
+        n["blocked"] = (None if any(r["blocked"] is None for r in best)
+                        else max((r["blocked"] for r in best), key=GATES.index))
+        if ranked and ranked[0]["blocked"] is None and not n["_outside"]:
+            top.append(dict(ranked[0], symbol=n["symbol"], quote_provider=chains[n["symbol"]].get("provider")))
 
-    top.sort(key=lambda r: r["ev_annual_pct"], reverse=True)
+    top.sort(key=lambda r: (r["value_bp"], r["cover_pct"]), reverse=True)
     out_names = []
     for n in names:
         row = {"symbol": n["symbol"], "status": n["status"], "next_earnings": n.get("next_earnings")}
@@ -631,11 +745,18 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
             row["quote_provider"] = chains[n["symbol"]]["provider"]
         if "earnings_estimate" in n:
             row["earnings_estimate"] = n["earnings_estimate"]
-        if n["status"] == "ok":
-            row.update(score=n["score"], conditions=n["conditions"], calls=n["calls"], vetoed_calls=n["vetoed_calls"])
+        if n["_outside"]:
+            row["outside_index"] = True
+        if unread and not n["next_earnings"] and n.get("vetoed_calls"):
+            row["earnings_unknown"] = True
+        if n.get("_rejected"):
+            row["rejected_quotes"] = n["_rejected"]
+        if "calls" in n:
+            row.update(score=n["score"], conditions=n["conditions"], calls=n["calls"],
+                       vetoed_calls=n["vetoed_calls"], blocked=n["blocked"])
         out_names.append(row)
-    hist = {str(s): sum(1 for n in live if n.get("score") == s) for s in range(5)}
-    coverage = len(live) / max(len(universe), 1)
+    hist = {str(s): sum(1 for n in members if n.get("score") == s) for s in range(5)}
+    coverage = len(members) / max(len(universe), 1)
     modeled = [chain for chain in chains.values() if chain.get("provider") in ("Nasdaq",MONTHLY)]
     method = {}
     if modeled:
@@ -656,18 +777,26 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
     else:
         label = "Local research sample"
     return {
-        "schema": "darwin_cc.v1",
+        "schema": "darwin_cc.v2",
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "trading_date": today.isoformat(),
         "quote_source": label, "quote_method": method,
-        "universe": {"count": len(universe), "scored": len(live), "coverage": round(coverage, 3),
-                     "missing": sorted(n["symbol"] for n in names if n["status"] != "ok")},
+        "universe": {"count": len(universe), "scored": len(members), "coverage": round(coverage, 3),
+                     "missing": sorted(n["symbol"] for n in names if n["status"] != "ok" and not n["_outside"])},
+        "outside_index": {"count": len(outside), "scored": len(live) - len(members),
+                          "missing": sorted(n["symbol"] for n in names if n["status"] != "ok" and n["_outside"])},
+        "rule": {"min_score": MIN_TOP_SCORE, "min_cell_t": MIN_TOP_CELL_T, "max_spread_pct": LIQUID_REL_SPREAD * 100,
+                 "min_contracts_open": LIQUID_OPEN_INTEREST, "full_cover_bp_per_30d": FULL_COVER_BP,
+                 "commission_per_share": COMMISSION},
         "earnings": earnings_meta or {},
         "medians": {k: (round(v, 4) if v is not None else None) for k, v in med.items()},
         "score_histogram": hist,
         "top": top[:40],
         "names": out_names,
-        "method": {k: lookup[k] for k in ("what", "sample", "conditions", "tenor_buckets_days", "validation")},
+        "method": {**{k: lookup[k] for k in ("what", "sample", "conditions", "tenor_buckets_days", "validation")},
+                   "at_bid_35d_20d": [{"score": c["score"], "bp": c["bid_bp"], "t": c["bid_t"]}
+                                      for c in sorted(lookup["cells"], key=lambda c: c["score"])
+                                      if c["tenor"] == "35d" and c["delta"] == 0.2]},
     }
 
 
@@ -676,6 +805,13 @@ def build_payload(universe: list[str], technicals: dict, chains: dict[str, dict]
 def load_universe() -> list[str]:
     doc = json.loads(UNIVERSE.read_text(encoding="utf-8"))
     return sorted({str(t).strip().upper() for t in doc.get("tickers") or [] if t})
+
+
+def load_extra() -> list[str]:
+    """Followed names outside the index with US-listed options. Reviewed by hand: a ticker such as
+    CSU means a different company on a US exchange than on the one we follow."""
+    doc = json.loads(EXTRA_NAMES.read_text(encoding="utf-8"))
+    return sorted({str(t).strip().upper() for t in doc["tickers"]})
 
 
 def session_catchup_due(now, path=OUTPUT):
@@ -705,6 +841,7 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--chains-cache", help="local development only: reuse/save raw chains at this path "
                                            "(never commit it -- raw vendor quotes)")
+    ap.add_argument("--reference", help="also write every 35-day call as judged, for the paper record (never commit it)")
     args = ap.parse_args(argv)
 
     now = datetime.now(timezone.utc)
@@ -716,39 +853,43 @@ def main(argv=None) -> int:
     universe = load_universe()
     if args.limit:
         universe = universe[: args.limit]
+    # Outside names come last, so a source that stops answering costs the index nothing.
+    extra = [] if args.limit else [s for s in load_extra() if s not in set(universe)]
+    symbols = [*universe, *extra]
     lookup = json.loads(LOOKUP.read_text(encoding="utf-8"))
     from darwin_technicals import prepare
-    technicals, model_source = prepare(universe, json.loads(TECHNICALS.read_text(encoding="utf-8")), now)
-    print(f"  aligned technical inputs: {len(technicals)}/{len(universe)} at {model_source['as_of']}", flush=True)
-    print(f"universe {len(universe)}; fetching dated option chains ...", flush=True)
+    technicals, model_source = prepare(symbols, json.loads(TECHNICALS.read_text(encoding="utf-8")), now)
+    print(f"  aligned technical inputs: {len(technicals)}/{len(symbols)} at {model_source['as_of']}", flush=True)
+    print(f"universe {len(universe)} plus {len(extra)} outside it; fetching dated option chains ...", flush=True)
     t0 = time.time()
     cache = Path(args.chains_cache) if args.chains_cache else None
     if cache and cache.exists():
         chains = json.loads(cache.read_text(encoding="utf-8"))
     else:
-        chains = fetch_chains(universe, workers=args.workers)
+        chains = fetch_chains(symbols, workers=args.workers)
         if len(chains) < MIN_COVERAGE*len(universe) and os.getenv("POLYGON_API_KEY") and not cache:
             # Do not blend reported deltas and modeled deltas in one cross-section.
-            alternate = fetch_snapshot_chains(universe, today, os.environ["POLYGON_API_KEY"])
+            alternate = fetch_snapshot_chains(symbols, today, os.environ["POLYGON_API_KEY"])
             if len(alternate)>len(chains):
                 chains = alternate
         if cache:
             cache.write_text(json.dumps(chains), encoding="utf-8")
     print(f"  {len(chains)} chains in {time.time() - t0:.0f}s", flush=True)
-    if not args.limit and len(chains) < MIN_COVERAGE * len(universe):
+    index_chains = sum(s in chains for s in universe)
+    if not args.limit and index_chains < MIN_COVERAGE * len(universe):
         if not cache and not quote_window(now) and Path(args.output).exists():
             prior = json.loads(Path(args.output).read_text(encoding="utf-8"))
             if (prior.get("trading_date")==completed_session(now) and
                     (prior.get("universe") or {}).get("coverage",0)>=MIN_COVERAGE):
                 print("Outside the quote window. Keeping the completed session with its original clock.")
                 return 0
-        print(f"refusing to publish: {len(chains)}/{len(universe)} chains available", file=sys.stderr)
+        print(f"refusing to publish: {index_chains}/{len(universe)} chains available", file=sys.stderr)
         return 1
     earnings, meta = fetch_earnings(today, now=datetime.now(timezone.utc))
     print(f"  earnings calendar: {meta}", flush=True)
     if not calendar_loaded(meta):
-        backup, alternative = fetch_earnings_windows(universe, today)
-        print(f"  alternative earnings windows: {len(backup)}/{len(universe)}", flush=True)
+        backup, alternative = fetch_earnings_windows(symbols, today)
+        print(f"  alternative earnings windows: {len(backup)}/{len(symbols)}", flush=True)
         if calendar_loaded(alternative):
             # A positive Nasdaq observation can tighten the window, never remove a veto.
             for symbol in backup.keys() & earnings.keys():
@@ -764,12 +905,18 @@ def main(argv=None) -> int:
     chosen = choose_earnings(earnings, meta, previous, universe, now)
     if chosen is not None and chosen[1].get("fallback"):
         earnings, meta = chosen
+        # An outside name the previous signal never listed has no known report date, so its veto
+        # would be blind. Leave it out of this run instead of refusing the whole index.
+        dated = {_norm(n.get("symbol", "")) for n in previous["names"]}
+        extra = [s for s in extra if _norm(s) in dated]
         print(f"::warning title=Darwin CC earnings fallback::Nasdaq calendar loaded "
               f"{meta['live_attempt']['days_ok']}/{meta['live_attempt']['days_requested']} days "
               f"(attempts {meta['live_attempt']['attempts']}); using the calendar published with the previous "
               f"signal, fetched {meta['fetched_at']} ({meta['age_hours']}h old, limit "
               f"{FALLBACK_MAX_AGE.total_seconds() / 3600:.0f}h)", flush=True)
-    payload = build_payload(universe, technicals, chains, earnings, lookup, today=today, now=now, earnings_meta=meta)
+    reference: list[dict] = []
+    payload = build_payload(universe, technicals, chains, earnings, lookup, today=today, now=now,
+                            earnings_meta=meta, extra=extra, reference=reference)
     payload["technical_inputs"] = model_source
     listing = json.loads(UNIVERSE.read_text(encoding="utf-8"))
     if listing.get("verification") and set(listing["tickers"]) == set(universe):
@@ -787,6 +934,9 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 1
     Path(args.output).write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    if args.reference:
+        Path(args.reference).write_text(json.dumps({"trading_date": payload["trading_date"], "generated_at": payload["generated_at"],
+                                                    "coverage": cov, "failed_days": meta.get("failed_days") or [], "rows": reference}), encoding="utf-8")
     print(f"wrote {args.output}: scored {payload['universe']['scored']}, top {len(payload['top'])}, "
           f"scores {payload['score_histogram']}", flush=True)
     return 0

@@ -982,7 +982,9 @@
       const state = String(cap?.state || '').toLowerCase();
       if (!(panic >= 55 || ['stress', 'panic', 'candidate', 'emerging', 'confirmed'].includes(state))) continue;
       const active = D.describe?.(t);
-      const best = D.bestCompleted?.(t);
+      // A flagged or mechanical model cannot call a fallen stock cheap.
+      const stored = D.bestCompleted?.(t);
+      const best = D.standing?.(stored).usable ? stored : null;
       const price = active?.close ?? best?.price_used ?? t?.valuation_decision?.price_per_share;
       const pv = active?.ready ? active.base : best?.pv?.base;
       const entry = active?.ready ? active.entry : best?.entry_12pct;
@@ -1000,7 +1002,7 @@
     const shown = hits.slice(0, 12);
     return `<section class="risk-card" data-risk-dislocations>
       <h3>Actionable stock dislocations · ${hits.length}</h3>
-      <p>Covered stocks simultaneously in elevated selloff/capitulation states and trading at least 10% below completed Base PV.</p>
+      <p>Covered stocks simultaneously in elevated selloff/capitulation states and trading at least 10% below a current model’s base value.</p>
       <div class="cap-track-wrap"><table class="cap-track-table">
         <thead><tr><th scope="col">Stock</th><th scope="col">Tape state</th><th scope="col">Close</th><th scope="col">Base PV</th><th scope="col">Margin of safety</th><th scope="col">Model tier</th></tr></thead>
         <tbody>${shown.map(r => `<tr><th scope="row"><a href="#/research/coverage/${encodeURIComponent(r.ticker)}?section=valuation"><strong>${escapeHtml(r.ticker)}</strong></a>${r.owned ? ' <small>Owned</small>' : ''} <small>${escapeHtml(r.company)}</small></th><td>${escapeHtml(r.state)} · ${r.panic}</td><td>$${r.price.toFixed(2)}</td><td>$${r.pv.toFixed(2)}</td><td>+${r.mos.toFixed(1)}%</td><td>${escapeHtml(r.tier)}</td></tr>`).join('')}</tbody>

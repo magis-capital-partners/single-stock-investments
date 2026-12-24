@@ -67,6 +67,21 @@ GENERIC_SINGLE_ANCHORS = {
     "opportunity", "point", "red", "research", "select", "series", "south",
     "summary", "value", "west", "white", "world",
 }
+# A feature of the land or a building finishes a firm's name, so "Alder River"
+# is not a letter by "Alder Capital". It can still be the long form of a firm
+# whose files say only "Alder": see writes_as_a_firm.
+NAME_ENDINGS = {
+    "bay", "bridge", "brook", "canyon", "castle", "cliff", "cove", "creek",
+    "field", "forest", "gate", "glen", "grove", "harbor", "harbour", "hill",
+    "hills", "island", "lake", "lane", "meadow", "mountain", "oak", "park",
+    "peak", "pine", "point", "pond", "ridge", "river", "road", "rock",
+    "spring", "springs", "square", "stone", "street", "summit", "tower",
+    "tree", "valley", "wood", "woods",
+}
+FIRM_WORDS = {
+    "advisers", "advisors", "asset", "capital", "fund", "group", "holdings",
+    "investment", "investments", "management", "partners",
+}
 ROMAN_TOKENS = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"}
 
 # Explicit OCR / slug twins that should share one fund_id (not multi-strategy shops).
@@ -109,6 +124,17 @@ def identity_core(fund_id: str | None, fund: str | None = None) -> str:
             continue
         tokens.append(token)
     return "-".join(tokens) or slugify(str(fund_id or fund or "unknown-fund"))
+
+
+def writes_as_a_firm(word: str, source_file: str | None) -> bool:
+    """The file calls the fund by this one word and then a firm's word.
+
+    "Alder Capital" and "Alder Partners" are whole names. "Alder Q2" may be
+    short for a longer one.
+    """
+    stem = unquote(str(source_file or "")).replace("\\", "/").rsplit("/", 1)[-1].lower()
+    words = re.findall(r"[a-z0-9]+", stem)
+    return any(a == word and b in FIRM_WORDS for a, b in zip(words, words[1:]))
 
 
 def _edit_distance_one(left: str, right: str) -> bool:
@@ -196,7 +222,7 @@ def consolidate_letter_funds(letters: list[dict], *, _verify: bool = True) -> tu
 
     rows = []
     core_stats: dict[str, dict] = defaultdict(
-        lambda: {"letters": 0, "quarters": set(), "ids": set(), "names": Counter()}
+        lambda: {"letters": 0, "quarters": set(), "ids": set(), "names": Counter(), "as_firm": 0}
     )
     source_ids: set[str] = set()
     for letter in letters:
@@ -210,6 +236,7 @@ def consolidate_letter_funds(letters: list[dict], *, _verify: bool = True) -> tu
         stats["quarters"].add(letter.get("quarter") or "unknown")
         stats["ids"].add(raw_id)
         stats["names"][raw_name] += 1
+        stats["as_firm"] += writes_as_a_firm(core, letter.get("source_file"))
 
     methods: dict[tuple[str, str], str] = {}
     union = _UnionFind(set(core_stats))
@@ -248,8 +275,14 @@ def consolidate_letter_funds(letters: list[dict], *, _verify: bool = True) -> tu
             )
         )
     }
+    whole_names = {core for core, stats in core_stats.items() if 2 * stats["as_firm"] >= stats["letters"]}
     for core in sorted(core_stats, key=lambda value: (len(value), value), reverse=True):
-        candidates = [anchor for anchor in anchors if core != anchor and core.startswith(anchor + "-")]
+        candidates = [
+            anchor
+            for anchor in anchors
+            if core.startswith(anchor + "-")
+            and not (anchor in whole_names and core.split("-")[1] in NAME_ENDINGS)
+        ]
         if not candidates:
             continue
         anchor = max(candidates, key=lambda value: (len(value), value))

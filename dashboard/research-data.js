@@ -267,6 +267,19 @@
       || models.find(m => finite(m.pv?.base) || finite(m.irr_pct?.base))
       || null;
   }
+  // A stored model backs a buy price only while the pipeline still accepts it. A flagged
+  // model stays readable with its date. The two mechanical formulas are a cross-check on a
+  // real model, so they never set a price to buy at, however fresh they are.
+  const formulas=new Set(['autonomous_compounder','first_pass_screen']);
+  function standing(m) {
+    if(!m)return {usable:false,kind:'none',label:'No model yet'};
+    if(m.tier==='owner_study')return {usable:true,kind:'current',label:m.label};
+    if(formulas.has(m.tier))return {usable:false,kind:'formula',label:'Formula only'};
+    if(m.reference_only)return {usable:false,kind:'reference',label:'Old reference'};
+    if(m.gaps?.length||m.active_status&&m.active_status!=='available')return {usable:false,kind:'stale',label:'Needs update'};
+    return {usable:true,kind:'current',label:m.label};
+  }
+  const buyPrice=m=>standing(m).usable&&finite(m.entry_12pct)?m.entry_12pct:null;
   function deepDiveOf(t) {
     return completedStore?.[t?.ticker]?.deep_dive || (t?.deep_dive?.date ? t.deep_dive : null);
   }
@@ -316,6 +329,6 @@
       return known.has(id)||changes?.rows?.[id]||changes?.missing?.[id]?id:key;
     };
   }
-  g.ResearchData={decision,describe,restoreTraces,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,indexedPrimary,deepDiveOf};
+  g.ResearchData={decision,describe,restoreTraces,merge,compare,sort,missing,aliases,setCompletedIndex,loadCompletedIndex,completedModels,bestCompleted,indexedPrimary,deepDiveOf,standing,buyPrice};
   if(typeof module!=='undefined')module.exports=g.ResearchData;
 })(typeof window==='undefined'?globalThis:window);

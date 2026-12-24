@@ -125,6 +125,7 @@
       parent_cashflow_attribution_missing:'Parent shareholder cash flow needs reconciliation.',
       annual_financial_inputs_expired:'Financial inputs need an update.',
       annual_period_or_currency_reconciliation_missing:'Financial periods or currencies need reconciliation.',
+      asset_purchases_not_separated_from_upkeep:'Royalty, stream or land purchases need separating from upkeep.',
       holding_company_component_forecast_missing:'Holding-company assets need a cash-flow forecast.',
       method_specific_forecast_missing:'This business needs a model suited to its economics.',
       instrument_cashflow_schedule_missing:'The security needs a dated payment schedule.',

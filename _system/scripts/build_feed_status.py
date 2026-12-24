@@ -177,6 +177,19 @@ SURFACES: list[dict] = [
         "data_feed": "technical_summary",
     },
     {
+        "id": "compounder-measures",
+        "label": "Compounder measures",
+        "hash": "#/research/compounders",
+        "lane": "compounder-desk",
+        "kind": "file",
+        "path": "dashboard/data/compounder_measures.json",
+        "stamp_fields": ["generated_at"],
+        "healer": (
+            "Run compounder_measures.py --collect. It keeps the last file when fewer than 80% of companies, "
+            "or fewer than 25 SEC filers, could be read."
+        ),
+    },
+    {
         "id": "financial-changes",
         "label": "Financial changes",
         "hash": "#/research/changes",

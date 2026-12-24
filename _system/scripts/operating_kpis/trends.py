@@ -49,26 +49,134 @@ LABELS = {
     "etf_options_adv": "ETF options ADV",
     "index_options_adv": "Index options ADV",
     "equity_etf_options_adv": "Equity and ETF options ADV",
+    "adv_total": "Total ADV",
+    "adv_interest_rate": "Interest-rate ADV",
+    "adv_equity_index": "Equity-index ADV",
+    "adv_energy": "Energy ADV",
+    "adv_agricultural": "Agricultural ADV",
+    "adv_metals": "Metals ADV",
+    "adv_fx": "Foreign-exchange ADV",
+    "adv_crypto": "Crypto ADV",
+    "adv_international": "ADV from outside the U.S.",
+    "rpc_total": "Revenue per contract",
+    "adv_total_fo": "Futures and options ADV",
+    "adv_brent": "Brent crude ADV",
+    "adv_natgas": "Natural gas ADV",
+    "adv_financials": "Financial futures and options ADV",
+    "adv_stir": "Short-term interest-rate ADV",
+    "rpc3m_energy": "Energy revenue per contract, three months",
+    "rpc3m_financials": "Financials revenue per contract, three months",
+    "rpc3m_interest_rates": "Interest-rate revenue per contract, three months",
+    "oi_commodities": "Commodity open interest",
+    "oi_financials": "Financial open interest",
+    "nyse_options_adv": "NYSE options ADV",
+    "nyse_options_share": "NYSE options market share",
+    "geos_sold": "Gold-equivalent ounces sold",
+    "net_geos_sold": "Net gold-equivalent ounces sold",
+    "geo_guidance_low": "Gold-equivalent ounces guided for the year, low end",
+    "geo_guidance_high": "Gold-equivalent ounces guided for the year, high end",
+    "attributable_geo_production": "Gold-equivalent ounces produced",
+    "stream_geos_prelim": "Gold-equivalent ounces sold from streams, early count",
+    "total_geos_sold": "Gold-equivalent ounces sold",
+    "oil_gas_royalty_production": "Oil and gas royalty production",
+    "produced_water_royalty_volume": "Produced water paying a royalty",
+    "water_sales_volume": "Water sold",
+    "total_royalty_production": "Royalty production",
+    "oil_royalty_production": "Oil royalty production",
+    "royalty_production_revenue": "Royalty revenue",
+    "fcf_per_share": "Free cash flow a share",
+    "book_value_per_share": "Book value a share",
+    "owner_earnings_m": "Owner earnings",
+    "cash_margin_pct": "Cash margin",
+    "capex_m": "Capital spending, full year",
+    # Read from quarterly results by releases.py.
+    "ratings_revenue_m": "Ratings revenue",
+    "ratings_transaction_revenue_m": "Ratings revenue from new deals",
+    "rated_issuance_m": "Debt issued with a rating fee",
+    "rated_issuance_growth_pct": "Growth in debt issued with a rating",
+    "subscription_revenue_m": "Subscription revenue",
+    "index_asset_fees_m": "Index fees on fund assets",
+    "index_linked_aum_m": "ETF assets tracking its indexes",
+    "index_fee_bps": "Fee on those ETF assets",
+    "analytics_revenue_m": "Analytics revenue",
+    "analytics_recurring_revenue_m": "Analytics contracts, yearly value",
+    "subscription_retention_pct": "Subscriptions kept",
+    "subscription_abr_m": "Subscription contracts, yearly value",
+    "subscription_organic_growth_pct": "Growth in subscription contracts, without deals or currency",
+    "operating_margin_pct": "Operating margin",
+    "us_service_revenue_m": "U.S. service revenue",
+    "international_service_revenue_m": "International service revenue",
+    "search_revenue_m": "Search revenue",
+    "cloud_revenue_m": "Cloud revenue",
+    "cloud_operating_income_m": "Cloud operating profit",
+    "cloud_backlog_m": "Signed contracts not yet billed",
+    "capital_spending_m": "Capital spending",
+    "aws_revenue_m": "AWS revenue",
+    "aws_operating_income_m": "AWS operating profit",
+    "retail_operating_income_m": "Operating profit outside AWS",
+    "distributable_earnings_per_share": "Distributable earnings a share, before gains on sales",
+    "fee_bearing_capital_m": "Capital that pays fees",
+    "fee_related_earnings_growth_pct": "Growth in fee earnings",
+    "payments_volume_growth_pct": "Growth in payments volume",
+    "cross_border_volume_growth_pct": "Growth in cross-border volume",
+    "processed_transactions": "Transactions processed",
+    "processed_transactions_growth_pct": "Growth in transactions",
+    "client_incentives_growth_pct": "Growth in incentives paid to clients",
+    "services_revenue_growth_pct": "Growth in services revenue",
+    "flight_support_organic_growth_pct": "Flight Support growth, without deals",
+    "electronic_organic_growth_pct": "Electronic Technologies growth, without deals",
+    "price_mix_pct": "Price increases",
+    "collection_volume_growth_pct": "Volume growth",
+    "organic_growth_pct": "Growth without deals",
+    "billed_business_m": "Card spending",
+    "net_card_fees_m": "Card fees",
+    "net_write_off_rate_pct": "Loans written off, a year",
+    "acquisition_capital_deployed_m": "Spent on acquisitions",
+    "fcfa2s_m": "Free cash flow available to shareholders",
+    "ebita_margin_pct": "Operating margin before amortization",
+    "free_cash_flow_m": "Free cash flow",
 }
+RATES = {"pct", "share_pct"}
+MONEY = {"usd": "$", "cad": "C$", "aud": "A$", "eur": "€", "gbp": "£", "jpy": "¥", "brl": "R$", "sek": "SEK "}
+VOLUME = {"oz": "ounces", "bbl_per_day": "barrels a day", "boe_per_day": "barrels a day", "kbbl_per_day": "thousand barrels a day",
+          "kboe_per_day": "thousand barrels a day", "mmbbl_per_day": "million barrels a day", "mmcf_per_day": "million cubic feet a day"}
+# The days are how old a figure's period may be before it counts as late. Franco-Nevada's year-end results have come 166 days
+# after the quarter before them, and Constellation's 160.
+SPANS = {"monthly": ("month", 75), "quarterly": ("quarter", 175), "annual": ("year", 550)}
 
 
 def label_for(kpi: str) -> str:
     return LABELS.get(kpi, kpi.replace("_", " ").capitalize())
 
 
+def frequency(period: str) -> str:
+    return "quarterly" if "Q" in period else ("annual" if len(period) == 4 else "monthly")
+
+
+def _money(millions: float, sign: str) -> str:
+    size, mark = next(((s, m) for s, m in ((1e6, "T"), (1e3, "B")) if abs(millions) >= s), (1, "M"))
+    amount = abs(millions) / size
+    return f"{'-' if millions < 0 else ''}{sign}{amount:,.{2 if amount < 10 else 1 if amount < 100 else 0}f}{mark}"
+
+
 def _format_level(value: float, unit: str) -> str:
-    if unit == "share_pct":
+    if unit in RATES:
         return f"{value:.1f}%"
-    if unit.startswith("usd"):
-        magnitude = f"{abs(value):.3f}" if abs(value) < 10 else f"{abs(value):,.2f}"
-        return f"-${magnitude}" if value < 0 else f"${magnitude}"
+    if unit == "bps":
+        return f"{value:.2f} basis points"
+    code, _, kind = unit.lower().partition("_")
+    if code in MONEY:
+        if kind in {"m", "k"}:
+            return _money(value if kind == "m" else value / 1000, MONEY[code])
+        digits = 2 if kind == "per_share" or abs(value) >= 10 else 3
+        return f"{'-' if value < 0 else ''}{MONEY[code]}{abs(value):,.{digits}f}"
     if abs(value) >= 1_000_000_000:
-        return f"{value / 1_000_000_000:.2f} billion"
-    if abs(value) >= 1_000_000:
-        return f"{value / 1_000_000:.2f} million"
-    if abs(value) >= 1000:
-        return f"{value:,.0f}"
-    return f"{value:.3f}"
+        text = f"{value / 1_000_000_000:.2f} billion"
+    elif abs(value) >= 1_000_000:
+        text = f"{value / 1_000_000:.2f} million"
+    else:
+        text = f"{value:,.0f}" if abs(value) >= 1000 else f"{round(value, 3):g}"
+    return f"{text} {VOLUME[unit]}" if unit in VOLUME else text
 
 
 def _format_yoy(yoy: float | None, basis: str) -> str:
@@ -77,6 +185,45 @@ def _format_yoy(yoy: float | None, basis: str) -> str:
     if basis == "percentage_points":
         return f"{yoy:+.1f} percentage points versus a year earlier"
     return f"{yoy * 100:+.1f}% versus a year earlier"
+
+
+def _signed(value: float, digits: int) -> str:
+    text = f"{value:+.{digits}f}"
+    return text if float(text) else text[1:]
+
+
+def change_text(point: dict) -> str | None:
+    """Change from a year earlier. A rate moves in points, and a swing through zero has no percentage."""
+    yoy, value, unit = point.get("yoy"), float(point["value"]), str(point.get("unit") or "")
+    if yoy is None:
+        return None
+    if point.get("yoy_basis") == "percentage_points":
+        return f"{_signed(yoy, 2)} basis points" if unit == "bps" else f"{_signed(yoy, 1)} points"
+    if value <= 0 or yoy <= -1:
+        return None
+    return f"{_signed(value - value / (1 + yoy), 1)} points" if unit in RATES else f"{_signed(yoy * 100, 1)}%"
+
+
+def own_measure(points: list[dict], as_of: date) -> dict | None:
+    """One company measure as its page shows it: the newest figure, the change in a year, and the reading before it."""
+    dated = [p for p in points if period_end(p["period"]) and p.get("value") is not None]
+    if not dated:
+        return None
+    ended = lambda p: p.get("fiscal_period_end") or period_key(p["period"])  # noqa: E731
+    last = max(dated, key=lambda p: (ended(p), len(p["period"])))
+    span, limit = SPANS[frequency(last["period"])]
+    gap = {"month": 32, "quarter": 100, "year": 372}[span]
+    before = [p for p in dated if frequency(p["period"]) == frequency(last["period"])
+              and 0 < (date.fromisoformat(ended(last)) - date.fromisoformat(ended(p))).days <= gap]
+    earlier = None
+    if before:
+        rate = last.get("yoy_basis") == "percentage_points" or last.get("unit") in RATES
+        earlier = _format_level(float(before[-1]["value"]), str(before[-1]["unit"])) if rate else change_text(before[-1])
+    minus = lambda text: text.replace("-", "\u2212") if text else None  # noqa: E731
+    return {"id": last["kpi"], "label": label_for(last["kpi"]), "latest": minus(_format_level(float(last["value"]), str(last.get("unit") or ""))),
+            "change": minus(change_text(last)), "before": f"{minus(earlier)} the {span} before" if earlier else None,
+            "span": span, "ends": ended(last), "source": last.get("source_url"),
+            "late": (as_of - date.fromisoformat(ended(last))).days > limit}
 
 
 def human_summary(kpi: str, point: dict) -> str:
@@ -97,8 +244,6 @@ def _direction(yoy_points: list[tuple[str, float]], basis: str) -> tuple[str, fl
 
 
 def metric_from_points(points: list[dict], *, evidence_ref: str) -> dict:
-    def frequency(period):
-        return "quarterly" if "Q" in period else ("annual" if len(period) == 4 else "monthly")
     rank = {"annual": 1, "quarterly": 2, "monthly": 3}
     ordered = sorted(points, key=lambda row: (period_key(row["period"]), rank[frequency(row["period"])]))
     latest = ordered[-1]
@@ -112,7 +257,7 @@ def metric_from_points(points: list[dict], *, evidence_ref: str) -> dict:
     growth = latest.get("yoy")
     end = period_end(latest["period"])
     age = (date.today() - end).days if end else None
-    limit = 550 if len(latest["period"]) == 4 else (160 if "Q" in latest["period"] else 75)
+    limit = SPANS[cadence][1]
     return {
         "metric": latest["kpi"],
         "label": label_for(latest["kpi"]),

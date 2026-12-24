@@ -300,6 +300,17 @@
       "subject_regex": "^chore\\(darwin-cc\\)"
     },
     {
+      "name": "compounder-desk",
+      "workflow_file": "compounder-desk.yml",
+      "job": "refresh",
+      "cadence_cron": [
+        "38 23 * * 1-5"
+      ],
+      "freshness_hours": 102,
+      "work_step": "Read reported measures",
+      "subject_regex": "^chore\\(compounders\\): refresh reported measures"
+    },
+    {
       "name": "forced-flow",
       "workflow_file": "forced-flow-daily.yml",
       "job": "refresh",
