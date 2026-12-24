@@ -9,19 +9,19 @@
       "new_economic_evidence": 2
     },
     "blocker_companies": {
-      "underwriting_revision_required": 48,
       "newer_balance_sheet_inputs_available": 216,
+      "underwriting_revision_required": 48,
       "new_financial_report_after_model": 412,
       "new_economic_evidence_after_underwriting": 2,
       "source_share_basis_unverified": 61,
+      "completed_session_quote_missing": 15,
       "method_specific_forecast_missing": 32,
       "quote_issuer_mismatch": 3,
-      "completed_session_quote_missing": 15,
       "issuer_succession_unreconciled": 1,
       "corporate_action_history_unverified": 26,
       "realization_timing_missing": 12,
-      "holding_company_component_forecast_missing": 3,
       "issuer_forecast_missing": 213,
+      "holding_company_component_forecast_missing": 3,
       "model_assumptions_expired": 45,
       "parent_cashflow_attribution_missing": 39,
       "annual_diluted_share_count_missing": 172,
@@ -860,24 +860,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "HEI",
-      "company": "HEICO Corporation",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-12-15T22:18:44.525489+00:00",
-      "retry_after": "2026-12-16",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "primary_evidence_gap: [{\"code\": \"missing_material_minority_put_payment_and_acceleration_terms\", \"detail\": \"Expanded credit documents resolve the prior covenant-definition gap, but minority settlement timing remains unbounded. Latest doc_28aa89eecd743d1e reports October 31, 2026 redeemable noncontrolling interests of $683,988,000 versus cash of $236,728,000; the carrying estimate is not a contractual liability cap. doc_752dc162549c876b Note 3 and doc_6ee7bfbed047c4a4 Note 13 disclose ordinary eligibility and purchase periods, but leave early-exercise conditions, settlement deadlines and acceleration of unpaid installments unresolved. Retrieve the July 26, 2022 Put Option Agreement identified in annual Exhibit 10.15, its amendments, and governing agreements or equivalent primary disclosures for other material outstanding put interests. Reconcile subsidiary, ownership, exercised installments and subsequent changes through October 31, 2026. Search terms: Redemption Amount, early exercise, termination, change of control, death, disability, default, installments, payment date, acceleration. These terms are needed to execute the combined operating downturn and facility-access failure without inventing payment "
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "CP",
       "company": "Canadian Pacific Kansas City Limited",
       "status": "needs_underwriting",
@@ -928,6 +910,24 @@
         {
           "code": "StageBlocked",
           "detail": "evidence_not_ready: [{\"code\": \"requested_primary_document_unavailable\", \"detail\": \"Retry requested primary disclosure: https://www.sec.gov/Archives/edgar/data/1059556/000162828026066731/mco-20260930xexx4110xq.htm\"}]"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "HEI",
+      "company": "HEICO Corporation",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-24T21:19:04.972497+00:00",
+      "retry_after": "2026-12-25",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_material_minority_put_settlement_and_acceleration_terms\", \"detail\": \"The expanded credit documents resolve the facility-terms issue, but minority-payment timing remains unbounded. Current doc_8c8378df96a26ff1, Note 13, reports $683,988,000 of estimated redemption obligations at October 31, 2026, versus $236,728,000 cash. It identifies $291.1 million currently puttable, previously put or becoming puttable during 2027, with approximately $94.7 million payable during 2027 if eligible holders exercise. These estimates and ordinary purchase periods do not establish early-exercise triggers, settlement deadlines or acceleration of unpaid installments; $683,988,000 is not a contractual cap. Freeze the July 26, 2022 Put Option Agreement identified in annual Exhibit 10.15, its amendments, and governing agreements or specific primary disclosures covering other material currently eligible interests. Map the terms to Note 13's subsidiary ownership rows and exercised installments. Search: 'Redemption Amount', 'early exercise', 'termination', 'change of control', 'death', 'disability', 'default', 'installments', 'payment date', 'acceleration'. This evidence is necessary to exec"
         }
       ],
       "unresolved_findings": []
