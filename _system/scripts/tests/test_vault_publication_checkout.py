@@ -41,6 +41,8 @@ PUBLICATION_CALLERS = set(LOOPS) | SCOPED_READERS | {
     # Deterministic company builds retain the complete underwriting tree via
     # extra-paths; they do not run hosted model judgments.
     "valuation-underwriting.yml",
+    # Each Drive import shard reads and writes only the letter corpus.
+    "letter-backfill.yml",
 }
 
 
@@ -204,6 +206,20 @@ def test_publication_only_is_opt_in_and_the_selected_loops_use_it():
         document = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
         step = next(step for step in document["jobs"][job_name]["steps"] if str(step.get("uses") or "").endswith("checkout-vault"))
         assert str(step["with"]["publication-only"]).lower() == "true"
+
+
+def test_letter_shards_check_out_only_letters_and_the_ignore_rules():
+    jobs = yaml.safe_load((WORKFLOWS / "letter-backfill.yml").read_text(encoding="utf-8"))["jobs"]
+    options = {
+        name: next(s["with"] for s in jobs[name]["steps"] if str(s.get("uses")).endswith("checkout-vault"))
+        for name in ("ingest-letters", "publish-dashboard")
+    }
+    # Without the vault's .gitignore the downloaded PDFs would be published.
+    assert options["ingest-letters"] == {
+        "publication-only": "true", "hydrate": "false", "extra-paths": "/.gitignore\n/superinvestor-letters/\n",
+    }
+    # The dashboard build reads the rest of the vault too.
+    assert "publication-only" not in options["publish-dashboard"]
 
 
 def test_sparse_vault_add_keeps_objects_that_were_not_checked_out(tmp_path):

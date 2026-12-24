@@ -157,7 +157,14 @@ jobs:
       - name: Checkout research vault
         uses: ./.github/actions/checkout-vault
         with:
+          # A shard reads and writes only letters. Restoring the whole vault
+          # took about 90 of this job's 120 minutes, and two shards timed out.
+          publication-only: "true"
           hydrate: "false"
+          # The vault's ignore file keeps downloaded PDFs out of the commit.
+          extra-paths: |
+            /.gitignore
+            /superinvestor-letters/
 
       - name: Configure Google credentials
         env:
