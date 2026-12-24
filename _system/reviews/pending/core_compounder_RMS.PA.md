@@ -1,7 +1,7 @@
 # Core compounder review: RMS.PA
 
 Research only; pending human review.
-Proposal: `tci-f5ca66fd2cfeb199f59e`
+Proposal: `tci-9201111e171e35bdafb1`
 
 ## Evidence and underwriting gaps
 

@@ -1,7 +1,7 @@
 # Core compounder review: MSCI
 
 Research only; pending human review.
-Proposal: `tci-323ec194d211f980a023`
+Proposal: `tci-63d550ea87aadd8a7881`
 
 ## Evidence and underwriting gaps
 

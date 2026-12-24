@@ -1,7 +1,7 @@
 # Core compounder review: B3SA3.SA
 
 Research only; pending human review.
-Proposal: `tci-a7500ac723eaec341771`
+Proposal: `tci-d4b3eaf453cb35044a2c`
 
 ## Evidence and underwriting gaps
 
