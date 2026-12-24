@@ -27,7 +27,7 @@ jobs:
           node-version: "22"
       - name: Financial periods, sessions and publication contracts
         run: |
-          python -m pip install pytest
+          python -m pip install pytest pyyaml
           python -m pytest -q _system/scripts/tests/test_dashboard_close.py
           python -m unittest discover -s _system/scripts/tests -p test_dashboard_expansion.py
           python -m unittest _system/scripts/test_rock_aggregates_screener.py
