@@ -309,10 +309,10 @@ def test_outside_names_are_scored_without_moving_the_index():
     assert "outside_index" not in names["GOOD"]
 
 
-def test_extra_names_are_outside_the_index_and_skip_the_toronto_listing():
+def test_extra_names_are_listed_once_and_skip_the_toronto_listing():
+    # One that joins the index later is not counted twice. The test above covers that.
     extra = cc.load_extra()
     assert "CSU" not in extra and len(extra) == len(set(extra)) >= 20
-    assert not set(extra) & set(cc.load_universe())
 
 
 def test_premium_and_value_are_rounded_to_five_basis_points():
