@@ -349,7 +349,7 @@
 | F | no_hit | — | — | No activist index hits |
 | FAGR.BR | no_hit | — | — | No activist index hits |
 | FAN.L | no_hit | — | — | No activist index hits |
-| FANG | indexed | L22/S0 | 2026-09-17 | 22 long, 0 short indexed; 0 short feed-eligible |
+| FANG | indexed | L23/S0 | 2026-12-23 | 23 long, 0 short indexed; 0 short feed-eligible |
 | FAST | indexed | L1/S0 | 2019-03-05 | 1 long, 0 short indexed; 0 short feed-eligible |
 | FCNCA | indexed | L11/S0 | 2026-08-11 | 11 long, 0 short indexed; 0 short feed-eligible |
 | FCX | indexed | L1/S0 | 2018-02-15 | 1 long, 0 short indexed; 0 short feed-eligible |

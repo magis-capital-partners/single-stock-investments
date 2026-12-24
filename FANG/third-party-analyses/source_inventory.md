@@ -1,7 +1,7 @@
 # FANG — Third-party source inventory
 
-**Date:** 2026-12-22
-**Sources:** 169 total (0 approved, 0 pending, 169 context)
+**Date:** 2026-12-24
+**Sources:** 170 total (0 approved, 0 pending, 170 context)
 
 | ID | Title | Path | Status | Use |
 |----|-------|------|--------|-----|
@@ -27,6 +27,7 @@
 | activist_long | Diamondback Energy, Inc — SC 13D/A | `FANG/third-party-analyses/activist_reports/long/SC-13D/A_20250203_acc0001315863_25_000122.xml` | context | activist/long — sec_edgar |
 | activist_long | Diamondback Energy, Inc — SC 13D/A | `FANG/third-party-analyses/activist_reports/long/SC-13D/A_20250131_acc0000950170_25_011836.xml` | context | activist/long — sec_edgar |
 | activist_long | Diamondback Energy, Inc — SC 13D/A | `FANG/third-party-analyses/activist_reports/long/SC-13D/A_20241220_acc0000950170_24_139230.xml` | context | activist/long — sec_edgar |
+| activist_long | SGF FANG Holdings, LP — SC 13D/A | `FANG/third-party-analyses/activist_reports/long/SC-13D/A_20261223_acc0001140361_26_049449.xml` | context | activist/long — sec_edgar |
 | activist_long | acc0001193125 18 017978 | `FANG/third-party-analyses/activist_reports/long/8-K_20180124_acc0001193125_18_017978.htm` | context | activist/long — local |
 | activist_long | acc0001193125 18 018483 | `FANG/third-party-analyses/activist_reports/long/8-K_20180124_acc0001193125_18_018483.htm` | context | activist/long — local |
 | activist_long | acc0001539838 18 000006 | `FANG/third-party-analyses/activist_reports/long/8-K_20180130_acc0001539838_18_000006.htm` | context | activist/long — local |
@@ -175,4 +176,4 @@
 | activist_long | acc0001104659 26 139714 | `FANG/third-party-analyses/activist_reports/long/8-K_20261221_acc0001104659_26_139714.htm` | context | activist/long — local |
 | activist_long | acc0001104659 26 139738 | `FANG/third-party-analyses/activist_reports/long/8-K_20261222_acc0001104659_26_139738.htm` | context | activist/long — local |
 
-Cross-check required: `FANG/research/cross_check_third_party_2026-12-22.md`
+Cross-check required: `FANG/research/cross_check_third_party_2026-12-24.md`
