@@ -638,3 +638,29 @@ def test_session_catchup_requires_a_missing_or_unusable_live_session(tmp_path):
         assert cc.session_catchup_due(when, path)
     path.write_text("invalid")
     assert cc.session_catchup_due(when, path)
+
+
+def test_the_workflow_checks_out_every_script_the_job_imports():
+    # An import inside a function only fails on the day that branch runs.
+    import ast
+    import re
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / ".github/workflows/darwin-covered-call.yml").read_text(encoding="utf-8")
+    checked_out = set(re.findall(r"^\s+/(_system/scripts/\S+\.py)$", workflow, re.M))
+    pending, needed = ["_system/scripts/build_darwin_covered_call.py"], set()
+    while pending:
+        path = pending.pop()
+        if path in needed:
+            continue
+        needed.add(path)
+        for node in ast.walk(ast.parse((root / path).read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            modules = ("_system/scripts/" + name.replace(".", "/") + ".py" for name in names)
+            pending += [module for module in modules if (root / module).is_file()]
+    assert "_system/scripts/valuation_market_sync.py" in needed
+    assert needed <= checked_out

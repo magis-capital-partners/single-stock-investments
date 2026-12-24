@@ -151,3 +151,35 @@ def test_exchange_expiry_controls_early_international_close():
     assert valuation_current(audit, "2026-12-21", now)
     sync["valid_until"] = None
     assert not valuation_current(audit, "2026-12-21", now)
+
+
+def test_one_expired_listing_is_renewed_before_coverage_fails():
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 24, 4, tzinfo=timezone.utc)
+    companies = {str(i): {"market_sync": {"price_as_of": "2026-12-23", "valid_until": "2026-12-24T18:10:00Z"}}
+                 for i in range(100)}
+    audit = {"companies": companies, "summary": {"companies": 100}}
+    assert valuation_current(audit, "2026-12-23", now)
+    # A price that could not be collected has no expiry. Retrying it all night would not help.
+    companies["0"]["market_sync"] = {"price_as_of": None, "valid_until": None}
+    assert valuation_current(audit, "2026-12-23", now)
+    companies["1"]["market_sync"]["valid_until"] = "2026-12-24T03:20:00Z"
+    assert not valuation_current(audit, "2026-12-23", now)
+
+
+def test_only_the_post_close_schedule_runs_the_full_collection():
+    import yaml
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[3] / ".github/workflows/autonomous-compounders.yml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    crons = [row["cron"] for row in doc[True]["schedule"]]
+    full = "github.event.schedule == '37 16 * * 1-5'"
+    assert crons[0] == "37 16 * * 1-5" and len(crons) == 6
+    steps = {step.get("name"): step for step in doc["jobs"]["refresh"]["steps"]}
+    for name in ("Collect, validate and publish every core compounder", "Validate source-bound replay and complete universe"):
+        assert full in steps[name]["if"] and "github.event_name == 'schedule'" not in steps[name]["if"]
+    env = steps["Refresh shared forecasts for the complete coverage universe"]["env"]["FULL"]
+    assert full in env and "github.event_name == 'schedule'" not in env
+    quote_only = "(github.event_name == 'schedule' && github.event.schedule != '37 16 * * 1-5')"
+    assert quote_only in steps["Avoid repricing a session already covered by the full collection"]["if"]
+    assert quote_only in steps["Retry a validated publication from fresh main"]["env"]["REFRESH_PRICES_ONLY"]

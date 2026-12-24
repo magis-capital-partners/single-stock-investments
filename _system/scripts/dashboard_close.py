@@ -51,12 +51,23 @@ def plan(data=DATA, now=None):
             'warrants': 'warrants' in missing, 'spac': 'spac' in missing or retry_spac}
 
 
+def lapsed(valid_until, now):
+    try:
+        return datetime.fromisoformat(valid_until.replace('Z', '+00:00')) <= now
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def valuation_current(audit, session, now=None):
     # Use observed dates, never the commit time. Require broad coverage before
     # skipping a recovery. A partial outage must still receive the next attempt.
     rows = list((audit.get('companies') or {}).values())
     now = now or datetime.now(timezone.utc)
-    markets = (r.get('market_sync') or {} for r in rows)
+    markets = [r.get('market_sync') or {} for r in rows]
+    # An expired price has a newer close to collect. Do not wait until enough
+    # have expired to fail the deployment check, which uses the same 95%.
+    if any(lapsed(m.get('valid_until'), now) for m in markets):
+        return False
     covered = sum(valuation_close_current(m.get('price_as_of'), m.get('valid_until'), session, now)
                   for m in markets)
     return bool(rows and len(rows) == (audit.get('summary') or {}).get('companies')
