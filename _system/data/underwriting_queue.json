@@ -1,245 +1,44 @@
 {
   "schema_version": "underwriting-queue/1",
-  "as_of": "2026-12-13",
+  "as_of": "2026-12-24",
   "summary": {
     "companies": 986,
     "statuses": {
-      "new_economic_evidence": 2,
       "needs_underwriting": 983,
-      "reviewed": 1
+      "reviewed": 1,
+      "new_economic_evidence": 2
     },
     "blocker_companies": {
-      "new_economic_evidence_after_underwriting": 2,
-      "new_financial_report_after_model": 414,
-      "issuer_succession_unreconciled": 1,
-      "quote_issuer_mismatch": 3,
-      "completed_session_quote_missing": 12,
       "underwriting_revision_required": 48,
+      "newer_balance_sheet_inputs_available": 216,
+      "new_financial_report_after_model": 412,
+      "new_economic_evidence_after_underwriting": 2,
+      "source_share_basis_unverified": 61,
       "method_specific_forecast_missing": 32,
-      "new_earnings_disclosure_unresolved": 46,
-      "newer_balance_sheet_inputs_available": 219,
-      "realization_timing_missing": 15,
-      "source_share_basis_unverified": 63,
-      "issuer_forecast_missing": 212,
-      "holding_company_component_forecast_missing": 2,
-      "model_assumptions_expired": 44,
+      "quote_issuer_mismatch": 3,
+      "completed_session_quote_missing": 15,
+      "issuer_succession_unreconciled": 1,
+      "corporate_action_history_unverified": 26,
+      "realization_timing_missing": 12,
+      "holding_company_component_forecast_missing": 3,
+      "issuer_forecast_missing": 213,
+      "model_assumptions_expired": 45,
       "parent_cashflow_attribution_missing": 39,
-      "annual_diluted_share_count_missing": 173,
-      "share_history_anchor_missing": 109,
+      "annual_diluted_share_count_missing": 172,
+      "share_history_anchor_missing": 110,
+      "new_earnings_disclosure_unresolved": 51,
       "financial_inputs_expired_or_undated": 22,
-      "corporate_action_history_unverified": 28,
-      "annual_capex_missing": 74,
-      "pre_listing_share_basis_unverified": 30,
+      "annual_capex_missing": 71,
       "positive_normalized_owner_cash_not_established": 104,
-      "annual_operating_cash_flow_missing": 52,
-      "listing_calendar_or_completed_close_unverified": 23,
+      "pre_listing_share_basis_unverified": 32,
+      "annual_operating_cash_flow_missing": 49,
+      "listing_calendar_or_completed_close_unverified": 19,
       "annual_financial_inputs_expired": 22,
       "annual_period_or_currency_reconciliation_missing": 6
     },
     "requires_human_review": false
   },
   "companies": [
-    {
-      "ticker": "V",
-      "company": "Visa Inc.",
-      "status": "new_economic_evidence",
-      "current_model_basis": "independent_underwriting",
-      "blockers": [
-        "new_economic_evidence_after_underwriting"
-      ],
-      "last_attempt": "2026-11-10T21:40:33.741344+00:00",
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "CPRT",
-      "company": "Copart",
-      "status": "new_economic_evidence",
-      "current_model_basis": "independent_underwriting",
-      "blockers": [
-        "new_economic_evidence_after_underwriting",
-        "new_financial_report_after_model"
-      ],
-      "last_attempt": "2026-11-17T16:13:26.114942+00:00",
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "PBT",
-      "company": "Permian Basin Royalty Trust",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "completed_session_quote_missing",
-        "issuer_succession_unreconciled",
-        "method_specific_forecast_missing",
-        "new_earnings_disclosure_unresolved",
-        "quote_issuer_mismatch",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-05T09:39:08.146996+00:00",
-      "retry_after": "2026-11-06",
-      "underwriting_gaps": [
-        {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "GOOGL",
-      "company": "Alphabet Inc.",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-06T00:57:25.170464+00:00",
-      "retry_after": "2026-11-06",
-      "underwriting_gaps": [
-        {
-          "code": "missing_current_contractual_debt_maturity_schedule",
-          "detail": "doc_e8da53925befc176 Note 6 reports September 2026 debt principal of $127.485 billion and a $1.016 billion current portion, but groups remaining principal into multi-year maturity ranges with coupon ranges. The frozen annual contexts omit the principal maturity table. Annual contractual payments cannot be verified, preventing a supported funding-survival path and executable refinancing-failure scenario alongside the infrastructure commitments. Retrieve the 2025 Form 10-K Note 6 principal maturity table and the principal amounts, maturity dates and coupons for each 2026 issuance from the incorporated financing reports and supplements; reconcile repayments and acquired debt through September 30, 2026. Search terms: 'aggregate maturities', 'future principal payments', '2026 US dollar notes', '2026 Euro notes', and 'Other long-term debt'."
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "MCO",
-      "company": "Moody's Corporation",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-09T12:50:06.803389+00:00",
-      "retry_after": "2026-11-10",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "MSCI",
-      "company": "MSCI Inc.",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-04T13:45:54.621611+00:00",
-      "retry_after": "2026-11-05",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "HEI",
-      "company": "HEICO Corporation",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-07T22:35:00.825067+00:00",
-      "retry_after": "2026-11-08",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "local_input_too_large: 1368941 characters exceeds 1048576; complete evidence retained"
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "WCN",
-      "company": "Waste Connections, Inc.",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-06T19:09:20.564946+00:00",
-      "retry_after": "2026-11-07",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "AXP",
-      "company": "American Express",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-07T10:53:23.219437+00:00",
-      "retry_after": "2026-11-08",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "local_input_too_large: 1183499 characters exceeds 1048576; complete evidence retained"
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "CSU",
-      "company": "Constellation Software",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "realization_timing_missing",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-04T22:20:03.169962+00:00",
-      "retry_after": "2026-11-05",
-      "underwriting_gaps": [
-        {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "8697.T",
-      "company": "Japan Exchange Group",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-04T19:37:33.258419+00:00",
-      "retry_after": "2026-11-05",
-      "underwriting_gaps": [
-        {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
-        }
-      ],
-      "unresolved_findings": []
-    },
     {
       "ticker": "AMZN",
       "company": "Amazon.com",
@@ -256,27 +55,6 @@
         {
           "code": "StageBlocked",
           "detail": "local_input_too_large: 1498553 characters exceeds 1048576; complete evidence retained"
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "SPGI",
-      "company": "S&P Global",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
-        "source_share_basis_unverified",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-03T18:04:06.737299+00:00",
-      "retry_after": "2026-11-04",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
         }
       ],
       "unresolved_findings": []
@@ -302,6 +80,138 @@
       "unresolved_findings": []
     },
     {
+      "ticker": "MA",
+      "company": "Mastercard",
+      "status": "reviewed",
+      "current_model_basis": "independent_underwriting",
+      "blockers": [],
+      "last_attempt": "2026-11-01T04:37:54.409028+00:00",
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "CPRT",
+      "company": "Copart",
+      "status": "new_economic_evidence",
+      "current_model_basis": "independent_underwriting",
+      "blockers": [
+        "new_economic_evidence_after_underwriting",
+        "new_financial_report_after_model"
+      ],
+      "last_attempt": "2026-12-13T23:53:48.308227+00:00",
+      "retry_after": "2026-12-14",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"postclose_acv_financing_cash_reconciliation\", \"detail\": \"The packet provides acquisition-date finance receivables and the October 31, 2026 net balance and allowance, but lacks a separately identifiable postclose bridge of originations, principal collections, charge-offs, acquired credit adjustments and controlled cash. This prevents reconciling lending cash generation and a funded withdrawal from identical opening capital without treating principal recycling as earnings. Retrieve Copart's October 31, 2026 10-Q finance-receivable, credit-loss and acquisition supporting tables, plus linked ACV financing disclosures. Search terms: 'finance receivables', 'originations', 'collections', 'charge-offs', 'acquired allowance', 'collection account' and 'restricted cash'. The missing annex alone is not the blocker.\"}]"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "SPGI",
+      "company": "S&P Global",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "new_financial_report_after_model",
+        "newer_balance_sheet_inputs_available",
+        "source_share_basis_unverified",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-14T16:36:47.704104+00:00",
+      "retry_after": "2026-12-15",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"senior_notes_cross_default_and_acceleration_terms_missing\", \"detail\": \"The expanded Indices agreement in doc_9098d20e956c2442 supplies appraisal, closing and financing-deferral terms; doc_e1a0dfa9229a77d8 supplies facility draw conditions and covenant definitions. Those prior gaps are resolved. However, doc_9a9e958209aec711 describes senior-note defaults and acceleration only generally. The packet lacks governing terms establishing whether an unpaid Indices purchase obligation, facility default or resulting judgment accelerates other parent debt, with what thresholds, notices and cure periods. This matters when testing a simultaneous operating downturn, full minority redemption and unavailable financing: scheduled maturities and accelerated principal produce materially different payment waterfalls, and a liquidity shortfall alone does not establish common-equity extinction. Retrieve the May 26, 2015 base indenture and November 18, 2026 eleventh supplemental indenture identified as Exhibits 4.1 and 4.2 in that 8-K, plus the governing indentures for the 2027 notes referenced in doc_cd77d7b7d1ea801b. Useful search terms: 'Events of Default', 'indebtedness', 'cross-default',"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "PBT",
+      "company": "PBT Land and Minerals, Inc.",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "completed_session_quote_missing",
+        "issuer_succession_unreconciled",
+        "method_specific_forecast_missing",
+        "quote_issuer_mismatch",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T19:56:31.496318+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "ContractError",
+          "detail": "Listing identity unresolved"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "AXP",
+      "company": "American Express",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "new_financial_report_after_model",
+        "newer_balance_sheet_inputs_available",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T19:59:28.320286+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_thefork_transaction_funding_obligation\", \"detail\": \"doc_e753f139bb38d748 identifies the proposed TheFork acquisition but provides no consideration, assumed obligations, funding terms, closing deadline or termination obligations. Its potential demand on parent capital remains unbounded. Retrieve the primary transaction announcement and any filed acquisition agreement or related 8-K establishing these terms, including acquired cash/debt and contingent payments. Search: TheFork, consideration, purchase price, assumed liabilities, financing, closing conditions, termination fee. Obtain target financial statements if the terms establish material exposure to target obligations.\"}, {\"code\": \"missing_current_debt_maturity_rollforward\", \"detail\": \"doc_1d2dc6f2c11162e6 now supplies 2025 Note 8 Tables 8.2 and 8.3, resolving the missing annual maturity baseline. The remaining gap is the update through September 30, 2026: doc_e753f139bb38d748 reports subsequent issuance and repayments without enough issuer, maturity and redemption mapping to reconstruct remaining contractual payments. Retrieve the intervening 2026 quarterly debt disclosures and related issuance/redemption fili"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "CSU",
+      "company": "Constellation Software",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "corporate_action_history_unverified",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T20:03:53.118206+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "ContractError",
+          "detail": "Sourced primary financials and a verified share count are required"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "8697.T",
+      "company": "Japan Exchange Group",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "new_financial_report_after_model",
+        "newer_balance_sheet_inputs_available",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T20:06:32.446922+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"clearing_resources_and_parent_cash_access\", \"detail\": \"The September 2026 report, doc_issuer_05e996cf726ebbf7, reports JPY141,854 million cash and equivalents, but does not establish how much belongs to clearing subsidiaries or is required to support clearing obligations. Obtain the latest clearing regulatory-capital, default-waterfall, restricted-cash and subsidiary-distribution disclosures. Search: 'JSCC', 'own resources', 'default compensation reserve', 'regulatory capital', 'liquidity resources', 'distribution restrictions'. Required clearing resources and participant collateral cannot be treated as excess parent shareholder cash.\"}, {\"code\": \"current_debt_payment_terms_and_funding_access\", \"detail\": \"The September 2026 statement reports JPY52,497 million current bonds and loans without contractual payment dates, instrument terms or committed refinancing access. Obtain the borrowings and liquidity-risk maturity tables, including facility commitments, expiry dates, covenants and borrower entities. Search: 'bonds and loans payable', 'contractual maturities', 'committed credit lines', 'liquidity risk'. These facts are needed to execute repayment and unavailable-refinanc"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
       "ticker": "TEQ.ST",
       "company": "Teqnion AB",
       "status": "needs_underwriting",
@@ -310,8 +220,8 @@
         "realization_timing_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T22:27:08.738889+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:09:58.093803+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -330,45 +240,14 @@
         "newer_balance_sheet_inputs_available",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T03:09:19.652058+00:00",
-      "retry_after": "2026-11-05",
-      "underwriting_gaps": [
-        {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "TPL",
-      "company": "Texas Pacific Land Corporation",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-10-30T19:57:06.776033+00:00",
-      "retry_after": "2026-10-31",
+      "last_attempt": "2026-12-15T20:12:14.001469+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded for your evidence request."
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_basin_production_and_realized_pricing\", \"detail\": \"The frozen 2025 financial statements (doc_issuer_541d5b33a2f617e7, Note 12) and September 2026 financial statements (doc_issuer_d5038bcf25fd7b89, Note 9) disclose royalty revenue by product and ownership classification, but no corresponding production volumes, basin allocation, royalty acreage or realized prices. Revenue alone cannot distinguish production growth from commodity prices or differentials. Retrieve 2025 annual and 2026 Q3 MD&A operating tables for royalty production by basin/play and product, realized CAD prices, benchmark differentials, royalty interests and acreage. Search terms: 'royalty production', 'realized price', 'differential', 'royalty acres', 'production by play'. These inputs are needed to establish a Canadian-dollar production and royalty baseline.\"}, {\"code\": \"missing_decline_drilling_and_inventory_evidence\", \"detail\": \"The frozen statements provide no producing-well population, net royalty wells added, production decline history, drilling-to-production timing or quantified development inventory. The 2025 statements, Note 3(C), explicitly exclude undeveloped reserves because PrairieSky "
         }
       ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "MA",
-      "company": "Mastercard",
-      "status": "reviewed",
-      "current_model_basis": "independent_underwriting",
-      "blockers": [],
-      "last_attempt": "2026-11-01T04:37:54.409028+00:00",
-      "retry_after": null,
-      "underwriting_gaps": [],
       "unresolved_findings": []
     },
     {
@@ -381,12 +260,12 @@
         "issuer_forecast_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-02T05:42:40.897298+00:00",
-      "retry_after": "2026-11-03",
+      "last_attempt": "2026-12-15T20:19:19.469888+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"insurance_upstream_distribution_restrictions\", \"detail\": \"Expanded doc_a7396acc9e43d5d5 establishes approximately USD333 billion of U.S. insurer statutory surplus at December 31, 2025, but still omits the quantitative statutory dividend restrictions and permitted upstream distributions. Surplus does not establish parent-accessible cash after catastrophe losses and investment declines. Retrieve the 2025 10-K statutory restrictions note showing ordinary dividends permitted during 2026 without regulatory approval, the applicable insurer scope, restricted subsidiary net assets, and any approval requirements; include subsequent changes disclosed in doc_c6b4f0980b405c58. Search terms: statutory restrictions, dividends without prior regulatory approval, statutory surplus, restricted net assets. This is a missing transferability fact; catastrophe losses and operating capital buffers remain underwriting estimates. The expanded annual debt repayment schedule and BHFC guarantee documents resolve those portions of the earlier financing request.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -401,12 +280,12 @@
         "new_financial_report_after_model",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T01:20:24.260067+00:00",
-      "retry_after": "2026-11-04",
+      "last_attempt": "2026-12-15T20:24:21.578523+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_clearing_replenishment_and_recovery_obligations\", \"detail\": \"Current doc_cd0903ac43f936b3 establishes the initial default waterfall, $100 million base and $150 million interest-rate-swap corporate contributions, member guaranty funds and assessments. Expanded credit agreements doc_e0db3f4e065f4f34 and doc_ee0e3bf49e92b93b establish conditional borrowing arrangements; they do not establish clearing-loss replenishment or recovery obligations. Neither these contexts nor September report doc_8ee8873a0ccfc55b establishes corporate-contribution renewal triggers, payment deadlines, repeated-default obligations, loss allocation after assessments fail, or enforceable parent funding obligations. The initial $250 million contribution is not evidence of a shareholder liability cap, and borrowing supplies liquidity rather than absorbing losses. Retrieve complete Financial Safeguards and Credit Risk disclosures from the frozen 2025 10-K and the governing CME base and interest-rate-swap clearing rules explicitly referenced there, including amendments effective at September 30, 2026. Search 'replenish', 'additional corporate contribution', 'assessment period', 'recovery', 'unfun"
         }
       ],
       "unresolved_findings": []
@@ -421,12 +300,12 @@
         "new_financial_report_after_model",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T07:15:20.730885+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:28:43.425051+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "primary_evidence_gap: [{\"code\": \"new_spx_license_payment_terms_missing\", \"detail\": \"Current packet document doc_f0f7d5a0de3c1cd2 confirms exclusive SPX rights through 2051 and aggregate minimum licensing fees of $14.6 million for 2027, excluding variable fees. It does not disclose the September 28, 2026 agreement's effective date, variable royalty schedule, resets or termination economics. Nine-month royalty and other costs of $240.3 million largely precede the agreement and cannot bound this material future expense. Retrieve the September 29, 2026 Form 8-K, Exhibits 10.1\\u201310.3, incorporated in the latest 10-Q: Master License Agreement and Orders 1-1 and 2-1. Search 'effective date', 'royalty', 'license fee', 'minimum', 'adjustment' and 'termination'; include provisions identifying superseded terms and any disclosed payment changes or management quantification.\"}]"
+          "detail": "primary_evidence_gap: [{\"code\": \"post_renewal_index_licensing_cost_bounds_missing\", \"detail\": \"The CURRENT packet establishes September 28, 2026 effectiveness and replacement of prior agreements (doc_6d07b9a07f9a0132), conditional SPX exclusivity through December 31, 2051 (doc_98d3c5e4a865d00d), and per-contract volatility-product fees (doc_257a972832dcd430). However, the fee schedules, make-whole volume thresholds and material data-sharing terms remain redacted. In doc_f0f7d5a0de3c1cd2, nine-month royalty fees and other costs of $240.3 million largely precede renewal and combine licensing with other costs across products; the $14.6 million licensing minimum excludes variable fees. These disclosures do not defensibly bound post-renewal index contribution margins, especially under lower volume and adverse product mix. Retrieve the September 29, 2026 Form 8-K Item 1.01 narrative and referenced public issuer financial guidance; search 'incremental royalty expense', 'license fees', 'minimum', 'effective date', '2027' and 'financial impact'. A quantified renewal cost bridge or supported range would resolve the gap. Otherwise obtain the first full-quarter primary disclosure under the new agreements, with inde"
         }
       ],
       "unresolved_findings": []
@@ -440,8 +319,8 @@
         "source_share_basis_unverified",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T16:20:43.048335+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:32:44.776445+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -459,8 +338,8 @@
         "model_assumptions_expired",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T16:25:06.304246+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:34:43.977008+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -480,12 +359,12 @@
         "source_share_basis_unverified",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T16:28:15.668924+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:36:48.308876+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_current_parent_distributable_resources\", \"detail\": \"At 2026-09-30, obs_7d9eb83b3544a699ad62 establishes $698,854,000 of consolidated cash, not MIH's usable parent liquidity. doc_ee33705910022a2a, Note 15 and the credit-risk discussion, disclose subsidiary withdrawal restrictions, Dorman adjusted net capital of $67.2 million and restricted repayment of MIH's $40 million subordinated loan. Neither that document nor the supplied annual contexts reconcile parent-held cash, required subsidiary resources and amounts available for upstream distribution. Retrieve dated parent financial information and restricted-net-assets/distribution disclosures from the frozen annual report's financial schedules, quarterly disclosures and referenced exhibits. Search 'Schedule I', 'parent company financial information', 'restricted net assets', 'dividend restrictions' and 'subordinated loan'. Establish opening usable resources without adding the intercompany loan to consolidated cash or treating subsidiary facilities as unrestricted parent funding.\"}, {\"code\": \"unresolved_parent_clearing_support_obligations\", \"detail\": \"doc_ee33705910022a2a, Note 15, describes MIAX Futures' default wat"
         }
       ],
       "unresolved_findings": []
@@ -499,8 +378,8 @@
         "model_assumptions_expired",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T19:27:41.744739+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:44:09.856745+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -519,12 +398,12 @@
         "parent_cashflow_attribution_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T22:22:17.291447+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:46:11.574051+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"unresolved_obligor_liquidity_and_upstream_access\", \"detail\": \"The September 2026 statements report EUR342.391m consolidated cash, a EUR700m revolver with EUR120m drawn, and subsidiary debt with restrictions on dividends and asset transfers. They do not establish cash available within the revolver guarantor group, restricted balances, or covenant conditions and headroom governing further drawings and upstream distributions. Consolidated cash and nominal undrawn capacity cannot establish that parent equity survives a funding squeeze. Retrieve current issuer liquidity disclosures and financing terms covering cash restrictions, guarantor scope, leverage and interest-coverage thresholds, distribution restrictions and borrowing availability. Search: 'restricted cash', 'available liquidity', 'guarantors', 'covenant headroom', 'restricted payments' and 'Topicus Revolving Credit Facility'.\"}, {\"code\": \"asseco_dividend_capital_and_claim_reconciliation\", \"detail\": \"The latest issuer associate reconciliation records EUR59.023m Asseco dividends against EUR25.423m equity-method earnings; its summarized financial information does not establish whether this distribution reflects recurri"
         }
       ],
       "unresolved_findings": []
@@ -539,8 +418,8 @@
         "issuer_forecast_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T22:23:46.881633+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:48:58.625871+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -559,8 +438,8 @@
         "share_history_anchor_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-04T22:25:26.256608+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:50:36.006921+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -575,12 +454,11 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
+        "new_earnings_disclosure_unresolved",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T00:23:29.292465+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:52:18.612476+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -599,12 +477,12 @@
         "method_specific_forecast_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T03:11:38.499107+00:00",
-      "retry_after": "2026-11-05",
+      "last_attempt": "2026-12-15T20:54:09.780081+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
-          "code": "ContractError",
-          "detail": "Sourced primary financials and a verified share count are required"
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_mac_royalty_volume_reconciliation\", \"detail\": \"The frozen FY2026 report, doc_issuer_0d3b8d644f78f913, reports MAC production of 152 million wet tonnes, royalty revenue of A$234.428 million and rounded realized prices of US$92/A$136 per tonne. It does not identify royalty-bearing dry tonnes sold or reconcile production, shipments, moisture and realized FOB pricing. These quantities cannot be treated as interchangeable verified observations. Retrieve the MAC operating reconciliation from the issuer's primary results materials and the referenced BHP operating reports. Search: 'MAC royalty dry tonnes sold', 'attributable sales', 'moisture', 'realised FOB price', 'capacity payment production threshold'.\"}, {\"code\": \"missing_material_royalty_contract_schedule\", \"detail\": \"The frozen report identifies Thacker Pass's effective royalty rates and expected partial buyback, but its extracted Note 10 does not provide an identifiable contract-by-contract remaining-life schedule. Obtain the complete royalty asset schedule and supporting primary acquisition/project disclosures for Thacker Pass and the other retained contracts, identifying covered production, payment-base deducti"
         }
       ],
       "unresolved_findings": []
@@ -616,15 +494,15 @@
       "current_model_basis": "legacy_issuer_cashflow_forecast",
       "blockers": [
         "model_assumptions_expired",
-        "new_financial_report_after_model",
+        "new_earnings_disclosure_unresolved",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T09:19:55.088625+00:00",
-      "retry_after": "2026-11-06",
+      "last_attempt": "2026-12-15T20:57:16.486427+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
-          "code": "ContractError",
-          "detail": "ordinary_shares_require_verified_listing_ratio"
+          "code": "StageBlocked",
+          "detail": "evidence_not_ready: [{\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://www.sec.gov/Archives/edgar/data/1627272/000117184326007953/f6k_120826.htm\"}, {\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://data.sec.gov/submissions/CIK0001627272.json\"}, {\"code\": \"report_discovery_failed\", \"detail\": \"Retry primary submissions; old cached reports do not prove freshness.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -639,27 +517,8 @@
         "newer_balance_sheet_inputs_available",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T09:43:57.599457+00:00",
-      "retry_after": "2026-11-06",
-      "underwriting_gaps": [
-        {
-          "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
-        }
-      ],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "CP",
-      "company": "Canadian Pacific Kansas City Limited",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "new_financial_report_after_model",
-        "underwriting_revision_required"
-      ],
-      "last_attempt": "2026-11-05T12:16:26.066945+00:00",
-      "retry_after": "2026-11-06",
+      "last_attempt": "2026-12-15T20:59:09.968540+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
@@ -678,12 +537,12 @@
         "parent_cashflow_attribution_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T12:27:51.357474+00:00",
-      "retry_after": "2026-11-06",
+      "last_attempt": "2026-12-15T21:04:46.729476+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
-          "code": "ContractError",
-          "detail": "ordinary_shares_require_verified_listing_ratio"
+          "code": "StageBlocked",
+          "detail": "evidence_not_ready: [{\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://www.sec.gov/Archives/edgar/data/1468522/000146852226000092/a6kchangeofbrokerrepurchas.htm\"}, {\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://data.sec.gov/submissions/CIK0001468522.json\"}, {\"code\": \"report_discovery_failed\", \"detail\": \"Retry primary submissions; old cached reports do not prove freshness.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -698,8 +557,8 @@
         "share_history_anchor_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-05T12:36:00.680691+00:00",
-      "retry_after": "2026-11-06",
+      "last_attempt": "2026-12-15T21:06:29.433125+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -718,12 +577,12 @@
         "new_financial_report_after_model",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-06T03:06:57.726642+00:00",
-      "retry_after": "2026-11-06",
+      "last_attempt": "2026-12-15T21:08:10.058224+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_new_mexico_judgment_enforcement_and_collateral_terms\", \"detail\": \"Current doc_dc3be9cf626bcd42, Note 10\\u2014Privacy and Related Matters, confirms the October 21, 2026 USD25 billion New Mexico penalty, 15% post-judgment interest, intended appeal and possible bond or collateral. It supplies no enforceability/payment deadline, effective stay, bonding requirement, collateral terms or complete interest-accrual/payment terms. The stays described for other proceedings do not establish a stay of this judgment. These missing legal facts prevent a supported funding-survival path alongside committed infrastructure spending. Nine-month OCF of USD96.873 billion less equipment purchases of USD83.055 billion, finance-lease principal of USD2.769 billion and share-settlement taxes of USD12.768 billion leaves negative USD1.719 billion before dividends and acquisitions; USD10.80 billion of infrastructure escrow is restricted. Obtain subsequent issuer primary disclosures available through December 15, 2026 and the referenced judgment, appeal, enforcement, stay and bonding orders. Search Note 10, Legal Proceedings and subsequent events for 'New Mexico', 'October 21, 2026', 'post-jud"
         }
       ],
       "unresolved_findings": []
@@ -734,12 +593,11 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
+        "new_earnings_disclosure_unresolved",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-06T03:49:03.272947+00:00",
-      "retry_after": "2026-11-06",
+      "last_attempt": "2026-12-15T21:11:36.873007+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -758,8 +616,8 @@
         "share_history_anchor_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-06T07:03:41.712243+00:00",
-      "retry_after": "2026-11-07",
+      "last_attempt": "2026-12-15T21:13:09.273329+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "ContractError",
@@ -774,15 +632,15 @@
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [
-        "new_financial_report_after_model",
+        "new_earnings_disclosure_unresolved",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-06T09:54:09.295937+00:00",
-      "retry_after": "2026-11-07",
+      "last_attempt": "2026-12-15T21:14:41.598615+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "evidence_not_ready: [{\"code\": \"latest_primary_document_missing\", \"detail\": \"Retrieve the newly discovered report, including financial tables.\"}]"
+          "detail": "evidence_not_ready: [{\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://www.sec.gov/Archives/edgar/data/1648416/000164841626000151/fnvbb91226prcov.htm\"}, {\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://data.sec.gov/submissions/CIK0001648416.json\"}, {\"code\": \"report_discovery_failed\", \"detail\": \"Retry primary submissions; old cached reports do not prove freshness.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -793,14 +651,15 @@
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [
+        "new_financial_report_after_model",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-06T12:58:13.620397+00:00",
-      "retry_after": "2026-11-07",
+      "last_attempt": "2026-12-15T21:16:29.921868+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+          "detail": "primary_evidence_gap: [{\"code\": \"japanese_guaranteed_notes_payment_terms\", \"detail\": \"Current frozen FY26 report doc_eb5bda9b31b0e7fb, Note 4, reports $1.175 billion of Japanese Guaranteed Senior Notes but does not identify each outstanding series' principal, coupon and payment dates. The disclosed 2.620%\\u20133.680% coupons and June 2031\\u2013June 2041 maturities cover approximately $500 million issued in FY26, not the entire outstanding claim. Retrieve supporting debt disclosures or incorporated agreements identifying the remaining series and reconcile Japanese principal to $136 million due FY29, $161 million FY31 and $878 million thereafter, separately from the $1 billion U.S. note due April 2032. Search terms: \\u201cGuaranteed Senior Notes\\u201d, \\u201cOther long-term debt\\u201d, \\u201c2.620\\u201d, \\u201c3.680\\u201d, \\u201cJune 2031\\u201d, \\u201cJune 2041\\u201d. Without this schedule, the complete interest and funding path would require invented contractual terms, unsupported refinancing or premature repayment.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -815,12 +674,12 @@
         "newer_balance_sheet_inputs_available",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-06T19:57:48.522860+00:00",
-      "retry_after": "2026-11-07",
+      "last_attempt": "2026-12-15T21:19:00.642903+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "primary_evidence_gap: [{\"code\": \"unidentified_material_lookthrough_holdings\", \"detail\": \"The expanded doc_issuer_7dd3a9c8e0dfc000 still leaves Investment A and Investment B unidentified. Note 4, PDF page 31, reports parent-attributable exposures of $231,283,000 and $37,375,000, together 81.2% of parent equity. These overlapping direct, HKHA and managed-fund positions cannot be treated as independent diversified assets. Retrieve the issuer's primary portfolio discussion or holdings schedule identifying both investments and reconciling their direct and indirect exposure. Search 'Investment A', 'Investment B', 'largest holdings', 'look-through' and 'concentration' in issuer shareholder letters, annual-meeting materials and portfolio schedules. Asset NAV is the leading framework, but without these identities its dominant operating, competitive and correlated downside risks remain unbounded; consolidated earnings DCF would also mistake material unrealized gains for recurring earning power.\"}, {\"code\": \"unreconciled_hkha_allocations_and_upstream_access\", \"detail\": \"The expanded doc_issuer_7dd3a9c8e0dfc000 provides HKHA balances and income but does not reconcile parent economic allocations or establish upstrea"
+          "detail": "primary_evidence_gap: [{\"code\": \"unidentified_material_lookthrough_holdings\", \"detail\": \"Current doc_issuer_7dd3a9c8e0dfc000, Note 4, pages 28\\u201331, names investment vehicles but still identifies the largest parent-attributable underlying exposures only as Investment A ($231,283,000) and Investment B ($37,375,000). Treat their combined $268,658,000, approximately 81.2% of parent equity, as one potentially correlated concentration without diversification credit. Unsupported realization values remain withheld. Obtain primary portfolio commentary or holdings schedules mapping these labels to issuers and reconciling direct, HKHA and managed-fund ownership, including whether consolidated assets are already embedded in another selected claim. Search: Investment A, Investment B, largest holdings, look-through, portfolio concentration, underlying holdings.\"}, {\"code\": \"missing_hkha_allocation_and_upstream_rights\", \"detail\": \"Current doc_issuer_7dd3a9c8e0dfc000, Notes 1, 7 and 13, establishes FRMO's 21.78% year-end HKHA ownership, HKHA cash of $12,059,000, net assets of $404,279,000 and annual income of $24,855,000. Reported annual noncontrolling income of $17,199,000 differs from approximately $19,442,000 us"
         }
       ],
       "unresolved_findings": []
@@ -831,16 +690,15 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available",
+        "new_earnings_disclosure_unresolved",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-07T01:11:23.361119+00:00",
-      "retry_after": "2026-11-07",
+      "last_attempt": "2026-12-15T21:22:24.833404+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "evidence_not_ready: [{\"code\": \"latest_primary_document_missing\", \"detail\": \"Retrieve the newly discovered report, including financial tables.\"}]"
+          "detail": "evidence_not_ready: [{\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://www.sec.gov/Archives/edgar/data/1456346/000110465926135643/fnv-20261208x6k.htm\"}, {\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://data.sec.gov/submissions/CIK0001456346.json\"}, {\"code\": \"report_discovery_failed\", \"detail\": \"Retry primary submissions; old cached reports do not prove freshness.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -855,12 +713,12 @@
         "issuer_forecast_missing",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-07T07:01:52.280429+00:00",
-      "retry_after": "2026-11-08",
+      "last_attempt": "2026-12-15T21:24:17.073333+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_current_shared_facility_utilization\", \"detail\": \"Establish remaining availability under the shared $300 million corporate revolving facility at September 30, 2026. doc_378dc4566fedde17 supplies exposure definitions, covenants and draw conditions, but no current utilization. doc_7a30e68b31022b79 mentions undrawn credit without quantifying facility loans, facility-issued letters of credit or unreimbursed drawings. The December 2025 no-borrowings disclosure in doc_3f13d30602b1ef91 does not establish September 2026 availability. Retrieve the current corporate credit-facility utilization note, applicable amendments or publicly filed compliance schedules; search 'corporate revolving credit facility', 'Credit Exposure', 'letters of credit outstanding', 'reimbursement obligations' and 'available borrowing capacity'. Reconcile loans and letter-of-credit exposure against the shared commitment, separately identifying operating-subsidiary facilities and independently collateralized letters of credit. Without this reconciliation, timely borrowing and facility-failure scenarios would require invented financing availability.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -872,15 +730,15 @@
       "current_model_basis": "legacy_issuer_cashflow_forecast",
       "blockers": [
         "model_assumptions_expired",
-        "new_financial_report_after_model",
+        "new_earnings_disclosure_unresolved",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-09T03:51:12.533065+00:00",
-      "retry_after": "2026-11-09",
+      "last_attempt": "2026-12-15T21:27:23.363040+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
-          "code": "ValueError",
-          "detail": "Primary reference capacity exhausted for this layer"
+          "code": "StageBlocked",
+          "detail": "evidence_not_ready: [{\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://www.sec.gov/Archives/edgar/data/1829726/000110465926126572/tm2629716d1_6k.htm\"}, {\"code\": \"foreign_primary_financial_period_unresolved\", \"detail\": \"Current foreign source needs financial tables and a verified reporting period: https://data.sec.gov/submissions/CIK0001829726.json\"}, {\"code\": \"report_discovery_failed\", \"detail\": \"Retry primary submissions; old cached reports do not prove freshness.\"}]"
         }
       ],
       "unresolved_findings": []
@@ -895,12 +753,12 @@
         "new_financial_report_after_model",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-09T14:34:03.201131+00:00",
-      "retry_after": "2026-11-10",
+      "last_attempt": "2026-12-15T21:29:15.316041+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
-          "detail": "primary_evidence_gap: [{\"code\": \"missing_credit_facility_draw_conditions_and_covenant_definition\", \"detail\": \"Current financial statements doc_bedd2ab2982b69f0, Note 16, report $145.802 million cash, $1.6 billion gross bank debt, a $2.5 billion revolver with $100 million drawn, and a $1.5 billion term loan maturing in April 2028. They summarize a capitalization-ratio covenant of 0.60 but omit its contractual calculation and conditions restricting further drawings during financial distress. These existing contractual facts are needed to execute the joint commodity downturn and funding-failure case without assuming automatic access or excluding committed credit arbitrarily. Retrieve the executed credit agreements and current amendments referenced in the primary filings; search for 'capitalization ratio', 'conditions precedent', 'Default', 'cross-default' and 'availability'. Obtain the covenant definition, drawing restrictions and interaction between term-loan default and revolver availability. Future operating performance and refinancing success remain underwriting judgments.\"}]"
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_operative_credit_agreements\", \"detail\": \"September financials are present: doc_bedd2ab2982b69f0 reports $145,802,000 cash, $1,500,000 term-loan principal and $100,000 revolver principal. Note 16 describes term maturity on April 1, 2028, a $2,500,000,000 revolver maturing June 30, 2031, and a capitalization covenant of \\u22640.60:1. However, the frozen documents contain financial-report summaries, without the operative agreements establishing draw conditions, covenant definitions, default/acceleration provisions and mandatory prepayments. These facts determine whether committed credit remains accessible during the combined commodity decline and slower mine ramp, and whether debt becomes payable earlier. Retrieve the April 2026 term-loan agreement and June 2026 revolver amendment with incorporated agreement and schedules from exhibits referenced in the independently discovered issuer filings. Search terms: Credit Agreement, conditions precedent, capitalization ratio, indebtedness, material adverse effect, cross-default, acceleration, mandatory prepayment, guarantor. Without these terms, funding availability and the first payment-deadline shortfall cannot be reliabl"
         }
       ],
       "unresolved_findings": []
@@ -915,12 +773,161 @@
         "newer_balance_sheet_inputs_available",
         "underwriting_revision_required"
       ],
-      "last_attempt": "2026-11-09T21:22:52.445118+00:00",
-      "retry_after": "2026-11-10",
+      "last_attempt": "2026-12-15T21:32:09.064101+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_hod_maden_funding_obligation_boundary\", \"detail\": \"doc_45bd3de68bce0b8a, Note 4 and MD&A 'Hod Maden Project Ownership Restructuring,' establishes completed $70 million loan funding, Lidya funding the next $397 million of project costs, and subsequent contributions split 15% Royal Gold/85% Lidya. Neither this September filing nor the supplied annual contexts establishes remaining development costs or Royal Gold's rights and consequences if it declines subsequent calls, including dilution, default, guarantees and parent recourse. Thus adverse parent funding requirements remain unbounded; assigning no asset proceeds does not resolve the survival waterfall. Retrieve the July 17, 2026 Artmin restructuring/shareholder agreements and related primary disclosures covering the remaining project budget, funding sequence, compulsory contributions and nonparticipation consequences. Search terms: Artmin, Hod Maden, shareholder funding, remaining project costs, cash calls, dilution, default, guarantees, recourse. The expanded Mount Milligan support formulas resolve that separate prior gap.\"}]"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "WCN",
+      "company": "Waste Connections, Inc.",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T21:51:33.546361+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"chiquita_canyon_environmental_cash_obligation_reconciliation\", \"detail\": \"The current expanded packet still lacks evidence bounding incremental Chiquita Canyon funding without double counting. doc_f64d78e9fec1140d reports USD305554000 of consolidated 2025 capping/closure/post-closure expenditures already deducted in OCF. doc_f46f38c648abc412 reports USD229773000 of consolidated closure payments during January\\u2013September 2026, a USD131977000 noncash environmental liability adjustment, and USD635326000 of remaining consolidated recorded closure liabilities. These disclosures do not identify historical Chiquita Canyon cash spending across operating expenses, reserve settlements and capital expenditures, or which continuing ETLF/leachate/removal work those amounts cover. The recorded reserve cannot establish a funding cap. Retrieve landfill-accounting, commitments-and-contingencies, and liquidity contexts plus relevant filed exhibits from the independently identified March 31, 2026 10-Q (accession 0001104659-26-047074) and June 30, 2026 10-Q (accession 0001104659-26-086006). Search 'Chiquita Canyon', 'ETLF', 'leachate', 'removal actions', 'remaining expenditures', 'closu"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "TPL",
+      "company": "Texas Pacific Land Corporation",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "new_financial_report_after_model",
+        "newer_balance_sheet_inputs_available",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T21:54:38.579735+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "evidence_not_ready: [{\"code\": \"requested_primary_document_unavailable\", \"detail\": \"Retry requested primary disclosure: https://www.sec.gov/Archives/edgar/data/1811074/000181107426000033/tpl-20260505.htm\"}]"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "GOOGL",
+      "company": "Alphabet Inc.",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "new_financial_report_after_model",
+        "newer_balance_sheet_inputs_available",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T22:07:42.227287+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "evidence_not_ready: [{\"code\": \"requested_primary_document_unavailable\", \"detail\": \"Retry requested primary disclosure: https://www.sec.gov/Archives/edgar/data/1652044/000119312526051423/0001193125-26-051423.txt\"}]"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "MSCI",
+      "company": "MSCI Inc.",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T22:09:29.415350+00:00",
+      "retry_after": "2026-12-16",
       "underwriting_gaps": [
         {
           "code": "StageBlocked",
           "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "HEI",
+      "company": "HEICO Corporation",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T22:18:44.525489+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "primary_evidence_gap: [{\"code\": \"missing_material_minority_put_payment_and_acceleration_terms\", \"detail\": \"Expanded credit documents resolve the prior covenant-definition gap, but minority settlement timing remains unbounded. Latest doc_28aa89eecd743d1e reports October 31, 2026 redeemable noncontrolling interests of $683,988,000 versus cash of $236,728,000; the carrying estimate is not a contractual liability cap. doc_752dc162549c876b Note 3 and doc_6ee7bfbed047c4a4 Note 13 disclose ordinary eligibility and purchase periods, but leave early-exercise conditions, settlement deadlines and acceleration of unpaid installments unresolved. Retrieve the July 26, 2022 Put Option Agreement identified in annual Exhibit 10.15, its amendments, and governing agreements or equivalent primary disclosures for other material outstanding put interests. Reconcile subsidiary, ownership, exercised installments and subsequent changes through October 31, 2026. Search terms: Redemption Amount, early exercise, termination, change of control, death, disability, default, installments, payment date, acceleration. These terms are needed to execute the combined operating downturn and facility-access failure without inventing payment "
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "CP",
+      "company": "Canadian Pacific Kansas City Limited",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model",
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-15T22:23:59.389268+00:00",
+      "retry_after": "2026-12-16",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "local_input_too_large: 1468202 characters exceeds 1048576; complete evidence retained"
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "V",
+      "company": "Visa Inc.",
+      "status": "new_economic_evidence",
+      "current_model_basis": "independent_underwriting",
+      "blockers": [
+        "new_economic_evidence_after_underwriting"
+      ],
+      "last_attempt": "2026-12-24T20:09:30.996439+00:00",
+      "retry_after": "2026-12-25",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "author_or_challenger_unresolved: Primary disclosure contexts expanded; resolve prior criticism against the CURRENT packet."
+        }
+      ],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "MCO",
+      "company": "Moody's Corporation",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "underwriting_revision_required"
+      ],
+      "last_attempt": "2026-12-24T20:26:53.169737+00:00",
+      "retry_after": "2026-12-25",
+      "underwriting_gaps": [
+        {
+          "code": "StageBlocked",
+          "detail": "evidence_not_ready: [{\"code\": \"requested_primary_document_unavailable\", \"detail\": \"Retry requested primary disclosure: https://www.sec.gov/Archives/edgar/data/1059556/000162828026066731/mco-20260930xexx4110xq.htm\"}]"
         }
       ],
       "unresolved_findings": []
@@ -1170,7 +1177,6 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "new_earnings_disclosure_unresolved",
         "new_financial_report_after_model"
       ],
       "last_attempt": null,
@@ -1268,7 +1274,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "realization_timing_missing"
+        "completed_session_quote_missing"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -1708,6 +1714,19 @@
       "unresolved_findings": []
     },
     {
+      "ticker": "AZO",
+      "company": "AutoZone",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
       "ticker": "BALL",
       "company": "Ball Corporation",
       "status": "needs_underwriting",
@@ -1841,6 +1860,19 @@
     {
       "ticker": "CASY",
       "company": "Casey's",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "CCL",
+      "company": "Carnival Corporation",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [
@@ -2102,6 +2134,20 @@
       "unresolved_findings": []
     },
     {
+      "ticker": "IESC",
+      "company": "IES Holdings",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model",
+        "source_share_basis_unverified"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
       "ticker": "IEX",
       "company": "IDEX Corporation",
       "status": "needs_underwriting",
@@ -2193,6 +2239,19 @@
       "unresolved_findings": []
     },
     {
+      "ticker": "JBL",
+      "company": "Jabil",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
       "ticker": "JKHY",
       "company": "Jack Henry & Associates",
       "status": "needs_underwriting",
@@ -2221,19 +2280,6 @@
     {
       "ticker": "KEY",
       "company": "KeyCorp",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "new_financial_report_after_model"
-      ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "KEYS",
-      "company": "Keysight Technologies",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [
@@ -2483,6 +2529,32 @@
       "unresolved_findings": []
     },
     {
+      "ticker": "MU",
+      "company": "Micron Technology",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "NKE",
+      "company": "Nike, Inc.",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
       "ticker": "NOW",
       "company": "ServiceNow",
       "status": "needs_underwriting",
@@ -2635,6 +2707,19 @@
       "blockers": [
         "new_financial_report_after_model",
         "source_share_basis_unverified"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "PAYX",
+      "company": "Paychex",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [
+        "new_financial_report_after_model"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -2983,19 +3068,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "SNPS",
-      "company": "Synopsys",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "new_financial_report_after_model"
-      ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "STE",
       "company": "Steris",
       "status": "needs_underwriting",
@@ -3081,7 +3153,7 @@
       "blockers": [
         "completed_session_quote_missing",
         "new_financial_report_after_model",
-        "source_share_basis_unverified"
+        "pre_listing_share_basis_unverified"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -3609,7 +3681,8 @@
       "blockers": [
         "completed_session_quote_missing",
         "new_financial_report_after_model",
-        "newer_balance_sheet_inputs_available"
+        "newer_balance_sheet_inputs_available",
+        "pre_listing_share_basis_unverified"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -4845,20 +4918,6 @@
       "blockers": [
         "new_financial_report_after_model",
         "newer_balance_sheet_inputs_available"
-      ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "ELE",
-      "company": "Elemental Royalty Corp",
-      "status": "needs_underwriting",
-      "current_model_basis": "issuer_valuation",
-      "blockers": [
-        "financial_inputs_expired_or_undated",
-        "new_financial_report_after_model"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -6236,19 +6295,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "VOXR",
-      "company": "Vox Royalty Corp",
-      "status": "needs_underwriting",
-      "current_model_basis": "legacy_issuer_cashflow_forecast",
-      "blockers": [
-        "new_financial_report_after_model"
-      ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "VST",
       "company": "Vistra Corp.",
       "status": "needs_underwriting",
@@ -6513,19 +6559,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "AZO",
-      "company": "AutoZone",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "new_earnings_disclosure_unresolved"
-      ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "BBY",
       "company": "Best Buy",
       "status": "needs_underwriting",
@@ -6568,17 +6601,6 @@
       "blockers": [
         "new_earnings_disclosure_unresolved"
       ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "CCL",
-      "company": "Carnival Corporation",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [],
       "last_attempt": null,
       "retry_after": null,
       "underwriting_gaps": [],
@@ -6683,7 +6705,7 @@
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [
         "completed_session_quote_missing",
-        "source_share_basis_unverified"
+        "pre_listing_share_basis_unverified"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -6831,19 +6853,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "IESC",
-      "company": "IES Holdings",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "source_share_basis_unverified"
-      ],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "ISRG",
       "company": "Intuitive Surgical",
       "status": "needs_underwriting",
@@ -6866,17 +6875,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "JBL",
-      "company": "Jabil",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "JCI",
       "company": "Johnson Controls",
       "status": "needs_underwriting",
@@ -6890,6 +6888,17 @@
     {
       "ticker": "JNJ",
       "company": "Johnson & Johnson",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "KEYS",
+      "company": "Keysight Technologies",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [],
@@ -6994,9 +7003,7 @@
       "company": "Loar Holdings",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [
-        "pre_listing_share_basis_unverified"
-      ],
+      "blockers": [],
       "last_attempt": null,
       "retry_after": null,
       "underwriting_gaps": [],
@@ -7069,17 +7076,6 @@
       "unresolved_findings": []
     },
     {
-      "ticker": "MU",
-      "company": "Micron Technology",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
       "ticker": "NDSN",
       "company": "Nordson Corporation",
       "status": "needs_underwriting",
@@ -7117,17 +7113,6 @@
     {
       "ticker": "NIC",
       "company": "Nicolet Bankshares",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "NKE",
-      "company": "Nike, Inc.",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [],
@@ -7185,17 +7170,6 @@
     {
       "ticker": "ONB",
       "company": "Old National Bancorp",
-      "status": "needs_underwriting",
-      "current_model_basis": "automatic_operating_first_pass",
-      "blockers": [],
-      "last_attempt": null,
-      "retry_after": null,
-      "underwriting_gaps": [],
-      "unresolved_findings": []
-    },
-    {
-      "ticker": "PAYX",
-      "company": "Paychex",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [],
@@ -7422,6 +7396,17 @@
     {
       "ticker": "SNEX",
       "company": "StoneX Group",
+      "status": "needs_underwriting",
+      "current_model_basis": "automatic_operating_first_pass",
+      "blockers": [],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "SNPS",
+      "company": "Synopsys",
       "status": "needs_underwriting",
       "current_model_basis": "automatic_operating_first_pass",
       "blockers": [],
@@ -7988,7 +7973,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "realization_timing_missing"
+        "corporate_action_history_unverified"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -8266,8 +8251,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "corporate_action_history_unverified",
-        "listing_calendar_or_completed_close_unverified",
+        "issuer_forecast_missing",
         "method_specific_forecast_missing"
       ],
       "last_attempt": null,
@@ -8349,7 +8333,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "annual_diluted_share_count_missing",
+        "holding_company_component_forecast_missing",
         "issuer_forecast_missing"
       ],
       "last_attempt": null,
@@ -8989,11 +8973,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "annual_capex_missing",
         "annual_diluted_share_count_missing",
-        "annual_operating_cash_flow_missing",
-        "corporate_action_history_unverified",
-        "listing_calendar_or_completed_close_unverified",
         "new_earnings_disclosure_unresolved"
       ],
       "last_attempt": null,
@@ -9235,6 +9215,20 @@
       "blockers": [
         "issuer_forecast_missing",
         "positive_normalized_owner_cash_not_established"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "ELE",
+      "company": "Elemental Royalty Corp",
+      "status": "needs_underwriting",
+      "current_model_basis": "issuer_valuation",
+      "blockers": [
+        "financial_inputs_expired_or_undated",
+        "new_earnings_disclosure_unresolved"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -10207,7 +10201,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "issuer_forecast_missing",
+        "completed_session_quote_missing",
         "method_specific_forecast_missing"
       ],
       "last_attempt": null,
@@ -12237,6 +12231,7 @@
       "current_model_basis": "issuer_valuation",
       "blockers": [
         "annual_diluted_share_count_missing",
+        "completed_session_quote_missing",
         "share_history_anchor_missing"
       ],
       "last_attempt": null,
@@ -12683,11 +12678,8 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "annual_capex_missing",
         "annual_diluted_share_count_missing",
-        "annual_operating_cash_flow_missing",
-        "corporate_action_history_unverified",
-        "listing_calendar_or_completed_close_unverified"
+        "share_history_anchor_missing"
       ],
       "last_attempt": null,
       "retry_after": null,
@@ -12757,9 +12749,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "annual_capex_missing",
         "annual_diluted_share_count_missing",
-        "annual_operating_cash_flow_missing",
         "corporate_action_history_unverified",
         "listing_calendar_or_completed_close_unverified"
       ],
@@ -13264,8 +13254,7 @@
       "status": "needs_underwriting",
       "current_model_basis": "issuer_valuation",
       "blockers": [
-        "corporate_action_history_unverified",
-        "listing_calendar_or_completed_close_unverified",
+        "issuer_forecast_missing",
         "method_specific_forecast_missing"
       ],
       "last_attempt": null,
@@ -13466,6 +13455,20 @@
       "blockers": [
         "annual_diluted_share_count_missing",
         "share_history_anchor_missing"
+      ],
+      "last_attempt": null,
+      "retry_after": null,
+      "underwriting_gaps": [],
+      "unresolved_findings": []
+    },
+    {
+      "ticker": "VOXR",
+      "company": "Vox Royalty Corp",
+      "status": "needs_underwriting",
+      "current_model_basis": "legacy_issuer_cashflow_forecast",
+      "blockers": [
+        "model_assumptions_expired",
+        "new_earnings_disclosure_unresolved"
       ],
       "last_attempt": null,
       "retry_after": null,
