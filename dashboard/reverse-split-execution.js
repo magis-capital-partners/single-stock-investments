@@ -27,14 +27,15 @@
   const terminal = new Set(["filled", "rejected", "cancelled"]);
 
   function render() {
-    return `<section class="rse" data-rs-execution aria-label="Reverse-split execution">
-      <section class="rse-pilot" aria-label="NY4 live pilot">
-        <div class="rse-toolbar">
-          <div class="rse-connection"><span class="rse-dot" data-rse-pilot-dot></span><span data-rse-pilot-status role="status">Reading the NY4 pilot report</span></div>
-          <div class="rse-tools"><button type="button" data-rse-pilot-refresh>Refresh NY4 report</button></div>
-        </div>
-        <p class="rse-note">NY4 reports its installed method and authorization below. Backtest and Shadow never send orders.</p>
-        <div data-rse-pilot-content aria-busy="true"><p class="rse-empty">Loading the live pilot.</p></div>
+    const part = (name, start = "") => `<div class="rse-part" data-rse-part="${name}">${start}</div>`;
+    return `<section class="rse" data-rs-execution aria-label="Reverse-split live trading">
+      <section class="rse-live" data-rse-live data-stale="false" aria-label="Live program">
+        <p class="sr-only" role="status" data-rse-voice></p>
+        <div class="rse-toolbar"><div class="rse-clock" data-rse-part="clock"></div>
+          <div class="rse-tools"><button type="button" data-rse-pilot-refresh>Refresh now</button></div></div>
+        ${part("status", '<p class="rse-empty">Loading the latest report.</p>')}${part("now")}${part("upcoming")}${part("decisions")}${part("health")}
+        <details class="rse-fold"><summary>Full detail: entry checks, feed timing, orders, fills, timeline and announcements</summary>
+          <div data-rse-pilot-content aria-busy="true"><p class="rse-empty">Loading the full detail.</p></div></details>
       </section>
       <details class="rse-paper" data-rse-paper>
         <summary>Paper sessions</summary>
@@ -164,8 +165,9 @@
     const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
     const five = ["portfolio_open", "split_open"].includes(snapshot.entry_method) && snapshot.hold_sessions === 5;
     const holding = five && snapshot.watchdog_current && snapshot.watchdog_state === "holding" && ticket.shares_short > 0;
+    const most = snapshot.max_names, held = most === 1 ? "one name" : Number.isInteger(most) ? most + " names" : "names";
     const note = snapshot.entry_method === "portfolio_open" && five
-      ? "<strong>NY4 · two positions sharing $10,000</strong> First observed splits use the first eligible opening after disclosure only if five sessions finish before the action. Round down to whole adjusted shares. Repeats use the split-day open. Verify by 9:25 ET and enter in the opening minute. Reserve cover days and target the last minute of session five. Partial fills can leave a remainder."
+      ? `<strong>NY4 · up to ${held} sharing ${valueText(wholeDollars, snapshot.target_notional)}</strong> First observed splits use the first eligible opening after disclosure only if five sessions finish before the action. Round down to whole adjusted shares. Repeats use the split-day open. Verify by 9:25 ET and enter in the opening minute. Reserve cover days and buy back before the close of session five. Partial fills can leave a remainder.`
       : five ? "<strong>NY4 · split day through session five</strong> Decision before 9:25 ET. Short by limit in the first minute of adjusted trading. Entry counts as session one. Cover by limit in the last minute of session five, including early closes. Emergency exits apply. No routine 20% stop."
       : "<strong>NY4 · same-session pilot</strong> This report covers the announcement strategy with a same-day cover. It does not authorize overnight trading.";
     const pricing = five && snapshot.unknown_ssr_limit === "nbb_plus_tick"
@@ -174,7 +176,7 @@
       ? " Skip confirmed restrictions. With SSR unknown or a price warning, use the national best bid plus $0.01. With verified clearance and no warning, use the bid. Never retry a rejected entry."
       : "";
     return `<p class="rse-note">${note}${pricing}</p><dl class="rse-metrics">
-      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), snapshot.entry_method === "portfolio_open" ? "Score tiers · two names · five sessions" : five ? "Score tiers · one name · five sessions" : snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
+      ${metric("Pilot ceiling", valueText(price, snapshot.target_notional), snapshot.entry_method === "portfolio_open" ? `Score tiers · ${held} · five sessions` : five ? "Score tiers · one name · five sessions" : snapshot.sizing_mode === "score_bands" ? "Score tiers · one name · same day" : "One name · same-day round trip")}
       ${metric("Ready or waiting", count(feed.recent_count), `${count(feed.catalog_count)} retained research records`)}
       ${metric("Live orders", count(ticket.orders.length), `${count(working.length)} pending · ${count(ticket.fills.length)} recorded fills`)}
       ${metric("Shares short", count(ticket.shares_short), holding ? "Target cover " + date(snapshot.planned_cover_at) : ticket.broker_confirmed_flat === true ? "Broker confirmed flat" : "Awaiting broker reconciliation")}
@@ -221,50 +223,652 @@
           <td><code>${esc(row.ref)}</code></td></tr>`), "Awaiting broker fills.")}` : ""}`;
   }
 
+  // The live page is worked out from the last report and the current time alone, so a
+  // number turns grey when it gets old even if no newer report arrives.
+  const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+  const REPORT_LIMIT = 2 * MINUTE, PRICE_LIMIT = 5 * MINUTE, BORROW_LIMIT = 30 * MINUTE;
+  const newYork = {timeZone: "America/New_York"};
+  const clockTime = new Intl.DateTimeFormat("en-US", {...newYork, hour: "numeric", minute: "2-digit"});
+  const clockSeconds = new Intl.DateTimeFormat("en-US", {...newYork, hour: "numeric", minute: "2-digit", second: "2-digit"});
+  const nyStamp = new Intl.DateTimeFormat("sv-SE", {...newYork, dateStyle: "short", timeStyle: "short"});
+  const dayName = new Intl.DateTimeFormat("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
+  const wholeDollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
+  const yearly = new Intl.NumberFormat("en-US", {style: "percent", maximumFractionDigits: 1});
+  const points = new Intl.NumberFormat("en-US", {minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero"});
+
+  const isDay = day => /^\d{4}-\d{2}-\d{2}$/.test(day ?? "");
+  const nyDay = ms => Number.isFinite(ms) ? nyStamp.format(ms).slice(0, 10) : "";
+  const addDays = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10);
+  const dayText = day => isDay(day) ? dayName.format(Date.parse(day + "T12:00:00Z")) : "No date";
+  const when = (ms, now) => !Number.isFinite(ms) ? "at an unknown time"
+    : (nyDay(ms) === nyDay(now) ? "" : dayText(nyDay(ms)) + ", ") + clockTime.format(ms);
+
+  // When a New York clock shows this many minutes past midnight. New York is four or five hours behind.
+  function newYorkAt(day, minutes) {
+    const wall = Date.parse(day + "T00:00:00Z") + minutes * MINUTE;
+    const summer = wall + 4 * HOUR;
+    return nyStamp.format(summer).slice(-5) === new Date(wall).toISOString().slice(11, 16) ? summer : summer + HOUR;
+  }
+  function session(day) {
+    const known = global.MarketSessions;
+    const open = known?.session(day) ?? ![0, 6].includes(new Date(day + "T12:00:00Z").getUTCDay());
+    if (!open) return null;
+    const early = known?.calendar.early[day.slice(0, 4)]?.includes(day.slice(5));
+    return {day, open: newYorkAt(day, 570), close: newYorkAt(day, early ? 780 : 960)};
+  }
+  function nearestSession(day, step) {
+    let found = null;
+    for (let i = 0; !found && i < 12; i++) found = session(addDays(day, i * step));
+    return found;
+  }
+  // The session to judge ages by: today's from five minutes before the open, until then the one before.
+  // Nothing new is expected after a close, so ages are measured up to it.
+  function marketNow(now) {
+    const today = nyDay(now), hours = session(today);
+    const current = hours && now >= hours.open - 5 * MINUTE ? hours : nearestSession(addDays(today, -1), -1);
+    const next = hours && now < hours.open ? hours : nearestSession(addDays(today, 1), 1);
+    return {...current, next, live: now < current.close, due: Math.min(now, current.close)};
+  }
+
+  // How long to wait before asking again: less near the open, and near the close while a short is open.
+  function refreshDelay(now, holding) {
+    const hours = session(nyDay(now)), busy = [];
+    if (hours) busy.push([hours.open - 5 * MINUTE, hours.open + 5 * MINUTE]);
+    if (hours && holding) busy.push([hours.close - 45 * MINUTE, hours.close + 5 * MINUTE]);
+    if (busy.some(([from, to]) => now >= from && now < to)) return 15 * SECOND;
+    return Math.min(MINUTE, ...busy.map(([from]) => from - now).filter(wait => wait > 0));
+  }
+
+  function duration(ms) {
+    const total = Math.max(0, Math.floor(ms / SECOND)), minutes = Math.floor(total / 60), hours = Math.floor(minutes / 60);
+    if (total < 60) return total + " s";
+    if (minutes < 60) return minutes + " min";
+    return hours < 48 ? hours + " h" + (minutes % 60 ? ` ${minutes % 60} min` : "") : Math.floor(hours / 24) + " days";
+  }
+  // A limit is exact: 150 seconds reads "2 min 30 s".
+  const limitText = ms => duration(ms) + (ms > MINUTE && ms < HOUR && ms % MINUTE ? ` ${Math.round(ms % MINUTE / SECOND)} s` : "");
+  // Ages move in five-second steps so the page stays calm. Countdowns tick through the last hour.
+  const steady = ms => duration(ms < MINUTE ? ms - ms % (5 * SECOND) : ms);
+  const ago = ms => ms < 5 * SECOND ? "just now" : steady(ms) + " ago";
+  function until(ms) {
+    const left = Math.max(0, Math.ceil(ms / SECOND));
+    return left >= 3600 ? duration(ms) : left >= 60 ? `${Math.floor(left / 60)} min ${String(left % 60).padStart(2, "0")} s` : left + " s";
+  }
+
+  const sentence = value => {
+    const text = String(value || "unknown").replaceAll("_", " ");
+    return esc(text.charAt(0).toUpperCase() + text.slice(1));
+  };
+  const plural = (n, one, many = one + "s") => `${count(n)} ${n === 1 ? one : many}`;
+  const ordinal = n => n + (["st", "nd", "rd"][((n + 90) % 100 - 10) % 10 - 1] || "th");
+  const names = list => list.length < 2 ? list.join("") : list.length < 4
+    ? list.slice(0, -1).join(", ") + " and " + list.at(-1) : `${list[0]}, ${list[1]} and ${list.length - 2} more`;
+  const joined = list => list.filter(Boolean).join(", ");
+  const size = bytes => bytes >= 1e6 ? +(bytes / 1e6).toFixed(1) + " MB" : Math.round(bytes / 1e3) + " KB";
+  const percent = value => Number.isFinite(value) ? points.format(value) + "%" : "";
+
+  const small = text => text ? `<small>${text}</small>` : "";
+  const strong = text => `<strong>${text}</strong>`;
+  const value = (text, style = "") => `<span class="rse-value ${style}">${text}</span>`;
+  const glyphs = {good: "✓", bad: "✕", warn: "!", missing: "?", wait: "○", none: "–"};
+  const mark = (kind, text) => `<span class="rse-mark" data-tone="${kind}"><i aria-hidden="true">${glyphs[kind]}</i> ${text}</span>`;
+  const meter = (share, kind = "good") => `<span class="rse-meter" data-tone="${kind}" aria-hidden="true"><i style="width:${
+    Math.round(100 * Math.min(1, Math.max(0, share || 0)))}%"></i></span>`;
+  const gauge = (share, kind, text) => `<span class="rse-gauge">${share >= 0 ? meter(share, kind) : ""}<span>${text}</span></span>`;
+
+  // A number with its age. Past the limit both turn grey, and the words say so.
+  const isOld = (stamp, limit, view) => !(view.due - Date.parse(stamp) <= limit);
+  function aged(text, stamp, limit, view, lead = "") {
+    const at = Date.parse(stamp), old = isOld(stamp, limit, view);
+    const age = Number.isFinite(at) ? ago(view.now - at) + (old ? `, over its ${duration(limit)} limit` : "") : "age unknown";
+    return value(text, old ? "rse-old" : "") + small(joined([lead, age]));
+  }
+
+  const panel = (title, note, body) => `<section class="rse-panel" aria-label="${title}"><h3>${title}${small(note)}</h3>${body}</section>`;
+  const empty = text => `<p class="rse-empty">${text}</p>`;
+  const absent = (view, name) => empty(view.unreadable.includes(name)
+    ? "This part of the report could not be read. The rest is shown." : "Not in this report.");
+  // On a phone each row stacks, and data-label puts the column name beside its value.
+  function grid(kind, title, headings, rows) {
+    const cell = (html, i) => i ? `<td data-label="${headings[i]}">${html}</td>` : `<th scope="row">${html}</th>`;
+    return `<div class="rse-rows" data-grid="${kind}"><table aria-label="${title}">
+      <thead><tr>${headings.map(text => `<th scope="col">${text}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(([key, ...cells]) => `<tr data-key="${esc(key)}">${cells.map(cell).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+
+  const sameStock = (a, b) => a.conid && b.conid ? a.conid === b.conid : a.ticker === b.ticker;
+
+  // What is open, checked three ways: the list, the recorded share count, and what today's orders sold.
+  // `count` stays null when they disagree or the report cannot say, so doubt never reads as "nothing open".
+  function openShorts(snapshot) {
+    const {positions, ticket = {}, unreadable_sections: unreadable = [], positions_omitted: omitted = 0} = snapshot;
+    const rows = (positions || []).filter(row => row.shares > 0), listed = rows.reduce((sum, row) => sum + row.shares, 0);
+    const sold = new Map();
+    for (const order of (ticket.orders || []).filter(order => order.filled > 0 && !rows.some(row => sameStock(row, order)))) {
+      const key = order.conid ?? order.ticker;
+      sold.set(key, (sold.get(key) || 0) + (order.side === "BUY" ? -order.filled : order.filled));
+    }
+    const loose = [...sold.values()].reduce((sum, shares) => sum + Math.max(0, shares), 0);
+    const unlisted = omitted ? 0 : Math.max(listed + loose, ticket.shares_short || 0) - listed;
+    if (unlisted) return {rows, count: null, shares: listed + unlisted, unlisted: positions ? unlisted : 0};
+    if (rows.length) return {rows, count: rows.length + omitted, shares: listed, unlisted: 0};
+    const readable = !unreadable.includes("positions") && ticket.journal_status !== "unavailable";
+    const none = readable && (ticket.shares_short === 0 || Boolean(positions) || ticket.journal_status === "missing");
+    return {rows, count: none ? 0 : null, shares: none ? 0 : null, unlisted: 0};
+  }
+
+  // Where a short is on its way out. The clock can move it on before the next report does.
+  function stage(row, now) {
+    const {state, window_opens_at: opens} = row.exit || {};
+    if (state === "attention" || state === "overdue") return state;
+    if (now - Date.parse(row.due_at) > REPORT_LIMIT) return "unconfirmed";
+    return now >= Date.parse(opens) || state === "window_open" || state === "closing" ? "window" : "holding";
+  }
+
+  // A feed is judged by its age when the report was written. Between reports its age keeps growing
+  // here, so past the limit it turns grey ("was on time") without raising an alarm.
+  function feedState(item, view) {
+    const at = Date.parse(item.at), limit = item.limit_seconds > 0 ? item.limit_seconds * SECOND : NaN;
+    const then = view.observed - at, age = Math.max(0, view.live ? view.now - at : then);
+    const state = item.state === "ok" && then > limit ? "late" : item.state;
+    const old = state === "ok" && age > limit;
+    const [kind, text] = old ? ["none", "Was on time"]
+      : {ok: ["good", "On time"], late: ["warn", "Late"], down: ["bad", "Down"]}[state] || ["missing", "Unknown"];
+    return {kind, text, old, share: age / limit, failed: ["late", "down"].includes(state) ? text.toLowerCase() : "",
+      note: !Number.isFinite(at) ? "No time given" : steady(age) + (limit > 0 ? " of " + limitText(limit) : ""),
+      last: `Last update ${when(at, view.now)}${limit > 0 ? ", limit " + limitText(limit) : ""}.`};
+  }
+
+  function look(snapshot, now) {
+    const market = marketNow(now), observed = Date.parse(snapshot.observed_at), ahead = observed - now > MINUTE;
+    const unreadable = snapshot.unreadable_sections || [];
+    return {
+      ...market, snapshot, now, observed, ahead, unreadable, orders: snapshot.ticket?.orders || [], shorts: openShorts(snapshot),
+      stale: ahead || !(market.due - observed <= REPORT_LIMIT),
+      detailed: unreadable.length > 0 || ["upcoming", "positions", "decisions", "health", "scoreboard"].some(name => snapshot[name]),
+    };
+  }
+
+  const offReasons = {
+    "arm expired": "Your permission has expired",
+    "arm file absent": "No permission on file", "no arm file configured": "No permission on file",
+    "arm policy hash mismatch": "Your permission is for different settings",
+    "arm account mismatch": "Your permission names another account",
+    "arm client mismatch": "Your permission names another connection",
+    "Host not approved": "This machine is not approved to trade",
+    "outside owner-authorized portfolio entry dates": "Today is outside the dates you approved",
+  };
+  const offReason = reason => offReasons[reason] || (reason ? sentence(reason) : "No reason given");
+  const whyOff = snapshot => offReason(snapshot.host_approved === false ? "Host not approved" : snapshot.arm_reason);
+
+  function trading(snapshot) {
+    const stop = snapshot.scoreboard?.stop;
+    if (snapshot.armed !== true) return snapshot.exits_need_permission === false && openShorts(snapshot).count !== 0
+      ? ["warn", "Exits only", whyOff(snapshot) + ". Open shorts still close on time"] : ["none", "Off", whyOff(snapshot)];
+    if (stop?.state && stop.state !== "running") return ["warn", "Paused", esc(stop.reason || "A stop rule fired")];
+    if (snapshot.ticket?.halted) return ["warn", "Paused", "New shorts are on hold"];
+    if (snapshot.entry_authorized_today === false) return ["warn", "Exits only", offReason(snapshot.entry_arm_reason)];
+    return ["good", "On", "New shorts allowed" + (isDay(snapshot.entry_through) ? " through " + dayText(snapshot.entry_through) : "")];
+  }
+
+  function nextEvent(view) {
+    const {snapshot, now, shorts} = view, events = [], openings = new Map(), blocked = [];
+    const late = shorts.rows.find(row => ["overdue", "unconfirmed"].includes(stage(row, now)));
+    if (late) return {text: "Buy back " + esc(late.ticker), note: "Was due " + when(Date.parse(late.due_at), now)};
+    for (const row of shorts.rows) {
+      const opens = Date.parse(row.exit?.window_opens_at), due = Date.parse(row.due_at), ticker = esc(row.ticker);
+      if (stage(row, now) === "window") events.push([due, ticker + " buy-back window closes"]);
+      else events.push(opens > now ? [opens, ticker + " buy-back window opens"] : [due, ticker + " is due to be bought back"]);
+    }
+    if (!shorts.rows.length && shorts.shares > 0) events.push([Date.parse(snapshot.planned_cover_at), "Planned buy-back"]);
+    const entry = (snapshot.entry_window_seconds > 0 ? snapshot.entry_window_seconds : 60) * SECOND;
+    for (const row of snapshot.upcoming?.rows || []) {
+      const day = row.entry_day || row.trading_date, hours = isDay(day) ? session(day) : null;
+      const sold = shorts.rows.some(short => short.ticker === row.ticker && nyDay(Date.parse(short.entry_at)) === day);
+      if (!hours || sold || now >= hours.open + entry) continue;
+      if (row.state === "blocked") blocked.push([hours.open, esc(row.ticker)]);
+      if (["ready", "waiting"].includes(row.state)) openings.set(hours.open, [...(openings.get(hours.open) || []), esc(row.ticker)]);
+    }
+    for (const [open, tickers] of openings) events.push(now < open
+      ? [open, names(tickers) + " can be sold short"] : [open + entry, names(tickers) + " entry window closes"]);
+    const [at, text] = events.filter(([time]) => time > now).sort((a, b) => a[0] - b[0])[0] || [view.next.open, "The market opens"];
+    const missed = blocked.filter(([open]) => open <= at).map(([, ticker]) => ticker);
+    return {text, wait: until(at - now), note: when(at, now) + (missed.length ? ". Due by then but blocked: " + names(missed) : "")};
+  }
+
+  function staleText(view, link) {
+    const {now, observed, live} = view;
+    if (view.ahead) return ["The report is dated ahead of this clock", `It says ${when(observed, now)}, so no age on this page can be trusted.`];
+    const last = Number.isFinite(observed) ? `The last report is from ${when(observed, now)}, ${ago(now - observed)}.` : "The last report has no time.";
+    const cause = link.error ? esc(link.error) : nyDay(observed) < view.day ? "None has arrived for the latest session."
+      : live ? "One is due every minute while the market is open." : "Reports stopped before the close.";
+    return ["This page is out of date", `${last} ${cause} Everything below is from that report.`];
+  }
+
+  // Most urgent first. Red means a short may be unsafe, or this page cannot see whether it is. The rest is amber.
+  function problems(view, link) {
+    const {snapshot, now, shorts, unreadable} = view, {ticket = {}, health, scoreboard} = snapshot, found = [];
+    const red = (text, detail = "") => found.push({kind: "bad", text, detail});
+    const amber = (text, detail = "") => found.push({kind: "warn", text, detail});
+
+    if (view.stale && link.waiting !== "back") red(...staleText(view, link));
+    for (const row of shorts.rows) {
+      const ticker = esc(row.ticker), left = plural(row.shares, "share"), due = Date.parse(row.due_at), note = esc(row.exit?.note || "");
+      const at = stage(row, now);
+      if (at === "overdue") red(ticker + " is overdue", `${left} still short${now > due ? ` ${duration(now - due)} after the deadline` : ""}. ${note}`);
+      if (at === "unconfirmed") red(ticker + " is not confirmed closed", `It was due ${when(due, now)}. The last report still shows ${left} short.`);
+      if (at === "attention") red(ticker + " needs attention", note || "The program flagged this short.");
+    }
+    if (shorts.unlisted) red("A short may be missing from the list",
+      `The trade records show ${plural(shorts.shares, "share")} short. The list accounts for ${count(shorts.shares - shorts.unlisted)}.`);
+    if (snapshot.positions_omitted) red(plural(snapshot.positions_omitted, "open short") + " not shown", "The list is longer than this page accepts.");
+    if (unreadable.includes("positions")) red("The list of open shorts could not be read", "Check the broker account for open shorts.");
+    if (ticket.journal_status === "unavailable") red("The program can't read its trade records", "What is open is unknown.");
+    for (const order of view.orders.filter(row => row.state === "uncertain"))
+      red(`An order for ${esc(order.ticker)} is unconfirmed`, "The broker has not confirmed it, so shares may have traded.");
+    if (snapshot.armed === false && shorts.shares > 0 && snapshot.exits_need_permission !== false) red("Trading is off while a short is open", whyOff(snapshot) + ". The buy-back may not run.");
+    if (snapshot.watchdog_state === "recovery_required") red("The safety monitor asks for a manual recovery");
+    if (snapshot.watchdog_state === "needs_review") red(snapshot.watchdog_issue === "flat_confirmation_missing"
+      ? "The broker has not confirmed that the last trade is closed" : "The safety monitor asks for a review");
+    if (snapshot.watchdog_current === false && view.live) (shorts.count === 0 ? amber : red)("The safety monitor has not reported");
+
+    if (link.error && !view.stale) amber("The latest report could not be loaded", esc(link.error));
+    if (scoreboard?.stop?.state && scoreboard.stop.state !== "running") amber("A stop rule has fired", esc(scoreboard.stop.reason || ""));
+    if (ticket.halted) amber("New shorts are on hold", "The timeline in the full detail has the reason.");
+    if (snapshot.claims_directory_present === false) amber("New orders are blocked", "The record that keeps programs out of each other's stocks is missing.");
+    for (const item of health?.items || []) {
+      const feed = feedState(item, view);
+      if (feed.failed) amber(`${esc(item.label || item.name)}: ${feed.failed}`, feed.last);
+    }
+    if (!health && snapshot.feed?.fresh === false) amber("The announcement feed is late");
+    if (!health) for (const row of snapshot.sources_behind || []) amber(sentence(row.source) + ": behind", esc(row.reason || ""));
+    if (snapshot.upcoming && nyDay(Date.parse(snapshot.upcoming.at)) < view.day) amber("The list of coming splits is old", `It was made ${when(Date.parse(snapshot.upcoming.at), now)}.`);
+    if (health?.file?.limit > 0 && health.file.bytes >= .75 * health.file.limit)
+      amber(`The trading file is ${health.file.bytes > health.file.limit ? "over" : "close to"} its size limit`, `${size(health.file.bytes)} of ${size(health.file.limit)}.`);
+    if (health?.release?.state === "behind") amber("The program is running an older version", `Running ${esc(health.release.running)}, expected ${esc(health.release.expected)}.`);
+    if (health?.rehearsal && health.rehearsal.state !== "clean") amber("The last rehearsal was not clean", esc(health.rehearsal.detail || ""));
+    const parts = {upcoming: "coming splits", decisions: "decisions", health: "health", scoreboard: "scoreboard"};
+    for (const name of unreadable.filter(name => parts[name])) amber(`The ${parts[name]} part of the report could not be read`);
+    return found;
+  }
+
+  function verdict({kind, text, detail = ""}, rest = [], stale = false) {
+    const line = row => mark(row.kind, strong(row.text)) + (row.detail ? ` <span>${row.detail}</span>` : "");
+    return `<div class="rse-verdict" data-tone="${kind}" data-stale="${stale}"><p>${line({kind, text, detail})}</p>
+      ${rest.length ? `<details data-key="more"><summary>${plural(rest.length, "more problem")}</summary>
+        <ul>${rest.map(row => `<li>${line(row)}</li>`).join("")}</ul></details>` : ""}</div>`;
+  }
+
+  function clockPart(now, link, view) {
+    const fast = refreshDelay(now, view?.shorts.count !== 0) === 15 * SECOND;
+    return `${!view ? "" : strong(view.ahead ? "Report dated " + when(view.observed, now) : "Last report " + ago(now - view.observed))}
+      <span>${link.waiting ? "Getting the latest report" : `Refreshes every ${fast ? 15 : 60} s`}</span>
+      <span>${clockTime.format(now)} in New York${marketNow(now).live ? "" : ", market closed"}</span>`;
+  }
+
+  function statusPart(view, issues, link) {
+    const {snapshot, shorts} = view, [first, ...rest] = issues, most = snapshot.max_names;
+    const [kind, state, reason] = trading(snapshot), next = nextEvent(view);
+    const open = shorts.count !== null ? count(shorts.count) + (Number.isInteger(most) ? " of " + most : "")
+      : mark("missing", shorts.shares > 0 ? plural(shorts.shares, "share") : "Unknown");
+    const which = shorts.rows.length ? names(shorts.rows.map(row => esc(row.ticker)))
+      : shorts.count === 0 ? "Nothing open" : shorts.shares > 0 ? "This report does not name them" : "This report does not say";
+    return `${first ? verdict(first, rest, view.stale && link.waiting !== "back")
+      : verdict(view.stale ? {kind: "wait", text: "Getting the latest report"} : {kind: "good", text: "No problems reported"})}
+      <dl class="rse-band">
+        <div><dt>Trading</dt><dd>${mark(kind, state)}</dd><dd>${small(reason)}</dd></div>
+        <div><dt>Open shorts</dt><dd>${open}</dd><dd>${small(which)}</dd></div>
+        <div><dt>Next</dt><dd>${next.text}${next.wait ? " in " + strong(next.wait) : ""}</dd><dd>${small(next.note)}</dd></div>
+      </dl>
+      ${view.detailed ? "" : `<p class="rse-note">This report is from the older program. Prices, coming splits, decisions and the scoreboard appear here after its next update.</p>`}`;
+  }
+
+  const boughtBack = (row, orders) => orders.filter(order => order.side === "BUY" && order.filled > 0 && sameStock(row, order))
+    .reduce((sum, order) => sum + order.filled, 0);
+
+  function buyBack(row, view) {
+    const {now, orders} = view, exit = row.exit || {}, at = stage(row, now), bought = boughtBack(row, orders);
+    const opens = Date.parse(exit.window_opens_at), due = Date.parse(row.due_at), last = Date.parse(exit.last_attempt_at);
+    const start = Number.isFinite(opens) ? opens : due;
+    const headline = {
+      holding: () => Number.isFinite(start) ? `${start === opens ? "Opens" : "Due"} in ${strong(until(start - now))}` : "No date given",
+      window: () => mark("wait", exit.state === "closing" ? "Buying back" : "Window open") + (due > now ? `, closes in ${strong(until(due - now))}` : ""),
+      overdue: () => mark("bad", strong("Overdue" + (now > due ? " by " + duration(now - due) : ""))),
+      unconfirmed: () => mark("bad", strong("Not confirmed closed")),
+      attention: () => mark("bad", strong("Needs attention")),
+    }[at]();
+    const total = bought + row.shares;
+    return value(headline) + small(at === "holding" ? when(start, now) : "Due " + when(due, now))
+      + (bought || at !== "holding" ? meter(bought / total) + small(`${count(bought)} of ${plural(total, "share")} bought back today`) : "")
+      + (exit.attempts > 0 ? small(joined([`${exit.max_attempts > 0 ? count(exit.attempts) + " of " : ""}${plural(exit.max_attempts > 0 ? exit.max_attempts : exit.attempts, "try", "tries")} used`,
+        Number.isFinite(last) ? "last " + ago(now - last) : ""])) : "")
+      + small(esc(exit.note || ""));
+  }
+
+  function profit(row, view) {
+    const {gross, borrow_cost: borrow, net} = row;
+    const other = [gross, borrow, net].every(Number.isFinite) ? net - gross + borrow : 0;
+    const parts = [["price", gross], ["borrow", Number.isFinite(borrow) ? -borrow : null], ["other costs", Math.abs(other) >= .005 ? other : null]];
+    return value(strong(valueText(dollars, net)), isOld(row.mark_at, PRICE_LIMIT, view) ? "rse-old" : tone(net))
+      + small(joined(parts.map(([label, part]) => Number.isFinite(part) ? `${label} ${dollars.format(part)}` : "")));
+  }
+
+  function sessionCount({session_number: n, sessions_total: total}) {
+    if (!Number.isInteger(n) || !(total > 0 && total <= 10)) return "Not given";
+    const pips = Array.from({length: total}, (_, i) => `<i data-on="${i + 1 < n ? "done" : i + 1 === n ? "now" : ""}"></i>`);
+    return value(`${n} of ${total}`) + `<span class="rse-pips" aria-hidden="true">${pips.join("")}</span>`;
+  }
+
+  function orderLine(row) {
+    const selling = row.side === "SELL", sent = Date.parse(row.at);
+    return `<li data-key="${esc(row.ref)}">${mark(row.state === "uncertain" ? "bad" : "wait", `${selling ? "Selling" : "Buying back"} ${strong(esc(row.ticker))}`)}
+      ${count(row.filled)} of ${plural(row.shares, "share")} at ${valueText(price, row.limit_price)} or ${selling ? "higher" : "lower"}.
+      ${esc(states[row.state] || row.state)}${Number.isFinite(sent) ? ", sent " + clockSeconds.format(sent) : ""}.</li>`;
+  }
+
+  function nowPart(view) {
+    const {snapshot, shorts, now} = view, planned = Date.parse(snapshot.planned_cover_at);
+    const working = view.orders.filter(row => !terminal.has(row.state));
+    const openTable = () => grid("open", "Open shorts", ["Stock", "Sold at", "Price now", "Profit after borrow", "Session", "Buy-back window"],
+      shorts.rows.map(row => [row.conid ?? row.ticker,
+        strong(esc(row.ticker)) + small(plural(row.shares, "share") + " short"),
+        value(valueText(price, row.entry_price)) + small(when(Date.parse(row.entry_at), now)),
+        Number.isFinite(row.mark) ? aged(price.format(row.mark), row.mark_at, PRICE_LIMIT, view, row.mark_source ? sentence(row.mark_source) : "") : "No price",
+        profit(row, view), sessionCount(row), buyBack(row, view)]));
+    return panel("Open shorts", "", (shorts.rows.length ? openTable() : empty(shorts.count === 0 ? "Nothing is open."
+      : shorts.shares > 0 ? `${plural(shorts.shares, "share")} short.${planned > now ? ` Buy-back planned ${when(planned, now)}, in ${until(planned - now)}.` : ""}
+        Price and profit are not in this report.` : "This report does not say what is open."))
+      + (working.length ? `<ul class="rse-lines" aria-label="Orders in the market">${working.map(orderLine).join("")}</ul>` : ""));
+  }
+
+  // How each check reads when it passed, failed or is missing, in the order shown.
+  const checkNames = {
+    terms: ["Split terms"], announcement: ["Announcement"], repeat: ["Repeat split", "Not a repeat split", "Split history missing"],
+    release_time: ["Release time"], score: ["Score"], contract: ["Broker listing"], borrow_fee: ["Borrow fee"],
+    shares_available: ["Shares to borrow"], halt: ["Not halted", "Halted", "Halt status missing"], short_sale_rule: ["Short-sale rule"],
+    slot: ["Free slot", "No free slot", "Free slots unknown"], trading_on: ["Trading on", "Trading off", "Trading permission unknown"],
+  };
+  const checkOrder = Object.keys(checkNames);
+  function checkText({name, state}) {
+    const [passed, failed = passed + " failed", missing = passed + " missing"] = checkNames[name] || [sentence(name)];
+    return state === "fail" ? failed : state === "pass" || state === "later" ? passed : missing;
+  }
+
+  function checkList({state, checks = []}) {
+    const place = ({name}) => checkOrder.includes(name) ? checkOrder.indexOf(name) : checkOrder.length;
+    const sorted = [...checks].sort((a, b) => place(a) - place(b));
+    const passed = sorted.filter(check => check.state === "pass"), later = sorted.filter(check => check.state === "later");
+    const stops = sorted.filter(check => !passed.includes(check) && !later.includes(check));
+    const list = rows => rows.map(checkText).join(", ");
+    const head = {ready: ["good", "Ready"], waiting: ["wait", "Waiting"],
+      blocked: ["bad", stops.length ? "Blocked by " + plural(stops.length, "check") : "Blocked, no reason given"]}[state] || ["missing", sentence(state)];
+    return value(mark(head[0], strong(head[1])))
+      + (stops.length ? `<ul class="rse-stops">${stops.map(check =>
+        `<li>${mark(check.state === "fail" ? "bad" : "missing", strong(checkText(check)))} ${small(esc(check.detail || ""))}</li>`).join("")}</ul>` : "")
+      + (later.length ? small(mark("wait", "Known at the open: " + list(later))) : "")
+      + (passed.length ? `<details data-key="passed"><summary>${mark("good", "Passed: " + list(passed))}</summary><ul>${[...passed, ...later].map(check =>
+        `<li>${strong(checkText(check))} ${esc(check.detail || "No detail given")}</li>`).join("")}</ul></details>` : "");
+  }
+
+  function upcomingPart(view) {
+    const {snapshot, now} = view, plan = snapshot.upcoming, title = "Next ten sessions";
+    if (!plan) return view.detailed ? panel(title, "", absent(view, "upcoming")) : "";
+    const today = nyDay(now), made = Date.parse(plan.at), days = plan.sessions || [];
+    const sorted = [...plan.rows].sort((a, b) => String(a.trading_date).localeCompare(String(b.trading_date)));
+    const rows = sorted.filter(row => row.state !== "excluded"), never = sorted.filter(row => row.state === "excluded");
+    const rules = [...new Set(rows.map(row => row.order?.rule).filter(Boolean))];
+    const about = row => joined([row.split_number > 0 ? ordinal(row.split_number) + " split" : "", row.ratio > 0 ? "1 for " + row.ratio : ""]);
+    const near = {[today]: "Today", [addDays(today, 1)]: "Tomorrow"};
+    const borrow = ({apr, shares, at}) => aged(Number.isFinite(apr) ? yearly.format(apr) + " a year" : "No fee", at, BORROW_LIMIT, view,
+      Number.isFinite(shares) ? plural(shares, "share") : "No share count");
+    const order = ({state, order: {shares, price_basis: basis, rule}}) => value(plural(shares, "share"))
+      + small(joined([basis > 0 ? `about ${wholeDollars.format(shares * basis)} at ${price.format(basis)}` : "", state === "blocked" ? "if it clears" : ""]))
+      + (rules.length > 1 ? small(esc(rule || "")) : "");
+    const reasons = row => (row.checks || []).filter(check => !["pass", "later"].includes(check.state))
+      .map(check => checkText(check) + (check.detail ? ": " + esc(check.detail) : "")).join(". ") || "No reason given";
+    const note = joined([days.length ? `${dayText(days[0])} to ${dayText(days.at(-1))}` : "", "list made " + when(made, now)]);
+    return panel(title, nyDay(made) < view.day ? `<span class="rse-old">${note}</span>` : note,
+      (rows.length ? grid("plan", title, ["Split day", "Stock", "Checks", "Score", "Borrow", "Order"], rows.map(row => [row.candidate_id ?? row.ticker,
+        strong(dayText(row.trading_date)) + small(near[row.trading_date]) + (row.entry_day && row.entry_day !== row.trading_date ? small("Sells " + dayText(row.entry_day)) : ""),
+        strong(esc(row.ticker || "No ticker")) + small(esc(row.company || "")) + small(about(row)),
+        checkList(row), Number.isFinite(row.score) ? value(row.score.toFixed(1)) : "None",
+        row.borrow ? borrow(row.borrow) : "None", row.order ? order(row) : "None"])) : empty("No split the program could trade in these sessions."))
+      + (rules.length === 1 ? `<p class="rse-foot">How it sells: ${esc(rules[0])}.</p>` : "")
+      + (never.length ? `<details class="rse-foot" data-key="never"><summary>${plural(never.length, "more split")} the program will not trade</summary><ul>${never.map(row =>
+        `<li>${strong(esc(row.ticker || row.company))} ${joined([dayText(row.trading_date), about(row)])}. ${reasons(row)}.</li>`).join("")}</ul></details>` : "")
+      + (plan.omitted > 0 ? `<p class="rse-foot">${plural(plan.omitted, "more split")} did not fit in the report.</p>` : ""));
+  }
+
+  const outcomes = {traded: ["good", "Traded"], not_filled: ["wait", "Not filled"], refused: ["none", "Refused"],
+    not_eligible: ["none", "Not eligible"], missed: ["warn", "Missed"]};
+
+  function liveResult({ticker, fill, live}, day, view) {
+    const open = view.shorts.rows.find(short => short.ticker === ticker && nyDay(Date.parse(short.entry_at)) === day);
+    if (open) return value(valueText(dollars, open.net), isOld(open.mark_at, PRICE_LIMIT, view) ? "rse-old" : tone(open.net)) + small("so far, still open");
+    if (Number.isFinite(live?.return_pct)) return value(percent(live.return_pct), tone(live.return_pct))
+      + small(joined([Number.isFinite(live.net) ? dollars.format(live.net) : "", live.exit > 0 ? "bought back at " + price.format(live.exit) : ""]));
+    return fill ? "Not in this report" : "No trade";
+  }
+  function modelResult(model) {
+    if (!model) return "None";
+    const prices = joined([model.entry > 0 ? "sold at " + price.format(model.entry) : "", model.exit > 0 ? "bought back at " + price.format(model.exit) : ""]);
+    return (Number.isFinite(model.return_pct) ? value(percent(model.return_pct), tone(model.return_pct)) : "Not finished") + small(prices);
+  }
+  function orderResult({order, fill}) {
+    if (!order && !fill) return "No order";
+    return (fill ? `${plural(fill.shares, "share")} sold at ${valueText(price, fill.price)}` : `${count(order.filled)} of ${plural(order.shares, "share")} sold`)
+      + small(joined([fill && order ? `of ${count(order.shares)} ordered` : "", order ? "limit " + valueText(price, order.limit_price) : "",
+        Number.isFinite(Date.parse(fill?.at)) ? clockSeconds.format(Date.parse(fill.at)) : ""]));
+  }
+
+  function decisionsPart(view) {
+    const record = view.snapshot.decisions, title = "Decisions";
+    if (!record) return view.detailed ? panel(title, "", absent(view, "decisions")) : "";
+    const newest = record.days.find(day => day.rows.length)?.day, today = nyDay(view.now);
+    const dated = day => (day === today ? "Today, " : "") + dayText(day);
+    const notes = [...new Set(record.days.flatMap(day => day.rows.map(row => row.model?.note)).filter(Boolean))];
+    const tally = day => joined(Object.entries(outcomes).map(([key, [, label]]) => {
+      const n = day.rows.filter(row => row.outcome === key).length;
+      return n ? n + " " + label.toLowerCase() : "";
+    })) || plural(day.rows.length, "name");
+    const dayTable = day => grid("decided", `${title}, ${dayText(day.day)}`, ["Stock", "Outcome", "Why", "Order and fill", "Live result", "Model result"],
+      day.rows.map((row, i) => [row.candidate_id ?? row.ticker ?? i, strong(esc(row.ticker || "No ticker")),
+        mark(...(outcomes[row.outcome] || ["missing", sentence(row.outcome)])),
+        (row.reasons || []).map(reason => `<p>${esc(reason)}</p>`).join("") || "No reason given",
+        orderResult(row), liveResult(row, day.day, view), modelResult(row.model)]));
+    return panel(title, "", (record.days.map(day => day.rows.length
+      ? `<details class="rse-day" data-key="${esc(day.day)}"${day.day === newest ? " open" : ""}><summary>${strong(dated(day.day))} ${tally(day)}${day.final === false ? " so far" : ""}</summary>
+        ${dayTable(day)}${day.omitted ? `<p class="rse-foot">${plural(day.omitted, "more name")} did not fit.</p>` : ""}</details>`
+      : `<p class="rse-day" data-key="${esc(day.day)}">${strong(dated(day.day))} ${day.final === false ? "Nothing decided yet" : "No splits to decide on"}</p>`).join("")
+      || empty("No decisions recorded yet."))
+      + (notes.length ? `<p class="rse-foot">What the model assumes: ${notes.map(esc).join(". ")}.</p>` : ""));
+  }
+
+  function healthPart(view) {
+    const {snapshot, now, observed} = view, {health, feed = {}} = snapshot, {file, release, rehearsal} = health || {};
+    const row = (key, label, [kind, state], against, detail = "") => [key, strong(esc(label)), mark(kind, state), against, detail];
+    const items = health?.items || (view.detailed ? [] : [{name: "feed", label: "Announcement feed", at: feed.state_at,
+      limit_seconds: feed.max_age_seconds, state: {true: "ok", false: "late"}[feed.fresh]}]);
+    const rows = [row("report", "Program report", view.stale ? ["bad", "Late"] : ["good", "On time"], view.live
+      ? gauge((now - observed) / REPORT_LIMIT, view.stale ? "bad" : "good", `${steady(now - observed)} of ${duration(REPORT_LIMIT)}`) : "Last one " + when(observed, now))];
+    for (const item of items) {
+      const state = feedState(item, view);
+      rows.push(row(item.name ?? item.label, item.label || item.name, [state.kind, state.text],
+        gauge(state.share, state.kind, state.old ? `<span class="rse-old">${state.note}</span>` : state.note),
+        // "Received 12 s ago" was true when it was written. The age beside it is the current one.
+        /\bago\b/.test(item.detail) ? "" : esc(item.detail || "")));
+    }
+    if (file?.limit > 0) {
+      const share = file.bytes / file.limit, state = share > 1 ? ["bad", "Too large"] : share >= .75 ? ["warn", "Nearly full"] : ["good", "Fits"];
+      rows.push(row("file", "Trading file size", state, gauge(share, state[0], `${size(file.bytes)} of ${size(file.limit)}`), esc(file.name || "")));
+    }
+    if (release) {
+      const checked = Date.parse(release.checked_at), old = !Number.isFinite(checked) || global.MarketSessions?.age(checked, now) >= 2;
+      rows.push(row("release", "Program version", {match: ["good", "Current"], behind: ["warn", "Behind"]}[release.state] || ["missing", "Unknown"],
+        `<span class="${old ? "rse-old" : ""}">Checked ${Number.isFinite(checked) ? ago(now - checked) : "at an unknown time"}</span>`,
+        joined(["Running " + esc(release.running || "unknown"), release.state === "match" ? "" : "expected " + esc(release.expected || "unknown")])));
+    }
+    if (health) rows.push(rehearsal ? row("rehearsal", "Last rehearsal", [rehearsal.state === "clean" ? "good" : "warn", sentence(rehearsal.state)],
+      dayText(rehearsal.day), esc(rehearsal.detail || "")) : row("rehearsal", "Last rehearsal", ["none", "None yet"], ""));
+    const body = grid("health", "Health", ["What", "State", "Against its limit", "Detail"], rows) + (health || !view.detailed ? "" : absent(view, "health"));
+    return `<div class="rse-pair">${panel("Health", view.live ? "" : "as of " + when(observed, now), body)}${view.detailed ? panel("Scoreboard", "", scoreboardList(view)) : ""}</div>`;
+  }
+
+  function scoreboardList(view) {
+    const score = view.snapshot.scoreboard;
+    if (!score) return absent(view, "scoreboard");
+    const {round_trips: done, target, stop} = score;
+    const average = [Number.isFinite(score.average_net) ? dollars.format(score.average_net) : "", percent(score.average_net_pct)].filter(Boolean).join(" or ");
+    const fired = {running: ["good", "None has fired"], paused: ["warn", "Fired. New shorts are paused"], review: ["warn", "Fired. Waiting for your review"]};
+    const rows = [
+      ["Round trips", value(count(done) + (target > 0 ? " of " + count(target) : "")) + (target > 0 ? meter(done / target) : "")],
+      ["Result after costs", value(valueText(dollars, score.net), tone(score.net)) + small(average && average + " a trade")],
+      ["Winners", done > 0 ? `${count(score.wins)} of ${count(done)}` : "None yet"],
+      ["Clean in a row", count(score.clean_in_a_row)],
+      ["Most per stock", valueText(wholeDollars, score.name_cap)],
+      ["Stop rule", mark(...(fired[stop?.state] || ["missing", "Not in this report"])) + small(esc(stop?.reason || ""))],
+      ["Next step", esc(score.next_step || "Not in this report")],
+    ];
+    return `<dl class="rse-score">${rows.map(([label, html]) => `<div><dt>${label}</dt><dd>${html}</dd></div>`).join("")}</dl>`;
+  }
+
+  // The whole page as HTML by part. One part that cannot be drawn says so and leaves the others standing.
+  function page(snapshot, now, link = {}) {
+    const bare = row => ({stale: false, voice: row.text, parts: {clock: clockPart(now, link), status: verdict(row), now: "", upcoming: "", decisions: "", health: ""}});
+    if (!snapshot) return bare(link.error ? {kind: "bad", text: "The program's state can't be shown", detail: esc(link.error)}
+      : link.loaded ? {kind: "missing", text: "No report yet", detail: "The program has not sent one. It will appear here by itself."}
+        : {kind: "wait", text: "Loading the latest report"});
+    const draw = (title, build) => {
+      try { return build(); } catch { return panel(title, "", empty("This part of the report could not be shown.")); }
+    };
+    try {
+      const view = look(snapshot, now), issues = problems(view, link);
+      return {stale: view.stale, voice: issues[0]?.text || (view.stale ? "Getting the latest report" : "No problems reported"), parts: {
+        clock: clockPart(now, link, view), status: statusPart(view, issues, link),
+        now: draw("Open shorts", () => nowPart(view)), upcoming: draw("Next ten sessions", () => upcomingPart(view)),
+        decisions: draw("Decisions", () => decisionsPart(view)), health: draw("Health", () => healthPart(view)),
+      }};
+    } catch {
+      return bare({kind: "bad", text: "This page can't read the report", detail: "Check the broker account for open shorts. The full detail below may still help."});
+    }
+  }
+
+  // Change an element to match new HTML but keep the nodes in use: open folds, focus, selected text and scroll stay.
+  function patch(node, html) {
+    if (!node.cloneNode) { node.innerHTML = html; return; }
+    const next = node.cloneNode(false);
+    next.innerHTML = html;
+    merge(node, next);
+  }
+  function merge(node, next) {
+    const before = [...node.childNodes], after = [...next.childNodes];
+    after.forEach((child, i) => {
+      const old = before[i];
+      if (!old) node.append(child);
+      else if (old.nodeName !== child.nodeName || old.dataset?.key !== child.dataset?.key) old.replaceWith(child);
+      else if (old.nodeType !== 1) { if (old.data !== child.data) old.data = child.data; }
+      else if (!old.isEqualNode(child)) {
+        for (const {name} of [...old.attributes]) if (name !== "open" && !child.hasAttribute(name)) old.removeAttribute(name);
+        for (const attribute of child.attributes) if (attribute.name !== "open") old.setAttribute(attribute.name, attribute.value);
+        merge(old, child);
+      }
+    });
+    before.slice(after.length).forEach(child => child.remove());
+  }
+
+  // One request. Resolves to the report, or to plain words about what went wrong.
+  async function loadReport(signal) {
+    let response, body;
+    try {
+      response = await fetch(pilotFeed, {cache: "no-store", signal});
+      body = await response.json();
+    } catch {
+      return {error: signal.aborted ? "The dashboard took too long to answer."
+        : response && !response.ok ? `The dashboard answered with error ${response.status}.`
+          : "The dashboard could not be reached. If this lasts, reload the page to sign in again."};
+    }
+    if (response.status === 401 || response.status === 403) return {error: "Only the owner can see this. Sign in again if that is you."};
+    if (!response.ok) return {error: body?.error || `The dashboard answered with error ${response.status}.`};
+    if (body?.mode !== "live_pilot") return {error: "The dashboard sent something other than the report."};
+    return {snapshot: body.snapshot, served: Date.parse(response.headers?.get("date"))};
+  }
+
   function attachPilot(host) {
-    const button = host.querySelector("[data-rse-pilot-refresh]");
-    const status = host.querySelector("[data-rse-pilot-status]");
-    const dot = host.querySelector("[data-rse-pilot-dot]");
-    const content = host.querySelector("[data-rse-pilot-content]");
-    let timer, abort, snapshot, lastDraw, disposed = false;
-    async function refresh() {
+    const find = name => host.querySelector(`[data-rse-${name}]`);
+    const root = find("live"), button = find("pilot-refresh"), detail = find("pilot-content"), voice = find("voice"), drawn = new Map();
+    let snapshot, loaded = false, error = "", waiting = "", skew = 0, nextAt = 0, seenAt = 0, showing = false;
+    let timer, request, disposed = false;
+    const now = () => Date.now() + skew;
+
+    function draw(name, node, html) {
+      if (drawn.get(name) === html) return;
+      patch(node, html);
+      drawn.set(name, html);
+    }
+    function paint() {
+      const {parts, stale, voice: text} = page(snapshot, now(), {error, loaded, waiting});
+      for (const [name, html] of Object.entries(parts)) draw(name, host.querySelector(`[data-rse-part="${name}"]`), html);
+      if (root.dataset.stale !== String(stale)) root.dataset.stale = String(stale);
+      // The warning stays in view just under the dashboard's own top bar.
+      if (stale) root.style?.setProperty("--rse-top", (document.querySelector?.(".topbar")?.offsetHeight || 0) + "px");
+      draw("voice", voice, text);
+    }
+    function paintDetail() {
+      let html;
+      try { html = snapshot ? renderPilot(snapshot) : empty("The full detail appears with the first report."); }
+      catch { html = empty("The full detail could not be shown."); }
+      draw("detail", detail, html);
+      detail.setAttribute("aria-busy", "false");
+    }
+
+    async function refresh(reason = "") {
+      if (disposed || !host.isConnected) return;
+      request?.abort();
+      const mine = request = new AbortController(), sent = Date.now();
+      const limit = setTimeout(() => mine.abort(), 12 * SECOND);
+      nextAt = Infinity;
+      waiting = reason;
+      if (reason) paint();
+      const answer = await loadReport(mine.signal);
+      clearTimeout(limit);
+      if (disposed || request !== mine) return;
+      waiting = "";
+      error = answer.error || "";
+      if (!error) {
+        snapshot = answer.snapshot;
+        loaded = true;
+        // Ages need a correct clock. When this computer's is clearly wrong, use the server's.
+        const offset = answer.served - (sent + Date.now()) / 2;
+        if (Number.isFinite(offset)) skew = Math.abs(offset) > 30 * SECOND ? offset : 0;
+      }
+      nextAt = Date.now() + refreshDelay(now(), !snapshot || openShorts(snapshot).count !== 0);
+      paint();
+      paintDetail();
+    }
+
+    function tick() {
       clearTimeout(timer);
       if (disposed || !host.isConnected) return;
-      const panel = host.closest(".portfolio-panel");
-      if (document.hidden || (panel && !panel.classList.contains("active"))) {
-        timer = setTimeout(refresh, 30_000);
-        return;
-      }
-      abort?.abort();
-      const request = new AbortController();
-      abort = request;
-      let error;
-      try {
-        const response = await fetch(pilotFeed, {cache: "no-store", signal: request.signal});
-        if (!response.ok) throw new Error(response.status === 401 || response.status === 403
-          ? "SSI owner access required" : "NY4 report unavailable");
-        const next = await response.json();
-        if (next.mode !== "live_pilot") throw new Error("Unexpected pilot report");
-        if (disposed || abort !== request) return;
-        snapshot = next.snapshot;
-      } catch (failure) {
-        if (disposed || abort !== request || failure.name === "AbortError") return;
-        error = failure.message;
-      }
-      const stale = snapshot && Date.now() - Date.parse(snapshot.observed_at) > 120_000;
-      const stamp = snapshot ? " · checked " + date(snapshot.observed_at) : "";
-      status.textContent = error ? error + stamp : !snapshot ? "Awaiting NY4 report"
-        : stale ? "Last NY4 report" + stamp : (snapshot.armed ? "Live pilot armed" : "Live pilot disarmed") + stamp;
-      dot.dataset.state = error || stale ? "stale" : snapshot && snapshot.armed ? "current" : "idle";
-      const display = snapshot ? renderPilot(snapshot)
-        : '<p class="rse-empty">A dated NY4 report will show the arm, evidence, and live ticket status here.</p>';
-      if (display !== lastDraw) { content.innerHTML = display; lastDraw = display; }
-      content.setAttribute("aria-busy", "false");
-      timer = setTimeout(refresh, 30_000);
+      const panel = host.closest(".portfolio-panel"), clock = Date.now();
+      const visible = !document.hidden && (!panel || panel.classList.contains("active"));
+      // Shown again, or the computer slept or had its clock changed: ask at once.
+      const back = visible && (!showing || Math.abs(clock - seenAt) > 30 * SECOND);
+      showing = visible;
+      seenAt = clock;
+      if (back) refresh("back");
+      else if (visible && clock >= nextAt) refresh();
+      if (visible) paint();
+      if (!document.hidden) timer = setTimeout(tick, SECOND);
     }
-    button.addEventListener("click", refresh);
-    refresh();
-    return () => { disposed = true; clearTimeout(timer); abort?.abort(); };
+    button.addEventListener("click", () => refresh("asked"));
+    document.addEventListener?.("visibilitychange", tick);
+    tick();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      request?.abort();
+      document.removeEventListener?.("visibilitychange", tick);
+    };
   }
 
   function renderSnapshot(snapshot, stale) {
@@ -431,5 +1035,5 @@
     controllers.get(host)?.();
     if (host) controllers.delete(host);
   }
-  global.ReverseSplitExecutionViz = {render, attach, dispose};
+  global.ReverseSplitExecutionViz = {render, attach, dispose, page, refreshDelay};
 })(window);

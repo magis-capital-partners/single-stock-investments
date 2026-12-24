@@ -5,15 +5,101 @@ const MAX_BYTES = 96_000;
 const MAX_PILOT_TARGET_NOTIONAL = 10_000;
 const MAX_PILOT_NAMES = 4;
 const orderRef = /^RSLIVE\|[a-f0-9]{20}$/;
-const pick = (value, keys) => Object.fromEntries(keys.split(" ").flatMap(key => {
+const clean = (text, limit = 512) => text.replace(/\b(?:U|DU)\d{4,}\b/g, "[account]").slice(0, limit);
+const pick = (value, keys, limit) => Object.fromEntries(keys.split(" ").flatMap(key => {
   const field = value?.[key];
-  if (typeof field === "string") return [[key, field.slice(0, 512).replace(/\b(?:U|DU)\d{4,}\b/g, "[account]")]];
+  if (typeof field === "string") return [[key, clean(field, limit)]];
   if (typeof field === "boolean" || Number.isFinite(field) || field === null) return [[key, field]];
   return [];
 }));
 const safeRows = (rows, keys, limit) => (
   Array.isArray(rows) ? rows.slice(0, limit).map(row => pick(row, keys)) : []
 );
+
+const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const optional = (value, keys, limit) => isRecord(value) ? pick(value, keys, limit) : null;
+const lines = (value, count, limit) => Array.isArray(value)
+  ? value.filter(line => typeof line === "string").slice(0, count).map(line => clean(line, limit)) : [];
+function records(value, limit, read) {
+  if (!Array.isArray(value) || !value.every(isRecord)) throw new TypeError("Expected a list of rows");
+  return value.slice(0, limit).map(read);
+}
+function versioned(section, schema) {
+  if (!isRecord(section) || section.schema !== schema) throw new TypeError("Expected " + schema);
+  return section;
+}
+// A list cut to its row limit says how many rows are missing, so it never passes for the whole list.
+const cut = (rows, limit, already = 0) => {
+  const omitted = Math.max(0, rows.length - limit) + (Number.isSafeInteger(already) && already > 0 ? already : 0);
+  return omitted ? {omitted} : {};
+};
+
+const MAX_UPCOMING = 60, MAX_POSITIONS = 12, MAX_DECISION_DAYS = 10, MAX_DECISION_ROWS = 60;
+const sections = {
+  upcoming(value) {
+    const section = versioned(value, "rs_upcoming.v1");
+    const rows = records(section.rows, MAX_UPCOMING, row => ({
+      ...pick(row, "ticker company candidate_id trading_date entry_day route split_number ratio score state", 120),
+      checks: records(row.checks ?? [], 20, check => pick(check, "name state detail", 240)),
+      borrow: optional(row.borrow, "apr shares at"),
+      order: optional(row.order, "target shares price_basis rule", 160),
+    }));
+    return {...pick(section, "schema at omitted"), ...cut(section.rows, MAX_UPCOMING, section.omitted),
+      sessions: lines(section.sessions, 10, 10), rows};
+  },
+  positions: value => records(value, MAX_POSITIONS, row => {
+    // Half a position could hide a short, so one bad row makes the whole list unreadable.
+    if (typeof row.ticker !== "string" || !Number.isFinite(row.shares)) throw new TypeError("Unnamed position");
+    return {
+      ...pick(row, "ticker conid shares entry_at entry_price due_at session_number sessions_total mark mark_at mark_source gross borrow_cost net", 120),
+      exit: optional(row.exit, "state window_opens_at attempts max_attempts last_attempt_at note", 240),
+    };
+  }),
+  decisions(value) {
+    const section = versioned(value, "rs_decisions.v1");
+    return {...pick(section, "schema"), days: records(section.days, MAX_DECISION_DAYS, day => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day.day ?? "")) throw new TypeError("Undated decisions");
+      return {
+        ...pick(day, "day final"), ...cut(day.rows ?? [], MAX_DECISION_ROWS),
+        rows: records(day.rows, MAX_DECISION_ROWS, row => ({
+          ...pick(row, "ticker candidate_id outcome", 120), reasons: lines(row.reasons, 12, 240),
+          order: optional(row.order, "shares limit_price state filled", 40),
+          fill: optional(row.fill, "shares price at", 40),
+          model: optional(row.model, "entry exit return_pct note", 240),
+          ...(isRecord(row.live) ? {live: pick(row.live, "exit net return_pct")} : {}),
+        })),
+      };
+    })};
+  },
+  health(value) {
+    const section = versioned(value, "rs_health.v1");
+    return {
+      ...pick(section, "schema"),
+      items: records(section.items, 40, item => pick(item, "name label state at limit_seconds detail", 240)),
+      file: optional(section.file, "name bytes limit", 80),
+      release: optional(section.release, "running expected checked_at state", 64),
+      rehearsal: optional(section.rehearsal, "day state detail", 240),
+    };
+  },
+  scoreboard(value) {
+    const section = versioned(value, "rs_scoreboard.v1");
+    return {...pick(section, "schema round_trips target wins net average_net average_net_pct clean_in_a_row name_cap next_step", 240),
+      stop: optional(section.stop, "state reason", 240)};
+  },
+};
+
+// Newer programs add these sections. Each is read on its own: one in an unexpected shape
+// is left out and named, and the rest of the report still shows.
+function newerSections(report) {
+  const read = {}, unreadable = [];
+  for (const [name, reader] of Object.entries(sections)) {
+    if (report[name] === undefined || report[name] === null) continue;
+    try { read[name] = reader(report[name]); } catch { unreadable.push(name); }
+  }
+  if (read.positions && report.positions.length > MAX_POSITIONS) read.positions_omitted = report.positions.length - MAX_POSITIONS;
+  if (unreadable.length) read.unreadable_sections = unreadable;
+  return read;
+}
 
 export function publicPilotStatus(report) {
   if (
@@ -29,10 +115,10 @@ export function publicPilotStatus(report) {
   ) return null;
   const ticket = report.ticket;
   return {
-    ...pick(report, "schema observed_at session_day account client_id target_notional sizing_mode max_names armed host_approved arm_reason policy_hash entry_method hold_sessions unknown_ssr_limit planned_cover_at entry_window_seconds premarket_entry_window_seconds entry_cutoff_et allow_overnight_entries claims_directory_present watchdog_unit_present watchdog_state watchdog_current watchdog_issue watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
+    ...pick(report, "schema observed_at session_day account client_id target_notional sizing_mode max_names armed host_approved arm_reason entry_authorized_today entry_arm_reason entry_through exits_need_permission policy_hash entry_method hold_sessions unknown_ssr_limit planned_cover_at entry_window_seconds premarket_entry_window_seconds entry_cutoff_et allow_overnight_entries claims_directory_present watchdog_unit_present watchdog_state watchdog_current watchdog_issue watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
     feed: pick(report.feed, "fresh max_age_seconds receipt_verified generated_at state_at upload_completed_at received_at catalog_count recent_count"),
     evidence: pick(report.evidence, "approved_current borrow_current halt_clear_current ssr_clear_current"),
-    candidates: safeRows(report.candidates, "ticker ticket_id company published_at first_seen_at first_analysis_at analyzed_at effective_date score score_multiplier target_ceiling result window opens_at entry_deadline outcome reason review_due_at qualified_at identity_check borrow_check halt_check ssr_check late_stage first_scored_at first_pass_at pilot_received_at pilot_pass_received_at", 80),
+    candidates: safeRows(report.candidates, "ticker ticket_id company published_at first_seen_at first_analysis_at analyzed_at effective_date score score_multiplier target_ceiling result window opens_at entry_deadline entry_route outcome reason review_due_at qualified_at identity_check borrow_check halt_check ssr_check late_stage first_scored_at first_pass_at pilot_received_at pilot_pass_received_at", 80),
     ...(Array.isArray(report.sources_behind) ? {sources_behind: safeRows(report.sources_behind, "source last_success reason", 30)} : {}),
     ...(Array.isArray(report.watchlist) ? {watchlist: safeRows(report.watchlist, "ticker financial_status financial_period financial_checked_at verified_prior_splits identity_ready", 20)} : {}),
     ...(Array.isArray(report.reconciliation) ? {reconciliation: report.reconciliation.slice(0, 3).map(row => ({
@@ -48,6 +134,7 @@ export function publicPilotStatus(report) {
         .filter(row => orderRef.test(row.ref ?? "")),
       events: safeRows(ticket?.events, "at label detail", 100),
     },
+    ...newerSections(report),
   };
 }
 

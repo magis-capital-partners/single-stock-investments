@@ -136,7 +136,7 @@
         shadow:['Intraday shadow tracking',global.ReverseSplitShadowViz,'[data-rss-shadow]'],
         live:['Announcement monitor',global.ReverseSplitLiveViz,'[data-rsl-live]'],
         research:['Reverse-split research',global.ReverseSplitResearchViz,'[data-rsr-research]'],
-        execution:['Execution',global.ReverseSplitExecutionViz,'[data-rs-execution]'],
+        execution:['Live trading',global.ReverseSplitExecutionViz,'[data-rs-execution]'],
       };
       const view=views[state.section];
       if(!view)return false;
@@ -145,7 +145,7 @@
       ++generation;
       host.removeAttribute("aria-busy");
       host.dataset.rssReady='true';
-      host.innerHTML=`<header class="rss-header"><div><p class="rss-kicker">${state.section==='overview'?'Strategy results':'Reverse-split short'}</p><h2>${title}</h2><p>${state.section==='overview'?'':execution?'Follow NY4 from its evidence checks through fills and the final position.':'Documented repeat splits · financial score bands · separate research and live results.'}</p></div><span class="rss-status">${state.section==='overview'?'Backtest + live pilot · read only':execution?'Pilot and paper · read only':'Research and simulated positions · no orders'}</span></header>${navigation(state.section)}<div data-rss-body>${viz?.render()||'<p>This view is unavailable.</p>'}</div>`;
+      host.innerHTML=`<header class="rss-header"><div><p class="rss-kicker">${state.section==='overview'?'Strategy results':'Reverse-split short'}</p><h2>${title}</h2><p>${state.section==='overview'?'':execution?'What the program holds, what comes next, and whether anything is broken.':'Documented repeat splits · financial score bands · separate research and live results.'}</p></div><span class="rss-status">${state.section==='overview'?'Backtest + live pilot · read only':execution?'Read only':'Research and simulated positions · no orders'}</span></header>${navigation(state.section)}<div data-rss-body>${viz?.render()||'<p>This view is unavailable.</p>'}</div>`;
       portfolio(host,state.section);
       viz?.attach(host.querySelector(selector), async () => {
         const doc = await summary();
