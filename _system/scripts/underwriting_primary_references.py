@@ -130,11 +130,32 @@ def license_reference_title(body, keywords):
     return 'order '+order[1] if order and 'order '+order[1] in keywords else None
 
 
+def requested_exhibits(keywords):
+    """Exhibit numbers the request names, such as "exhibit 10.15"."""
+    return {match[1] for value in keywords
+            if (match := re.fullmatch(r'exhibit (\d{1,3}\.\d{1,3})', ' '.join(str(value).lower().split())))}
+
+
+def names_requested_exhibit(description, keywords):
+    """An index row opening with a requested number, whose own title is an agreement.
+
+    Put options, index licenses and similar contracts carry no loan or merger
+    title. The number alone is not enough: plans and certificates stay out.
+    """
+    row = re.match(r'^(\d{1,3}\.\d{1,3})(?=[\s*\u2020\u2021+#(]|$)(.*)', description, re.S)
+    if not row or row[1] not in requested_exhibits(keywords):
+        return False
+    title = re.split(r'\bdated\b|\bincorporated\b|\bfiled\s+(?:as|with|herewith)\b', row[2][:600], maxsplit=1, flags=re.I)[0]
+    # Master licenses and their orders keep their own exact-title classifier.
+    return bool(re.search(r'\bagreement\b', title, re.I)
+                and not re.search(r'\bmaster\s+licens(?:e|ing)\s+agreement\b', title, re.I))
+
+
 def linked_references(raw, parent_url, cik, keywords):
     from underwriting_evidence import text_of
     credit, transaction = request_kinds(keywords)
     licensing = requested_license(keywords)
-    if not credit and not transaction and not licensing:
+    if not credit and not transaction and not licensing and not requested_exhibits(keywords):
         return []
     source = raw.decode('utf-8', errors='replace')
     lower = source.lower()
@@ -180,6 +201,10 @@ def linked_references(raw, parent_url, cik, keywords):
             title=re.sub(r'^(?:(?:exhibit\s+)?\d{1,3}\.\d{1,3}\s*[*+†]*\s*){0,3}','',body)
             if re.match(r'^(?:purchase\s+and\s+sale\s+agreement|servicing\s+agreement|(?:limited\s+)?indemnity\s+agreement|performance\s+guaranty)\b',title):
                 score+=20
+        # A requested exhibit number also admits other agreements, ranked just
+        # below a numbered loan, merger or license agreement.
+        if not score and names_requested_exhibit(description, keywords):
+            score = 10
         # An explicit exhibit number binds to this row's opening label,
         # after its own legal-title classifier has passed.
         if score and any(re.fullmatch(r'exhibit \d{1,3}\.\d{1,3}', term)
@@ -216,7 +241,7 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
         return [], []
     credit, transaction = request_kinds(keywords)
     licensing = requested_license(keywords)
-    if not credit and not transaction and not licensing:
+    if not credit and not transaction and not licensing and not requested_exhibits(keywords):
         return [], []
     budget = source_budget()
     issuer_citations = budget.issuer_citations(cik)
