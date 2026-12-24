@@ -30,6 +30,14 @@ on:
   schedule:
     - cron: '37 16 * * 1-5'
       timezone: America/New_York
+    # Quote-only checks (UTC) after the Asian and European closes. Each closing
+    # price expires at that listing's next close, and enough of them expire
+    # overnight to block every deployment. A run with nothing expired stops early.
+    - cron: '52 6 * * 1-5'
+    - cron: '47 8 * * 1-5'
+    - cron: '52 11 * * 1-5'
+    - cron: '56 16 * * 1-5'
+    - cron: '52 18 * * 1-5'
   workflow_run:
     workflows: [Market Close]
     types: [completed]
@@ -115,7 +123,7 @@ jobs:
           python-version: '3.12'
       - name: Avoid repricing a session already covered by the full collection
         id: prices
-        if: github.event_name == 'workflow_run'
+        if: github.event_name == 'workflow_run' || (github.event_name == 'schedule' && github.event.schedule != '37 16 * * 1-5')
         run: python _system/scripts/dashboard_close.py --valuation
       - name: Install parser and regression dependencies
         if: steps.prices.outputs.current != 'true'
@@ -135,15 +143,15 @@ jobs:
         if: steps.prices.outputs.current != 'true'
         run: python -m pytest -q _system/scripts/tests/test_autonomous_compounders.py _system/scripts/tests/test_shared_valuation_forecast.py _system/scripts/tests/test_valuation_market_sync.py _system/scripts/tests/test_valuation_input_units.py _system/scripts/tests/test_compounder_research.py
       - name: Collect, validate and publish every core compounder
-        if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
+        if: github.event_name == 'push' || github.event.schedule == '37 16 * * 1-5' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
         run: python _system/scripts/autonomous_compounders.py --collect
       - name: Validate source-bound replay and complete universe
-        if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
+        if: github.event_name == 'push' || github.event.schedule == '37 16 * * 1-5' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true)
         run: python _system/scripts/autonomous_compounders.py --check
       - name: Refresh shared forecasts for the complete coverage universe
         if: steps.prices.outputs.current != 'true'
         env:
-          FULL: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true) }}
+          FULL: ${{ github.event_name == 'push' || github.event.schedule == '37 16 * * 1-5' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only != true) }}
         run: |
           if [ "$FULL" = "true" ]; then
             python _system/scripts/refresh_shared_forecasts.py --collect
@@ -175,5 +183,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLICATION_RETRY_COUNT: ${{ github.event.client_payload.publication_retry_count || '0' }}
-          REFRESH_PRICES_ONLY: ${{ github.event_name == 'workflow_run' || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only == true) }}
+          REFRESH_PRICES_ONLY: ${{ github.event_name == 'workflow_run' || (github.event_name == 'schedule' && github.event.schedule != '37 16 * * 1-5') || (github.event_name == 'repository_dispatch' && github.event.client_payload.prices_only == true) }}
         run: python _system/scripts/retry_validated_refresh.py
