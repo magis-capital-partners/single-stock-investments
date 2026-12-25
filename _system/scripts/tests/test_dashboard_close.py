@@ -153,6 +153,22 @@ def test_exchange_expiry_controls_early_international_close():
     assert not valuation_current(audit, "2026-12-21", now)
 
 
+def test_an_exchange_shut_on_the_us_session_date_keeps_its_latest_close():
+    from datetime import datetime, timezone
+    from market_sessions import valuation_close_current as current
+    # Stockholm did not trade on 2026-12-24; its next close is Monday the 28th.
+    evening = datetime(2026, 12, 24, 23, tzinfo=timezone.utc)
+    stockholm = "2026-12-28T16:40:00+00:00"
+    assert current("2026-12-23", stockholm, "2026-12-24", evening)
+    assert not current("2026-12-23", stockholm, "2026-12-24", datetime(2026, 12, 28, 16, 40, tzinfo=timezone.utc))
+    # New York did trade, so the 23rd's close expired and cannot pass.
+    assert not current("2026-12-23", "2026-12-24T18:10:00+00:00", "2026-12-24", evening)
+    # No verified expiry, no timezone, or a future date still fails.
+    assert not current("2026-12-23", None, "2026-12-24", evening)
+    assert not current("2026-12-23", "2026-12-28T16:40:00", "2026-12-24", evening)
+    assert not current("2026-12-25", stockholm, "2026-12-24", evening)
+
+
 def test_one_expired_listing_is_renewed_before_coverage_fails():
     from datetime import datetime, timezone
     now = datetime(2026, 12, 24, 4, tzinfo=timezone.utc)
