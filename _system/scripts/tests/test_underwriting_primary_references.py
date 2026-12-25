@@ -183,6 +183,52 @@ def test_dated_note_priority_uses_word_boundaries_and_the_exhibits_own_descripti
         'wrong.htm', 'wrong-year.htm', 'wrong-kind.htm'))
 
 
+PUT_ROW = ('<tr><td>10.15</td><td>\u2014</td><td><a href="{url}">Put Option Agreement, dated July 26, 2022</a>, '
+           'is incorporated by reference to Exhibit 10.1 to the Form 8-K.</td></tr>')
+
+
+@pytest.mark.parametrize('keywords', [['exhibit 10.15', 'redemption amount'], ['exhibit 10.15', 'covenant']])
+def test_an_agreement_requested_by_exhibit_number_is_followed_without_a_loan_or_merger_title(keywords):
+    raw = ('<table>' + PUT_ROW.format(url=AGREEMENT) + '</table>').encode()
+    assert [r['source_url'] for r in linked_references(raw, PARENT, '1059556', keywords)] == [AGREEMENT]
+
+
+@pytest.mark.parametrize('row, keywords', [
+    (PUT_ROW, ['exhibit 10.1', 'redemption amount']),   # another exhibit's number, named only in the citation
+    (PUT_ROW, ['redemption amount', 'covenant']),       # no exhibit requested
+    (PUT_ROW.replace('10.15', '10.150'), ['exhibit 10.15']),
+    ('<tr><td>10.15</td><td><a href="{url}">2018 Incentive Plan</a></td></tr>', ['exhibit 10.15']),
+    ('<tr><td>10.15</td><td><a href="{url}">Certificate</a> dated May 1, 2020 under the Agreement</td></tr>', ['exhibit 10.15']),
+    (PUT_ROW.replace('Put Option', 'Master License'), ['exhibit 10.15']),  # needs its exact title, not a number
+])
+def test_an_exhibit_number_alone_never_selects_an_unrequested_or_non_agreement_exhibit(row, keywords):
+    raw = ('<table>' + row.format(url=AGREEMENT) + '</table>').encode()
+    assert linked_references(raw, PARENT, '1059556', keywords) == []
+
+
+def test_a_requested_numbered_loan_agreement_still_precedes_other_requested_agreements():
+    loan = AGREEMENT.replace('d824452dex101', 'loan')
+    raw = ('<table>' + PUT_ROW.format(url=AGREEMENT)
+           + f'<tr><td>10.2</td><td><a href="{loan}">Credit Agreement</a></td></tr></table>').encode()
+    refs = linked_references(raw, PARENT, '1059556', ['exhibit 10.15', 'exhibit 10.2', 'covenant'])
+    assert [r['source_url'] for r in refs] == [loan, AGREEMENT]
+
+
+def test_a_requested_exhibit_alone_reaches_the_document_collector():
+    raw = ('<table>' + PUT_ROW.format(url=AGREEMENT) + '</table>').encode()
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        return ('<html><body>' + 'Redemption amount, early exercise and payment date terms. ' * 40 + '</body></html>').encode()
+
+    documents, errors = collect_requested_documents({}, '1059556', '2026-12-24',
+        [{'source_url': PARENT, 'raw': raw, 'filed': '2026-02-13'}],
+        ['exhibit 10.15', 'redemption amount', 'early exercise', 'payment date'], fetch)
+    assert fetched == [AGREEMENT] and not errors
+    assert [d['source_url'] for d in documents] == [AGREEMENT]
+
+
 def test_a_broad_table_row_cannot_turn_a_form_or_certificate_into_a_credit_exhibit():
     raw = (f'<table><tr><td>Credit agreement and merger disclosures. '
            f'<a href="{AGREEMENT}">Credit Agreement</a> '
