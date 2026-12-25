@@ -28,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from sec_client import sec_user_agent  # noqa: E402
 from separation_common import (  # noqa: E402
     DISCOVERY_STATE_PATH,
     EVENTS_PATH,
@@ -41,10 +42,7 @@ from separation_common import (  # noqa: E402
     write_json,
 )
 
-UA = os.environ.get(
-    "SEPARATION_SEC_USER_AGENT",
-    "MagisResearchBot/1.0 (separation research; contact: research@magiscapital.com)",
-)
+UA = os.environ.get("SEPARATION_SEC_USER_AGENT") or sec_user_agent()
 EFTS = "https://efts.sec.gov/LATEST/search-index"
 SLEEP_SEC = 0.5
 

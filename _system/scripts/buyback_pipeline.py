@@ -17,8 +17,9 @@ from pathlib import Path
 from atomic_io import attach_envelope, write_json_if_changed, semantic_json_sha256
 from buyback_facts import company_record, issuance_signals, snapshot_id, day, FilingFactsParser, equivalent_cover_shares, SHARE_TAGS, finite
 from buyback_events import parse_documents, merge_events, finalize_event, event_id, completion_updates
+from sec_client import sec_user_agent
 
-USER_AGENT="Magis research buyback radar (contact: dag5wd@virginia.edu)"
+USER_AGENT=sec_user_agent()
 _last_request=0.0
 _network_failures={}
 

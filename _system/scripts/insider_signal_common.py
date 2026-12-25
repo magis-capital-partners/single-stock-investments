@@ -12,13 +12,15 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from sec_client import sec_user_agent
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = Path(__file__).resolve().parent
 INSIDER_DIR = ROOT / "_system" / "reference" / "market-data" / "insider"
 CONFIG_PATH = SCRIPTS / "insider_config.json"
 DOMAIN_PATH = SCRIPTS / "insider_domain_map.json"
 US_CONFIG = SCRIPTS / "us_ticker_config.json"
-SEC_UA = "MarvinResearch/1.0 (marvin@oakcliff-capital.com)"
+SEC_UA = sec_user_agent()
 TODAY = date.today().isoformat()
 
 DISCLAIMER = (

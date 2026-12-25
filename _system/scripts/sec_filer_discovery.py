@@ -37,6 +37,7 @@ from activist_common import (
     ticker_meta,
     write_json,
 )
+from sec_client import sec_user_agent
 from sec_filer_parse import (
     FUND_PERIODIC_FORMS,
     SECTION_16_FORMS,
@@ -47,7 +48,7 @@ from sec_filer_parse import (
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_PATH = ROOT / "_system" / "frameworks" / "activist_firm_registry.json"
 OUTPUT_PATH = ROOT / "_system" / "data" / "activist_filer_discovery.json"
-SEC_UA = "MagisCapitalResearch activist-discovery contact@magiscapital.example"
+SEC_UA = sec_user_agent()
 # browse-edgar (cgi-bin) rate-limits harder than the Archives endpoints and
 # answers 503 rather than 429, so pace it and back off generously.
 SLEEP_SEC = 0.6
