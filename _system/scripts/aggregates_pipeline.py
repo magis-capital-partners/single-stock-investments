@@ -11,6 +11,7 @@ from pathlib import Path
 from aggregates_facts import financial_history, balance_at
 from aggregates_operating_metrics import METRICS, operating_periods
 from aggregates_extract import parse_tables
+from sec_client import sec_user_agent
 
 VERSION='aggregates.v2'
 PEERS={'VMC':'aggregates_focused','MLM':'aggregates_focused','CRH':'integrated_materials','AMRZ':'integrated_materials','KNF':'integrated_materials','ACA':'integrated_materials','GVA':'contractors_asphalt','ROAD':'contractors_asphalt','EXP':'cement','USLM':'lime','CX':'cement'}
@@ -75,7 +76,7 @@ def request(url, cache, offline=False):
     path=cache/(hashlib.sha256(url.encode()).hexdigest()+'.gz')
     if path.exists() and (offline or '/Archives/' in url or time.time()-path.stat().st_mtime<24*3600):return gzip.decompress(path.read_bytes()).decode('utf-8',errors='replace')
     if offline:raise OSError('Source is not cached')
-    req=urllib.request.Request(url,headers={'User-Agent':'Magis Research research@magiscapital.com','Accept-Encoding':'identity'})
+    req=urllib.request.Request(url,headers={'User-Agent':sec_user_agent(),'Accept-Encoding':'identity'})
     try:
         with urllib.request.urlopen(req,timeout=20) as response:body=response.read().decode('utf-8',errors='replace')
         cache.mkdir(parents=True,exist_ok=True);path.write_bytes(gzip.compress(body.encode()));time.sleep(.12);return body

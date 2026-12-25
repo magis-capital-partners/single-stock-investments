@@ -19,6 +19,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from sec_client import sec_user_agent
+
 ROOT = Path(__file__).resolve().parents[2]
 WARRANT_DIR = ROOT / "_system" / "data" / "warrants"
 REGISTRY_PATH = WARRANT_DIR / "warrant_registry.jsonl"
@@ -32,10 +34,7 @@ CALIBRATION_PATH = WARRANT_DIR / "warrant_calibration.json"
 DISCOVERY_STATE_PATH = WARRANT_DIR / "discovery_state.json"
 DASHBOARD_PATH = ROOT / "dashboard" / "data" / "warrants.json"
 
-SEC_UA = os.environ.get(
-    "WARRANT_SEC_USER_AGENT",
-    "MagisResearchBot/1.0 (warrant research; contact: research@magiscapital.com)",
-)
+SEC_UA = os.environ.get("WARRANT_SEC_USER_AGENT") or sec_user_agent()
 YAHOO_UA = "Mozilla/5.0 (compatible; MagisWarrantMonitor/1.0)"
 
 LANES = {

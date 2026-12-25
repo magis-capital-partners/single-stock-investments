@@ -26,13 +26,15 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sec_client import sec_user_agent
+
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_PATH = ROOT / "_system" / "portfolio" / "registry.json"
 US_TICKER_CONFIG = ROOT / "_system" / "scripts" / "us_ticker_config.json"
 FUNDAMENTALS_DIR = ROOT / "_system" / "reference" / "market-data" / "fundamentals"
 CIK_MAP_CACHE = FUNDAMENTALS_DIR / "_sec_ticker_cik_map.json"
 
-USER_AGENT = "single-stock-investments research pipeline (contact: dag5wd@virginia.edu)"
+USER_AGENT = sec_user_agent()
 REQUEST_DELAY_S = 0.15
 CIK_MAP_MAX_AGE_DAYS = 30
 

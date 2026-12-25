@@ -15,7 +15,9 @@ import urllib.error
 import urllib.request
 from threading import Lock
 
-DEFAULT_SEC_USER_AGENT = "Magis Capital Research drew@magiscapitalpartners.com"
+# Neutral on purpose: requests do not name the firm or a person. Set SEC_USER_AGENT to
+# send an address someone reads.
+DEFAULT_SEC_USER_AGENT = "Investment research client contact@research.invalid"
 # 0.20s between requests is 5/s before the small jitter below.
 MIN_INTERVAL_SEC = 0.20
 

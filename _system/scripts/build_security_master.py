@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import urllib.request
@@ -24,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "_system" / "scripts"))
 
 import letter_matching as lm  # noqa: E402
+from sec_client import sec_user_agent  # noqa: E402
 from vault_paths import letters_root  # noqa: E402
 
 LETTERS_ROOT = letters_root()
@@ -61,12 +61,9 @@ def load_json(path: Path):
 
 def refresh_sec_tickers() -> None:
     """Refresh the official SEC symbol reference used to validate US equities."""
-    user_agent = os.environ.get(
-        "SEC_USER_AGENT", "Magis Capital research engineering contact@magiscapital.com"
-    )
     request = urllib.request.Request(
         SEC_TICKERS_URL,
-        headers={"User-Agent": user_agent},
+        headers={"User-Agent": sec_user_agent()},
     )
     with urllib.request.urlopen(request, timeout=45) as response:
         raw = response.read()
