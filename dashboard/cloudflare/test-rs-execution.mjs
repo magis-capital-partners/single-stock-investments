@@ -221,7 +221,9 @@ test("trading says why it is off, paused or limited to exits", () => {
   const cases = [
     [{armed: false, arm_reason: "arm expired"}, "Off Your permission has expired"],
     [{armed: false, arm_reason: "armed", host_approved: false}, "Off This machine is not approved to trade"],
-    [{armed: false, arm_reason: "arm schema or launch mode mismatch"}, "Off Arm schema or launch mode mismatch"],
+    [{armed: false, arm_reason: "arm schema or launch mode mismatch"}, "Off Your permission belongs to the older program"],
+    [{armed: false, arm_reason: "some newer reason"}, "Off Some newer reason"],
+    [{armed: false, arm_reason: "practice only, no order is sent", launch_mode: "rehearsal"}, "○ Practice No order is sent"],
     [{entry_authorized_today: false, entry_arm_reason: "outside owner-authorized portfolio entry dates"}, "Exits only Today is outside the dates you approved"],
     [{entry_through: undefined}, "On New shorts allowed Open shorts"],
   ];
@@ -293,7 +295,7 @@ test("every check reads as passed, failed, missing or known at the open, and a b
   assert.equal(html.upcoming.match(/<tr data-key/g).length, 6);
   const wording = {
     terms: ["Split terms", "Split terms failed", "Split terms missing"], repeat: ["Repeat split", "Not a repeat split", "Split history missing"],
-    halt: ["Not halted", "Halted", "Halt status missing"], slot: ["Free slot", "No free slot", "Free slots unknown"],
+    trading_volume: ["Trading volume", "Too little trading", "Trading volume missing"], halt: ["Not halted", "Halted", "Halt status missing"], slot: ["Free slot", "No free slot", "Free slots unknown"],
     trading_on: ["Trading on", "Trading off", "Trading permission unknown"], new_rule: ["New rule", "New rule failed", "New rule missing"],
   };
   for (const [name, [passed, failed, missing]] of Object.entries(wording)) {
@@ -325,6 +327,11 @@ test("every decision shows its reasons, order, fill and both results", () => {
   const closed = show("held", {change: report => { report.decisions.days.at(-1).rows[0].live = {exit: 4.2, net: 81.9, return_pct: 8.7}; }});
   has(closed.decisions, "+8.7% +$81.90, bought back at $4.20 +11.6%");
   has(show("held", {change: report => { report.decisions.days = []; }}).decisions, "No decisions recorded yet.");
+  // An order that was only worked out never reads as one that found no buyer.
+  const unsent = show("held", {change: report => { Object.assign(report.decisions.days[1].rows[1],
+    {outcome: "refused", reasons: [], order: {shares: 333, limit_price: 3, state: "not_sent", filled: 0}}); }});
+  has(unsent.decisions, "WRNK – Refused No reason given Not sent 333 shares at about $3.00 No trade");
+  lacks(unsent.decisions, "0 of 333");
 });
 
 test("health shows each feed against its limit, the file, the version, the rehearsal and the scoreboard", () => {
@@ -365,6 +372,8 @@ test("the most urgent problem comes first and the rest stay one click away", () 
   red(report => { report.watchdog_state = "recovery_required"; }, "The safety monitor asks for a manual recovery");
   red(report => { Object.assign(report, {watchdog_current: false, watchdog_state: "no_current_report"}); }, "The safety monitor has not reported");
   red(report => { Object.assign(report, {watchdog_state: "needs_review", watchdog_issue: "flat_confirmation_missing"}); }, "The broker has not confirmed that the last trade is closed");
+  red(report => { Object.assign(report, {watchdog_state: "needs_review", watchdog_reason: "IBKR shows 40 shares we have no record of"}); },
+    "The safety monitor asks for a review IBKR shows 40 shares we have no record of.");
   has(show("quiet", {change: report => { report.watchdog_current = false; }}).status, "! The safety monitor has not reported");
   has(show("quiet", {change: report => { report.claims_directory_present = false; }}).status, "! New orders are blocked");
   has(show("quiet", {link: {error: "The dashboard took too long to answer."}}).status, "! The latest report could not be loaded The dashboard took too long to answer.");
@@ -590,6 +599,65 @@ test("a missing, unreadable or undrawable part says so and leaves the others sta
   has(plain(page(undefined, now).parts.status), "Loading the latest report");
   has(plain(page(null, now, {loaded: true}).parts.status), "No report yet");
   has(plain(page(undefined, now, {error: "The dashboard answered with error 500."}).parts.status), "The program's state can't be shown The dashboard answered with error 500.");
+});
+
+// Written by the NY4 program itself in its own tests, with an invented stock. As long as these read
+// right, the program and this page agree on every name and word between them.
+const program = JSON.parse(readFileSync(new URL("./fixtures/rs-program-reports.json", import.meta.url), "utf8"));
+function told(name) {
+  const view = page(publicPilotStatus(program[name]), at(program[name].observed_at) + 5 * SECOND);
+  return Object.fromEntries(Object.entries(view.parts).map(([part, html]) => [part, plain(html)]));
+}
+
+test("the program's own reports read right from the morning list to the result", () => {
+  const morning = told("morning");
+  has(morning.status, "✓ No problems reported", "✓ On New shorts allowed through Thu, Dec 31", "0 of 2 Nothing open", "ZZZT can be sold short in 55 s 9:30 AM");
+  has(morning.upcoming, "Tue, Dec 22 Today ZZZT Zeta Test Ltd 2nd split, 1 for 30 ✓ Ready ○ Known at the open: Broker listing, Shares to borrow",
+    "✓ Passed: Split terms, Announcement, Repeat split, Release time, Score, Trading volume, Borrow fee, Not halted, Short-sale rule, Free slot, Trading on",
+    "20% a year 1,000,000 shares, 5 min ago 333 shares about $999 at $3.00");
+  has(morning.health, "Exchange notices ✓ On time", "IBKR loan file ✓ On time 5 min of 30 min", "Trading file size ✓ Fits 1 MB of 2 MB trading.json",
+    "Last rehearsal – None yet", "Round trips 0 of 30", "Next step One live trade of $500 or less, watched from start to finish");
+  const sold = told("sold");
+  has(sold.status, "✓ No problems reported", "1 of 2 ZZZT", "ZZZT buy-back window opens in 7 days Tue, Dec 29, 3:30 PM");
+  has(sold.now, "ZZZT 327 shares short $3.05 9:31 AM $3.00 Public price, 5 s ago +$15.35 price +$16.35, borrow $0.00, other costs -$1.00 1 of 5 Opens in 7 days");
+  has(sold.decisions, "ZZZT ✓ Traded Every check passed 327 shares sold at $3.05 of 327 ordered, limit $3.05, 9:31:00 AM +$15.35 so far, still open");
+  const closed = told("closed");
+  has(closed.status, "✓ No problems reported", "0 of 2 Nothing open");
+  has(closed.decisions, "Tue, Dec 22 1 traded", "-2.4% -$23.44, bought back at $3.10");
+  has(closed.health, "Round trips 1 of 30", "Result after costs -$23.44", "Clean in a row 1", "9 more clean trades in a row, then entries on buy-back days");
+});
+
+test("the program's own reports read right in practice, after a stop rule and when a short is left open", () => {
+  const practice = told("practice");
+  has(practice.status, "✓ No problems reported", "Trading ○ Practice No order is sent");
+  has(practice.decisions, "1 practiced", "ZZZT ○ Practiced Practice only, so no real order was sent Not sent 327 shares at about $3.05 No trade");
+  has(practice.health, "Last rehearsal ✓ Clean Tue, Dec 22 1 in a row, 5 needed");
+  has(told("stopped").status, "! A stop rule has fired ZZZT was not bought back by the close", "! Paused ZZZT was not bought back by the close");
+  const review = told("review");
+  has(review.status, "✕ ZZZT is overdue 327 shares still short 6 min after the deadline.",
+    "✕ The safety monitor asks for a review ZZZT is still open after its last day. No buy-back connection ran.", "Next Buy back ZZZT Was due 4:00 PM");
+  has(review.now, "5 of 5 ✕ Overdue by 6 min Due 4:00 PM 0 of 327 shares bought back today");
+});
+
+test("the full detail describes the repeat program by its own rules", async () => {
+  const elements = new Map(), window = {};
+  const host = {isConnected: true, closest: () => null, matches: () => true, querySelector(selector) {
+    if (!elements.has(selector)) elements.set(selector, {dataset: {}, options: [], handlers: {},
+      querySelectorAll: () => [], setAttribute() {}, addEventListener(k, fn) { this.handlers[k] = fn; }});
+    return elements.get(selector);
+  }};
+  const fetch = async url => ({ok: true, json: async () => url.includes("rs-execution")
+    ? {mode: "paper", sessions: [], snapshot: null} : {mode: "live_pilot", snapshot: publicPilotStatus(program.morning)}});
+  runInNewContext(readFileSync(new URL("../reverse-split-execution.js", import.meta.url), "utf8"),
+    {window, document: {}, fetch, AbortController, setTimeout: () => 0, clearTimeout() {}});
+  window.ReverseSplitExecutionViz.attach(host);
+  await new Promise(resolve => setImmediate(resolve));
+  const text = plain(host.querySelector("[data-rse-pilot-content]").innerHTML);
+  has(text, "NY4 · repeat splits, up to 2 names at a time One limit order after the stock's first trade on its split day",
+    "It rests for up to 5 minutes", "up to $1,000 a name", "Buying back runs at the end of session 5, early closes included, and needs no permission.",
+    "Split day only · first 5 minutes", "For each name · 2 names · five sessions", "Split-day opening",
+    "ZZZT · Not run · Every check passed so far", "Shared-account safeguards Healthy Watchdog idle");
+  lacks(text, "same-session", "same-day", "before 9:31", "opening minute", "last minute", "Broker recovery", "Score tiers", "undefined", "NaN");
 });
 
 test("text from the report cannot become markup", () => {

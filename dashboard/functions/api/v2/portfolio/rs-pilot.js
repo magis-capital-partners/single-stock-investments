@@ -115,7 +115,7 @@ export function publicPilotStatus(report) {
   ) return null;
   const ticket = report.ticket;
   return {
-    ...pick(report, "schema observed_at session_day account client_id target_notional sizing_mode max_names armed host_approved arm_reason entry_authorized_today entry_arm_reason entry_through exits_need_permission policy_hash entry_method hold_sessions unknown_ssr_limit planned_cover_at entry_window_seconds premarket_entry_window_seconds entry_cutoff_et allow_overnight_entries claims_directory_present watchdog_unit_present watchdog_state watchdog_current watchdog_issue watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
+    ...pick(report, "schema observed_at session_day account client_id target_notional sizing_mode max_names armed host_approved launch_mode arm_reason entry_authorized_today entry_arm_reason entry_through exits_need_permission policy_hash entry_method hold_sessions unknown_ssr_limit planned_cover_at entry_window_seconds premarket_entry_window_seconds entry_cutoff_et allow_overnight_entries claims_directory_present watchdog_unit_present watchdog_state watchdog_current watchdog_issue watchdog_reason watchdog_checked_at broker_recovery_enabled candidates_omitted post_close_review"),
     feed: pick(report.feed, "fresh max_age_seconds receipt_verified generated_at state_at upload_completed_at received_at catalog_count recent_count"),
     evidence: pick(report.evidence, "approved_current borrow_current halt_clear_current ssr_clear_current"),
     candidates: safeRows(report.candidates, "ticker ticket_id company published_at first_seen_at first_analysis_at analyzed_at effective_date score score_multiplier target_ceiling result window opens_at entry_deadline entry_route outcome reason review_due_at qualified_at identity_check borrow_check halt_check ssr_check late_stage first_scored_at first_pass_at pilot_received_at pilot_pass_received_at", 80),
@@ -163,10 +163,20 @@ export function sessionResult(raw, day) {
   row.orders = t.orders.length;
   row.fills = t.fills.length;
   const orders = new Map(t.orders.map(o => [o.ref, o]));
-  if (orders.size !== t.orders.length || t.shares_short !== 0
+  if (orders.size !== t.orders.length
       || t.orders.some(o => !["filled", "cancelled", "rejected"].includes(o.state)
         || !["BUY", "SELL"].includes(o.side) || !Number.isSafeInteger(o.filled) || o.filled < 0
         || (o.state === "filled" && o.shares !== o.filled))) return row;
+  // The repeat program holds a short for five sessions. A day may end with one open on purpose, when
+  // the list of shorts and the share count agree, and the day it is bought back has no sale of its own.
+  if (s.entry_method === "repeat_open" && t.shares_short > 0
+      && s.positions?.reduce((sum, short) => sum + short.shares, 0) === t.shares_short) {
+    const late = s.positions.some(short => !(Date.parse(short.due_at) > Date.parse(s.observed_at)));
+    return {...row, state: late ? "overdue" : "holding"};
+  }
+  if (t.shares_short !== 0) return row;
+  if (s.entry_method === "repeat_open" && t.broker_confirmed_flat === true && t.fills.length
+      && t.orders.every(o => o.side === "BUY")) return {...row, state: "bought_back"};
   if (!t.fills.length && t.orders.every(o => o.filled === 0)) return {...row, state: "no_fill"};
   if (t.broker_confirmed_flat !== true || new Set(t.orders.map(o => o.conid)).size !== 1
       || new Set(t.orders.map(o => o.ticker)).size !== 1) return row;

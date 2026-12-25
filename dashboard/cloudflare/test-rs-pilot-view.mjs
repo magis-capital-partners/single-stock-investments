@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { reportFor } from "./fixtures/rs-live-reports.mjs";
 import { onRequestGet, PILOT_STATUS_KEY, publicPilotStatus } from "../functions/api/v2/portfolio/rs-pilot.js";
@@ -145,6 +146,19 @@ test("account numbers are masked in every text of the new sections", async () =>
   assert.ok(texts > 50, `${texts} texts marked`);
   assert.doesNotMatch(answer, /1234567|7654321/);
   assert.equal(answer.split("[account]").length - 1, 2 * texts);
+});
+
+test("nothing the program sends is lost on the way to the page, except the list for the phone", () => {
+  const program = JSON.parse(readFileSync(new URL("./fixtures/rs-program-reports.json", import.meta.url), "utf8"));
+  const lost = new Set();
+  const compare = (sent, kept, path) => {
+    if (sent === null || typeof sent !== "object") { if (sent !== kept) lost.add(path); return; }
+    if (kept === null || typeof kept !== "object") { lost.add(path); return; }
+    if (Array.isArray(sent) && sent.length !== kept.length) lost.add(path + ".length");
+    for (const [key, value] of Object.entries(sent)) compare(value, kept[key], Array.isArray(sent) ? path + "[]" : path + "." + key);
+  };
+  for (const report of Object.values(program)) compare(report, publicPilotStatus(report), "");
+  assert.deepEqual([...lost], [".alerts"]);
 });
 
 test("a malformed section is dropped and named, and every other part still arrives", async () => {
