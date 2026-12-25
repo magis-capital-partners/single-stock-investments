@@ -7,7 +7,8 @@
   const text = v => global.ReverseSplitStrategyViz.esc(v ?? '—');
   const states = {
     invalid:'Invalid report', missing:'Journal missing', unreconciled:'Reconcile fills',
-    no_fill:'No fills', fees_pending:'Fees pending', closed:'Closed', absent:'Report missing'
+    no_fill:'No fills', fees_pending:'Fees pending', closed:'Closed', absent:'Report missing',
+    holding:'Short held', overdue:'Overdue short', bought_back:'Bought back'
   };
   const windows = [5, 20, 60, 120, 252];
   const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
@@ -71,7 +72,7 @@
         ${['passed','review','expired','blocked','sourcesBehind','orders','fills'].map(k=>`<td>${count(r[k])}</td>`).join('')}
         <td>${text(r.symbol)}</td><td>${count(r.shares)}</td>
         ${['entry','cover','fees','pnl'].map(k=>`<td>${dollars(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <p class="rs-note">Notices can recur across days. A + indicates partial coverage. Screening results and expiry can overlap. Blank figures lack verified evidence. No fills means a current journal recorded none.</p>`;
+      <p class="rs-note">Notices can recur across days. A + indicates partial coverage. Screening results and expiry can overlap. Blank figures lack verified evidence. No fills means a current journal recorded none. Live status &amp; fills has the result of a short held for several sessions.</p>`;
   }
 
   function rolling(model, sessions) {
@@ -144,7 +145,7 @@
         ${stress&&stop&&comparisonRows.every(([,b,s])=>b&&s)?`<section class="rss-holds"><h3>How the holding period changes results</h3>
           <div class="rss-hold-grid">${comparisonRows.map(([h,b,s])=>`<div${h===5?' class="rss-chosen"':''}><b>${h} session${h>1?'s':''}</b><span>${b.entered} trades · ${b.overdue_positions} late</span><strong>${dollars(b.net_pnl)}</strong><span>${dollars(s.net_pnl)} stress</span></div>`).join('')}</div>
           <p>Each run uses one slot and can admit different trades. Four and seven sessions earned more in this sample. Five had the smallest closing drawdown of these four runs. The 20% stop estimate returned ${dollars(stop.net_pnl)} on ${stop.entered} trades. Daily highs cannot confirm stop fills.</p></section>`:''}
-        <div class="rs-bridge"><strong>NY4 operating agreement</strong><span>The five-session policy uses opening-minute and closing-minute limits. Displayed depth, borrow and margin can reduce live size. Check Live status &amp; fills for the installed method and arm. ${sameDay ? `The one-session split-day proxy ${sameDay.net_pnl<0?'lost':'earned'} ${dollars(Math.abs(sameDay.net_pnl))} under stress, with ${sameDay.overdue_positions} late covers. It cannot reproduce live quotes or arrival times.` : ''}</span>
+        <div class="rs-bridge"><strong>NY4 operating agreement</strong><span>The five-session policy sells with a limit order at the open and buys back by the close of session five. Liquidity, borrow and margin can reduce live size. Check Live status &amp; fills for the installed method and permission. ${sameDay ? `The one-session split-day proxy ${sameDay.net_pnl<0?'lost':'earned'} ${dollars(Math.abs(sameDay.net_pnl))} under stress, with ${sameDay.overdue_positions} late covers. It cannot reproduce live quotes or arrival times.` : ''}</span>
           <button type="button" data-rss-section="backtest">Explore backtest</button></div>
         <div class="rs-inline"><h3>Live session log</h3>
           <button type="button" data-rss-section="execution">Live status &amp; fills</button></div>

@@ -75,7 +75,7 @@ function eventTarget() {
  * Run `scripts` (paths relative to dashboard/) in one browser-like context.
  *
  * `routes(url, init)` answers fetch: return a JSON body, or
- * `{ __status: 500, __body: {...} }` for an error.
+ * `{ __status: 500, __body: {...} }` for an error. `__headers` sets response headers.
  */
 export function loadScripts(scripts, { routes = () => ({}), clock = new FakeClock(), hidden = false } = {}) {
   const elements = new Map();
@@ -108,11 +108,12 @@ export function loadScripts(scripts, { routes = () => ({}), clock = new FakeCloc
     const answer = await routes(path, init);
     const status = answer?.__status ?? 200;
     const body = answer?.__body ?? answer;
-    return { ok: status >= 200 && status < 300, status, json: async () => JSON.parse(JSON.stringify(body)), text: async () => JSON.stringify(body) };
+    const headers = { get: (name) => answer?.__headers?.[name.toLowerCase()] ?? null };
+    return { ok: status >= 200 && status < 300, status, headers, json: async () => JSON.parse(JSON.stringify(body)), text: async () => JSON.stringify(body) };
   };
 
   const context = vm.createContext({
-    window, document, fetch, console,
+    window, document, fetch, console, AbortController,
     navigator: { languages: ["en-US"], language: "en-US" },
     localStorage: {
       getItem: (key) => (storage.has(key) ? storage.get(key) : null),

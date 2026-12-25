@@ -49,6 +49,27 @@ test('reported round trips require a complete journal, same-session matching and
   }
 });
 
+test('a short held for several sessions reads as held, then overdue or bought back, never as unmatched fills', () => {
+  const program = JSON.parse(fs.readFileSync(new URL('./fixtures/rs-program-reports.json', import.meta.url)));
+  const state = (name, change=()=>{}) => {
+    const report = structuredClone(program[name]);
+    report.post_close_review = true;
+    change(report);
+    const row = sessionResult(report, report.session_day);
+    assert.equal(row.pnl, null);
+    return row.state;
+  };
+  assert.equal(state('sold'), 'holding');
+  assert.equal(state('review'), 'overdue');
+  assert.equal(state('closed'), 'bought_back');
+  // The list and the share count have to agree, and IBKR has to have confirmed a buy-back.
+  assert.equal(state('sold', r=>{r.ticket.shares_short=400;}), 'unreconciled');
+  assert.equal(state('sold', r=>{delete r.positions;}), 'unreconciled');
+  assert.equal(state('sold', r=>{r.ticket.orders[0].state='working';}), 'unreconciled');
+  assert.equal(state('closed', r=>{r.ticket.broker_confirmed_flat=false;}), 'unreconciled');
+  assert.equal(state('sold', r=>{r.entry_method='portfolio_open';}), 'unreconciled');
+});
+
 test('history only exposes dated metrics to owners, never report internals',async()=>{
   let reads=0;
   const ctx={request:new Request('https://ssi.invalid/api/v2/portfolio/rs-pilot?history=1'),
