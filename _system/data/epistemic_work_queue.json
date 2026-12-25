@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-12-24",
-  "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9",
+  "as_of": "2026-12-25",
+  "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630",
   "items": [
     {
       "work_id": "23686e130ba0ae9e781b9cba",
@@ -22,7 +22,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "31320b58701b908d30e591e1",
@@ -43,7 +43,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "290e1242482eb2878775b1a4",
@@ -1601,7 +1601,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "3135609f73a16d8002318c7c",
@@ -1621,7 +1621,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "01d9e3c381ada1ca50dc1fe5",
@@ -3089,7 +3089,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "03df290ce01c5b0678e15d5f",
@@ -4557,7 +4557,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "0c6457af11f4a63293a9b6da",
@@ -6025,7 +6025,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "24b7b7c2b5207b5a6cdad639",
@@ -7493,7 +7493,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "36237711e516db592accf8da",
@@ -8961,7 +8961,241 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
+    },
+    {
+      "work_id": "3bd34fb656de7276093ff012",
+      "task_type": "author_forecast",
+      "ticker": "AMZN",
+      "component_id": "cycle_reserve",
+      "component_fingerprint": "28cb6ca3b640fb8207d8bf079cef1e276d080916abbc9c327b4651a55a8f208f",
+      "contract_hash": "c575b7be9dd2dd71b6b796c9b885ef048b49670525da08e3dd602e4d017d3db7",
+      "method_id": "midcycle_capacity_value",
+      "power_zone": "capital_cycle",
+      "metric_definition_id": "normalized_owner_earnings_ttm_m_v2",
+      "priority": 75,
+      "source_preflight_candidate": true,
+      "reason": "first_route_cohort_deficit",
+      "source_ref": "AMZN/research/valuation_contract.json",
+      "frozen_component": {
+        "component_id": "cycle_reserve",
+        "label": "Capex intensity and competition reserve",
+        "category": "liability_or_reserve",
+        "treatment": "additive",
+        "included_in_component_id": null,
+        "ownership_claim": "Capex intensity and competition reserve",
+        "ownership_percentage": 1.0,
+        "quantity": {
+          "value": 1,
+          "unit": "per-share economic claim"
+        },
+        "method": "midcycle_capacity_value",
+        "method_version": "1.0",
+        "method_provenance": {
+          "method_id": "midcycle_capacity_value",
+          "version": "1.0",
+          "label": "Capital-cycle normalized capacity value",
+          "output_basis": "present_value_today",
+          "power_zones": [
+            "capital_cycle"
+          ],
+          "equation": "equity = ((capacity*utilization*revenue_per_unit*margin - maintenance_capex)*(1-tax))*multiple - net_debt - downcycle_reserve",
+          "sources": [
+            {
+              "ref": "_system/frameworks/power_zones.json",
+              "locator": "capital_cycle profile"
+            }
+          ]
+        },
+        "comparable_ids": [],
+        "range_per_share": {
+          "low": -60.0,
+          "base": -20.0,
+          "high": -5.0
+        },
+        "output_basis": "present_value_today",
+        "legacy_range_per_share": {
+          "low": -60.0,
+          "base": -20.0,
+          "high": -5.0
+        },
+        "valuation_status": "bounded_estimate",
+        "calculation_proof": {
+          "status": "valid",
+          "method_id": "midcycle_capacity_value",
+          "method_version": "1.0",
+          "outputs": {
+            "low": -60.0,
+            "base": -20.0,
+            "high": -5.0
+          },
+          "output_unit": "USD_per_share",
+          "traces": {
+            "low": [
+              {
+                "id": "price_per_share",
+                "label": "Market price per share",
+                "kind": "fact",
+                "value": 249.99,
+                "unit": "USD_per_share",
+                "source": {
+                  "ref": "AMZN/research/valuation.json",
+                  "locator": "inputs.price",
+                  "as_of": "2026-07-25",
+                  "content_sha256": "d55bdd0ffa5c9388c1428e1bb75dbdb818a5e1b76dbdd17e77046a50d65da90c",
+                  "source_id": "7fdb4f8676c8b9f7bcebdc7413fb101a0ad7d4c4e2b9b23e24564eec70227369"
+                },
+                "rationale": null
+              },
+              {
+                "id": "normalized_owner_cash",
+                "label": "Normalized owner cash per share",
+                "kind": "fact",
+                "value": 5.35,
+                "unit": "USD_per_share",
+                "source": {
+                  "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
+                  "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
+                  "as_of": "2025-12-31",
+                  "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
+                },
+                "rationale": null
+              },
+              {
+                "id": "cycle_reserve_per_share",
+                "label": "Capex intensity and competition reserve per share",
+                "kind": "judgment",
+                "value": -60.0,
+                "unit": "USD_per_share",
+                "source": null,
+                "rationale": "Negative reserve for prolonged AI capex and retail competition."
+              }
+            ],
+            "base": [
+              {
+                "id": "price_per_share",
+                "label": "Market price per share",
+                "kind": "fact",
+                "value": 249.99,
+                "unit": "USD_per_share",
+                "source": {
+                  "ref": "AMZN/research/valuation.json",
+                  "locator": "inputs.price",
+                  "as_of": "2026-07-25",
+                  "content_sha256": "d55bdd0ffa5c9388c1428e1bb75dbdb818a5e1b76dbdd17e77046a50d65da90c",
+                  "source_id": "7fdb4f8676c8b9f7bcebdc7413fb101a0ad7d4c4e2b9b23e24564eec70227369"
+                },
+                "rationale": null
+              },
+              {
+                "id": "normalized_owner_cash",
+                "label": "Normalized owner cash per share",
+                "kind": "fact",
+                "value": 5.35,
+                "unit": "USD_per_share",
+                "source": {
+                  "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
+                  "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
+                  "as_of": "2025-12-31",
+                  "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
+                },
+                "rationale": null
+              },
+              {
+                "id": "cycle_reserve_per_share",
+                "label": "Capex intensity and competition reserve per share",
+                "kind": "judgment",
+                "value": -20.0,
+                "unit": "USD_per_share",
+                "source": null,
+                "rationale": "Negative reserve for prolonged AI capex and retail competition."
+              }
+            ],
+            "high": [
+              {
+                "id": "price_per_share",
+                "label": "Market price per share",
+                "kind": "fact",
+                "value": 249.99,
+                "unit": "USD_per_share",
+                "source": {
+                  "ref": "AMZN/research/valuation.json",
+                  "locator": "inputs.price",
+                  "as_of": "2026-07-25",
+                  "content_sha256": "d55bdd0ffa5c9388c1428e1bb75dbdb818a5e1b76dbdd17e77046a50d65da90c",
+                  "source_id": "7fdb4f8676c8b9f7bcebdc7413fb101a0ad7d4c4e2b9b23e24564eec70227369"
+                },
+                "rationale": null
+              },
+              {
+                "id": "normalized_owner_cash",
+                "label": "Normalized owner cash per share",
+                "kind": "fact",
+                "value": 5.35,
+                "unit": "USD_per_share",
+                "source": {
+                  "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
+                  "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
+                  "as_of": "2025-12-31",
+                  "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
+                },
+                "rationale": null
+              },
+              {
+                "id": "cycle_reserve_per_share",
+                "label": "Capex intensity and competition reserve per share",
+                "kind": "judgment",
+                "value": -5.0,
+                "unit": "USD_per_share",
+                "source": null,
+                "rationale": "Negative reserve for prolonged AI capex and retail competition."
+              }
+            ]
+          },
+          "source_lineage": [
+            {
+              "node_id": "price_per_share",
+              "ref": "AMZN/research/valuation.json",
+              "locator": "inputs.price",
+              "as_of": "2026-07-25",
+              "content_sha256": "d55bdd0ffa5c9388c1428e1bb75dbdb818a5e1b76dbdd17e77046a50d65da90c",
+              "source_id": "7fdb4f8676c8b9f7bcebdc7413fb101a0ad7d4c4e2b9b23e24564eec70227369"
+            },
+            {
+              "node_id": "normalized_owner_cash",
+              "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
+              "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
+              "as_of": "2025-12-31",
+              "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
+            }
+          ],
+          "checks": {
+            "passed": true,
+            "errors": []
+          },
+          "proof_hash": "c4592357751b5beb74efac5b0abbdd33615413ea03ec7d5ae61ae38de237cb96"
+        },
+        "evidence_tier": "primary_derived",
+        "evidence_level": "primary_derived",
+        "evidence": "Primary bridge from AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm; component schedule reconciled 2026-07-25.",
+        "scenario_assumptions": "Filing-grounded schedule 2026-07-25",
+        "probability_and_timing": null,
+        "tax_and_realization_adjustments": "Non-overlapping overlap key.",
+        "falsifier": "Primary evidence shows owner cash or capital structure materially worse than low case.",
+        "overlap_key": "cycle_reserve",
+        "assumption_type": "judgment"
+      },
+      "acceptance_tests": [
+        "target period is not observable at registration",
+        "historical adapter replay passes",
+        "threshold is economically material",
+        "independent reviewer approves"
+      ],
+      "state": "queued",
+      "attempts": 0,
+      "lease_owner": null,
+      "lease_expires_at": null,
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "3c1b37e86a147fd95fd65a70",
@@ -10429,7 +10663,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "3f1734216b1f87e2002cf709",
@@ -11897,7 +12131,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "400db24fb89a61d194e16b12",
@@ -13365,7 +13599,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "445169c2fce29c39186ff32f",
@@ -14833,7 +15067,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "54143767b4d17d5b8da17f86",
@@ -16255,7 +16489,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "6139cdd8d74e5b8fac2941be",
@@ -17723,7 +17957,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "64c76c0fee2ded06165d288c",
@@ -19194,7 +19428,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "67ffb12cb0d944b8211485f9",
@@ -20662,7 +20896,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "6ee369ead51f788215dadaab",
@@ -22130,7 +22364,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "7cfc6d992bd7837a6a5d94a8",
@@ -23598,7 +23832,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "83321f0cdb2bbc607d3e13bc",
@@ -25066,7 +25300,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "8d38bf83a274ff51ca1e49c3",
@@ -26534,7 +26768,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "9a8e8b0d8fde02f37485d88f",
@@ -28002,241 +28236,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
-    },
-    {
-      "work_id": "9ab58f4cba23930a790139d5",
-      "task_type": "author_forecast",
-      "ticker": "AMZN",
-      "component_id": "cycle_reserve",
-      "component_fingerprint": "11b295943e8de3d213daf862c92600868ce5100345de64baa6e537fb3edaa8c6",
-      "contract_hash": "0f7d55b71029ba53a0cee2c08657f267e7bb3b30a714097823d31a2acca4cd76",
-      "method_id": "midcycle_capacity_value",
-      "power_zone": "capital_cycle",
-      "metric_definition_id": "normalized_owner_earnings_ttm_m_v2",
-      "priority": 75,
-      "source_preflight_candidate": true,
-      "reason": "first_route_cohort_deficit",
-      "source_ref": "AMZN/research/valuation_contract.json",
-      "frozen_component": {
-        "component_id": "cycle_reserve",
-        "label": "Capex intensity and competition reserve",
-        "category": "liability_or_reserve",
-        "treatment": "additive",
-        "included_in_component_id": null,
-        "ownership_claim": "Capex intensity and competition reserve",
-        "ownership_percentage": 1.0,
-        "quantity": {
-          "value": 1,
-          "unit": "per-share economic claim"
-        },
-        "method": "midcycle_capacity_value",
-        "method_version": "1.0",
-        "method_provenance": {
-          "method_id": "midcycle_capacity_value",
-          "version": "1.0",
-          "label": "Capital-cycle normalized capacity value",
-          "output_basis": "present_value_today",
-          "power_zones": [
-            "capital_cycle"
-          ],
-          "equation": "equity = ((capacity*utilization*revenue_per_unit*margin - maintenance_capex)*(1-tax))*multiple - net_debt - downcycle_reserve",
-          "sources": [
-            {
-              "ref": "_system/frameworks/power_zones.json",
-              "locator": "capital_cycle profile"
-            }
-          ]
-        },
-        "comparable_ids": [],
-        "range_per_share": {
-          "low": -60.0,
-          "base": -20.0,
-          "high": -5.0
-        },
-        "output_basis": "present_value_today",
-        "legacy_range_per_share": {
-          "low": -60.0,
-          "base": -20.0,
-          "high": -5.0
-        },
-        "valuation_status": "bounded_estimate",
-        "calculation_proof": {
-          "status": "valid",
-          "method_id": "midcycle_capacity_value",
-          "method_version": "1.0",
-          "outputs": {
-            "low": -60.0,
-            "base": -20.0,
-            "high": -5.0
-          },
-          "output_unit": "USD_per_share",
-          "traces": {
-            "low": [
-              {
-                "id": "price_per_share",
-                "label": "Market price per share",
-                "kind": "fact",
-                "value": 249.99,
-                "unit": "USD_per_share",
-                "source": {
-                  "ref": "AMZN/research/valuation.json",
-                  "locator": "inputs.price",
-                  "as_of": "2026-07-25",
-                  "content_sha256": "8771e7d56970881516f2c7fff61d532036a128f210c614bc1b273499370b8462",
-                  "source_id": "90a863f692caff6a6086b47c41c7dc02d572292d3f301d4cb29f8591f7a7d18d"
-                },
-                "rationale": null
-              },
-              {
-                "id": "normalized_owner_cash",
-                "label": "Normalized owner cash per share",
-                "kind": "fact",
-                "value": 5.35,
-                "unit": "USD_per_share",
-                "source": {
-                  "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
-                  "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
-                  "as_of": "2025-12-31",
-                  "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
-                },
-                "rationale": null
-              },
-              {
-                "id": "cycle_reserve_per_share",
-                "label": "Capex intensity and competition reserve per share",
-                "kind": "judgment",
-                "value": -60.0,
-                "unit": "USD_per_share",
-                "source": null,
-                "rationale": "Negative reserve for prolonged AI capex and retail competition."
-              }
-            ],
-            "base": [
-              {
-                "id": "price_per_share",
-                "label": "Market price per share",
-                "kind": "fact",
-                "value": 249.99,
-                "unit": "USD_per_share",
-                "source": {
-                  "ref": "AMZN/research/valuation.json",
-                  "locator": "inputs.price",
-                  "as_of": "2026-07-25",
-                  "content_sha256": "8771e7d56970881516f2c7fff61d532036a128f210c614bc1b273499370b8462",
-                  "source_id": "90a863f692caff6a6086b47c41c7dc02d572292d3f301d4cb29f8591f7a7d18d"
-                },
-                "rationale": null
-              },
-              {
-                "id": "normalized_owner_cash",
-                "label": "Normalized owner cash per share",
-                "kind": "fact",
-                "value": 5.35,
-                "unit": "USD_per_share",
-                "source": {
-                  "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
-                  "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
-                  "as_of": "2025-12-31",
-                  "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
-                },
-                "rationale": null
-              },
-              {
-                "id": "cycle_reserve_per_share",
-                "label": "Capex intensity and competition reserve per share",
-                "kind": "judgment",
-                "value": -20.0,
-                "unit": "USD_per_share",
-                "source": null,
-                "rationale": "Negative reserve for prolonged AI capex and retail competition."
-              }
-            ],
-            "high": [
-              {
-                "id": "price_per_share",
-                "label": "Market price per share",
-                "kind": "fact",
-                "value": 249.99,
-                "unit": "USD_per_share",
-                "source": {
-                  "ref": "AMZN/research/valuation.json",
-                  "locator": "inputs.price",
-                  "as_of": "2026-07-25",
-                  "content_sha256": "8771e7d56970881516f2c7fff61d532036a128f210c614bc1b273499370b8462",
-                  "source_id": "90a863f692caff6a6086b47c41c7dc02d572292d3f301d4cb29f8591f7a7d18d"
-                },
-                "rationale": null
-              },
-              {
-                "id": "normalized_owner_cash",
-                "label": "Normalized owner cash per share",
-                "kind": "fact",
-                "value": 5.35,
-                "unit": "USD_per_share",
-                "source": {
-                  "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
-                  "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
-                  "as_of": "2025-12-31",
-                  "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
-                },
-                "rationale": null
-              },
-              {
-                "id": "cycle_reserve_per_share",
-                "label": "Capex intensity and competition reserve per share",
-                "kind": "judgment",
-                "value": -5.0,
-                "unit": "USD_per_share",
-                "source": null,
-                "rationale": "Negative reserve for prolonged AI capex and retail competition."
-              }
-            ]
-          },
-          "source_lineage": [
-            {
-              "node_id": "price_per_share",
-              "ref": "AMZN/research/valuation.json",
-              "locator": "inputs.price",
-              "as_of": "2026-07-25",
-              "content_sha256": "8771e7d56970881516f2c7fff61d532036a128f210c614bc1b273499370b8462",
-              "source_id": "90a863f692caff6a6086b47c41c7dc02d572292d3f301d4cb29f8591f7a7d18d"
-            },
-            {
-              "node_id": "normalized_owner_cash",
-              "ref": "AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm",
-              "locator": "Q1-26 TTM OCF \\.5B less normalized capex ~\\ / ~10.95B diluted shares (valuation.json)",
-              "as_of": "2025-12-31",
-              "source_id": "3f3f261719defbb23392f677704105e6f6cc4b06380c9f5eaf99ed55cf6342af"
-            }
-          ],
-          "checks": {
-            "passed": true,
-            "errors": []
-          },
-          "proof_hash": "927ace516619203caebfaffb958e5ce3263609d706408954b99ec7fa8b90a331"
-        },
-        "evidence_tier": "primary_derived",
-        "evidence_level": "primary_derived",
-        "evidence": "Primary bridge from AMZN/investor-documents/sec-edgar/10-K_20260206_rpt20251231_acc0001018724_26_000004.htm; component schedule reconciled 2026-07-25.",
-        "scenario_assumptions": "Filing-grounded schedule 2026-07-25",
-        "probability_and_timing": null,
-        "tax_and_realization_adjustments": "Non-overlapping overlap key.",
-        "falsifier": "Primary evidence shows owner cash or capital structure materially worse than low case.",
-        "overlap_key": "cycle_reserve",
-        "assumption_type": "judgment"
-      },
-      "acceptance_tests": [
-        "target period is not observable at registration",
-        "historical adapter replay passes",
-        "threshold is economically material",
-        "independent reviewer approves"
-      ],
-      "state": "queued",
-      "attempts": 0,
-      "lease_owner": null,
-      "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "a833f0d788394fd3e6e1916c",
@@ -29704,7 +29704,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "ac923e4dfeea659aff3fa993",
@@ -31172,7 +31172,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "b7e6c65af4325aa2a7bb9644",
@@ -32640,7 +32640,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "b816c2130c9f1d0dd549584d",
@@ -34108,7 +34108,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "bf615c61ca8bae2fa70e80c8",
@@ -35572,7 +35572,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "c37a28be0d0a5f1e52df7b12",
@@ -37040,7 +37040,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "d06bfa6840c3f68663ac4299",
@@ -38508,7 +38508,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "d96c38aff49de4cc3899c19b",
@@ -39976,7 +39976,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "e1a4b688c069f4740b4bf64f",
@@ -41402,7 +41402,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "e3039298dc4c1d2d21af8f98",
@@ -42870,7 +42870,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "fdd60532822019586227c2f3",
@@ -42878,7 +42878,7 @@
       "ticker": "CVS",
       "component_id": "operating_business_and_net_assets",
       "component_fingerprint": "335194fe77d4073ab3a3e4c603db5df54408853db7f354f8a648d5a646a17d54",
-      "contract_hash": "90cf8512e2ba6dfda8d1844b45fd9019aa7c96748c879f4e4a89692a989f6462",
+      "contract_hash": "2bb268fa48558854edec105a1997f9732fcf8cf7f601f725b6e8edf837cae1d2",
       "method_id": "owner_earnings_reinvestment_dcf",
       "power_zone": "quality_reinvestment",
       "metric_definition_id": "normalized_owner_earnings_ttm_m_v2",
@@ -44341,7 +44341,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "0cd76b377969969e86f4cbf0",
@@ -44360,7 +44360,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "9a4531b14602c82867be2cc7",
@@ -44379,7 +44379,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "d6e88a25ced3ca7665db9ec2",
@@ -44398,7 +44398,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "f71a27030bc4d43de1f4cf38",
@@ -44417,7 +44417,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "06981b29baff0a48ab716cc4",
@@ -44436,7 +44436,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "098e62385f65620eb1d69546",
@@ -44455,7 +44455,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "0b3e2a5fb66a3bd948e61264",
@@ -44474,7 +44474,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "1cc1dc2a3f0c671459aa8097",
@@ -44493,7 +44493,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "29ed365b38371768404a0358",
@@ -44512,7 +44512,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "2b8cb6d7b17092c2f56edea6",
@@ -44531,7 +44531,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "3d7a4fd245c8140688139c09",
@@ -44550,7 +44550,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "3f441740847c6cbaac5364d7",
@@ -44569,7 +44569,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "52e52059cfc5ddfdd1c5b8d8",
@@ -44588,7 +44588,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "5db5f77fc5841508db383518",
@@ -44607,7 +44607,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "6a93e4d337d92c4fa56f379b",
@@ -44626,7 +44626,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "7559dfabfcd17adf1ef1ea76",
@@ -44645,7 +44645,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "75ad49210dc985af969be468",
@@ -44664,7 +44664,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "7820b0534e3e52200796f0f7",
@@ -44683,7 +44683,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "784fbae8f6e5a7e81ed704ab",
@@ -44702,7 +44702,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "7f549d082ed6920f73c1a4da",
@@ -44721,7 +44721,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "7fb97bf8cfe28198cd637cc0",
@@ -44740,7 +44740,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "8231d9fd27b2e1b99e91d121",
@@ -44759,7 +44759,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "8e97958882034697804d11b5",
@@ -44778,7 +44778,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "90652fb0c52b7cef5d61c3a2",
@@ -44797,7 +44797,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "92b80cfc289aa0a4cb77daac",
@@ -44816,7 +44816,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "a16a07df1a52aca6105c7d09",
@@ -44835,7 +44835,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "aada8b20b50236ec1588b033",
@@ -44854,7 +44854,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "cd6e1f5e075bc44b4f4f35e8",
@@ -44873,7 +44873,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "e52590de39392658a189f327",
@@ -44892,7 +44892,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "e82ddba4cf375c189b0978d5",
@@ -44911,7 +44911,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     },
     {
       "work_id": "2aefd0829b138b13b7ec1ee9",
@@ -44927,7 +44927,7 @@
       "attempts": 0,
       "lease_owner": null,
       "lease_expires_at": null,
-      "input_sha": "b5b2425f3620b2150745b43d59e79fb6283c42f9"
+      "input_sha": "3ce2c8e794b39b5d14b94ce21471e03e4c84b630"
     }
   ],
   "counts": {
