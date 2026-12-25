@@ -86,10 +86,46 @@
     const rerate = p.multiple_today > 0 ? aYear(p.multiple_exit / p.multiple_today) : 0;
     return { growth, fewer_shares: shares, price_to_cash: rerate, dividends_and_other: total - growth - shares - rerate };
   }
+
+  // ---------------------------------------------------------------- how sure
+  const EIGHT_IN_TEN = 1.2816;         // this many standard errors either side hold 80% of a normal curve
+  /** The share of a normal curve below z. */
+  function normal(z) {
+    if (Math.abs(z) > 8) return z > 0 ? 1 : 0;
+    let term = z, sum = z;
+    for (let i = 3; Math.abs(term) > 1e-15; i += 2) sum += term *= z * z / i;
+    return .5 + sum * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI);
+  }
+  /**
+   * What a base case of `pct` a year says about the price. A fair price returns BUYER_RETURN, and a higher return is
+   * partly real and partly our own error. `counted` is the part of the gap taken as real, `error_pts` the error left
+   * in it. Both come from a replay that docs/COMPOUNDER_DESK.md describes.
+   * `sure` is the chance in percent that the stock is cheap. `low` to `high` holds the true figure eight times in ten.
+   */
+  function confidence(pct, policy) {
+    const c = policy?.confidence;
+    if (!c || !number(pct)) return null;
+    const gap = c.counted * (pct - BUYER_RETURN), side = EIGHT_IN_TEN * c.error_pts;
+    return { sure: 100 * normal(gap / c.error_pts), likely: BUYER_RETURN + gap, low: BUYER_RETURN + gap - side, high: BUYER_RETURN + gap + side };
+  }
+  /** The base case that makes us so sure. */
+  function returnFor(sure, policy) {
+    let low = BUYER_RETURN - 60, high = BUYER_RETURN + 60;
+    for (let i = 0; i < 60; i++) {
+      const middle = (low + high) / 2;
+      if (confidence(middle, policy).sure < sure) low = middle; else high = middle;
+    }
+    return high;
+  }
+  /** What the base case has to return for a first purchase, and for the full size. */
+  function targets(policy) {
+    const c = policy.confidence;
+    return c ? { start: returnFor(c.start_sure, policy), full: returnFor(c.full_sure, policy) } : { start: policy.hurdles.start_pct, full: policy.hurdles.full_pct };
+  }
   function summary(model, price, policy) {
     if (model.price_currency !== model.currency && !(model.fx > 0)) throw Error('No exchange rate');
     const fx = model.fx || 1, own = price / fx, base = model.cases.base, extra = model.net_cash_ps || 0;
-    const { start_pct: buy, full_pct: full } = policy.hurdles;
+    const { start: buy, full } = targets(policy);
     const at = wanted => { const p = priceFor(model, base, wanted); return p && p * fx; };
     return {
       return_pct: Object.fromEntries(CASES.map(name => [name, outcome(model, model.cases[name], own)])),
@@ -109,6 +145,64 @@
     known.set(model, { price, policy, result });
     return result;
   }
+
+  // ---------------------------------------------------------------- newer results
+  const SAME_END = 20, CARRY_DAYS = 200;             // days: one period end under two calendars, and two more quarters
+  const FX_MOVE = [.85, 1.18];                       // a rate further from the model's is a slip in the feed, or needs a person
+  const days = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+  const reportedAt = (trail, day) => (trail || []).filter(r => Math.abs(days(r.period, day)) <= SAME_END).sort((a, b) => Math.abs(days(a.period, day)) - Math.abs(days(b.period, day)))[0];
+  /** Sales a share about a year before a day, from the nearest period end on file between six months and two years back. */
+  function yearBefore(trail, day) {
+    const back = r => days(r.period, day), found = trail.filter(r => r.sales_a_share > 0 && back(r) >= 180 && back(r) <= 740).sort((a, b) => Math.abs(back(a) - 365) - Math.abs(back(b) - 365))[0];
+    return found && { sales: found.sales_a_share, years: back(found) / 365.25 };
+  }
+  const change = ratio => { const v = 100 * (ratio - 1), text = Math.abs(v).toFixed(1); return `${text === '0.0' ? '' : v < 0 ? '−' : '+'}${text}%`; };
+  /**
+   * The model with the latest exchange rate and results in it. Its starting cash moves halfway between reported sales a
+   * share and reported cash a share, and every assumption stays as it was. Halfway, because all of a change in sales counts
+   * and only about half of a change in the margin lasted in a test. A model that smoothed a bad year is then also less
+   * likely to count the recovery twice.
+   * This is only safe while the results are in line, so a report that lands too far from the base case, or sales too far
+   * from their own trend, needs a person. Every report since the model counts: one that did not fit still waits for that
+   * person after the next one does.
+   *
+   * `found` is the company's row in the measures file, `policy.models.carry` the distance allowed for each quarter gone by.
+   * Gives { model }, with `carried` once it was brought forward or `refused` with the reason it was not.
+   */
+  function bringForward(model, found, policy, price) {
+    const limit = policy?.models?.carry, from = model.report.period, to = found?.period, trail = found?.trail || [], rate = found?.fx;
+    if (!limit) return { model };
+    // A rate from a month before the model was made is older than the model's own.
+    if (rate?.rate > 0 && rate.from === model.currency && rate.to === model.price_currency && rate.month >= (model.made_on || '').slice(0, 7)) {
+      const ratio = rate.rate / model.fx;
+      if (beyond(ratio, FX_MOVE)) return { model, refused: `The exchange rate has moved ${Math.round(100 * Math.abs(ratio - 1))}% since the model was made. Check it first` };
+      model = { ...model, fx: rate.rate };
+    }
+    const gap = to > from ? days(from, to) : 0, was = reportedAt(trail, from), whole = r => r?.cash_a_share > 0 && r.sales_a_share > 0;
+    if (!(gap > SAME_END) || gap > CARRY_DAYS || !whole(was) || !whole(reportedAt(trail, to))) return { model };
+    // A company new to the market has no trend yet, so its sales are held against the model's growth.
+    const growth = project(model, model.cases.base, price / (model.fx || 1)).rows[0].cash / model.cash_ps, before = yearBefore(trail, from);
+    let cash, sales, expected;
+    for (const end of [...trail.map(r => r.period).filter(p => days(from, p) > SAME_END && p < to).sort(), to]) {
+      const now = reportedAt(trail, end), passed = days(from, end), years = passed / 365.25;
+      if (!whole(now)) continue;
+      const far = (ratio, usual, most) => 100 * Math.abs(ratio / usual - 1) > most * Math.max(1, Math.round(passed / 91));
+      cash = now.cash_a_share / was.cash_a_share; sales = now.sales_a_share / was.sales_a_share; expected = growth ** years;
+      if (far(cash, expected, limit.cash_pct)) return { model, refused: `Cash a share changed ${change(cash)} in the results to ${nice(end)}, against ${change(expected)} in the model` };
+      const usual = before ? (was.sales_a_share / before.sales) ** (years / before.years) : expected;
+      if (far(sales, usual, limit.sales_pct)) return { model, refused: `Sales a share changed ${change(sales)} in the results to ${nice(end)}, against ${before ? `a trend of ${change(usual)}` : `${change(usual)} in the model`}` };
+    }
+    const moves = Math.sqrt(cash * sales);
+    return { model: { ...model, cash_ps: model.cash_ps * moves }, carried: { from, to, start: model.cash_ps, cash: change(cash), sales: change(sales), moves: change(moves), expected: change(expected) } };
+  }
+  const brought = new WeakMap();
+  function current(model, found, policy, price) {
+    const saved = brought.get(model);
+    if (saved && saved.found === found && saved.price === price && saved.policy === policy) return saved.result;
+    const result = bringForward(model, found, policy, price);
+    brought.set(model, { found, price, policy, result });
+    return result;
+  }
   function egregious(result, price, treasury, policy) {
     const { bull } = result.return_pct;
     if (bull === null || !result.value || !number(treasury)) return false;
@@ -116,23 +210,27 @@
   }
 
   // ---------------------------------------------------------------- state
-  const LABELS = { update: 'Needs update', buy: 'Buy', hold: 'Hold', wait: 'Wait', sell_review: 'Sell review' };
+  const LABELS = { update: 'Needs update', buy: 'Buy', near: 'Nearly a buy', hold: 'Hold', wait: 'Wait', sell_review: 'Sell review' };
   // Hold and Wait share a rank: what matters in the list is how far the price is from a buy, not who owns it.
-  const ORDER = { buy: 0, sell_review: 1, hold: 2, wait: 2, update: 3 };
+  const ORDER = { buy: 0, sell_review: 1, near: 2, hold: 3, wait: 3, update: 4 };
   // Report dates read longer ago than READ_AGE days are not trusted. Without one, a company is taken to have
   // reported again once its last period is REPORT_DUE days old.
   const READ_AGE = 10, REPORT_DUE = 135;
   // Outside these, something other than the business has changed: a split, a wrong listing, or news the model has not heard.
   const PRICE_MOVE = [.67, 1.5], SHARE_GAP = [.75, 1.33];
   const SCAN_AGE = 4;                  // days a call scan stays good: a long weekend
+  const ROOM = .25;                    // percent of the book: a smaller gap to the size allowed is not worth a trade
   const beyond = (ratio, [low, high]) => number(ratio) && (ratio < low || ratio > high);
-  const days = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
   const pct = v => `${v.toFixed(1)}%`;
   const weightText = w => pct(w * 100);
   const nice = day => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
+  /** The most to hold, in percent of the book. It grows with how sure we are, in half points and rounded down. */
   function sizeFor(policy, result) {
-    return (policy.sizes || []).filter(s => result >= s.return_pct).reduce((most, s) => Math.max(most, s.size_pct), 0);
+    const c = policy.confidence;
+    if (!c) return (policy.sizes || []).filter(s => result >= s.return_pct).reduce((most, s) => Math.max(most, s.size_pct), 0);
+    const { sure } = confidence(result, policy);
+    return sure < c.start_sure ? 0 : Math.floor(2 * c.full_size_pct * Math.min(1, (sure - c.near_sure) / (c.full_sure - c.near_sure)) + 1e-9) / 2;
   }
 
   const splitText = ratio => ratio > 1 ? `${+ratio.toFixed(2)}-for-1 split` : `1-for-${+(1 / ratio).toFixed(2)} reverse split`;
@@ -142,14 +240,14 @@
    * { return_pct, buy_price, as_of, period, label }.
    *
    * `newest` is the latest report on file, `reports` whether that file has `loaded` and when this company was
-   * `read`. `split` is the last share split, `spin_off` the day another business was last handed to shareholders and
-   * `filed_shares` the share count in millions, all from the same file.
+   * `read`. `split` is the last share split, `spin_off` the day another business was last handed to shareholders,
+   * `filed_shares` the share count in millions and `found` the company's reported figures, all from the same file.
    * `misfit` is a reason the price and the model cannot be compared. `weight` is null when the size held is not known.
    * `last_model` and `first_pass` date an older model and an automatic one, so that a company without a current model says what it has.
    *
    * Every check fails closed: a date that cannot be read counts as too old.
    */
-  function judge({ model, other, price, price_as_of: priced, today, newest, reports = {}, split, spin_off: spun, filed_shares: filed, misfit, policy, treasury, review, owned, weight, last_model: last, first_pass: pass }) {
+  function judge({ model, other, price, price_as_of: priced, today, newest, reports = {}, split, spin_off: spun, filed_shares: filed, found, misfit, policy, treasury, review, owned, weight, last_model: last, first_pass: pass }) {
     const old = (day, limit) => !(days(day, today) <= limit);
     const name = model ? 'model' : other?.label.toLowerCase(), made = model ? model.made_on : other?.as_of, stops = model ? model.report.period : other?.period;
     // Twelve months of cash still count a business handed out since, or part way through them, whatever day the model was made.
@@ -167,30 +265,39 @@
     if (model && !policy) return update('Limits are not loaded');
     if (wrong) return update(wrong);
     if (!reports.loaded) return update('Report dates have not loaded');
-    if (newest && (stops ? newest.period > stops : (newest.filed || newest.period) > made)) return update(`New results to ${nice(newest.period)}. The ${name} ${stops ? `stops at ${nice(stops)}` : `is from ${nice(made)}`}`);
-    if ((!newest || old(reports.read, READ_AGE)) && old(stops || made, REPORT_DUE)) return update(`No later report date is on file. The ${name} stops at ${nice(stops || made)}`);
+    const { model: used, carried, refused } = model ? current(model, found, policy, price) : {}, reaches = carried?.to || stops;
+    if (refused) return update(refused);
+    if (newest && (reaches ? newest.period > reaches : (newest.filed || newest.period) > made)) return update(`New results to ${nice(newest.period)}. The ${name} ${reaches ? `stops at ${nice(reaches)}` : `is from ${nice(made)}`}`);
+    if ((!newest || old(reports.read, READ_AGE)) && old(reaches || made, REPORT_DUE)) return update(`No later report date is on file. The ${name} stops at ${nice(reaches || made)}`);
     if (old(made, policy?.models.max_age_days ?? 200)) return update(`${name.charAt(0).toUpperCase()}${name.slice(1)} ${number(days(made, today)) ? `is ${days(made, today)} days old` : 'has no date'}`);
     // A year typed wrong would pass every check above.
     if (stops > made || days(made, today) < -1) return update(`The dates in the ${name} do not fit together`);
     const then = model?.price_when_made?.close;
     if (beyond(price / then, PRICE_MOVE)) return update(`The price has ${price < then ? 'fallen' : 'risen'} ${Math.round(Math.abs(price / then - 1) * 100)}% since the model was made. Look for news or a split first`);
-    const result = model ? summaryOf(model, price, policy) : null;
-    const base = model ? result.return_pct.base : other.return_pct, hurdle = policy?.hurdles.start_pct ?? 12;
-    const out = { result, return_pct: base, buy_price: model ? result.buy_price : other.buy_price ?? null, draft: model?.status === 'draft',
-      source: model ? 'model' : 'other', source_label: model ? null : other.label, model_as_of: model ? model.report.period : other.as_of };
+    const result = model ? summaryOf(used, price, policy) : null;
+    const base = model ? result.return_pct.base : other.return_pct, hurdle = policy?.hurdles.start_pct ?? 12, trust = confidence(base, policy);
+    const out = { result, return_pct: base, buy_price: model ? result.buy_price : other.buy_price ?? null, draft: model?.status === 'draft', used, carried, trust,
+      source: model ? 'model' : 'other', source_label: model ? null : other.label, model_as_of: model ? reaches : other.as_of };
     const finish = (state, reason, more = {}) => ({ ...out, state, label: LABELS[state], reason, ...more });
     if (!number(base)) return { ...update('The model gives no return at this price'), result };
     if (model && egregious(result, price, treasury, policy)) {
       const why = `Even the bull case returns ${pct(result.return_pct.bull)}, less than Treasuries at ${pct(treasury)}. The price is ${(price / result.value).toFixed(1)} times value`;
       return owned ? finish('sell_review', why) : finish('wait', why);
     }
-    if (base >= hurdle) {
+    // Never round up to a line it did not reach.
+    const says = trust ? `${Math.floor(trust.sure + 1e-9)}% sure it is cheap` : `Returns ${pct(base)}`, c = policy?.confidence;
+    if (trust ? trust.sure >= c.start_sure : base >= hurdle) {
       const size = policy ? sizeFor(policy, base) : 0, have = number(weight) ? weight * 100 : null;
-      if (owned && have !== null && size && have >= size) return finish('hold', `Returns ${pct(base)}, but you hold ${weightText(weight)} against a ${size}% limit`, { size });
+      if (owned && have !== null && size && have > size - (trust ? ROOM : 1e-9)) return finish('hold', `${says}, but you hold ${weightText(weight)} against a ${size}% limit`, { size, ...(trust && { call_share: 0 }) });
       const holds = have === null ? '; how much you hold is not known' : have > 0 ? `; you hold ${weightText(weight)}` : have < 0 ? '; the broker feed shows it sold short' : '';
-      return finish('buy', `Returns ${pct(base)} a year, needs ${hurdle}%${size ? `. Size up to ${size}%${holds}` : ''}`, { size });
+      return finish('buy', `${trust ? says : `${says} a year, needs ${hurdle}%`}${size ? `. Size up to ${size}%${holds}` : ''}`, { size });
     }
-    return finish(owned ? 'hold' : 'wait', `Returns ${pct(base)} a year, needs ${hurdle}%`);
+    if (trust) {
+      const why = `${says}. A buy needs ${c.start_sure}%`;
+      // The closer to a buy, the less of the holding a call should cap.
+      return trust.sure >= c.near_sure ? finish('near', why, { call_share: (c.start_sure - trust.sure) / (c.start_sure - c.near_sure) }) : finish(owned ? 'hold' : 'wait', why);
+    }
+    return finish(owned ? 'hold' : 'wait', `${says} a year, needs ${hurdle}%`);
   }
   /** One bad model marks its own row. It never takes the list down with it. */
   function decide(input) {
@@ -201,9 +308,11 @@
   /**
    * What to do about calls on one holding: `open` lists calls already sold, `text` the answer today.
    * `holding` is null when positions are unavailable. `owned` without shares means the stock sits in an
-   * account the broker feed does not cover. `currency` is the currency of `price`.
+   * account the broker feed does not cover. `currency` is the currency of `price`. `call_share` is how much of the
+   * signal's cover the state leaves: less as the stock comes closer to a buy, and none once it is cheap enough to buy,
+   * even when the position is already at its size.
    */
-  function callPlan({ state, signal, holding, owned, price, currency, today, stale }) {
+  function callPlan({ state, signal, holding, owned, price, currency, today, stale, call_share: share = 1 }) {
     const open = (holding?.options || []).filter(o => o.right === 'C' && o.contracts < 0 && o.expiry >= today).map(o => {
       // The strike can be compared with this price only for the same share, in the same currency, on unchanged terms.
       const alike = !o.other && !o.adjusted && (!o.currency || !currency || o.currency === currency);
@@ -226,15 +335,17 @@
     if (!(signal.call.expiry > today)) return answer('No call: the one in the last scan has expired');
     if (currency && currency !== 'USD') return answer('No call: only calls in dollars are scanned');
     if (!(number(price) && price < signal.call.strike)) return answer(number(price) ? `No call: the price has passed the $${signal.call.strike} strike` : 'No call: no price');
-    const contract = `${nice(signal.call.expiry)} $${signal.call.strike} call`, more = { cover: signal.cover, call: signal.call, open, outside: !!signal.outside };
+    const cover = Math.floor(signal.cover * share / 10 + 1e-9) * 10;
+    if (!cover) return answer(state === 'near' ? 'No call: this is nearly a buy' : 'No call: the price is low enough to buy');
+    const contract = `${nice(signal.call.expiry)} $${signal.call.strike} call`, more = { cover, call: signal.call, open, outside: !!signal.outside };
     if (stale) return answer('No call: positions are out of date');
     if (holding.options?.some(o => o.unread && !o.other)) return answer('No call: an option on this stock could not be read');
     if (!shares) return open.length ? answer('No new call: some are already sold, and the share count is not in the broker feed')
-      : { action: 'signal', ...more, text: `Signal: ${contract} on up to ${signal.cover}%. Share count is not in the broker feed` };
-    const supported = shares * signal.cover / 100 / 100;         // in contracts of 100 shares
+      : { action: 'signal', ...more, text: `Signal: ${contract} on up to ${cover}%. Share count is not in the broker feed` };
+    const supported = shares * cover / 100 / 100;                // in contracts of 100 shares
     const already = open.filter(o => !o.other).reduce((sum, o) => sum + o.sold * (o.multiplier || 100) / 100, 0);
     const lots = Math.floor(supported - already + 1e-9);
-    if (supported < 1) return answer(`No call: ${signal.cover}% of your shares is less than one contract`);
+    if (supported < 1) return answer(`No call: ${cover}% of your shares is less than one contract`);
     if (lots < 1) return answer(`Already covered: the signal supports ${Math.floor(supported + 1e-9)}`);
     return { action: 'sell', lots, ...more, text: `Sell ${lots} × ${contract}` };
   }
@@ -309,7 +420,7 @@
   const treasury = () => desk?.rates?.rows?.find(r => r.id === 'DGS10')?.value ?? null;
 
   global.CompounderDesk = Object.freeze({
-    engine: { yearly, project, irr, outcome, priceFor, growthNeeded, lowExit, parts, summary, egregious },
+    engine: { fair_pct: BUYER_RETURN, yearly, project, irr, outcome, priceFor, growthNeeded, lowExit, parts, summary, egregious, confidence, returnFor, targets, bringForward },
     LABELS, ORDER, decide, callPlan, sizeFor, load, holding, treasury, nice,
     get desk() { return desk; }, get positions() { return positions; }, get reason() { return reason; },
     /** Tests and the local preview put a file in place of the two requests. */

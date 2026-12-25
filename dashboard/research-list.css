@@ -145,6 +145,7 @@
 .cd-reason { display:block;line-height:1.5;padding-top:2px; }
 .cd-state { display:inline-block;border-radius:4px;padding:3px 9px;font-weight:600;font-size:13px;white-space:nowrap;color:var(--text-secondary);background:color-mix(in srgb,currentColor 9%,transparent); }
 .cd-state.cd-buy { color:var(--positive);background:var(--positive-bg); }
+.cd-state.cd-near { color:var(--positive);background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--positive) 55%,transparent); }
 .cd-state.cd-hold { color:var(--accent-blue);background:color-mix(in srgb,var(--accent-blue) 12%,transparent); }
 .cd-state.cd-sell_review { color:var(--negative);background:var(--negative-bg); }
 #research-grid td small.cd-warn,.cd-warn { color:var(--warning); }
@@ -180,6 +181,14 @@
 .cd-backdrop .cd-table td { white-space:nowrap; }
 .cd-range { position:relative;display:inline-block;width:110px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--text-secondary) 35%,transparent);vertical-align:middle; }
 .cd-range i { position:absolute;top:-4px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--accent-blue); }
+/* The likely return, on a scale from 0% to 20% a year. */
+.cd-likely { position:relative;display:block;width:120px;height:6px;margin:7px 0 5px auto;border-radius:3px;background:color-mix(in srgb,var(--text-secondary) 14%,transparent); }
+.cd-likely i { position:absolute;top:0;height:100%;border-radius:3px 0 0 3px;background:color-mix(in srgb,var(--text-secondary) 55%,transparent); }
+.cd-likely .cd-above { border-radius:0 3px 3px 0;background:var(--accent-blue); }
+.cd-likely i:only-child { border-radius:3px; }
+.cd-likely.cd-key { display:inline-block;width:22px;margin:0 6px 0 0;vertical-align:middle; }
+.cd-span { display:block;white-space:nowrap; }
+.cd-facts .cd-likely { width:160px;margin:8px 0 0; }
 .cd-facts { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 24px;margin:16px 0; }
 .cd-facts dt { font-size:12px;color:var(--text-secondary); }
 .cd-facts dd { margin:2px 0 0;font:600 16px var(--font-mono,monospace);color:var(--text-primary); }

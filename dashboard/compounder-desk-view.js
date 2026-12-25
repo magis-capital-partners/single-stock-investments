@@ -18,6 +18,8 @@
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   const policy = () => Desk.desk?.policy || null;
   const startAt = () => policy()?.hurdles.start_pct ?? 12;
+  const bySure = () => policy()?.confidence || null;
+  const FAIR = Desk.engine.fair_pct;
 
   // ---------------------------------------------------------------- data
   // The measures and the call scan are public files. Models, estimates and positions are not.
@@ -40,6 +42,11 @@
   /** Why a company has no measures, when the reason is one a reader can use. */
   const unread = ticker => { const why = measures?.errors?.[ticker]; return why && !/^\w*(Error|Exception)\b/.test(why) ? why : ''; };
   const member = ticker => global.Compounders?.rosters?.()[0]?.companies.find(c => c.ticker === ticker || c.aliases?.includes(ticker)) || null;
+  /** The day it is expected to report next. Only companies in the call scan have one on file. */
+  function nextReport(ticker, now) {
+    const found = scan?.names?.find(n => n.symbol === ticker);
+    return found?.next_earnings >= now ? { day: found.next_earnings, estimate: !!found.earnings_estimate } : null;
+  }
 
   /** Everything the page says about one company, from the records loaded so far. */
   function row(t, now = today()) {
@@ -64,16 +71,16 @@
     const last = D.indexedPrimary?.(t)?.as_of || D.bestCompleted?.(t)?.as_of || null;
     const decision = Desk.decide({
       model, other, price, price_as_of: priced, today: now, newest, reports: { loaded: !!measures, read: m && (m.kept_from || m.read_on) },
-      split: event?.split, spin_off: event?.spin_off, filed_shares: m?.shares?.count_m, policy: policy(), treasury: Desk.treasury(), review: Desk.desk?.reviews?.[ticker],
+      split: event?.split, spin_off: event?.spin_off, filed_shares: m?.shares?.count_m, found: m, policy: policy(), treasury: Desk.treasury(), review: Desk.desk?.reviews?.[ticker],
       misfit: model && currency && currency !== model.price_currency ? `The price is in ${currency} and the model in ${model.price_currency}` : null,
       // Nothing held is a size of zero. Held out of the feed's sight, or not matched, is a size we do not know.
       owned, weight: !position || owned && !seen ? null : position.weight, last_model: last, first_pass: v.ready && !reviewed ? v.d.dates?.model_as_of : null,
     });
     const signal = scan && global.DarwinCCViz?.signal ? global.DarwinCCViz.signal(scan, ticker) : null;
-    const call = Desk.callPlan({ state: decision.state, signal, holding: position, owned, price, currency, today: now, stale: Desk.positions?.stale });
+    const call = Desk.callPlan({ state: decision.state, call_share: decision.call_share, signal, holding: position, owned, price, currency, today: now, stale: Desk.positions?.stale });
     const distance = number(decision.buy_price) && price > 0 ? 100 * (price / decision.buy_price - 1) : null;
-    return { ticker, model, measures: m, business: measures?.business?.[ticker] || [], estimates: Desk.desk?.estimates?.rows?.[ticker] || null, claims: Desk.desk?.claims?.[ticker] || [],
-      decision, position, owned, call, price, priced, currency, distance, listed,
+    return { ticker, model: decision.used || model, measures: m, business: measures?.business?.[ticker] || [], estimates: Desk.desk?.estimates?.rows?.[ticker] || null, claims: Desk.desk?.claims?.[ticker] || [],
+      decision, position, owned, call, price, priced, currency, distance, listed, reports: nextReport(ticker, now),
       money: (n, digits = 2) => F.quote(n, { currency }, { minimumFractionDigits: digits, maximumFractionDigits: digits }) };
   }
 
@@ -90,7 +97,7 @@
 
   // ---------------------------------------------------------------- list
   const chip = d => `<span class="cd-state cd-${d.state}">${esc(d.label)}</span>`;
-  const basis = d => d.source === 'model' ? `${d.draft ? 'Draft model' : 'Model'}, results to ${nice(d.model_as_of)}`
+  const basis = d => d.source === 'model' ? `${d.draft ? 'Draft model' : 'Model'}, ${d.carried ? 'brought forward' : 'results'} to ${nice(d.model_as_of)}`
     : d.source === 'other' && d.model_as_of ? `${d.source_label}, ${nice(d.model_as_of)}` : '';
   function warning(m) {
     const list = m?.warnings || [];
@@ -106,9 +113,17 @@
     const buy = r.decision.buy_price;
     return `${esc(r.money(r.price))}${number(buy) ? small(`Buy below ${r.money(buy)}`) + small(buyGap(r)) : ''}${r.priced && r.priced !== usual ? small(`Price from ${nice(r.priced)}`) : ''}`;
   }
+  const rangeText = t => `${pct(t.low)} to ${pct(t.high)}`;
+  /** The likely return on a scale from nothing to 20% a year. The part above a fair return is the filled one. */
+  function rangeBar(t) {
+    const at = v => Math.max(0, Math.min(100, 100 * v / 20)), low = at(t.low), high = at(t.high), split = Math.max(low, Math.min(high, at(FAIR)));
+    const part = (from, to, cls = '') => to > from ? `<i${cls} style="left:${from.toFixed(1)}%;width:${(to - from).toFixed(1)}%"></i>` : '';
+    return `<span class="cd-likely" role="img" aria-label="Likely ${esc(rangeText(t))} a year, against ${FAIR}% at a fair price">${part(low, split)}${part(split, high, ' class="cd-above"')}</span>`;
+  }
   function returnCell(r) {
     const d = r.decision, range = d.result?.return_pct;
     if (!number(d.return_pct)) return NONE;
+    if (d.trust) return `${rangeBar(d.trust)}<span class="cd-span">${esc(rangeText(d.trust))}</span>${small(`Base case ${pct(d.return_pct)}`)}`;
     return `${esc(pct(d.return_pct))}${small(range ? `${pct(range.bear)} to ${pct(range.bull)}` : '')}`;
   }
   const sizeText = p => number(p.weight) ? `${pct(Math.abs(p.weight) * 100)} of the book` : 'size unknown';
@@ -158,12 +173,15 @@
     const days = rows.map(r => r.desk?.priced).filter(Boolean).sort(), usual = days[Math.floor(days.length / 2)] || null;
     const col = (id, label, value, html, help, more = {}) => ({ id, label, help, section: 'valuation', value: r => r.desk ? value(r.desk) : null,
       html: r => r.desk ? html(r.desk) : NONE, ...more });
-    const need = startAt();
+    const need = startAt(), c = bySure();
+    const states = c ? `How sure we are that the stock is cheap: that it returns more than the ${FAIR}% a year a fair price gives. Buy from ${c.start_sure}%, nearly a buy from ${c.near_sure}%, full size at ${c.full_sure}%.`
+      : `Buy: the base case returns at least ${need}% a year. Hold and Wait: it returns less, for a stock you own or don't.`;
     return [
       col('cd-state', 'State', r => Desk.ORDER[r.decision.state] * 10000 + Math.max(-9000, Math.min(number(r.distance) ? r.distance : 5000, 5000)), stateCell,
-        `Buy: the base case returns at least ${need}% a year. Hold and Wait: it returns less, for a stock you own or don't. Needs update: no model, or one older than the latest results.`, { owner: true, first: 1 }),
-      col('cd-price', 'Price', r => r.distance, r => priceCell(r, usual), `Last close, and the highest price at which the base case returns ${need}% a year. Sorted by how close the two are.`, { owner: true, first: 1 }),
-      col('cd-return', 'Return a year', r => r.decision.return_pct, returnCell, 'Base case over ten years at the last close, dividends included. Underneath: bear case to bull case. A description, not a signal: it is only as good as the growth assumed.', { owner: true }),
+        `${states} Needs update: no model, or one the latest results do not fit.`, { owner: true, first: 1 }),
+      col('cd-price', 'Price', r => r.distance, r => priceCell(r, usual), `Last close, and the highest price at which ${c ? `we are ${c.start_sure}% sure` : `the base case returns ${need}% a year`}. Sorted by how close the two are.`, { owner: true, first: 1 }),
+      c ? col('cd-return', 'Likely return a year', r => r.decision.return_pct, returnCell, `The average return to expect from the last close: the true figure lies in this range eight times in ten. What one stock returns varies more. It counts ${Math.round(100 * c.counted)}% of the gap between the base case and ${FAIR}%, because only part of such a gap was real in a replay. The filled part is above ${FAIR}%.`, { owner: true })
+        : col('cd-return', 'Return a year', r => r.decision.return_pct, returnCell, 'Base case over ten years at the last close, dividends included. Underneath: bear case to bull case. A description, not a signal: it is only as good as the growth assumed.', { owner: true }),
       col('cd-call', 'Position and call', r => hasPosition(r) ? r.position?.weight ?? 0 : null, callCell,
         'What you hold, calls already sold, and whether a call is worth selling now. The usual answer is no.', { owner: true }),
       col('cd-new-capital', 'Return on new capital', r => r.measures?.return_on_new_capital?.pct, r => newCapitalCell(r.measures),
@@ -179,15 +197,33 @@
   /** One line above the list: what there is to do, and how fresh the records are. */
   function summary(rows) {
     const list = rows.map(r => r.desk).filter(Boolean), is = state => list.filter(r => r.decision.state === state).length;
-    const near = list.filter(r => ['hold', 'wait'].includes(r.decision.state) && number(r.distance) && r.distance <= 10).length;
+    const near = bySure() ? 0 : list.filter(r => ['hold', 'wait'].includes(r.decision.state) && number(r.distance) && r.distance <= 10).length;
     const sell = list.filter(r => r.call.action === 'sell' || r.call.action === 'signal').length, back = list.filter(r => r.call.open.some(o => o.buy_back)).length;
-    const todo = [`${is('buy')} to buy`, near ? `${near} within 10% of a buy` : '', is('sell_review') ? `${is('sell_review')} to review for sale` : '',
-      list.some(r => r.owned) ? `${count(sell, 'call')} worth selling` : '', back ? `${count(back, 'call')} to buy back` : '', is('update') ? `${is('update')} need a current model` : ''].filter(Boolean);
-    const days = list.map(r => r.priced).filter(Boolean).sort(), usual = days[Math.floor(days.length / 2)];
-    const dates = [usual && `Prices ${nice(usual)}`, Desk.desk?.estimates && `Estimates ${nice(Desk.desk.estimates.as_of)}`, scan && `Calls ${nice(scan.trading_date)}`,
-      Desk.positions?.held && Desk.positions.as_of ? `Positions ${nice(String(Desk.positions.as_of).slice(0, 10))}${Desk.positions.stale ? ', out of date' : ''}` : Desk.desk ? 'Positions unavailable' : ''].filter(Boolean);
+    // One with a model has a fault to clear up now, so it is named. One that never had a model does not.
+    const look = list.filter(r => r.model && r.decision.state === 'update').map(r => r.ticker), without = is('update') - look.length;
+    const todo = [`${is('buy')} to buy`, is('near') ? `${is('near')} nearly a buy` : '', near ? `${near} within 10% of a buy` : '', is('sell_review') ? `${is('sell_review')} to review for sale` : '',
+      list.some(r => r.owned) ? `${count(sell, 'call')} worth selling` : '', back ? `${count(back, 'call')} to buy back` : '',
+      look.length ? `${look.length} need${look.length === 1 ? 's' : ''} an update (${look.slice(0, 4).join(', ')}${look.length > 4 ? ` and ${look.length - 4} more` : ''})` : '', without ? `${without} without a current model` : ''].filter(Boolean);
     const missing = { denied: 'Owner models are private. Sign in as an owner to see them.', none: 'Owner models have not been published yet.', offline: 'Owner models could not be loaded.' }[Desk.reason] || '';
-    return `<strong>${count(list.length, 'compounder')}</strong> · ${esc(todo.join(' · '))}<span class="cd-dates">${esc(missing || dates.join(' · '))}</span>`;
+    const next = list.filter(r => r.model && r.reports).sort((a, b) => a.reports.day.localeCompare(b.reports.day)).slice(0, 3).map(r => `${r.ticker} ${brief(r.reports.day)}`);
+    const key = bySure() && !missing ? `<span class="cd-dates"><span class="cd-likely cd-key" aria-hidden="true"><i class="cd-above" style="left:0;width:100%"></i></span>Likely return above ${FAIR}% a year, what a fair price gives</span>` : '';
+    return `<strong>${count(list.length, 'compounder')}</strong> · ${esc(todo.join(' · '))}<span class="cd-dates">${missing ? esc(missing) : freshness(list).join(' · ')}${
+      missing || !next.length ? '' : esc(` · Next to report: ${next.join(', ')}`)}</span>${key}`;
+  }
+  // How many days old each feed may be before its date is marked. Weekends and a holiday fit inside.
+  const FEEDS = { prices: 5, results: 5, estimates: 11, rates: 6, calls: 5 };
+  const brief = day => nice(day).replace(/, \d+$/, '');
+  /** The date of every feed the list rests on, with the late ones marked. The year is given when it is not this one. */
+  function freshness(list, now = today()) {
+    const days = list.map(r => r.priced).filter(Boolean).sort(), usual = days[Math.floor(days.length / 2)], held = Desk.positions?.held && Desk.positions.as_of;
+    const line = (name, day, limit) => {
+      if (!day) return '';
+      const late = !((Date.parse(now) - Date.parse(day)) / 86400000 <= limit), text = `${name} ${(day.slice(0, 4) === now.slice(0, 4) ? brief : nice)(day)}${late ? ', late' : ''}`;
+      return late ? `<span class="cd-warn">${esc(text)}</span>` : esc(text);
+    };
+    const rates = (Desk.desk?.rates?.rows || []).map(r => r.as_of).filter(Boolean).sort().pop();
+    return [line('Prices', usual, FEEDS.prices), line('Results read', measures?.as_of, FEEDS.results), line('Estimates', Desk.desk?.estimates?.as_of, FEEDS.estimates), line('Rates', rates, FEEDS.rates),
+      line('Calls', scan?.trading_date, FEEDS.calls), held ? line('Positions', String(Desk.positions.as_of).slice(0, 10), Desk.positions.stale ? -1 : Infinity) : Desk.desk ? 'Positions unavailable' : ''].filter(Boolean);
   }
 
   // ---------------------------------------------------------------- company page
@@ -213,11 +249,16 @@
     return { result, html: table(['Assumption', 'Bear', 'Base', 'Bull'], body, 'cd-cases') + `<ul class="cd-why">${why}</ul>` };
   }
   function reading(r, result) {
-    const p = result.parts, m = r.model, start = policy().hurdles.start_pct, full = policy().hurdles.full_pct;
+    const p = result.parts, m = r.model, c = bySure(), trust = Desk.engine.confidence(result.return_pct.base, policy());
+    const goal = Desk.engine.targets(policy()), start = +goal.start.toFixed(1), full = +goal.full.toFixed(1);
     const share = p && `Growth gives ${change(p.growth)} a year, a falling share count ${change(p.fewer_shares)}, a change in the multiple ${change(p.price_to_cash)}, and dividends and leftover cash ${change(p.dividends_and_other)}.`;
+    // These say what to do, so a model that needs an update leaves them out. The rest helps to redo it.
+    const acts = r.decision.state === 'update' ? '' : `${trust ? `<div><dt>How sure we are that it is cheap</dt><dd>${Math.floor(trust.sure + 1e-9)}%</dd></div>
+      <div><dt>Likely return a year, 80% range</dt><dd>${esc(rangeText(trust))}${rangeBar(trust)}</dd></div>` : ''}
+      <div><dt>Buy below, ${c ? `where we are ${c.start_sure}% sure` : `for ${start}% a year`}</dt><dd>${esc(r.money(result.buy_price))}</dd></div>
+      <div><dt>Full size below, ${c ? `at ${c.full_sure}% sure` : `for ${full}% a year`}</dt><dd>${esc(r.money(result.full_price))}</dd></div>`;
     return `<dl class="cd-facts">
-      <div><dt>Buy below, for ${start}% a year</dt><dd>${esc(r.money(result.buy_price))}</dd></div>
-      <div><dt>Full size below, for ${full}% a year</dt><dd>${esc(r.money(result.full_price))}</dd></div>
+      ${acts}
       <div><dt>Base return if it sells at the bear multiple</dt><dd>${esc(pct(result.low_exit_pct))}</dd></div>
       <div><dt>Growth the price needs for 9% a year</dt><dd>${esc(pct(result.growth_in_price_pct))}</dd></div>
       <div><dt>Growth it needs for ${start}% a year</dt><dd>${esc(pct(result.growth_for_buy_pct))}</dd></div>
@@ -281,20 +322,28 @@
       r.call.text ? `<p class="${r.call.action !== 'none' ? 'cd-act' : ''}">${esc(stop(r.call.text))}</p>` : ''}${members ? `<p>${esc(members)}</p>` : ''}`;
   }
   function modelNotes(r, h) {
-    const m = r.model, cashLines = [...(m.cash_lines || []), ...(m.net_cash_lines || [])];
+    const m = r.model, { carried } = r.decision, cashLines = [...(m.cash_lines || []), ...(m.net_cash_lines || [])];
     return `<details class="sp-method"><summary>Starting cash, sources and notes</summary>${table(['Line', 'Millions', 'Source'], cashLines.map(l =>
       line(esc(l.label), [esc(F.number(l.m, { maximumFractionDigits: 1 })), /^https?:/.test(l.source || '') ? link(h, l.source, 'Open') : esc(l.source || '')])).join(''), 'cd-text')}
-      <p>${esc(F.currency(m.cash_ps, m.currency))} of cash a share on ${esc(F.number(m.shares_m, { maximumFractionDigits: 1 }))}m shares. ${esc(stop(m.shares_note))}</p>
+      <p>${esc(F.currency(carried?.start ?? m.cash_ps, m.currency))} of cash a share on ${esc(F.number(m.shares_m, { maximumFractionDigits: 1 }))}m shares. ${esc(stop(m.shares_note))}${
+        carried ? ` Brought forward to ${esc(nice(carried.to))}: ${esc(F.currency(m.cash_ps, m.currency))}.` : ''}</p>
       ${number(m.net_cash_ps) && m.net_cash_ps ? `<p>${m.net_cash_ps > 0 ? 'Added' : 'Taken off'} at the start: ${esc(F.currency(Math.abs(m.net_cash_ps), m.currency))} a share of ${m.net_cash_ps > 0 ? 'cash and investments' : 'net debt'}.</p>` : ''}
       ${(m.notes || []).length ? `<ul>${m.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</details>`;
   }
 
   /** What a replay of the method on 2016-2026 showed. docs/COMPOUNDER_DESK.md has the figures. */
   const REPLAY = '<p class="rw-meta"><strong>A description, not a signal.</strong> Replayed on S&amp;P 500 companies from 2016 to 2026 with growth read off past sales, this method did not pick the better stocks. Given the growth that followed, stocks at 12% or more beat the average by 6 points a year for three years. The return is only as good as the growth assumed.</p>';
+  const sureNote = c => `<p class="rw-meta"><strong>How sure we are is an estimate too.</strong> It counts ${Math.round(100 * c.counted)}% of the gap between the base case and the ${FAIR}% a year a fair price gives. In a replay on S&amp;P 500 companies from 2016 to 2026 about half of that gap was real when growth was half known, and next to nothing when growth was read off past sales. So it holds only if our view of growth is about half right. It speaks for the price, not for one stock: of those rated cheapest, six in ten beat the typical stock over five years.</p>`;
+  /** When its results were last taken in, and when the next ones come. */
+  function dated(r) {
+    const { carried } = r.decision, m = r.model, next = r.reports;
+    return `Made ${nice(m.made_on)} from results to ${nice(m.report.period)}.${carried ? ` Brought forward to ${nice(carried.to)}: sales a share changed ${carried.sales} and cash a share ${carried.cash}, so its cash moves ${carried.moves}. It expected ${carried.expected}.` : ''}${
+      next ? ` Next report: ${next.estimate ? 'about ' : ''}${nice(next.day)}.` : ''}`;
+  }
   function modelHTML(r, h) {
     const m = r.model, c = cases(r);
-    return `<p class="rw-meta">${m.status === 'draft' ? 'Draft. Not yet confirmed. ' : ''}Made ${esc(nice(m.made_on))} from results to ${esc(nice(m.report.period))}. ${link(h, m.report.url, `Open ${m.report.form}`)}</p>
-        ${c.html}${REPLAY}${c.result ? reading(r, c.result) : ''}
+    return `<p class="rw-meta">${m.status === 'draft' ? 'Draft. Not yet confirmed. ' : ''}${esc(dated(r))} ${link(h, m.report.url, `Open ${m.report.form}`)}</p>
+        ${c.html}${bySure() && r.decision.state !== 'update' ? sureNote(bySure()) : REPLAY}${c.result ? reading(r, c.result) : ''}
         ${(m.breaks || []).length ? `<h4>What would prove this wrong</h4><ul>${m.breaks.map(b => `<li>${esc(stop(b))}</li>`).join('')}</ul>` : ''}`;
   }
   /** The section at the top of a compounder's Valuation tab. */

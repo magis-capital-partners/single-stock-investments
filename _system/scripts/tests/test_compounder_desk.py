@@ -24,6 +24,10 @@ POLICY = {
 }
 
 
+# Invented: 60% of the gap to a fair return counts, and a first purchase needs 65%, which is a base case of about 11%.
+SURE = {**POLICY, "confidence": {"counted": .6, "error_pts": 3.1, "near_sure": 55, "start_sure": 65, "full_sure": 83, "full_size_pct": 6}}
+
+
 def model(**changes):
     case = {"growth": 0, "payout": 100, "buyback": 0, "exit_multiple": 10, "why": "Steady."}
     out = {
@@ -130,6 +134,23 @@ def test_egregious_needs_both_a_hopeless_bull_case_and_a_price_far_above_value()
     assert not desk.egregious(dear, 19, 5, POLICY), "rich, but short of twice its value"
 
 
+def test_how_sure_we_are_follows_the_part_of_the_gap_that_counts():
+    fair, high = desk.confidence(desk.BUYER_RETURN, SURE), desk.confidence(12.1, SURE)
+    assert fair["sure"] == 50 and fair["likely"] == 9
+    assert high["sure"] == pytest.approx(72.5747, abs=1e-4), "0.6 standard errors above a fair price"
+    assert high["likely"] == pytest.approx(9 + .6 * 3.1) and high["high"] - high["low"] == pytest.approx(2 * 1.2816 * 3.1)
+    assert desk.confidence(6, SURE)["sure"] == pytest.approx(100 - desk.confidence(12, SURE)["sure"]), "as sure that it is dear"
+    assert desk.confidence(12, POLICY) is None and desk.confidence(None, SURE) is None
+
+
+def test_the_prices_to_buy_at_are_where_we_are_sure_enough():
+    start, full = desk.targets(SURE)
+    assert desk.confidence(start, SURE)["sure"] == pytest.approx(65) and desk.confidence(full, SURE)["sure"] == pytest.approx(83)
+    found = desk.summary(model(), 10, SURE)
+    assert desk.outcome(model(), "base", found["buy_price"]) == pytest.approx(start) and found["full_price"] < found["buy_price"]
+    assert desk.targets(POLICY) == (11, 14)
+
+
 @pytest.mark.parametrize("change, said", [
     (dict(cash_ps=2.0), "does not follow from its lines"),
     (dict(report={"period": "2029-09-30"}), "not named"),
@@ -182,15 +203,15 @@ def test_a_case_without_a_reason_or_out_of_order_is_refused():
 def test_the_page_and_this_file_agree_on_every_figure():
     jobs = [{"model": m, "price": price} for m, prices in ((model(), (6, 10, 40)), (GROWER, (80, 150, 400)), (SPENDER, (20, 60, 150))) for price in prices]
     script = """
-      const vm = require('node:vm'), fs = require('node:fs'), { jobs, policy, file } = JSON.parse(fs.readFileSync(0, 'utf8'));
+      const vm = require('node:vm'), fs = require('node:fs'), { jobs, policies, file } = JSON.parse(fs.readFileSync(0, 'utf8'));
       const box = { window: {}, Map, Set, Date }; vm.createContext(box); vm.runInContext(fs.readFileSync(file, 'utf8'), box);
       const { engine } = box.window.CompounderDesk;
-      console.log(JSON.stringify(jobs.map(({ model, price }) => {
+      console.log(JSON.stringify(policies.flatMap(policy => jobs.map(({ model, price }) => {
         const result = engine.summary(model, price, policy);
-        return { ...result, egregious: engine.egregious(result, price, 5, policy), rows: engine.project(model, model.cases.base, price).rows };
-      })));
+        return { ...result, egregious: engine.egregious(result, price, 5, policy), rows: engine.project(model, model.cases.base, price).rows, trust: engine.confidence(result.return_pct.base, policy) };
+      }))));
     """
-    sent = json.dumps({"jobs": jobs, "policy": POLICY, "file": str(ROOT / "dashboard/compounder-desk.js")})
+    sent = json.dumps({"jobs": jobs, "policies": [POLICY, SURE], "file": str(ROOT / "dashboard/compounder-desk.js")})
     ran = subprocess.run(["node", "-e", script], input=sent, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert ran.returncode == 0, ran.stderr
     checked = 0
@@ -210,9 +231,12 @@ def test_the_page_and_this_file_agree_on_every_figure():
         else:
             assert close(a, b), f"{where}: {a} here, {b} on the page"
             checked += 1
-    for job, page in zip(jobs, json.loads(ran.stdout)):
-        mine = desk.summary(job["model"], job["price"], POLICY)
-        mine["egregious"] = desk.egregious(mine, job["price"], 5, POLICY)
+    pages, every = json.loads(ran.stdout), [(policy, job) for policy in (POLICY, SURE) for job in jobs]
+    assert len(pages) == len(every)
+    for (policy, job), page in zip(every, pages):
+        mine = desk.summary(job["model"], job["price"], policy)
+        mine["egregious"] = desk.egregious(mine, job["price"], 5, policy)
         mine["rows"] = desk.project(job["model"], "base", job["price"])["rows"]
+        mine["trust"] = desk.confidence(mine["return_pct"]["base"], policy)
         compare(mine, page, f"price {job['price']}")
-    assert checked > 400
+    assert checked > 800
