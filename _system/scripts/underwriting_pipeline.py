@@ -79,7 +79,7 @@ def processing_version(root):
                                                       'valuation_disclosures.json', 'valuation_issuer_facts.py',
                                                       'valuation_issuer_reports.json', 'valuation_acv.py', 'autonomous_compounders.py',
                                                       'refresh_shared_forecasts.py', 'private_dashboard_assets.py')]
-    paths.append(Path('_system/scripts/underwriting_sec_submissions.py'))
+    paths += [Path('_system/scripts')/name for name in ('underwriting_sec_submissions.py', 'underwriting_named_sources.py')]
     return digest({str(p): (root/p).read_text(encoding='utf-8') if (root/p).is_file() else None for p in paths})
 
 

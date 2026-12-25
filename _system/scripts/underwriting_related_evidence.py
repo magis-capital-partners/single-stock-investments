@@ -446,7 +446,10 @@ def collect_target(root, ticker, cik, as_of, currency, keywords=(), client=None,
     if fact_source == 'filing_inline':
         target['facts_provenance'] = {'method':'filing_inline','companyfacts_used':False,'filings':filing_proofs}
     if reference_errors:
-        target.update(status='evidence_gap',collection_errors=reference_errors)
+        from underwriting_named_sources import NOTE_SOURCES
+        target['collection_errors'] = reference_errors
+        if any(error['source'] not in NOTE_SOURCES for error in reference_errors):
+            target['status'] = 'evidence_gap'
     if any(source_budget().snapshot()['counts']):
         target['primary_reference_usage'] = source_budget().snapshot()
     target['source_hash'] = digest({'observations':target['observations'],'latest_report':target['latest_report'],
