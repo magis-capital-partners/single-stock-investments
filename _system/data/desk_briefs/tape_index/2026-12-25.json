@@ -1,0 +1,231 @@
+{
+  "schema_version": "desk_briefs.v2",
+  "desk": "tape_index",
+  "as_of": "2026-12-25",
+  "author": "grok-drew-tape-index",
+  "owner": "drew",
+  "inputs_read": [
+    {
+      "path": "dashboard/data/technical_summary.json",
+      "generated_at": "2026-12-23T09:10:10Z"
+    },
+    {
+      "path": "dashboard/data/technical_summary.json",
+      "generated_at": "2026-12-25T09:22:47Z"
+    },
+    {
+      "path": "_system/data/desk_evals/tape_index/report_2026-12-25.json",
+      "generated_at": "2026-12-25"
+    }
+  ],
+  "items": [
+    {
+      "ticker": "FRMO",
+      "headline": "FRMO stored capitulation state moved to panic on the completed Dec 24 close, from stress_building; close 5.01, -1.96% vs Dec 23.",
+      "one_number": "panic 76.7 | dashboard/data/technical_summary.json 2026-12-25T09:22:47Z",
+      "lane": "tape",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "panic; panic score 76.7; rvol 3.54; RSI 13.1; lagging_downtrend; close 5.01 [dashboard/data/technical_summary.json generated_at 2026-12-25T09:22:47Z]",
+          "as_of": "2026-12-24",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-05/FLOW-05. TA-CAP-5D: 5-session close-to-close return beats SPY; window ends 2027-01-04.",
+      "handoff": null
+    },
+    {
+      "ticker": "AXTI",
+      "headline": "AXTI fell 15.04% on the completed Dec 22 close (40.70 to 34.58) and its stored capitulation state was panic.",
+      "one_number": "-15.04% | dashboard/data/technical_summary.json 2026-12-23T09:10:10Z",
+      "lane": "tape",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "close 34.58; stored gap -8.08%; panic; panic score 72.2; rvol 1.24 [dashboard/data/technical_summary.json generated_at 2026-12-23T09:10:10Z]",
+          "as_of": "2026-12-22",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "stress_building; close 35.21 [dashboard/data/technical_summary.json generated_at 2026-12-25T09:22:47Z]",
+          "as_of": "2026-12-24",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-06/TAPE-05. No pre-registered test on this row. State eased to stress_building by the Dec 24 close.",
+      "handoff": null
+    },
+    {
+      "ticker": "COHR",
+      "headline": "COHR fell 12.62% on the completed Dec 22 close (284.54 to 248.63) and its stored capitulation state was panic.",
+      "one_number": "-12.62% | dashboard/data/technical_summary.json 2026-12-23T09:10:10Z",
+      "lane": "tape",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "close 248.63; stored gap -9.90%; panic; panic score 71.5; rvol 1.59 [dashboard/data/technical_summary.json generated_at 2026-12-23T09:10:10Z]",
+          "as_of": "2026-12-22",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "stress_building; close 257.40 [dashboard/data/technical_summary.json generated_at 2026-12-25T09:22:47Z]",
+          "as_of": "2026-12-24",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-06/TAPE-05. No pre-registered test on this row. State eased to stress_building by the Dec 24 close.",
+      "handoff": null
+    },
+    {
+      "ticker": "TPL",
+      "headline": "TPL's Dec 16 TAPE-01 panic flag passed TA-CAP-5D on Dec 25 grading, the only pass among the five Dec 16 panic flags.",
+      "one_number": "+1.92pp vs SPY | _system/data/desk_evals/tape_index/run_log.jsonl 2026-12-25",
+      "lane": "eval_grade",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "TPL TA-CAP-5D pass; +7.75% vs SPY +5.83%, Dec 15 to Dec 22 closes [_system/data/desk_evals/tape_index/run_log.jsonl test_graded_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "TAPE-01 live 12/28 (42.9%) vs 45.2% baseline; under review (newly) [_system/data/desk_evals/tape_index/report_2026-12-25.json generated_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-01 is newly under review at 12/28 live (42.9% vs 45.2% baseline). A review flag for Drew, not an automatic rule change.",
+      "handoff": null
+    },
+    {
+      "ticker": "IBIT",
+      "headline": "IBIT's Dec 16 TAPE-01 panic flag failed TA-CAP-5D on Dec 25 grading, trailing SPY by 2.24pp over five sessions.",
+      "one_number": "-2.24pp vs SPY | _system/data/desk_evals/tape_index/run_log.jsonl 2026-12-25",
+      "lane": "eval_grade",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "IBIT TA-CAP-5D fail; +3.58% vs SPY +5.83%, Dec 15 to Dec 22 closes [_system/data/desk_evals/tape_index/run_log.jsonl test_graded_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "TAPE-01 live 12/28 (42.9%) vs 45.2% baseline; under review (newly) [_system/data/desk_evals/tape_index/report_2026-12-25.json generated_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-01 is newly under review at 12/28 live (42.9% vs 45.2% baseline). A review flag for Drew, not an automatic rule change.",
+      "handoff": null
+    },
+    {
+      "ticker": "AXP",
+      "headline": "AXP's Dec 16 TAPE-01 panic flag failed TA-CAP-5D on Dec 25 grading, trailing SPY by 2.13pp over five sessions.",
+      "one_number": "-2.13pp vs SPY | _system/data/desk_evals/tape_index/run_log.jsonl 2026-12-25",
+      "lane": "eval_grade",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "AXP TA-CAP-5D fail; +3.69% vs SPY +5.83%, Dec 15 to Dec 22 closes [_system/data/desk_evals/tape_index/run_log.jsonl test_graded_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "TAPE-01 live 12/28 (42.9%) vs 45.2% baseline; under review (newly) [_system/data/desk_evals/tape_index/report_2026-12-25.json generated_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-01 is newly under review at 12/28 live (42.9% vs 45.2% baseline). A review flag for Drew, not an automatic rule change.",
+      "handoff": null
+    },
+    {
+      "ticker": "BRK.B",
+      "headline": "BRK.B's Dec 16 TAPE-01 panic flag failed TA-CAP-5D on Dec 25 grading, trailing SPY by 0.43pp over five sessions.",
+      "one_number": "-0.43pp vs SPY | _system/data/desk_evals/tape_index/run_log.jsonl 2026-12-25",
+      "lane": "eval_grade",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "BRK.B TA-CAP-5D fail; +5.40% vs SPY +5.83%, Dec 15 to Dec 22 closes [_system/data/desk_evals/tape_index/run_log.jsonl test_graded_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "TAPE-01 live 12/28 (42.9%) vs 45.2% baseline; under review (newly) [_system/data/desk_evals/tape_index/report_2026-12-25.json generated_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-01 is newly under review at 12/28 live (42.9% vs 45.2% baseline). A review flag for Drew, not an automatic rule change.",
+      "handoff": null
+    },
+    {
+      "ticker": "MCO",
+      "headline": "MCO's Dec 16 TAPE-01 panic flag failed TA-CAP-5D on Dec 25 grading by a hair: level with SPY to two decimals over five sessions.",
+      "one_number": "-0.0006pp vs SPY | _system/data/desk_evals/tape_index/run_log.jsonl 2026-12-25",
+      "lane": "eval_grade",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "MCO TA-CAP-5D fail; +5.8274% vs SPY +5.8280%, Dec 15 to Dec 22 closes [_system/data/desk_evals/tape_index/run_log.jsonl test_graded_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "TAPE-01 live 12/28 (42.9%) vs 45.2% baseline; under review (newly) [_system/data/desk_evals/tape_index/report_2026-12-25.json generated_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "TAPE-01 is newly under review at 12/28 live (42.9% vs 45.2% baseline). A review flag for Drew, not an automatic rule change.",
+      "handoff": null
+    },
+    {
+      "ticker": "RMS.PA",
+      "headline": "RMS.PA's Dec 11 stress_building flag failed TA-CAP-5D on Dec 25 grading, trailing its IEUR benchmark by 4.79pp.",
+      "one_number": "-4.79pp vs IEUR | _system/data/desk_evals/tape_index/run_log.jsonl 2026-12-25",
+      "lane": "eval_grade",
+      "evidence": [
+        {
+          "kind": "dashboard",
+          "ref": "RMS.PA TA-CAP-5D fail; -5.71% vs IEUR -0.92%, Dec 10 to Dec 17 closes [_system/data/desk_evals/tape_index/run_log.jsonl test_graded_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        },
+        {
+          "kind": "dashboard",
+          "ref": "TAPE-05 live 11/29 (37.9%) vs 43.7% baseline; under review [_system/data/desk_evals/tape_index/report_2026-12-25.json generated_on 2026-12-25]",
+          "as_of": "2026-12-25",
+          "claim_type": "fact"
+        }
+      ],
+      "confidence": "provider",
+      "next": "FLOW-05/TAPE-05. TAPE-05 remains under review at 11/29 live (37.9% vs 43.7% baseline).",
+      "handoff": null
+    }
+  ],
+  "notes": "Weekly scorecard from _system/data/desk_evals/tape_index/report_2026-12-25.json: 7 test rows (1 pass, 5 fail, 1 no_data) and 43 baseline rows graded. Live overall 55/98 (56.1%) vs 48.6% baseline; held counterfactual 59.0% (n=83). TAPE-01 newly under review: 12/28 (42.9%) vs 45.2%. TAPE-05 remains under review: 11/29 (37.9%) vs 43.7%. No new index announcements Dec 18-25; live index catch rate 1/6 (16.7%), backfill 0/23.",
+  "screens_empty": [
+    "index_announcements_new"
+  ],
+  "research_only": true,
+  "in_base_irr": false,
+  "authority": "none"
+}
