@@ -151,7 +151,7 @@ def names_requested_exhibit(description, keywords):
                 and not re.search(r'\bmaster\s+licens(?:e|ing)\s+agreement\b', title, re.I))
 
 
-def linked_references(raw, parent_url, cik, keywords):
+def linked_references(raw, parent_url, cik, keywords, omitted=None):
     from underwriting_evidence import text_of
     credit, transaction = request_kinds(keywords)
     licensing = requested_license(keywords)
@@ -229,6 +229,11 @@ def linked_references(raw, parent_url, cik, keywords):
             record['_requested_license'] = license_title
         if target not in result or score > result[target]['_score']:
             result[target] = record
+    from underwriting_named_sources import unsigned_templates
+    for row in unsigned_templates(list(result.values()), requested_exhibits(keywords)):
+        del result[row['source_url']]
+        if omitted is not None:
+            omitted[row['source_url']] = row
     return sorted(result.values(), key=lambda row: (-row['_score'], row['source_url']))
 
 
@@ -237,11 +242,12 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
     from underwriting_evidence import document_record
     from underwriting_foreign_financials import source_budget
     from underwriting_sec_submissions import financing_references, financing_documents
+    from underwriting_named_sources import collect_named_sources, has_named_source
     if not keywords:
         return [], []
     credit, transaction = request_kinds(keywords)
     licensing = requested_license(keywords)
-    if not credit and not transaction and not licensing and not requested_exhibits(keywords):
+    if not credit and not transaction and not licensing and not requested_exhibits(keywords) and not has_named_source(keywords):
         return [], []
     budget = source_budget()
     issuer_citations = budget.issuer_citations(cik)
@@ -253,8 +259,16 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
     inherited_capacity = any(budget.snapshot()['counts'])
     focus = list(dict.fromkeys(list(keywords)+(['credit agreement', 'covenant'] if credit else [])
                               + (['merger', 'acquisition', 'tender offer', 'purchase price'] if transaction else [])))[:18]
+    focus += [value for value in keywords if value not in focus and requested_exhibits([value])]
     documents, errors = [], []
     parents = list(sources)
+    if has_named_source(keywords):
+        # Rules are not the issuer's documents, so they stay outside its citation ledger.
+        named, failed, notes = collect_named_sources(submissions, cik, as_of, keywords,
+            {source['source_url'] for source in sources},
+            lambda url: budget.fetch(url, 0, fetch, issuer_citation=issuer_citations), fetch, focus)
+        documents.extend(named)
+        errors.extend(failed+notes)
     # A transaction can close after the annual report. Its report date is an
     # event date, so it must never advance the financial-period marker.
     if transaction and sources:
@@ -332,10 +346,12 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
         references = {}
         errors.append({'source': 'requested_financing_discovery', 'error': str(exc)})
     financing_urls = set(references)
+    existing |= {document['source_url'] for document in documents}
+    templates = {}
     for layer in range(2):
         current_layer = set(references) if layer == 0 else set()
         for parent in parents:
-            for reference in linked_references(parent['raw'], parent['source_url'], cik, focus):
+            for reference in linked_references(parent['raw'], parent['source_url'], cik, focus, templates):
                 if reference['source_url'] in existing:
                     continue
                 current_layer.add(reference['source_url'])
@@ -343,6 +359,8 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
                 old = references.get(reference['source_url'])
                 if old is None or reference['_score'] > old['_score']:
                     references[reference['source_url']] = reference
+        for url in templates:
+            references.pop(url, None)
         for reference in operative_references(parents,cik,owner_profile):
             if reference['source_url'] not in existing:
                 references[reference['source_url']]=reference
@@ -416,6 +434,9 @@ def collect_requested_documents(submissions, cik, as_of, sources, keywords, fetc
     for url in pending:
         errors.append({'source':'requested_primary_reference','source_url':url,
                        'error':'Requested primary citations exceed the shared reference capacity'})
+    errors.extend({'source': 'unsigned_template_not_collected', 'source_url': url,
+                   'error': row['reference_text'][:200]+' is an unsigned template; the signed indentures were followed instead'}
+                  for url, row in sorted(templates.items()) if url not in existing)
     missing = sorted(financing_urls-existing)
     if missing:
         errors.append({'source': 'requested_financing_source_budget',

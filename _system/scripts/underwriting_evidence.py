@@ -117,8 +117,11 @@ def requested_keywords(gaps, *, history=None):
     if history is not None:
         # Spend the same bounded query budget on the current missing facts first.
         # Historical requests remain intact and fill any remaining search slots.
-        return list(dict.fromkeys(requested_keywords(gaps)+requested_instruments(history)
-                                  +requested_keywords(history)))[:18]
+        terms = list(dict.fromkeys(requested_keywords(gaps)+requested_instruments(history)
+                                   +requested_keywords(history)))[:18]
+        # A source named by its number is not a search term; newer terms cannot displace it.
+        from underwriting_named_sources import named_source_labels
+        return terms+[label for label in named_source_labels(gaps, history) if label not in terms]
     groups = []
     excluded = {'missing', 'evidence', 'primary', 'source', 'required', 'financial', 'report',
                 'statement', 'company', 'specific', 'retrieve', 'contexts', 'expanded', 'still',
@@ -177,12 +180,14 @@ def requested_keywords(gaps, *, history=None):
         sections = ['section '+n for group in section_lists for n in re.findall(number, group)]
         schedules = ['schedule '+n for n in re.findall(
             r'\bSchedules?\s+(\d{1,3}(?:\.\d{1,3})?)\b(?!\.\d|\s*%)', detail, re.I)]
-        exhibit_lists = re.findall(r'\bExhibits?\s+('+number
-            +r'(?:(?:\s*[/,]\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'+number+r')*)', detail, re.I)
-        exhibits = ['exhibit '+value for group in exhibit_lists for value in re.findall(number, group)]
+        from underwriting_named_sources import named_exhibits
+        exhibits = named_exhibits(detail)
+        titles = [' '.join(name.lower().split()) for name in
+                  re.findall(r'\b((?:(?!(?:Retrieve|Obtain|Provide|Include|Supply|Search|The)\b)[A-Z][a-z]+\s+){2,4}'
+                             r'Provisions)\b', detail)]
         closing = [' '.join(m.lower().split()) for m in re.findall(
             r'\bclosing\s+(?:financing|consents?|payoff|termination)\b', detail, re.I)]
-        terms = requested_instruments([gap])+notes+sections+schedules+exhibits+closing+terms
+        terms = requested_instruments([gap])+notes+sections+schedules+exhibits+titles+closing+terms
         groups.append(list(dict.fromkeys(terms))[:18])
     terms = []
     for index in range(18):
@@ -338,7 +343,9 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
     note_headings, note_cursor = [], 0
     schedule_headings, schedule_cursor = [], 0
     article_headings, article_cursor = [], 0
-    section_requested = any(re.fullmatch(r'section\s+\d+\.\d+', phrase) for phrase in focus)
+    section_titles = {phrase for phrase in focus if phrase.endswith(' provisions')}
+    titled_starts = []
+    section_requested = bool(section_titles) or any(re.fullmatch(r'section\s+\d+\.\d+', phrase) for phrase in focus)
     note_requested = any(re.fullmatch(r'note \d{1,2}', phrase) for phrase in focus)
     schedule_requested = any(re.fullmatch(r'schedule \d{1,3}(?:\.\d{1,3})?', phrase) for phrase in focus)
     default_requested = any(re.fullmatch(r'events? of default|defaults?', phrase) for phrase in focus)
@@ -369,6 +376,9 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
         if heading:
             start = body.find(text, cursor)
             if start >= 0:
+                title = ' '.join(re.split(r'[.:]', text[heading.end()-1:], maxsplit=1)[0].lower().split())
+                if title in section_titles:
+                    titled_starts.append(len(headings))
                 headings.append((heading[1], start))
                 cursor = start+len(text)
         if note_requested:
@@ -386,6 +396,13 @@ def document_record(url, raw, focus_keywords=(), *, form=None, prefer_complete=F
                         if following != number), len(body))
             if 40 <= len(body[start:end].split()) and end-start <= 30000:
                 priority_spans.append((start, end))
+    # A section named by its title keeps its full text even when the filing's
+    # contents page and body number it differently.
+    for index in titled_starts:
+        number, start = headings[index]
+        end = next((offset for following, offset in headings[index+1:] if following != number), len(body))
+        if 40 <= len(body[start:end].split()) and end-start <= 30000:
+            priority_spans.append((start, end))
     remedy_clauses = []
     for index, (number, start, title) in enumerate(article_headings):
         wanted = (default_requested and re.search(r'\bDEFAULTS?\b', title, re.I)
