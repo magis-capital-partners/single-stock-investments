@@ -1,7 +1,7 @@
 # Core compounder review: OR
 
 Research only; pending human review.
-Proposal: `tci-4570c5e370f1d76f4a31`
+Proposal: `tci-c84c73b964fd195c80ee`
 
 ## Evidence and underwriting gaps
 

@@ -1,7 +1,7 @@
 # Core compounder review: LB
 
 Research only; pending human review.
-Proposal: `tci-9cbec73c285968112c20`
+Proposal: `tci-95f6823c123c11def4c8`
 
 ## Evidence and underwriting gaps
 

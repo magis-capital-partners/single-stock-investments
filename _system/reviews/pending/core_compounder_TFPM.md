@@ -1,7 +1,7 @@
 # Core compounder review: TFPM
 
 Research only; pending human review.
-Proposal: `tci-cf1fa8c9f3a39734b773`
+Proposal: `tci-57f899354fc46bfbaac6`
 
 ## Evidence and underwriting gaps
 

@@ -1,7 +1,7 @@
 # Core compounder review: TEQ.ST
 
 Research only; pending human review.
-Proposal: `tci-765d7b136a3f724b4288`
+Proposal: `tci-696b8ee564b1e8898564`
 
 ## Evidence and underwriting gaps
 
@@ -15,3 +15,4 @@ Proposal: `tci-765d7b136a3f724b4288`
 - Net debt/EBITDA approaches the 2.5x guardrail, acquisition-payment liabilities rise faster than acquired cash earnings, or material dilution is issued below intrinsic value. — TEQ.ST/research/falsifier_specs.json (as of 2026-08-31T16:00:00Z; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — TEQ.ST/research/latest.json (as of 2026-08-31; opinion)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/TEQ.ST.json (as of 2026-12-25T11:55:00Z; inference)

@@ -1,7 +1,7 @@
 # Core compounder review: FNV
 
 Research only; pending human review.
-Proposal: `tci-7d626b6a1ea03fe65055`
+Proposal: `tci-100cfbee6ee7598f6c99`
 
 ## Evidence and underwriting gaps
 
@@ -13,4 +13,4 @@ Proposal: `tci-7d626b6a1ea03fe65055`
 - Typed moat-impairment falsifiers are missing. — FNV/research/valuation_contract.json (as of 2026-07-23; inference)
 - Tracked lens-investor history must be reconciled; existing specialist signals do not establish Hohn coverage. — _system/lenses/personas.json (as of None; inference)
 - The strongest sourced bear argument is not available through latest.json. — FNV/research/latest.json (as of 2026-07-23; opinion)
-- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/FNV.json (as of 2026-12-24; inference)
+- Issuer operating periods postdate the model; reconcile them with its assumptions. — _system/reference/market-data/operating_kpis/FNV.json (as of 2026-12-25; inference)
