@@ -29,7 +29,7 @@ from _system.trading.sleeves.config_loader import (
     load_etf_ls_universe,
     load_etf_to_under,
 )
-from _system.trading.sleeves.flex_positions import parse_flex_positions
+from _system.trading.sleeves.flex_positions import parse_flex_positions, statement_session
 from _system.trading.sleeves.ingest import post_ingest
 from _system.trading.sleeves.store import SleeveStore
 from _system.trading.sleeves.symbol_claims import SymbolClaims, load_symbol_claims
@@ -225,9 +225,8 @@ def sync_holdings(
     family = expand_blacklist_symbols(load_blacklist(cfg), load_etf_to_under(cfg))
     letf = load_etf_ls_universe(cfg)
     from .strategy_ownership import annotate_lots, configured_registry
-    from _system.trading.portfolio_hub.flex import flex_date
     account = str(rows[0].get("account") or "") if rows else str(cfg.get("account") or "")
-    session = max((flex_date(r.get("reportDate")) or "" for r in rows), default="")
+    session = statement_session(rows)
     registry = configured_registry(account=account or None, through=session or None)
     if registry:
         rows = annotate_lots([dict(r) for r in rows], registry, account=registry.payload["account"])

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Mapping
 
 ASSET_TO_SEC = {
     "STK": "STK",
@@ -64,6 +64,16 @@ def parse_flex_positions(path: Path | str, *, account_id: str = "") -> list[dict
             "multiplier": _decimal_or_none(node.attrib.get("multiplier")),
         })
     return rows
+
+
+def statement_session(rows: Iterable[Mapping[str, Any]]) -> str:
+    """The session a Flex statement closed on (YYYY-MM-DD), or "" when no row carries one.
+
+    Rows read live from IBKR have no reportDate.
+    """
+    from _system.trading.portfolio_hub.flex import flex_date
+
+    return max((flex_date(row.get("reportDate")) or "" for row in rows), default="")
 
 
 def _decimal_or_none(raw: str | None) -> float | None:
