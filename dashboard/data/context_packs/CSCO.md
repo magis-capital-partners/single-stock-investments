@@ -107,11 +107,11 @@ Documents in folder: **75** (all listed below; Tier 1–3 extracted or keyword-s
 | scan | 8-K | 2026-04-06 | `investor-documents/sec-edgar/8-K_20260406_rpt20260331_acc0000
 
 ## Canonical pointers (open only when needed)
-- deep_dive: CSCO/research/deep_dive_2026-10-18.md (sha256 sha256:9b2c3b9aab489308...)
+- deep_dive: CSCO/research/deep_dive_2026-10-18.md (sha256 sha256:c2a6abd525fe87ff...)
 - filing_digest: CSCO/research/evidence/filing_digest.md (sha256 sha256:5b279321ca636198...)
 - adversarial: CSCO/research/adversarial_2026-10-18.md (sha256 sha256:01051b43ba176b79...)
-- valuation: CSCO/research/valuation.json (sha256 sha256:55344cdaba0d297f...)
-- thesis_card: CSCO/research/thesis_card.json (sha256 sha256:bf8c5325db0e03bc...)
+- valuation: CSCO/research/valuation.json (sha256 sha256:123038a9a773ddc5...)
+- thesis_card: CSCO/research/thesis_card.json (sha256 sha256:00a871adcd4f28f6...)
 - cross_check: CSCO/research/cross_check_third_party_2026-10-18.md (sha256 sha256:8fc2e5dca19c953e...)
 
 ## Excluded from this pack
